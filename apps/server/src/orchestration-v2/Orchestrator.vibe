@@ -138,6 +138,7 @@ import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.vibe"
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests"
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure"
 import * as RunExecutionService from "./RunExecutionService.vibe"
+import * as RuntimeRequestLifecycle from "./RuntimeRequestLifecycle.vibe"
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.vibe"
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.vibe"
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts"
@@ -8301,45 +8302,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         .pipe(
           Effect.mapError(() => new OrchestratorProjectionError({ threadId: command.threadId })),
         )
-      const runtimeRequest = context.request
-      if (runtimeRequest === undefined) {
+      const route = RuntimeRequestLifecycle.route(context.request, command)
+      if (route._tag === "Refused") {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: `Runtime request ${command.requestId} was not found.`,
+          cause: RuntimeRequestLifecycle.refusalCause(command.requestId, route.refusal),
         })
       }
-      if (runtimeRequest.status !== "pending") {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Runtime request ${command.requestId} is ${runtimeRequest.status}.`,
-        })
+      const runtimeRequest = route.request
+      const providerSessionId = match (route) {
+        when { _tag: "Provider", let providerSessionId }: providerSessionId;
+        when { _tag: "Message" }: null;
       }
-      if (runtimeRequest.responseCapability.type === "not_resumable") {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: runtimeRequest.responseCapability.reason,
-        })
-      }
-      if (
-        command.feedback !== undefined
-        && (runtimeRequest.responseCapability.type !== "live"
-          || !runtimeRequest.responseCapability.supportsFeedback
-          || runtimeRequest.kind === "user_input"
-          || command.decision !== "decline"
-          || !command.feedback.trim())
-      ) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: "Feedback requires a live approval that supports it and a decline decision.",
-        })
-      }
-      const providerSessionId = runtimeRequest.responseCapability.type === "live"
-        ? runtimeRequest.responseCapability.providerSessionId
-        : null
       const providerSession = context.session
       if (providerSessionId !== null && providerSession === undefined) {
         return yield* new OrchestratorDispatchError({
@@ -8360,14 +8335,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
 
       const approvalTurnItem = context.item
-      const resolvedNodeStatus = command.decision === "decline" || command.decision === "cancel"
-        ? ("cancelled" as const)
-        : ("completed" as const)
+      const resolvedNodeStatus = RuntimeRequestLifecycle.nodeStatusAfter(command.decision)
       const replies: string[] = []
-      if (
-        runtimeRequest.responseCapability.type === "message"
-        && resolvedNodeStatus !== "cancelled"
-      ) {
+      if (route._tag === "Message" && resolvedNodeStatus !== "cancelled") {
         if (approvalTurnItem?.type !== "user_input_request") {
           return yield* new OrchestratorDispatchError({
             commandId: command.commandId,
@@ -8429,14 +8399,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
 
       const now = yield* DateTime.now
-      const resolvedRequest = {
-        ...runtimeRequest,
-        status: "resolved" as const,
-        resolvedAt: now,
-        ...(command.decision === undefined ? {} : { decision: command.decision }),
-        ...(command.feedback === undefined ? {} : { feedback: command.feedback }),
-        ...(answers === undefined ? {} : { answers }),
-      }
+      const resolvedRequest = RuntimeRequestLifecycle.resolve(
+        runtimeRequest,
+        { decision: command.decision, feedback: command.feedback, answers },
+        now,
+      )
       const emitEvent = emit(events, command)
       const requestNode = context.node
       if (command.feedback !== undefined) {
@@ -8572,7 +8539,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           },
         })
       }
-      if (runtimeRequest.responseCapability.type === "message") {
+      if (route._tag === "Message") {
         if (resolvedNodeStatus === "cancelled") return
         let dispatchMode: Extract<
           OrchestrationV2Command,
@@ -8711,7 +8678,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         .pipe(
           Effect.mapError(() => new OrchestratorProjectionError({ threadId: command.threadId })),
         )
-      if (request === undefined || request.status !== "pending") {
+      if (request === undefined || !RuntimeRequestLifecycle.isPending(request)) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,

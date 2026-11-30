@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema"
 
 import * as ProjectionStore from "./ProjectionStore.vibe"
 import * as ProviderSessionManager from "./ProviderSessionManager.vibe"
+import * as RuntimeRequestLifecycle from "./RuntimeRequestLifecycle.vibe"
 
 export class RuntimeRequestResponseExecutionError extends Schema.TaggedError<RuntimeRequestResponseExecutionError>()(
   "RuntimeRequestResponseExecutionError",
@@ -78,29 +79,10 @@ export const layer: Layer.Layer<
         try withSpan(
           effect {
             const request = try projections.getRuntimeRequest(input.threadId, input.requestId)
-            if (request === undefined) {
+            const refusal = RuntimeRequestLifecycle.deliveryRefusal(request, input.providerSessionId)
+            if (refusal !== undefined) {
               throw new RuntimeRequestResponseExecutionError({
-                reason: "request-missing",
-                threadId: input.threadId,
-                providerSessionId: input.providerSessionId,
-                requestId: input.requestId,
-              })
-            }
-            // Dispatch persists resolution before this effect runs; pending requests are not executable.
-            if (request.status !== "resolved") {
-              throw new RuntimeRequestResponseExecutionError({
-                reason: "request-not-ready",
-                threadId: input.threadId,
-                providerSessionId: input.providerSessionId,
-                requestId: input.requestId,
-              })
-            }
-            if (
-              request.responseCapability.type !== "live"
-              || request.responseCapability.providerSessionId !== input.providerSessionId
-            ) {
-              throw new RuntimeRequestResponseExecutionError({
-                reason: "request-not-resumable",
+                reason: refusal,
                 threadId: input.threadId,
                 providerSessionId: input.providerSessionId,
                 requestId: input.requestId,
