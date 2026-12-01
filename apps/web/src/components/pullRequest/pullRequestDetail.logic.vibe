@@ -40,6 +40,13 @@ import { inferReviewCommentFenceLanguage, type ReviewCommentContext } from "../.
 import { reviewCommentContextId } from "~/lib/composerContextRecords"
 import { removeInlineContextReference } from "~/lib/composerContextReferences"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export const PULL_REQUEST_MERGE_METHOD_LABELS: Record<PullRequestMergeMethod, string> = {
   merge: "Merge",
   squash: "Squash and merge",
@@ -1328,7 +1335,7 @@ const pullRequestDetailSnapshotKey = (
 ) =>
   reference.host
     ? `t3.pullRequests.detail:${
-      JSON.stringify([
+      jsonStringify([
         environmentId,
         reference.projectId,
         reference.host.toLowerCase(),
