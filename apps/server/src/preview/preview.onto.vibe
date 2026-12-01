@@ -1,0 +1,38 @@
+// Preview tabs: who steers a tab. A desktop tab follows its webview; a tab the
+// server runs in headless Chromium is steered only by the server's own
+// automation. Written in onto (packages/onto); the lowered module is
+// preview.onto.vibe. PreviewManager calls the deciders; it keeps the doing:
+// the session map, revisions and events.
+import type { PreviewSessionSnapshot, PreviewTabId } from "@t3tools/contracts"
+
+export type PreviewSession = PreviewSessionSnapshot
+type PreviewSession_tabId = Onto.Property<PreviewSession, "tabId", PreviewTabId>
+type PreviewSession_runtime = Onto.OptionalProperty<PreviewSession, "runtime", "desktop" | "server" | undefined>
+export type PreviewSessionCommand = ({ readonly type: "preview.navigate" } & NavigatePreviewInput) | ({ readonly type: "preview.reportStatus" } & ReportPreviewStatusInput); export function decidePreviewSessionCommand(it: PreviewSession | undefined, input: PreviewSessionCommand): ReturnType<typeof decideNavigatePreview> | ReturnType<typeof decideReportPreviewStatus> { switch (input.type) { case "preview.navigate": return decideNavigatePreview(it, input); case "preview.reportStatus": return decideReportPreviewStatus(it, input); } }
+
+// Older tabs have no runtime; they run in the desktop.
+export function control(it: PreviewSession): "desktop" | "server" { return it.runtime === "server" ? "server" : "desktop" }
+
+export const PreviewControlStates = ["desktop", "server"] as const; export type PreviewControl = (typeof PreviewControlStates)[number]; type PreviewControl_matches_PreviewSession = Onto.Exact<ReturnType<typeof control>, PreviewControl>; export type PreviewControlAction = "NavigatePreview" | "ReportPreviewStatus"; export function PreviewControlMoves(state: PreviewControl | "new"): Onto.Moves<PreviewControlAction, PreviewControl> { return match (state) { when "new": Onto.moves<PreviewControlAction, PreviewControl>({  }); when "desktop": Onto.moves<PreviewControlAction, PreviewControl>({ NavigatePreview: ["desktop"], ReportPreviewStatus: ["desktop"] }); when "server": Onto.moves<PreviewControlAction, PreviewControl>({ ReportPreviewStatus: ["server"] }); } }; export function PreviewControlStep(it: PreviewSession | undefined, to: PreviewControl): Onto.Step<PreviewControlAction, PreviewControl | "new", PreviewControl> { const from = it === undefined ? "new" : control(it); return Onto.step("PreviewSession", from, to, PreviewControlMoves(from)) }; export function PreviewControlIsTerminal(state: PreviewControl): boolean { return match (state) { when "desktop": false; when "server": false; } }
+
+
+
+
+
+
+
+// A client navigates a desktop tab; it asks the server to steer a server tab instead.
+export type NavigatePreviewCause = "Missing" | "InvalidState"
+
+
+function NavigatePreview_invalid(it: PreviewSession, input: NavigatePreviewInput): string { return "The server controls this tab." }
+export type NavigatePreviewInput = {}; export function decideNavigatePreview(it: PreviewSession | undefined, input: NavigatePreviewInput): Onto.Decision<"NavigatePreview", PreviewSession, PreviewControl, PreviewControl, NavigatePreviewCause> { if (it === undefined) return Onto.refused("NavigatePreview", "Missing", "PreviewSession was not found."); const from = control(it); const targets = PreviewControlMoves(from).NavigatePreview ?? []; if (targets.length === 0) return Onto.refused("NavigatePreview", "InvalidState", NavigatePreview_invalid(it, input)); return Onto.allowed({ action: "NavigatePreview", object: it, from, targets, sets: [], emits: [] }) }
+
+export type ReportPreviewStatusCause = "Missing" | "InvalidState" | "ControlRequired"
+
+
+type ReportPreviewStatus_input_serverControlled = { readonly serverControlled: boolean }
+function ReportPreviewStatus_refuse_ControlRequired(it: PreviewSession, input: ReportPreviewStatusInput): Onto.Refused<"ReportPreviewStatus", "ControlRequired"> | undefined { return (it.runtime === "server" && !input.serverControlled) ? Onto.refused("ReportPreviewStatus", "ControlRequired", "The server controls this tab.") : undefined }
+export type ReportPreviewStatusInput = ReportPreviewStatus_input_serverControlled; export function decideReportPreviewStatus(it: PreviewSession | undefined, input: ReportPreviewStatusInput): Onto.Decision<"ReportPreviewStatus", PreviewSession, PreviewControl, PreviewControl, ReportPreviewStatusCause> { if (it === undefined) return Onto.refused("ReportPreviewStatus", "Missing", "PreviewSession was not found."); const from = control(it); const targets = PreviewControlMoves(from).ReportPreviewStatus ?? []; if (targets.length === 0) return Onto.refused("ReportPreviewStatus", "InvalidState", `ReportPreviewStatus is not valid while PreviewSession is ${from}. Valid in: desktop, server.`); return ReportPreviewStatus_refuse_ControlRequired(it, input) ?? Onto.allowed({ action: "ReportPreviewStatus", object: it, from, targets, sets: [], emits: [] }) }
+export const ontology: Onto.Description = {"objects":[{"name":"PreviewSession","key":"tabId","backing":"PreviewSessionSnapshot","shapes":[],"properties":[{"name":"tabId","type":"PreviewTabId","optional":false,"key":true},{"name":"runtime","type":"\"desktop\" | \"server\" | undefined","optional":true,"key":false}],"lifecycle":"PreviewControl","actions":["NavigatePreview","ReportPreviewStatus"],"derived":["control"]}],"shapes":[],"links":[],"lifecycles":[{"name":"PreviewControl","object":"PreviewSession","property":"control","states":["desktop","server"],"initial":["desktop","server"],"terminal":[],"transitions":[{"from":"desktop","to":"desktop","action":"NavigatePreview","condition":null},{"from":"desktop","to":"desktop","action":"ReportPreviewStatus","condition":null},{"from":"server","to":"server","action":"ReportPreviewStatus","condition":null}]}],"actions":[{"name":"NavigatePreview","object":"PreviewSession","actors":["user","provider"],"command":"preview.navigate","creates":false,"inputs":[],"validIn":["desktop"],"refusals":[],"sets":[],"emits":[],"builds":null},{"name":"ReportPreviewStatus","object":"PreviewSession","actors":["user","system"],"command":"preview.reportStatus","creates":false,"inputs":[{"name":"serverControlled","type":"boolean","optional":false,"key":false}],"validIn":["desktop","server"],"refusals":[{"cause":"ControlRequired","when":"it.runtime === \"server\" && !input.serverControlled"}],"sets":[],"emits":[],"builds":null}],"derived":[{"name":"control","object":"PreviewSession","type":"\"desktop\" | \"server\"","expression":"it.runtime === \"server\" ? \"server\" : \"desktop\""}],"events":[]}
+import * as Onto from "@t3tools/onto/runtime"
