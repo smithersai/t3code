@@ -565,3 +565,54 @@ it.prop(
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
+
+// message.dispatch, before: a provider-native subagent thread is read-only; then a manual continue resumes only the
+// latest run, interrupted or failed on a usage limit, started at once, on an open thread with no pending request.
+it.prop(
+  "DispatchMessage refuses where the old read-only and manual continuation guards refused, with their causes",
+  {
+    native: Schema.Boolean,
+    manual: Schema.Boolean,
+    mode: Schema.Literals(["start_immediately", "queue_after_active", "steer"]),
+    status: Schema.UndefinedOr(Schema.Literals(RUN_STATES)),
+    usageLimited: Schema.Boolean,
+    latest: Schema.Boolean,
+    threadOpen: Schema.Boolean,
+    pendingRequest: Schema.Boolean,
+  },
+  (fields) => {
+    const resumeFrom = fields.manual
+      ? {
+          status: fields.status,
+          usageLimited: fields.usageLimited,
+          latest: fields.status !== undefined && fields.latest,
+          threadOpen: fields.threadOpen,
+          pendingRequest: fields.pendingRequest,
+        }
+      : undefined;
+    const old = fields.native
+      ? "ReadOnlyThread"
+      : fields.manual &&
+          (fields.mode !== "start_immediately" ||
+            fields.status === undefined ||
+            (fields.status !== "interrupted" &&
+              !(fields.status === "failed" && fields.usageLimited)) ||
+            !fields.latest ||
+            !fields.threadOpen ||
+            fields.pendingRequest)
+        ? "CannotResume"
+        : undefined;
+    const decision = Ontology.decideDispatchMessage(undefined, {
+      dispatchMode: { type: fields.mode },
+      nativeSubagentThread: fields.native,
+      resumeFrom,
+    });
+    const cause = decision._tag === "Refused" ? decision.cause : undefined;
+    return (
+      cause === old &&
+      (cause !== "CannotResume" ||
+        message(decision) === "This thread can no longer be resumed from that run.")
+    );
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
