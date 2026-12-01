@@ -468,7 +468,7 @@ add(f"""<!doctype html>
 {code(evidence("evidence/tests.txt"), "packages/onto/docs/evidence/tests.txt", plain=True, wrap=True)}
 
 <h2>The whole app, area by area</h2>
-<p>Seven teams of agents took the language to the rest of T3 Code. Each area below shows one real declaration and the code it replaced. The table after them counts, per area, what runs on the ontology and what does not.</p>
+<p>Seven teams of agents took the language to the rest of T3 Code, and added to the language as they went: a refusal now carries the object it refused, an error names the column in the <code>.onto</code> file, and <code>onto fmt</code> formats the Vibe lines too. Each area below shows one real declaration and the code it replaced. The table after them counts, per area, what runs on the ontology and what does not.</p>
 
 <h3>Server commands</h3>
 <p>Besides the shared core, seven server areas have their own ontology file: sign-in sessions and pairing links, guest shares, linked peer environments, project clones and worktree setup, the preview tab, scheduled tasks, and the outbox of side effects. A file names the core's objects with <code>use</code> instead of declaring them again.</p>
@@ -478,10 +478,10 @@ add(f"""<!doctype html>
 
 <h3>Providers</h3>
 <p>Codex, Claude, OpenCode and seven more agents each send the server a stream of events. <code>translate</code> says, once, what each event does to the ontology. <code>provider</code> says which events each agent sends.</p>
-{code(shorten(block(src("packages/provider-core/src/server/providers.onto"), "translate ")[1], 9, what="event lines"), "packages/provider-core/src/server/providers.onto", wrap=True)}
-{code(block(src("packages/provider-core/src/server/providers.onto"), "provider Codex")[1], "packages/provider-core/src/server/providers.onto", wrap=True)}
-<p>What it replaced in the session manager:</p>
-{code(changed("evidence/areas/providers.diff.txt", 22), "ProviderSessionManager.vibe, the changed lines", plain=True, wrap=True)}
+{code(shorten(block(src("apps/server/src/provider/providers.onto"), "translate ")[1], 9, what="event lines"), "apps/server/src/provider/providers.onto", wrap=True)}
+{code(block(src("apps/server/src/provider/providers.onto"), "provider Codex")[1], "apps/server/src/provider/providers.onto", wrap=True)}
+<p>What it replaced: the hand-written switch in the event ingestor, one <code>case</code> per event. 205 lines went, 169 came.</p>
+{code(changed("evidence/areas/providers.diff.txt", 26), "ProviderEventIngestor.vibe, the first changed lines", plain=True, wrap=True)}
 
 <h3>Storage</h3>
 <p><code>storage</code> says which table keeps an object and which column keeps each property. It lowers to the SQL for one row, and a test compares every declared table with what the migrations really build.</p>
@@ -517,10 +517,10 @@ add(f"""<!doctype html>
 <tr><th>Area</th><th>Runs on the ontology</th><th>Does not yet</th></tr>
 <tr><td>Server commands</td><td>All 67 commands are declared. 41 are decided by a decider. {EMIT_SITES} run events in the orchestrator and 4 in two services are built by <code>emit</code>.</td><td>26 commands are still guarded by hand (forks, merge-back, delegated tasks, stop). {len(HAND_RUN_EVENTS)} run events in five services are still written by hand: {", ".join(sorted(set(HAND_RUN_EVENTS)))}.</td></tr>
 <tr><td>Server areas</td><td>7 files: auth, guest, peer, project, preview, scheduled tasks, outbox. {sum(PER_SOURCE[s]["object"] for s in AREA_FILES)} objects, {sum(PER_SOURCE[s]["lifecycle"] for s in AREA_FILES)} lifecycles, {sum(PER_SOURCE[s]["action"] for s in AREA_FILES)} actions.</td><td>The other directories of <code>apps/server/src</code> have no ontology file.</td></tr>
-<tr><td>Providers</td><td>{TOTAL['provider']} providers and 12 event kinds are declared. Session and turn snapshots are decided by the lowered deciders.</td><td>The run moves an event causes are named (<code>causes</code>) and checked at the event store, not decided. The adapters themselves are unchanged.</td></tr>
-<tr><td>Storage</td><td>{TOTAL['storage']} tables are declared and checked against the migrations. 2 repositories run the lowered SQL. 1 read model with 22 event lines is folded by a projection.</td><td>The migrations create 34 tables: 28 are not declared. Of the 14 modules in <code>persistence/</code>, 12 still hold hand-written SQL.</td></tr>
+<tr><td>Providers</td><td>{TOTAL['provider']} providers and 12 event kinds are declared. The ingestor normalizes every provider event through the lowered <code>translateProviderEvent</code>. The session and turn lifecycles are enforced.</td><td>The run moves an event causes are named (<code>causes</code>) and checked at the event store, not decided. The adapters themselves are unchanged.</td></tr>
+<tr><td>Storage</td><td>{TOTAL['storage']} tables are declared and checked against the migrations: 25 in <code>persistence.onto</code> and the 18 projection tables. {TOTAL['projection']} projections fold events into read models. 3 modules run the lowered SQL or projection (command receipts, provider session runtime, the projection store).</td><td>The other repositories in <code>persistence/</code> still hold hand-written SQL beside their declared table. Queries a <code>storage</code> cannot state (filtered lists, partial updates) stay hand-written.</td></tr>
 <tr><td>Contracts</td><td>{TOTAL['wire']} wire types are written in onto and lowered to schemas.</td><td><code>orchestrationV2.ts</code> still holds 303 hand-written <code>Schema.Struct</code>s. The <code>api</code> form records a surface; it does not build the RPC group.</td></tr>
-<tr><td>Web</td><td>{TOTAL['screen']} screens offer 44 actions and omit 5 with a reason. Every user action is offered or omitted.</td><td>2 components ask the lowered deciders (queued runs, pending requests). The other controls still read state by hand.</td></tr>
+<tr><td>Web</td><td>{TOTAL['screen']} screens, each with its route, offer 44 actions and omit 5 with a reason. Every user action is offered or omitted.</td><td>One gate, <code>apps/web/src/ontology/gate.vibe</code>, asks the shared ontology before a thread command is submitted, and the queue and request controls ask their screen's deciders. An object the client does not hold is not judged: the server decides.</td></tr>
 <tr><td>Desktop</td><td>4 files: backend process, server exposure, SSH prompts, updates. The update flow and the restart decisions run on the lowered deciders.</td><td>Everything else in the desktop app is not declared.</td></tr>
 <tr><td>Mobile</td><td>Reads the shared ontology in 3 places: pending requests, thread activity, server updates.</td><td>No screens are declared for mobile. Its type-check does not lower <code>.onto</code> files first.</td></tr>
 </table>
@@ -621,9 +621,7 @@ add(f"""<!doctype html>
 <li><b>{len(HAND_RUN_EVENTS)} run events in five services are still written by hand.</b> They are in {", ".join(sorted(set(HAND_RUN_EVENTS)))}. Their target state is computed, or they roll back a run from a state the lifecycle does not list (a failed run). Building them from a decider would refuse moves the server makes today, so each needs its move declared and tested first. They are still checked at the event store.</li>
 <li><b>Moves a provider reports are checked, not refused.</b> When a provider says a run finished, the server stores it. A move the lifecycle does not declare is logged.</li>
 <li><b>An action builds one event.</b> When answering a request also updates a node and a turn item, the server still builds those two.</li>
-<li><b>A refusal does not carry the object it refused.</b> A caller that wants to show the object's state reads it again.</li>
-<li><b>No decider for a partial object.</b> The web app holds thread shells, not whole threads. Derived values accept a part of an object; deciders do not yet.</li>
-<li><b>Errors name the line, not the column.</b> A Vibe error inside a declaration points at the right line of the <code>.onto</code> file and at a column of the lowered text.</li>
+<li><b>No decider for a partial object.</b> The web app holds thread shells, not whole threads. Derived values accept a part of an object; deciders do not yet, so the web's gate does not judge an object it does not hold.</li>
 <li><b>Vibe cannot load a <code>.onto</code> file directly.</b> The lowered file is written beside its source by every script that needs it, and is ignored by git. VIP-83 in the vibelang repository proposes a loader hook and editor diagnostics. It is a proposal, not built.</li>
 <li><b>The whole server suite was not re-run this round.</b> The orchestration and ontology tests were: 114 files, 1,844 tests, all passing. The last whole-suite run (5,149 passing, the same 5 failures as the untouched base) was in round 2.</li>
 </ul>
