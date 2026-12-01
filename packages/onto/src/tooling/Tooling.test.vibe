@@ -39,7 +39,7 @@ action FinishTicket on Ticket {
   sets status
 } // the last move
 
-derive isOpen on Ticket: boolean = it.status === "open"
+derive isOpen on Ticket: boolean = /^open  $/.test(it.status + "  ")
 
 export const answer   =   42
   function untouched( ) { return   1 }
@@ -61,7 +61,7 @@ const disturbed = fc.array(fc.tuple(padding, padding, fc.boolean()), { minLength
       inForm = true
       return (widen ? line.replace(" {", "   {").replace(" on ", "  on\t") : line) + trail
     }
-    if (derives) return line
+    if (derives) return line + trail
     if (line.startsWith("}")) {
       inForm = false
       return line + trail

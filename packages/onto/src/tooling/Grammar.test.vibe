@@ -25,6 +25,7 @@ layer(NodeServices.layer)("the TextMate grammar", (it) => {
     const compiled = try Effect.try(() => all.map((expression) => new RegExp(expression)))
     const form = try Effect.try(() => new RegExp(grammar.repository["form"]?.begin ?? "$^"))
     const derive = try Effect.try(() => new RegExp(grammar.repository["derive"]?.begin ?? "$^"))
+    const event = try Effect.try(() => new RegExp(grammar.repository["event"]?.begin ?? "$^"))
     for (const file of ["../../examples/board.onto", "../../../../apps/server/src/ontology/t3code.onto"]) {
       const source = try fs.readFileString(path.join(here, file))
       const starts = new Map(scan(source, []).map((block) => [block.line, block.kind]))
@@ -33,7 +34,8 @@ layer(NodeServices.layer)("the TextMate grammar", (it) => {
         assert.isAbove(starts.size, 5)
         lines.forEach((line, index) => {
           const kind = starts.get(index + 1)
-          assert.strictEqual(form.test(line), kind !== undefined && kind !== "derive", `${file}:${index + 1}`)
+          assert.strictEqual(form.test(line), kind !== undefined && kind !== "derive" && kind !== "event", `${file}:${index + 1}`)
+          assert.strictEqual(event.test(line), kind === "event", `${file}:${index + 1}`)
           assert.strictEqual(derive.test(line), kind === "derive", `${file}:${index + 1}`)
         })
       })

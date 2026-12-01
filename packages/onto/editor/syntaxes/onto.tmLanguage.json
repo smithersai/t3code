@@ -3,7 +3,7 @@
   "name": "onto",
   "scopeName": "source.onto",
   "fileTypes": ["onto"],
-  "patterns": [{ "include": "#derive" }, { "include": "#form" }, { "include": "source.vibe" }],
+  "patterns": [{ "include": "#derive" }, { "include": "#event" }, { "include": "#form" }, { "include": "source.vibe" }],
   "repository": {
     "derive": {
       "name": "meta.derive.onto",
@@ -17,6 +17,22 @@
       },
       "end": "$",
       "patterns": [{ "include": "source.vibe" }]
+    },
+    "event": {
+      "name": "meta.event.onto",
+      "begin": "^(?:(export)[ \\t]+)?(event)[ \\t]+([A-Za-z_$][\\w$]*)(?=[ \\t]+\")",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.export.onto" },
+        "2": { "name": "storage.type.event.onto" },
+        "3": { "name": "entity.name.type.onto" }
+      },
+      "end": "$",
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#string" },
+        { "name": "keyword.other.onto", "match": "\\b(?:in|carries)\\b" },
+        { "name": "entity.name.type.onto", "match": "[A-Za-z_$][\\w$.]*" }
+      ]
     },
     "form": {
       "name": "meta.form.onto",
