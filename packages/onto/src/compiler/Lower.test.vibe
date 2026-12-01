@@ -1,0 +1,181 @@
+import { assert, it } from "@effect/vitest"
+import { analyze, lower } from "./Lower.vibe"
+import { OntoErrors } from "./Model.vibe"
+
+const SOURCE = `// a small ontology
+import type { Ticket as TicketRow } from "./rows.ts"
+
+shape Timestamped {
+  createdAt: string
+}
+
+object Board {
+  key id: string
+  title: string
+}
+
+object Ticket backed by TicketRow is Timestamped {
+  key id: TicketId
+  boardId: string
+  status: "open" | "closed"
+  createdAt: string
+  note?: string
+}
+
+link TicketBoard {
+  from Ticket many
+  to Board one
+  via boardId
+  forward board "is on"
+  reverse tickets "holds"
+}
+
+lifecycle TicketStatus of Ticket.status {
+  states open, closed
+  initial open
+  terminal closed
+  new -> open by OpenTicket
+  open -> closed by CloseTicket
+  stay open by RenameTicket
+}
+
+action OpenTicket on Ticket {
+  by user
+}
+
+action CloseTicket on Ticket {
+  by user, system
+  command "ticket.close"
+  input reason?: string
+  missing says \`Ticket \${input.reason} was not found.\`
+  refuse Locked when it.note === "locked" says "The ticket is locked."
+  sets status
+  emits "ticket.closed"
+}
+
+action RenameTicket on Ticket {
+  by user
+}
+
+derive isOpen on Ticket: boolean = it.status === "open"
+
+export const answer = 42
+`
+
+it.effect("lowers each form on the lines it occupied", effect () => {
+  const result = try lower(SOURCE)
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    assert.strictEqual(lines[0], "// a small ontology")
+    assert.strictEqual(lines[1], "import type { Ticket as TicketRow } from \"./rows.ts\"")
+    assert.strictEqual(lines[3], "export interface Timestamped {")
+    assert.strictEqual(lines[4], "  readonly createdAt: string")
+    assert.strictEqual(lines[5], "}")
+    assert.strictEqual(
+      lines[7],
+      "export const BoardId = Schema.String.pipe(Schema.brand(\"BoardId\")); export type BoardId = typeof BoardId.Type; export schema Board {",
+    )
+    assert.strictEqual(lines[8], "  readonly id: BoardId")
+    assert.strictEqual(lines[10], "}")
+    assert.strictEqual(lines[12], "export type Ticket = TicketRow; type Ticket_is_Timestamped = Onto.Implements<Ticket, Timestamped>")
+    assert.strictEqual(lines[15], "type Ticket_status = Onto.Property<Ticket, \"status\", \"open\" | \"closed\">")
+    assert.strictEqual(lines[17], "type Ticket_note = Onto.OptionalProperty<Ticket, \"note\", string>")
+    assert.ok(lines[20]?.startsWith("export function boardOfTicket(from: Ticket, all: Iterable<Board>): Board | undefined"))
+    assert.ok(lines[20]?.includes("export function ticketsOfBoard(to: Board, all: Iterable<Ticket>): ReadonlyArray<Ticket>"))
+    assert.ok(lines[28]?.startsWith("export const TicketStatusStates = [\"open\", \"closed\"] as const"))
+    assert.ok(lines[28]?.includes("type TicketStatus_matches_Ticket = Onto.Exact<Ticket[\"status\"], TicketStatus>"))
+    assert.ok(lines[28]?.includes("when \"open\": Onto.moves<TicketStatusAction, TicketStatus>({ CloseTicket: [\"closed\"], RenameTicket: [\"open\"] });"))
+    assert.strictEqual(lines[44], "type CloseTicket_input_reason = { readonly reason?: string }")
+    assert.strictEqual(lines[45], "function CloseTicket_missing(input: CloseTicketInput): string { return `Ticket ${input.reason} was not found.` }")
+    assert.ok(lines[46]?.includes("return (it.note === \"locked\") ? Onto.refused(\"CloseTicket\", \"Locked\", \"The ticket is locked.\") : undefined"))
+    assert.strictEqual(lines[47], "export type CloseTicketChanges = Pick<Ticket, \"status\">")
+    assert.ok(lines[49]?.includes("export function decideCloseTicket(it: Ticket | undefined, input: CloseTicketInput): Onto.Decision<\"CloseTicket\", Ticket, TicketStatus, \"closed\", CloseTicketCause>"))
+    assert.strictEqual(lines[55], "export function isOpen(it: Ticket): boolean { return it.status === \"open\" }")
+    assert.strictEqual(lines[57], "export const answer = 42")
+    assert.ok(lines[58]?.startsWith("export const ontology: Onto.Description = {"))
+    assert.strictEqual(lines[59], "import * as Onto from \"@t3tools/onto/runtime\"")
+  })
+})
+
+it.effect("keeps every line of the source on its own line", effect () => {
+  const result = try lower(SOURCE, { runtime: "../runtime/Onto.vibe" })
+  try Effect.try(() => {
+    assert.strictEqual(result.code.split("\n").length, SOURCE.split("\n").length + 2)
+    assert.ok(result.code.endsWith("import * as Onto from \"../runtime/Onto.vibe\"\n"))
+  })
+})
+
+it.effect("passes plain Vibe through untouched", effect () => {
+  const source = "export effect function main() {\n  const action = { object: 1 }\n  try Console.log(action.object)\n}\n"
+  const result = try lower(source)
+  try Effect.try(() => assert.strictEqual(result.code, source))
+})
+
+it.effect("describes the ontology for agents and UIs", effect () => {
+  const { description } = try lower(SOURCE)
+  try Effect.try(() => {
+    assert.deepStrictEqual(description.objects.map((object) => object.name), ["Board", "Ticket"])
+    const close = description.actions.find((action) => action.name === "CloseTicket")
+    assert.deepStrictEqual(close?.validIn, ["open"])
+    assert.deepStrictEqual(close?.actors, ["user", "system"])
+    assert.strictEqual(close?.command, "ticket.close")
+    assert.strictEqual(description.actions.find((action) => action.name === "OpenTicket")?.creates, true)
+    assert.deepStrictEqual(description.links[0]?.forward, { helper: "board", reads: "is on" })
+  })
+})
+
+const check = (source: string) => analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+const BASE = "object Ticket {\n  key id: string\n  status: string\n}\n"
+
+it("refuses a link to an undeclared object and names the declared ones", () => {
+  const found = check(`${BASE}link TicketBoard {\n  from Ticket many\n  to Bord one\n  via status\n  forward board "is on"\n  reverse tickets "holds"\n}\n`)
+  assert.deepStrictEqual(found, ["7: link TicketBoard points at `Bord`, which is not a declared object. Objects: Ticket."])
+})
+
+it("refuses an action that sets a property the object does not have", () => {
+  const found = check(`${BASE}lifecycle S of Ticket.status {\n  states open\n  initial open\n  stay open by Close\n}\naction Close on Ticket {\n  by user\n  sets state\n}\n`)
+  assert.deepStrictEqual(found, ["12: action Close sets `state`, which Ticket does not have. Ticket has id, status."])
+})
+
+it("refuses a transition from or to an undeclared state", () => {
+  const found = check(`${BASE}lifecycle S of Ticket.status {\n  states open, closed\n  initial open\n  open -> closd by Close\n  opn -> closed by Close\n}\naction Close on Ticket {\n  by user\n}\n`)
+  assert.deepStrictEqual(found, [
+    "8: lifecycle S moves to `closd`, which is not one of its states. States: open, closed.",
+    "9: lifecycle S moves from `opn`, which is not one of its states. States: open, closed, or `new` when the action creates the object.",
+  ])
+})
+
+it("refuses a state nothing reaches", () => {
+  const found = check(`${BASE}lifecycle S of Ticket.status {\n  states open, closed, archived\n  initial open\n  open -> closed by Close\n}\naction Close on Ticket {\n  by user\n}\n`)
+  assert.deepStrictEqual(found, ["5: lifecycle S has state `archived`, which nothing reaches. Add `<state> -> archived by <Action>`, list it under `initial`, or remove it."])
+})
+
+it("refuses an action no lifecycle uses", () => {
+  const found = check(`${BASE}lifecycle S of Ticket.status {\n  states open\n  initial open\n}\naction Close on Ticket {\n  by user\n}\n`)
+  assert.deepStrictEqual(found, ["9: action Close is used by no lifecycle, so nothing says when it is valid. Add `<state> -> <state> by Close` or `stay <states> by Close` to a lifecycle of Ticket: S."])
+})
+
+it("refuses two actions that claim one transition without a condition", () => {
+  const body = (suffix: string) => `${BASE}lifecycle S of Ticket.status {\n  states open, closed\n  initial open\n  open -> closed by Close${suffix}\n  open -> closed by Resolve\n}\naction Close on Ticket {\n  by user\n}\naction Resolve on Ticket {\n  by user\n}\n`
+  assert.deepStrictEqual(check(body("")), [
+    "9: lifecycle S: Close (line 8) and Resolve both claim `open -> closed` with nothing to tell them apart. Give each a different `when \"condition\"`.",
+  ])
+  assert.strictEqual(check(body(" when \"abandoned\"")).length, 1)
+  assert.deepStrictEqual(check(body(" when \"abandoned\"").replace("by Resolve\n}", "by Resolve when \"fixed\"\n}")), [])
+})
+
+it("reports syntax problems with the line and the valid choices", () => {
+  const found = check(`${BASE}action Close on Ticket {\n  by admin\n  colour "blue"\n}\n`)
+  assert.deepStrictEqual(found, [
+    "6: `admin` cannot run an action. Use user, provider, system.",
+    "7: An action has no `colour`. Use by, command, input, missing, invalid, refuse, sets or emits.",
+  ])
+})
+
+it.effect("fails lowering with every diagnostic at once", effect () => {
+  const failed = try Effect.flip(lower(`${BASE}action Close on Tiket {\n  by user\n}\nderive open on Tiket: boolean = true\n`))
+  try Effect.try(() => {
+    assert.ok(failed instanceof OntoErrors)
+    assert.deepStrictEqual(failed.diagnostics.map((diagnostic) => diagnostic.line), [5, 8])
+  })
+})

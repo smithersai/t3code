@@ -1,0 +1,37 @@
+{
+  "name": "@t3tools/onto",
+  "private": true,
+  "type": "module",
+  "description": "onto: a Vibe superset for writing a domain's ontology. Objects, links, lifecycles and actions in a .onto file, lowered to typed Vibe.",
+  "bin": {
+    "onto": "./bin/onto.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./src/index.vibe",
+      "import": "./src/index.vibe"
+    },
+    "./runtime": {
+      "types": "./src/runtime/Onto.vibe",
+      "import": "./src/runtime/Onto.vibe"
+    }
+  },
+  "scripts": {
+    "typecheck": "vibelang --noEmit",
+    "test": "vp test run",
+    "onto": "node --import vibelang/register src/cli/Main.vibe"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "effect": "catalog:",
+    "vibelang-runtime": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vibelang": "catalog:",
+    "vibelang-vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

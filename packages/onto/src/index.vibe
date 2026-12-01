@@ -1,0 +1,4 @@
+export { analyze, DEFAULT_RUNTIME, formatDiagnostics, lower, type Analysis, type Lowered, type LowerOptions } from "./compiler/Lower.vibe"
+export { describe } from "./compiler/Describe.vibe"
+export * from "./compiler/Model.vibe"
+export * as Onto from "./runtime/Onto.vibe"

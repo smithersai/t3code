@@ -1,0 +1,92 @@
+// Builds the machine-readable description of an ontology: the one document a
+// person, an agent or a UI reads to learn what exists and what may be done.
+
+import type {
+  ActionDescription,
+  ActionType,
+  Description,
+  ObjectDescription,
+  ObjectType,
+  Ontology,
+  Property,
+  PropertyDescription,
+} from "./Model.vibe"
+import { NEW } from "./Model.vibe"
+
+function describeProperty(property: Property): PropertyDescription {
+  return { name: property.name, type: property.type, optional: property.optional, key: property.key }
+}
+
+function describeObject(object: ObjectType, ontology: Ontology): ObjectDescription {
+  const lifecycle = ontology.lifecycles.find((candidate) => candidate.object === object.name)
+  return {
+    name: object.name,
+    key: object.properties.find((property) => property.key)?.name ?? "",
+    backing: object.backing ?? null,
+    shapes: object.shapes,
+    properties: object.properties.map(describeProperty),
+    lifecycle: lifecycle?.name ?? null,
+    actions: ontology.actions.filter((action) => action.object === object.name).map((action) => action.name),
+    derived: ontology.derived.filter((derived) => derived.object === object.name).map((derived) => derived.name),
+  }
+}
+
+function describeAction(action: ActionType, ontology: Ontology): ActionDescription {
+  const moves = ontology.lifecycles.flatMap((lifecycle) => lifecycle.transitions).filter((move) => move.action === action.name)
+  const validIn = [...new Set(moves.map((move) => move.from))]
+  return {
+    name: action.name,
+    object: action.object,
+    actors: action.actors,
+    command: action.command ?? null,
+    creates: validIn.length > 0 && validIn.every((state) => state === NEW),
+    inputs: action.inputs.map(describeProperty),
+    validIn,
+    refusals: action.refusals.map((refusal) => ({ cause: refusal.cause, when: refusal.when })),
+    sets: action.sets.map((change) => change.property),
+    emits: action.emits,
+  }
+}
+
+/** The description of a checked ontology. Plain JSON: safe to write to a file or send to a client. */
+export function describe(ontology: Ontology): Description {
+  return {
+    objects: ontology.objects.map((object) => describeObject(object, ontology)),
+    shapes: ontology.shapes.map((shape) => ({ name: shape.name, properties: shape.properties.map(describeProperty) })),
+    links: ontology.links.flatMap((link) =>
+      link.from === undefined || link.to === undefined || link.via === undefined || link.forward === undefined || link.reverse === undefined
+        ? []
+        : [{
+          name: link.name,
+          from: link.from.object,
+          fromCardinality: link.from.cardinality,
+          to: link.to.object,
+          toCardinality: link.to.cardinality,
+          via: link.via,
+          forward: link.forward,
+          reverse: link.reverse,
+        }]
+    ),
+    lifecycles: ontology.lifecycles.map((lifecycle) => ({
+      name: lifecycle.name,
+      object: lifecycle.object,
+      property: lifecycle.property,
+      states: lifecycle.states,
+      initial: lifecycle.initial,
+      terminal: lifecycle.terminal,
+      transitions: lifecycle.transitions.map((move) => ({
+        from: move.from,
+        to: move.to,
+        action: move.action,
+        condition: move.condition ?? null,
+      })),
+    })),
+    actions: ontology.actions.map((action) => describeAction(action, ontology)),
+    derived: ontology.derived.map((derived) => ({
+      name: derived.name,
+      object: derived.object,
+      type: derived.type,
+      expression: derived.expression,
+    })),
+  }
+}

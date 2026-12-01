@@ -1,0 +1,36 @@
+// Text helpers that cannot throw: quoting a string as a Vibe literal and
+// writing plain data as JSON.
+
+/** `text` as a double-quoted Vibe (and JSON) string literal. */
+export function quote(text: string): string {
+  let out = "\""
+  for (const character of text) {
+    if (character === "\\") out += "\\\\"
+    else if (character === "\"") out += "\\\""
+    else if (character === "\n") out += "\\n"
+    else if (character === "\r") out += "\\r"
+    else if (character === "\t") out += "\\t"
+    else out += character
+  }
+  return out + "\""
+}
+
+export type Json = string | number | boolean | null | ReadonlyArray<Json> | { readonly [key: string]: Json }
+
+/** Plain data as JSON. With `indent`, nested values are written on their own lines. */
+export function toJson(value: Json, indent: string = "", depth: string = ""): string {
+  if (value === null) return "null"
+  if (typeof value === "string") return quote(value)
+  if (typeof value === "number" || typeof value === "boolean") return String(value)
+  const inner = depth + indent
+  const open = indent === "" ? "" : `\n${inner}`
+  const close = indent === "" ? "" : `\n${depth}`
+  const separator = indent === "" ? "," : `,\n${inner}`
+  if (Array.isArray(value)) {
+    const items: ReadonlyArray<Json> = value
+    return items.length === 0 ? "[]" : `[${open}${items.map((item) => toJson(item, indent, inner)).join(separator)}${close}]`
+  }
+  const entries = Object.entries(value as { readonly [key: string]: Json })
+  if (entries.length === 0) return "{}"
+  return `{${open}${entries.map(([key, item]) => `${quote(key)}:${indent === "" ? "" : " "}${toJson(item, indent, inner)}`).join(separator)}${close}}`
+}
