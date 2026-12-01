@@ -30,8 +30,10 @@ export type ProviderLifecycle = "ProviderSessionStatus" | "ProviderTurnStatus"
  * and the object stays where it was. A lifecycle is listed here only when the
  * census of every replay fixture (ProviderLifecycleCensus) finds no refusal in it;
  * the others are observed, and their refusals are logged while the event flows on.
+ * ProviderTurnStatus stays observed: the census covers the replay fixtures, not provider
+ * switching, where Codex reported a turn first as completed (now declared, new -> completed).
  */
-export const ENFORCED_PROVIDER_LIFECYCLES: ReadonlySet<ProviderLifecycle> = new Set<ProviderLifecycle>(["ProviderSessionStatus", "ProviderTurnStatus"])
+export const ENFORCED_PROVIDER_LIFECYCLES: ReadonlySet<ProviderLifecycle> = new Set<ProviderLifecycle>(["ProviderSessionStatus"])
 
 /** The lifecycle a move belongs to. */
 export function lifecycleOf(move: ProviderEventMove): ProviderLifecycle {
