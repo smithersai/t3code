@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as Outbox from "../orchestration-v2/outbox.onto.vibe";
 import * as Projections from "../orchestration-v2/projections.onto.vibe";
 import { runMigrations } from "./Migrations.vibe";
 import * as Persistence from "./persistence.onto.vibe";
@@ -32,6 +33,7 @@ interface DeclaredTable {
 const declaredTables: ReadonlyArray<DeclaredTable> = [
   ...Object.entries(Persistence),
   ...Object.entries(Projections),
+  ...Object.entries(Outbox),
 ]
   .filter(([name]) => name.endsWith("Table"))
   .map(([, table]) => table as DeclaredTable);

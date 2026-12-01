@@ -1,17 +1,5 @@
 import {
-  CheckpointId,
-  CheckpointScopeId,
   CommandId,
-  MessageId,
-  NodeId,
-  ProviderSessionId,
-  RunAttemptId,
-  ProviderApprovalDecision,
-  ProviderUserInputAnswers,
-  ProviderThreadId,
-  ProviderTurnId,
-  RunId,
-  RuntimeRequestId,
   ThreadId,
 } from "@t3tools/contracts"
 import * as Context from "effect/Context"
@@ -28,111 +16,16 @@ import * as Schema from "effect/Schema"
 import * as SqlClient from "effect/sql/SqlClient"
 
 import { forkParked } from "../serverActivation.vibe"
-import { type OrchestrationEffectStatus, OrchestrationEffectStatusStates } from "./outbox.onto.vibe"
+import {
+  insertOrchestrationEffectIfAbsent,
+  type OrchestrationEffectStatus,
+  type OrchestrationEffectStatusAction,
+  OrchestrationEffectStatusMoves,
+  OrchestrationEffectStatusStates,
+} from "./outbox.onto.vibe"
 
-module throwing {
-  import * as Schema from "effect/Schema"
-  import type * as SchemaAST from "effect/SchemaAST"
-
-  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
-    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
-      Schema.encodeSync(schema, options)(input, parseOptions)
-}
-
-import { encodeSync } from throwing
-
-export const OrchestrationEffectRequestV2 = Schema.Union([
-  Schema.Struct({
-    type: Schema.Literal("provider-runtime.continue"),
-    sourceRunId: RunId,
-  }),
-  Schema.Struct({
-    type: Schema.Literal("provider-session.detach"),
-    providerSessionId: ProviderSessionId,
-    detail: Schema.optional(Schema.String),
-    revokeMcpCredential: Schema.optional(Schema.Boolean),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("provider-turn.start"),
-    runId: RunId,
-  }),
-  Schema.Struct({
-    type: Schema.Literal("provider-turn.interrupt"),
-    providerSessionId: ProviderSessionId,
-    providerThreadId: ProviderThreadId,
-    providerTurnId: ProviderTurnId,
-    subagent: Schema.optional(Schema.Struct({ id: NodeId, nativeTaskId: Schema.String })),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("provider-turn.steer"),
-    providerSessionId: ProviderSessionId,
-    providerThreadId: ProviderThreadId,
-    providerTurnId: ProviderTurnId,
-    messageId: MessageId,
-  }),
-  Schema.Struct({
-    type: Schema.Literal("provider-turn.restart"),
-    providerSessionId: ProviderSessionId,
-    providerThreadId: ProviderThreadId,
-    providerTurnId: ProviderTurnId,
-    interruptedAttemptId: RunAttemptId,
-    runId: RunId,
-    sessionTransition: Schema.optional(
-      Schema.Union([
-        Schema.Struct({
-          type: Schema.Literal("replace"),
-          replacementProviderSessionId: ProviderSessionId,
-        }),
-        Schema.Struct({ type: Schema.Literal("detach") }),
-      ]),
-    ),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("runtime-request.respond"),
-    providerSessionId: ProviderSessionId,
-    requestId: RuntimeRequestId,
-    decision: Schema.optional(ProviderApprovalDecision),
-    feedback: Schema.optional(Schema.String),
-    answers: Schema.optional(ProviderUserInputAnswers),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("provider-thread.rollback"),
-    restoreFiles: Schema.optional(Schema.Boolean),
-    providerThreadId: ProviderThreadId,
-    checkpointId: CheckpointId,
-    scopeId: CheckpointScopeId,
-  }),
-  Schema.Struct({
-    type: Schema.Literal("checkpoint.capture"),
-    runId: RunId,
-    scopeId: CheckpointScopeId,
-  }),
-  Schema.Struct({
-    type: Schema.Literal("scheduled-tasks.cleanup"),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("terminal.cleanup"),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("preview.cleanup"),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("attachment.cleanup"),
-    attachmentIds: Schema.Array(Schema.String),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("thread-title.generate"),
-    kind: Schema.Union([
-      Schema.Struct({ type: Schema.Literal("initial"), messageId: MessageId }),
-      Schema.Struct({ type: Schema.Literal("regenerate") }),
-    ]),
-  }),
-  Schema.Struct({
-    type: Schema.Literal("delegated-tasks.stop"),
-    reason: Schema.optional(Schema.String),
-  }),
-])
-export type OrchestrationEffectRequestV2 = typeof OrchestrationEffectRequestV2.Type
+export { OrchestrationEffectRequestV2 } from "./EffectRequest.vibe"
+import { OrchestrationEffectRequestV2 } from "./EffectRequest.vibe"
 
 export const REPLAY_SAFE_EFFECT_TYPES_AFTER_PROCESS_LOSS = [
   "provider-runtime.continue",
@@ -273,7 +166,6 @@ type EffectRow = {
   readonly last_error: string | null
 }
 
-const encodeRequest = encodeSync(Schema.fromJsonString(OrchestrationEffectRequestV2))
 const decodeRequest = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationEffectRequestV2),
 )
@@ -296,10 +188,38 @@ const rowToEffect = (row: EffectRow) =>
     lastError: row.last_error,
   }))
 
+/**
+ * The states outbox.onto's lifecycle lets `action` move an entry out of, and
+ * the one state it moves it to. The outbox's SQL changes status only through
+ * these, so a move the declaration lacks is never written.
+ */
+function declaredMove(action: OrchestrationEffectStatusAction) {
+  const from = OrchestrationEffectStatusStates.filter((state) =>
+    (OrchestrationEffectStatusMoves(state)[action] ?? []).length > 0
+  )
+  const targets = [...new Set(
+    (["new", ...OrchestrationEffectStatusStates] as const).flatMap((state) =>
+      OrchestrationEffectStatusMoves(state)[action] ?? []
+    ),
+  )]
+  const [to] = targets
+  return to !== undefined && targets.length === 1
+    ? Effect.succeed({ from, to })
+    : Effect.die(`outbox.onto declares ${targets.length} target states for ${action}; the outbox needs one.`)
+}
+
 export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = Layer.effect(
   EffectOutboxV2,
   Effect.gen(function*() {
     const sql = yield* SqlClient.SqlClient
+    const enqueueMove = yield* declaredMove("EnqueueEffect")
+    const claimMove = yield* declaredMove("ClaimEffect")
+    const succeedMove = yield* declaredMove("SucceedEffect")
+    const retryMove = yield* declaredMove("RetryEffect")
+    const failMove = yield* declaredMove("FailEffect")
+    const cancelMove = yield* declaredMove("CancelUnsettledEffects")
+    const requeueAfterLossMove = yield* declaredMove("RequeueAfterProcessLoss")
+    const cancelAfterLossMove = yield* declaredMove("CancelAfterProcessLoss")
     const available = yield* Queue.dropping<void>(64)
     const cancellationSignals = new Map<string, Deferred.Deferred<void>>()
     const settledSignals = new Map<string, Deferred.Deferred<void>>()
@@ -329,7 +249,7 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
             ? sql`1 = 1`
             : sql`candidate.available_at <= ${availableBefore}`
         }
-        AND candidate.status = 'pending'
+        AND candidate.status IN ${sql.in(claimMove.from)}
         AND NOT EXISTS (
           SELECT 1
           FROM orchestration_v2_effect_outbox AS active
@@ -380,33 +300,22 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
             const nowIso = DateTime.formatIso(now)
             try Effect.forEach(
               effects,
-              (effect) => Effect.flatten(Effect.orDie(Effect.try({ try: () => sql`
-              INSERT INTO orchestration_v2_effect_outbox (
-                effect_id,
-                command_id,
-                thread_id,
-                effect_type,
-                payload_json,
-                status,
-                attempt_count,
-                available_at,
-                created_at,
-                updated_at
-              )
-              VALUES (
-                ${effect.id},
-                ${effect.commandId},
-                ${effect.threadId},
-                ${effect.request.type},
-                ${encodeRequest(effect.request)},
-                'pending',
-                0,
-                ${DateTime.formatIso(effect.availableAt ?? now)},
-                ${nowIso},
-                ${nowIso}
-              )
-              ON CONFLICT(effect_id) DO NOTHING
-            `, catch: (e) => e }))),
+              (effect) =>
+                insertOrchestrationEffectIfAbsent(sql, {
+                  id: effect.id,
+                  commandId: effect.commandId,
+                  threadId: effect.threadId,
+                  request: effect.request,
+                  status: enqueueMove.to,
+                  attemptCount: 0,
+                  availableAt: DateTime.formatIso(effect.availableAt ?? now),
+                  leaseOwner: null,
+                  leaseExpiresAt: null,
+                  createdAt: nowIso,
+                  updatedAt: nowIso,
+                  completedAt: null,
+                  lastError: null,
+                }),
               { concurrency: 1, discard: true },
             )
             // EventSink owns the corresponding post-commit notification.
@@ -451,14 +360,14 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
           const rows = yield* sql<{ readonly effect_id: string }>`
             UPDATE orchestration_v2_effect_outbox
             SET
-              status = 'cancelled',
+              status = ${cancelMove.to},
               lease_owner = NULL,
               lease_expires_at = NULL,
               completed_at = ${now},
               updated_at = ${now},
               last_error = ${reason}
             WHERE thread_id = ${threadId}
-              AND status IN ('pending', 'running')
+              AND status IN ${sql.in(cancelMove.from)}
               AND effect_type IN ${sql.in(effectTypes)}
             RETURNING effect_id
           `
@@ -506,26 +415,26 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
         const cancelledRows = try sql<{ readonly effect_id: string }>`
           UPDATE orchestration_v2_effect_outbox
           SET
-            status = 'cancelled',
+            status = ${cancelAfterLossMove.to},
             lease_owner = NULL,
             lease_expires_at = NULL,
             completed_at = ${now},
             updated_at = ${now},
             last_error = 'Cancelled because the server process ended before the effect completed.'
-          WHERE status IN ('pending', 'running')
+          WHERE status IN ${sql.in(cancelAfterLossMove.from)}
             AND effect_type IN ${sql.in(PROCESS_BOUND_EFFECT_TYPES)}
           RETURNING effect_id
         `
         const requeuedRows = try sql<{ readonly effect_id: string }>`
           UPDATE orchestration_v2_effect_outbox
           SET
-            status = 'pending',
+            status = ${requeueAfterLossMove.to},
             lease_owner = NULL,
             lease_expires_at = NULL,
             available_at = ${now},
             updated_at = ${now},
             last_error = 'Requeued after the previous server process ended.'
-          WHERE status = 'running'
+          WHERE status IN ${sql.in(requeueAfterLossMove.from)}
             AND effect_type IN ${sql.in(REPLAY_SAFE_EFFECT_TYPES_AFTER_PROCESS_LOSS)}
           RETURNING effect_id
         `
@@ -548,7 +457,7 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
           const claimStatement = sql<EffectRow>`
             UPDATE orchestration_v2_effect_outbox
             SET
-              status = 'running',
+              status = ${claimMove.to},
               attempt_count = attempt_count + 1,
               lease_owner = ${workerId},
               lease_expires_at = ${leaseExpiresAt},
@@ -606,14 +515,14 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
           const rows = yield* sql<{ readonly effect_id: string }>`
             UPDATE orchestration_v2_effect_outbox
             SET
-              status = 'succeeded',
+              status = ${succeedMove.to},
               lease_owner = NULL,
               lease_expires_at = NULL,
               completed_at = ${now},
               updated_at = ${now},
               last_error = NULL
             WHERE effect_id = ${effectId}
-              AND status = 'running'
+              AND status IN ${sql.in(succeedMove.from)}
               AND lease_owner = ${workerId}
             RETURNING effect_id
           `
@@ -641,14 +550,14 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
           const rows = yield* sql<{ readonly effect_id: string }>`
             UPDATE orchestration_v2_effect_outbox
             SET
-              status = 'pending',
+              status = ${retryMove.to},
               available_at = ${availableAt},
               lease_owner = NULL,
               lease_expires_at = NULL,
               updated_at = ${nowIso},
               last_error = ${error}
             WHERE effect_id = ${effectId}
-              AND status = 'running'
+              AND status IN ${sql.in(retryMove.from)}
               AND lease_owner = ${workerId}
             RETURNING effect_id
           `
@@ -671,14 +580,14 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
           const rows = yield* sql<{ readonly effect_id: string }>`
             UPDATE orchestration_v2_effect_outbox
             SET
-              status = 'failed',
+              status = ${failMove.to},
               lease_owner = NULL,
               lease_expires_at = NULL,
               completed_at = ${now},
               updated_at = ${now},
               last_error = ${error}
             WHERE effect_id = ${effectId}
-              AND status = 'running'
+              AND status IN ${sql.in(failMove.from)}
               AND lease_owner = ${workerId}
             RETURNING effect_id
           `
