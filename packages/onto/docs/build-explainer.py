@@ -478,8 +478,8 @@ add(f"""<!doctype html>
 
 <h3>Providers</h3>
 <p>Codex, Claude, OpenCode and seven more agents each send the server a stream of events. <code>translate</code> says, once, what each event does to the ontology. <code>provider</code> says which events each agent sends.</p>
-{code(shorten(block(src("apps/server/src/provider/providers.onto"), "translate ")[1], 9, what="event lines"), "apps/server/src/provider/providers.onto", wrap=True)}
-{code(block(src("apps/server/src/provider/providers.onto"), "provider Codex")[1], "apps/server/src/provider/providers.onto", wrap=True)}
+{code(shorten(block(src("packages/provider-core/src/server/providers.onto"), "translate ")[1], 9, what="event lines"), "packages/provider-core/src/server/providers.onto", wrap=True)}
+{code(block(src("packages/provider-core/src/server/providers.onto"), "provider Codex")[1], "packages/provider-core/src/server/providers.onto", wrap=True)}
 <p>What it replaced in the session manager:</p>
 {code(changed("evidence/areas/providers.diff.txt", 22), "ProviderSessionManager.vibe, the changed lines", plain=True, wrap=True)}
 
