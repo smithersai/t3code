@@ -1,18 +1,18 @@
-import * as NodeFS from "node:fs";
-
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { lower, Onto } from "@t3tools/onto";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 
 import * as Ontology from "./t3code.onto.vibe";
 
-const read = (name: string) => NodeFS.readFileSync(new URL(name, import.meta.url), "utf8");
-
 it.effect("t3code.onto.vibe is exactly what t3code.onto lowers to", () =>
   Effect.gen(function* () {
-    const lowered = yield* lower(read("./t3code.onto"));
-    assert.strictEqual(lowered.code, read("./t3code.onto.vibe"));
-  }),
+    const fs = yield* FileSystem.FileSystem;
+    const source = yield* fs.readFileString(`${import.meta.dirname}/t3code.onto`);
+    const lowered = yield* lower(source);
+    assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/t3code.onto.vibe`));
+  }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it("the lowered ontology says what a user may do to a pending request", () => {
