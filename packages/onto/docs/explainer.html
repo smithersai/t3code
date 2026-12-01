@@ -386,7 +386,7 @@ src/orchestration-v2/<span class="t">RuntimeRequestService</span>.vibe(86,25): e
   <span class="t">Add</span> an arm for each case that <span class="k">is</span> left, or a default arm.</code></pre></figure>
 
 <h3>2. Add a state to a run</h3>
-<p><b>Before:</b> add the word to the contract, then read 96 lines of <code>Orchestrator.vibe</code> that compare a run's status to a string, and decide for each whether it needs the new state. The compiler stayed silent.</p>
+<p><b>Before:</b> add the word to the contract, then read the 96 lines of <code>Orchestrator.vibe</code> that name a run status as a string, and decide for each whether it needs the new one. The compiler stayed silent.</p>
 <p><b>Now:</b> add the word to one line. The ontology compiler will not accept a state nothing reaches.</p>
 <figure class="code"><div class="label">first try</div><pre class="wrap"><code><span class="o">$ diff</span>
 @@ -437,7 +437,7 @@
