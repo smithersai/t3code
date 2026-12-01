@@ -1,0 +1,72 @@
+// Says one object, action or lifecycle of an ontology in sentences. This is
+// what `onto explain <Name>` prints, and what an agent reads before it acts.
+
+import type { ActionDescription, Description, LifecycleDescription, ObjectDescription } from "../compiler/Model.vibe"
+
+function sentenceList(values: ReadonlyArray<string>): string {
+  if (values.length === 0) return "nothing"
+  if (values.length === 1) return values[0] ?? ""
+  return `${values.slice(0, -1).join(", ")} and ${values.at(-1) ?? ""}`
+}
+
+function explainObject(object: ObjectDescription, description: Description): string {
+  const lines = [
+    `${object.name} is an object. Its key is \`${object.key}\`.${object.backing === null ? "" : ` It is backed by ${object.backing}.`}`,
+    `Properties: ${sentenceList(object.properties.map((property) => `${property.name}${property.optional ? "?" : ""}`))}.`,
+  ]
+  for (const shape of object.shapes) lines.push(`It is ${shape}.`)
+  for (const link of description.links) {
+    if (link.from === object.name) lines.push(`${link.fromCardinality === "many" ? "Many" : "One"} ${link.from} ${link.forward.reads} one ${link.to} (via ${link.via}).`)
+    if (link.to === object.name) lines.push(`One ${link.to} ${link.reverse.reads} ${link.fromCardinality === "many" ? "many" : "one"} ${link.from}.`)
+  }
+  for (const lifecycle of description.lifecycles.filter((candidate) => candidate.object === object.name)) {
+    lines.push(`Lifecycle ${lifecycle.name} tracks \`${lifecycle.property}\`: ${lifecycle.states.join(", ")}. It starts ${sentenceList(lifecycle.initial)} and ends ${sentenceList(lifecycle.terminal)}.`)
+  }
+  if (object.actions.length > 0) lines.push(`Actions: ${sentenceList(object.actions)}.`)
+  if (object.derived.length > 0) lines.push(`Derived: ${sentenceList(object.derived)}.`)
+  return lines.join("\n")
+}
+
+function explainAction(action: ActionDescription, description: Description): string {
+  const moves = description.lifecycles.flatMap((lifecycle) => lifecycle.transitions).filter((move) => move.action === action.name)
+  const lines = [
+    `${action.name} is an action on ${action.object}. ${sentenceList(action.actors)} may run it.${action.command === null ? "" : ` Its command is "${action.command}".`}`,
+    action.creates ? `It creates the ${action.object}.` : `It is valid while ${action.object} is ${sentenceList(action.validIn)}.`,
+  ]
+  for (const move of moves) {
+    lines.push(move.from === move.to
+      ? `In ${move.from} it leaves the state alone.`
+      : `It moves ${move.from} to ${move.to}${move.condition === null ? "" : ` when ${move.condition}`}.`)
+  }
+  if (action.inputs.length > 0) lines.push(`Inputs: ${sentenceList(action.inputs.map((input) => `${input.name}${input.optional ? "?" : ""}: ${input.type}`))}.`)
+  for (const refusal of action.refusals) lines.push(`It is refused with ${refusal.cause} when ${refusal.when}.`)
+  if (action.sets.length > 0) lines.push(`It sets ${sentenceList(action.sets)}.`)
+  if (action.emits.length > 0) lines.push(`It emits ${sentenceList(action.emits)}.`)
+  return lines.join("\n")
+}
+
+function explainLifecycle(lifecycle: LifecycleDescription): string {
+  const lines = [`${lifecycle.name} is the lifecycle of ${lifecycle.object}.${lifecycle.property}. States: ${lifecycle.states.join(", ")}.`]
+  for (const move of lifecycle.transitions) {
+    lines.push(move.from === move.to
+      ? `${move.action} is valid in ${move.from} and leaves it there.`
+      : `${move.action} moves ${move.from} to ${move.to}${move.condition === null ? "" : ` when ${move.condition}`}.`)
+  }
+  return lines.join("\n")
+}
+
+/** One declaration in sentences, or a sentence naming what can be explained. */
+export function explain(description: Description, name: string): string {
+  const object = description.objects.find((candidate) => candidate.name === name)
+  if (object !== undefined) return explainObject(object, description)
+  const action = description.actions.find((candidate) => candidate.name === name)
+  if (action !== undefined) return explainAction(action, description)
+  const lifecycle = description.lifecycles.find((candidate) => candidate.name === name)
+  if (lifecycle !== undefined) return explainLifecycle(lifecycle)
+  const link = description.links.find((candidate) => candidate.name === name)
+  if (link !== undefined) return `${link.name} is a link. ${link.fromCardinality === "many" ? "Many" : "One"} ${link.from} ${link.forward.reads} one ${link.to}; one ${link.to} ${link.reverse.reads} ${link.fromCardinality === "many" ? "many" : "one"} ${link.from}. It is stored in ${link.from}.${link.via}.`
+  const derived = description.derived.find((candidate) => candidate.name === name)
+  if (derived !== undefined) return `${derived.name} is derived on ${derived.object}. It is a ${derived.type}: ${derived.expression}`
+  const known = [...description.objects, ...description.actions, ...description.lifecycles, ...description.links, ...description.derived].map((candidate) => candidate.name)
+  return `${name} is not declared. Declared: ${known.join(", ")}.`
+}

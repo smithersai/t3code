@@ -116,7 +116,6 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
   const creates = moves.every((move) => move.from === NEW)
   const subject = creates ? "undefined" : object
   const causes = [creates ? "AlreadyExists" : "Missing", ...(creates ? [] : ["InvalidState"]), ...action.refusals.map((refusal) => refusal.cause)]
-  const targets = [...new Set(moves.map((move) => move.to))]
   const validIn = [...new Set(moves.map((move) => move.from))]
   put(lines, action.line, `export type ${name}Cause = ${union(causes)}`)
   for (const input of action.inputs) put(lines, input.line, `type ${name}_input_${input.name} = { ${field(input)} }`)
@@ -150,7 +149,7 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
   put(
     lines,
     action.endLine,
-    `export function decide${name}(it: ${object} | undefined, input: ${name}Input): Onto.Decision<${quote(name)}, ${creates ? "undefined" : object}, ${creates ? "\"new\"" : lifecycle.name}, ${union(targets)}, ${name}Cause> { ${guard}; return ${refusals}${allowed} }`,
+    `export function decide${name}(it: ${object} | undefined, input: ${name}Input): Onto.Decision<${quote(name)}, ${creates ? "undefined" : object}, ${creates ? "\"new\"" : lifecycle.name}, ${lifecycle.name}, ${name}Cause> { ${guard}; return ${refusals}${allowed} }`,
   )
 }
 

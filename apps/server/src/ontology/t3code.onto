@@ -1,0 +1,687 @@
+// The ontology of T3 Code: what exists on the server, how the things relate,
+// what may change them, and when. Written in onto (packages/onto); the lowered
+// module is t3code.onto.vibe. Every object is backed by its contract type, so
+// a property or state that drifts from @t3tools/contracts fails to compile on
+// the line that names it.
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2Checkpoint,
+  OrchestrationV2CheckpointScope,
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2ExecutionNode,
+  OrchestrationV2ProviderSession,
+  OrchestrationV2ProviderThread,
+  OrchestrationV2ProviderTurn,
+  OrchestrationV2Run,
+  OrchestrationV2RunAttempt,
+  OrchestrationV2RuntimeRequest,
+  OrchestrationV2Subagent,
+  OrchestrationV2TurnItem,
+  Project as ProjectContract,
+  CheckpointId,
+  CheckpointScopeId,
+  MessageId,
+  NodeId,
+  ProjectId,
+  ProviderApprovalDecision,
+  ProviderInstanceId,
+  ProviderSessionId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunAttemptId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts"
+import type * as DateTime from "effect/DateTime"
+
+// --- shapes ------------------------------------------------------------------
+
+shape Started {
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+}
+
+shape InThread {
+  threadId: ThreadId
+}
+
+// --- objects -----------------------------------------------------------------
+
+object Project backed by ProjectContract {
+  key id: ProjectId
+  title: string
+  workspaceRoot: string
+}
+
+object Thread backed by OrchestrationV2AppThread {
+  key id: ThreadId
+  projectId: ProjectId
+  providerInstanceId: ProviderInstanceId
+  activeProviderThreadId: ProviderThreadId | null
+  title: string
+  archivedAt: DateTime.Utc | null
+  deletedAt: DateTime.Utc | null
+  settledOverride: "settled" | "active" | null
+}
+
+object Run backed by OrchestrationV2Run is Started, InThread {
+  key id: RunId
+  threadId: ThreadId
+  userMessageId: MessageId
+  activeAttemptId: RunAttemptId | null
+  checkpointId: CheckpointId | null
+  ordinal: number
+  status: "preparing" | "queued" | "starting" | "running" | "waiting" | "completed" | "interrupted" | "failed" | "cancelled" | "rolled_back"
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+}
+
+object RunAttempt backed by OrchestrationV2RunAttempt is Started {
+  key id: RunAttemptId
+  runId: RunId
+  providerThreadId: ProviderThreadId
+  reason: "initial" | "steering_restart" | "retry" | "provider_recovery"
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+}
+
+object ExecutionNode backed by OrchestrationV2ExecutionNode is Started, InThread {
+  key id: NodeId
+  threadId: ThreadId
+  runId: RunId | null
+  parentNodeId: NodeId | null
+  runtimeRequestId: RuntimeRequestId | null
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+}
+
+object Message backed by OrchestrationV2ConversationMessage is InThread {
+  key id: MessageId
+  threadId: ThreadId
+  runId: RunId | null
+  role: "user" | "assistant" | "system"
+  text: string
+}
+
+object TurnItem backed by OrchestrationV2TurnItem is InThread {
+  key id: TurnItemId
+  threadId: ThreadId
+  runId: RunId | null
+  nodeId: NodeId | null
+}
+
+object ProviderSession backed by OrchestrationV2ProviderSession {
+  key id: ProviderSessionId
+  providerInstanceId: ProviderInstanceId
+  status: "starting" | "ready" | "running" | "waiting" | "stopped" | "error"
+  lastError: string | null
+}
+
+object ProviderThread backed by OrchestrationV2ProviderThread {
+  key id: ProviderThreadId
+  providerSessionId: ProviderSessionId | null
+  appThreadId: ThreadId | null
+}
+
+object ProviderTurn backed by OrchestrationV2ProviderTurn is Started {
+  key id: ProviderTurnId
+  providerThreadId: ProviderThreadId
+  nodeId: NodeId
+  runAttemptId: RunAttemptId | null
+  status: "pending" | "running" | "completed" | "interrupted" | "failed" | "cancelled"
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+}
+
+object RuntimeRequest backed by OrchestrationV2RuntimeRequest {
+  key id: RuntimeRequestId
+  nodeId: NodeId
+  providerTurnId: ProviderTurnId | null
+  kind: "command" | "file-read" | "file-change" | "mcp-elicitation" | "permission" | "dynamic_tool_call" | "user_input" | "auth_refresh"
+  status: "pending" | "resolved" | "expired" | "cancelled"
+  resolvedAt: DateTime.Utc | null
+  decision?: ProviderApprovalDecision | undefined
+  feedback?: string | undefined
+}
+
+object CheckpointScope backed by OrchestrationV2CheckpointScope is InThread {
+  key id: CheckpointScopeId
+  threadId: ThreadId
+  runId: RunId | null
+}
+
+object Checkpoint backed by OrchestrationV2Checkpoint is InThread {
+  key id: CheckpointId
+  threadId: ThreadId
+  scopeId: CheckpointScopeId
+  runId: RunId | null
+  status: "ready" | "missing" | "error" | "stale"
+}
+
+object Subagent backed by OrchestrationV2Subagent is InThread {
+  key id: NodeId
+  threadId: ThreadId
+  childThreadId: ThreadId | null
+  status: "idle" | "pending" | "running" | "waiting" | "completed" | "failed" | "cancelled" | "interrupted"
+}
+
+// --- links -------------------------------------------------------------------
+
+link ThreadProject {
+  from Thread many
+  to Project one
+  via projectId
+  forward project "belongs to"
+  reverse threads "holds"
+}
+
+link RunThread {
+  from Run many
+  to Thread one
+  via threadId
+  forward thread "runs in"
+  reverse runs "has"
+}
+
+link RunMessage {
+  from Run one
+  to Message one
+  via userMessageId
+  forward userMessage "answers"
+  reverse run "starts"
+}
+
+link AttemptRun {
+  from RunAttempt many
+  to Run one
+  via runId
+  forward run "tries"
+  reverse attempts "is tried by"
+}
+
+link NodeRun {
+  from ExecutionNode many
+  to Run one
+  via runId
+  forward run "is a step of"
+  reverse nodes "is made of"
+}
+
+link NodeParent {
+  from ExecutionNode many
+  to ExecutionNode one
+  via parentNodeId
+  forward parent "is under"
+  reverse children "contains"
+}
+
+link MessageThread {
+  from Message many
+  to Thread one
+  via threadId
+  forward thread "is said in"
+  reverse messages "contains"
+}
+
+link TurnItemRun {
+  from TurnItem many
+  to Run one
+  via runId
+  forward run "is shown in"
+  reverse turnItems "shows"
+}
+
+link ProviderThreadSession {
+  from ProviderThread many
+  to ProviderSession one
+  via providerSessionId
+  forward session "is loaded in"
+  reverse providerThreads "loads"
+}
+
+link ProviderThreadThread {
+  from ProviderThread many
+  to Thread one
+  via appThreadId
+  forward appThread "is the provider's side of"
+  reverse providerThreads "is carried by"
+}
+
+link ProviderTurnThread {
+  from ProviderTurn many
+  to ProviderThread one
+  via providerThreadId
+  forward providerThread "happens on"
+  reverse turns "has"
+}
+
+link ProviderTurnAttempt {
+  from ProviderTurn many
+  to RunAttempt one
+  via runAttemptId
+  forward attempt "carries out"
+  reverse providerTurns "is carried out by"
+}
+
+link RequestNode {
+  from RuntimeRequest one
+  to ExecutionNode one
+  via nodeId
+  forward node "blocks"
+  reverse request "waits on"
+}
+
+link RequestTurn {
+  from RuntimeRequest many
+  to ProviderTurn one
+  via providerTurnId
+  forward providerTurn "was asked during"
+  reverse requests "asked"
+}
+
+link CheckpointScopeOf {
+  from Checkpoint many
+  to CheckpointScope one
+  via scopeId
+  forward scope "is captured in"
+  reverse checkpoints "captures"
+}
+
+link CheckpointRun {
+  from Checkpoint many
+  to Run one
+  via runId
+  forward run "saves the files after"
+  reverse checkpoints "is saved by"
+}
+
+link SubagentThread {
+  from Subagent many
+  to Thread one
+  via threadId
+  forward parentThread "was delegated by"
+  reverse subagents "delegates to"
+}
+
+link SubagentChildThread {
+  from Subagent one
+  to Thread one
+  via childThreadId
+  forward childThread "works in"
+  reverse delegatedTask "is the work of"
+}
+
+// --- runtime requests: approvals and questions ---------------------------------
+
+lifecycle RuntimeRequestStatus of RuntimeRequest.status {
+  states pending, resolved, expired, cancelled
+  initial pending
+  terminal resolved, expired, cancelled
+  new -> pending by OpenRuntimeRequest
+  pending -> resolved by RespondToRuntimeRequest when "the user answers or decides"
+  pending -> resolved by DismissUserInput when "the user dismisses a question the provider let go of"
+  pending -> cancelled by CancelRuntimeRequest
+  pending -> expired by ExpireRuntimeRequest
+  stay resolved by DeliverRuntimeRequestResponse
+}
+
+action OpenRuntimeRequest on RuntimeRequest {
+  by provider
+  emits "runtime-request.updated"
+}
+
+action RespondToRuntimeRequest on RuntimeRequest {
+  by user
+  command "runtime-request.respond"
+  input requestId: RuntimeRequestId
+  input decision?: ProviderApprovalDecision | undefined
+  input feedback?: string | undefined
+  missing says `Runtime request ${input.requestId} was not found.`
+  invalid says `Runtime request ${input.requestId} is ${it.status}.`
+  refuse NotResumable when it.responseCapability.type === "not_resumable" says it.responseCapability.reason
+  refuse FeedbackNotAllowed when input.feedback !== undefined && (it.responseCapability.type !== "live" || !it.responseCapability.supportsFeedback || it.kind === "user_input" || input.decision !== "decline" || !input.feedback.trim()) says "Feedback requires a live approval that supports it and a decline decision."
+  sets status, resolvedAt, decision, feedback
+  emits "runtime-request.updated", "node.updated", "turn-item.updated"
+}
+
+action DismissUserInput on RuntimeRequest {
+  by user
+  command "thread.user-input.dismiss"
+  missing says "This question has already been answered."
+  invalid says "This question has already been answered."
+  refuse NeedsAnswer when it.kind !== "user_input" || it.responseCapability.type !== "message" says "This question needs an answer. Answer it or stop the turn."
+  sets status, resolvedAt, decision
+  emits "runtime-request.updated"
+}
+
+action CancelRuntimeRequest on RuntimeRequest {
+  by system
+  sets status
+  emits "runtime-request.updated"
+}
+
+action ExpireRuntimeRequest on RuntimeRequest {
+  by system
+  sets status
+  emits "runtime-request.updated"
+}
+
+action DeliverRuntimeRequestResponse on RuntimeRequest {
+  by system
+  input providerSessionId: ProviderSessionId
+  missing says "request-missing"
+  invalid says "request-not-ready"
+  refuse NotResumable when it.responseCapability.type !== "live" || it.responseCapability.providerSessionId !== input.providerSessionId says "request-not-resumable"
+}
+
+derive isAnswerable on RuntimeRequest: boolean = it.status === "pending" && it.responseCapability.type !== "not_resumable"
+derive answerRoute on RuntimeRequest: "provider" | "message" | "none" = it.responseCapability.type === "live" ? "provider" : it.responseCapability.type === "message" ? "message" : "none"
+
+// --- threads -------------------------------------------------------------------
+
+derive presence on Thread: "active" | "archived" | "deleted" = it.deletedAt !== null ? "deleted" : it.archivedAt !== null ? "archived" : "active"
+
+lifecycle ThreadPresence of Thread.presence {
+  states active, archived, deleted
+  initial active
+  terminal deleted
+  new -> active by CreateThread
+  active -> archived by ArchiveThread
+  archived -> active by UnarchiveThread
+  active -> deleted by DeleteThread when "the thread was live"
+  archived -> deleted by DeleteThread when "the thread was archived"
+  stay active, archived by UpdateThread
+}
+
+action CreateThread on Thread {
+  by user, provider, system
+  command "thread.create"
+  emits "thread.created"
+}
+
+action ArchiveThread on Thread {
+  by user
+  command "thread.archive"
+  input threadId: ThreadId
+  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is already archived.`
+  sets archivedAt
+  emits "thread.archived"
+}
+
+action UnarchiveThread on Thread {
+  by user
+  command "thread.unarchive"
+  input threadId: ThreadId
+  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is not archived.`
+  sets archivedAt
+  emits "thread.unarchived"
+}
+
+action DeleteThread on Thread {
+  by user
+  command "thread.delete"
+  sets deletedAt
+  emits "thread.deleted"
+}
+
+action UpdateThread on Thread {
+  by user, system
+  input threadId: ThreadId
+  invalid says `Thread ${input.threadId} is deleted.`
+  sets title, settledOverride
+  emits "thread.metadata-updated"
+}
+
+// --- runs: one user message answered by a provider ---------------------------------
+
+lifecycle RunStatus of Run.status {
+  states preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back
+  initial preparing, queued
+  terminal interrupted, cancelled, rolled_back
+  new -> queued by DispatchMessage when "the message can start or wait its turn"
+  new -> preparing by DispatchMessage when "the workspace must be prepared first"
+  queued -> starting by StartQueuedRun when "the user sends it now"
+  queued -> starting by ReleaseQueuedRun when "the run ahead of it finished"
+  queued -> cancelled by CancelQueuedRun
+  stay queued by EditQueuedRun
+  stay preparing by ReportPreparedRunProgress
+  preparing -> starting by ReleasePreparedRun
+  preparing -> failed by FailPreparedRun
+  failed -> preparing by RetryPreparedRun
+  starting -> running by BeginRun
+  running -> waiting by AwaitRun
+  waiting -> running by ResumeRun
+  running -> completed by CompleteRun when "the provider finished"
+  waiting -> completed by CompleteRun when "the provider finished while waiting"
+  starting -> failed by FailRun when "the provider never started"
+  running -> failed by FailRun when "the provider failed"
+  preparing -> interrupted by InterruptRun when "stopped while preparing"
+  starting -> interrupted by InterruptRun when "stopped while starting"
+  running -> interrupted by InterruptRun when "stopped while running"
+  waiting -> interrupted by InterruptRun when "stopped while waiting"
+  completed -> rolled_back by RollBackRun
+}
+
+action DispatchMessage on Run {
+  by user, system
+  command "message.dispatch"
+  emits "message.updated", "run.created"
+}
+
+action StartQueuedRun on Run {
+  by user
+  command "queued-run.start"
+  sets status
+  emits "run.updated"
+}
+
+action ReleaseQueuedRun on Run {
+  by system
+  sets status
+  emits "run.updated"
+}
+
+action CancelQueuedRun on Run {
+  by user
+  command "queued-run.cancel"
+  input runId: RunId
+  missing says `Run ${input.runId} is not queued.`
+  invalid says `Run ${input.runId} is not queued.`
+  sets status, completedAt
+  emits "run.updated"
+}
+
+action EditQueuedRun on Run {
+  by user
+  command "queued-run.edit"
+  input runId: RunId
+  missing says `Run ${input.runId} is not queued.`
+  invalid says `Run ${input.runId} is not queued.`
+  emits "message.updated", "turn-item.updated"
+}
+
+action ReportPreparedRunProgress on Run {
+  by system
+  command "prepared-run.progress"
+  emits "turn-item.updated"
+}
+
+action ReleasePreparedRun on Run {
+  by system
+  command "prepared-run.release"
+  sets status
+  emits "run.updated"
+}
+
+action FailPreparedRun on Run {
+  by system
+  command "prepared-run.fail"
+  sets status, completedAt
+  emits "run.updated"
+}
+
+action RetryPreparedRun on Run {
+  by user
+  command "prepared-run.retry"
+  sets status
+  emits "run.updated"
+}
+
+action BeginRun on Run {
+  by provider
+  sets status, startedAt
+  emits "run.updated"
+}
+
+action AwaitRun on Run {
+  by provider
+  sets status
+  emits "run.updated"
+}
+
+action ResumeRun on Run {
+  by provider
+  sets status
+  emits "run.updated"
+}
+
+action CompleteRun on Run {
+  by provider
+  sets status, completedAt, checkpointId
+  emits "run.updated"
+}
+
+action FailRun on Run {
+  by provider, system
+  sets status, completedAt
+  emits "run.updated"
+}
+
+action InterruptRun on Run {
+  by user, system
+  command "run.interrupt"
+  sets status, completedAt
+  emits "run.updated"
+}
+
+action RollBackRun on Run {
+  by system
+  sets status
+  emits "run.updated"
+}
+
+derive isBlocking on Run: boolean = it.status === "preparing" || it.status === "starting" || it.status === "running" || it.status === "waiting"
+derive isQueued on Run: boolean = it.status === "queued"
+
+// --- provider sessions: one running provider process ------------------------------
+
+lifecycle ProviderSessionStatus of ProviderSession.status {
+  states starting, ready, running, waiting, stopped, error
+  initial starting
+  new -> starting by AttachProviderSession
+  starting -> ready by ReadyProviderSession
+  ready -> running by BeginProviderWork
+  running -> waiting by PauseProviderWork
+  waiting -> running by ContinueProviderWork
+  running -> ready by FinishProviderWork when "the turn ended"
+  waiting -> ready by FinishProviderWork when "the turn ended while waiting"
+  starting -> stopped by ReleaseProviderSession when "released before it was ready"
+  ready -> stopped by ReleaseProviderSession when "idle timeout or shutdown"
+  running -> stopped by ReleaseProviderSession when "shutdown during a turn"
+  waiting -> stopped by ReleaseProviderSession when "shutdown while waiting"
+  starting -> error by FailProviderSession when "it never started"
+  ready -> error by FailProviderSession when "runtime error while idle"
+  running -> error by FailProviderSession when "runtime error during a turn"
+  waiting -> error by FailProviderSession when "runtime error while waiting"
+  stopped -> starting by RestartProviderSession when "the thread is used again"
+  error -> starting by RestartProviderSession when "recovery"
+}
+
+action AttachProviderSession on ProviderSession {
+  by system
+  emits "provider-session.attached"
+}
+
+action ReadyProviderSession on ProviderSession {
+  by provider
+  sets status
+  emits "provider-session.updated"
+}
+
+action BeginProviderWork on ProviderSession {
+  by provider
+  sets status
+  emits "provider-session.updated"
+}
+
+action PauseProviderWork on ProviderSession {
+  by provider
+  sets status
+  emits "provider-session.updated"
+}
+
+action ContinueProviderWork on ProviderSession {
+  by provider
+  sets status
+  emits "provider-session.updated"
+}
+
+action FinishProviderWork on ProviderSession {
+  by provider
+  sets status
+  emits "provider-session.updated"
+}
+
+action ReleaseProviderSession on ProviderSession {
+  by user, system
+  command "provider-session.detach"
+  sets status
+  emits "provider-session.detached"
+}
+
+action FailProviderSession on ProviderSession {
+  by provider, system
+  sets status, lastError
+  emits "provider-session.updated"
+}
+
+action RestartProviderSession on ProviderSession {
+  by system
+  sets status, lastError
+  emits "provider-session.updated"
+}
+
+derive isLive on ProviderSession: boolean = it.status !== "stopped" && it.status !== "error"
+
+// --- checkpoints: saved workspace files a thread can go back to ---------------------
+
+lifecycle CheckpointStatus of Checkpoint.status {
+  states ready, missing, error, stale
+  initial ready, missing, error
+  terminal stale
+  new -> ready by CaptureCheckpoint
+  stay ready by RollBackToCheckpoint
+  ready -> stale by SupersedeCheckpoint
+}
+
+action CaptureCheckpoint on Checkpoint {
+  by system
+  emits "checkpoint.captured"
+}
+
+action RollBackToCheckpoint on Checkpoint {
+  by user
+  command "checkpoint.rollback"
+  input checkpointId: CheckpointId
+  missing says `Checkpoint ${input.checkpointId} cannot be restored.`
+  invalid says `Checkpoint ${input.checkpointId} cannot be restored.`
+  emits "thread.metadata-updated", "checkpoint.rollback-requested"
+}
+
+action SupersedeCheckpoint on Checkpoint {
+  by system
+  sets status
+  emits "checkpoint.captured"
+}

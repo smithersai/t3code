@@ -89,7 +89,7 @@ it.effect("lowers each form on the lines it occupied", effect () => {
     assert.strictEqual(lines[45], "function CloseTicket_missing(input: CloseTicketInput): string { return `Ticket ${input.reason} was not found.` }")
     assert.ok(lines[46]?.includes("return (it.note === \"locked\") ? Onto.refused(\"CloseTicket\", \"Locked\", \"The ticket is locked.\") : undefined"))
     assert.strictEqual(lines[47], "export type CloseTicketChanges = Pick<Ticket, \"status\">")
-    assert.ok(lines[49]?.includes("export function decideCloseTicket(it: Ticket | undefined, input: CloseTicketInput): Onto.Decision<\"CloseTicket\", Ticket, TicketStatus, \"closed\", CloseTicketCause>"))
+    assert.ok(lines[49]?.includes("export function decideCloseTicket(it: Ticket | undefined, input: CloseTicketInput): Onto.Decision<\"CloseTicket\", Ticket, TicketStatus, TicketStatus, CloseTicketCause>"))
     assert.strictEqual(lines[55], "export function isOpen(it: Ticket): boolean { return it.status === \"open\" }")
     assert.strictEqual(lines[57], "export const answer = 42")
     assert.ok(lines[58]?.startsWith("export const ontology: Onto.Description = {"))
