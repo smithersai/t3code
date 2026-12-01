@@ -1,0 +1,43 @@
+@@ -49,6 +49,7 @@
+ import * as CommandOutputHub from "./CommandOutputHub.vibe"
+ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator"
+ import * as ProviderEventIngestor from "./ProviderEventIngestor.vibe"
++import * as ProviderEventMoves from "../provider/ProviderEventMoves.vibe"
+ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
+ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.vibe"
+ import * as ProjectionStore from "./ProjectionStore.vibe"
+@@ -1887,6 +1888,7 @@
+ 
+       const startEventPump = (entry: LiveSessionEntry) => {
+         let stoppedByProvider = false
++        const moves = ProviderEventMoves.providerMoveMemory(entry.runtime.providerSession)
+         return entry.runtime.events.pipe(
+           Stream.runForEach((event) => {
+             if (shutdownSignal.received) return Effect.void
+@@ -1908,7 +1910,16 @@
+             ) {
+               stoppedByProvider = true
+             }
+-            return observeActivity(
++            const move = ProviderEventMoves.decideProviderEventMove(moves, event)
++            // The lifecycles are observed, not enforced: a move they refuse is logged and the event still flows.
++            const logMove = move === undefined || move._tag === "Unchanged"
++              ? Effect.void
++              : Effect.logDebug("orchestration-v2.provider-event.move", {
++                providerSessionId: entry.runtime.providerSessionId,
++                driver: entry.runtime.driver,
++                ...move,
++              })
++            return logMove.pipe(Effect.andThen(observeActivity(
+               entry.runtime.providerSessionId,
+               event.type === "turn.terminal"
+                 ? markIdle(
+@@ -1979,7 +1990,7 @@
+                   yield* releaseLiveOutput
+                 }),
+               ),
+-            )
++            )))
+           }),
+           Effect.exit,
+           Effect.flatMap((exit) =>

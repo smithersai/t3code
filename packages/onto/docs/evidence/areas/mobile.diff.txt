@@ -1,0 +1,47 @@
+new file mode 100644
+@@ -0,0 +1,19 @@
++import { assert, describe, it } from "@effect/vitest";
++import * as Ontology from "@t3tools/contracts/ontology";
++import * as Schema from "effect/Schema";
++
++import { awaitsUserResponse } from "./runtime-request-response.vibe";
++
++describe("awaitsUserResponse", () => {
++  // The class of input: a request in every state the ontology declares. The
++  // shell's pending request is the one the user may still answer, which the
++  // hand-written selector called `status === "pending"`.
++  it.prop(
++    "awaits a response exactly in the state the hand-written selector picked",
++    { status: Schema.Literals(Ontology.RuntimeRequestStatusStates) },
++    ({ status }) => {
++      assert.strictEqual(awaitsUserResponse({ status }), status === "pending");
++    },
++    { arbitrary: { seed: 20261201, runs: 200 } },
++  );
++});
+new file mode 100644
+@@ -0,0 +1,7 @@
++import { isAvailable } from "@t3tools/client-runtime/ontology/actions"
++import * as Ontology from "@t3tools/contracts/ontology"
++
++/** Whether the user may still answer the request, by the lifecycle the server decides with. */
++export function awaitsUserResponse(request: Pick<Ontology.RuntimeRequest, "status">): boolean {
++  return isAvailable(Ontology.ontology, "RespondToRuntimeRequest", request.status, "user").available
++}
+@@ -24,6 +24,7 @@
+ } from "./pending-thread-creation.vibe"
+ import { useRemoteEnvironmentRuntime, useSavedRemoteConnection } from "./use-remote-environment-registry.vibe"
+ import { useThreadOutboxMessages } from "./use-thread-outbox.vibe"
++import { awaitsUserResponse } from "./runtime-request-response.vibe"
+ type ThreadSelectionRouteParams = {
+   readonly environmentId?: string | string[]
+   readonly threadId?: string | string[]
+@@ -54,7 +55,7 @@
+   const thread = projection.thread
+   const latestRun = deriveLatestThreadRun(projection)
+   const runtime = deriveThreadRuntime(projection)
+-  const pendingRequest = projection.runtimeRequests.find((request) => request.status === "pending") ?? null
++  const pendingRequest = projection.runtimeRequests.find(awaitsUserResponse) ?? null
+   return presentThreadShell(environmentId, {
+     id: thread.id,
+     projectId: thread.projectId,

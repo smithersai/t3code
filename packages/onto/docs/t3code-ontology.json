@@ -219,8 +219,32 @@
           "key": false
         },
         {
+          "name": "providerInstanceId",
+          "type": "ProviderInstanceId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "modelSelection",
+          "type": "ModelSelection",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "providerThreadId",
+          "type": "ProviderThreadId | null",
+          "optional": false,
+          "key": false
+        },
+        {
           "name": "userMessageId",
           "type": "MessageId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "rootNodeId",
+          "type": "NodeId | null",
           "optional": false,
           "key": false
         },
@@ -228,6 +252,30 @@
           "name": "activeAttemptId",
           "type": "RunAttemptId | null",
           "optional": false,
+          "key": false
+        },
+        {
+          "name": "contextHandoffId",
+          "type": "ContextHandoffId | null",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "delegatedTaskId",
+          "type": "NodeId | undefined",
+          "optional": true,
+          "key": false
+        },
+        {
+          "name": "workStartedAt",
+          "type": "DateTime.Utc | undefined",
+          "optional": true,
+          "key": false
+        },
+        {
+          "name": "delegatedCompletion",
+          "type": "OrchestrationV2DelegatedCompletionCohort | undefined",
+          "optional": true,
           "key": false
         },
         {
@@ -286,6 +334,11 @@
         "RecordLinkRequest",
         "ReleaseQueuedRun",
         "CancelQueuedRun",
+        "HoldQueuedRun",
+        "UnholdQueuedRun",
+        "PositionQueuedRun",
+        "RecordDelegatedCompletion",
+        "AttachDelegatedTask",
         "EditQueuedRun",
         "ReportPreparedRunProgress",
         "ReleasePreparedRun",
@@ -2224,6 +2277,144 @@
           "from": "preparing",
           "to": "preparing",
           "action": "ReportPreparedRunProgress",
+          "condition": null
+        },
+        {
+          "from": "queued",
+          "to": "queued",
+          "action": "HoldQueuedRun",
+          "condition": null
+        },
+        {
+          "from": "queued",
+          "to": "queued",
+          "action": "UnholdQueuedRun",
+          "condition": null
+        },
+        {
+          "from": "queued",
+          "to": "queued",
+          "action": "PositionQueuedRun",
+          "condition": null
+        },
+        {
+          "from": "preparing",
+          "to": "preparing",
+          "action": "RecordDelegatedCompletion",
+          "condition": null
+        },
+        {
+          "from": "queued",
+          "to": "queued",
+          "action": "RecordDelegatedCompletion",
+          "condition": null
+        },
+        {
+          "from": "starting",
+          "to": "starting",
+          "action": "RecordDelegatedCompletion",
+          "condition": null
+        },
+        {
+          "from": "running",
+          "to": "running",
+          "action": "RecordDelegatedCompletion",
+          "condition": null
+        },
+        {
+          "from": "waiting",
+          "to": "waiting",
+          "action": "RecordDelegatedCompletion",
+          "condition": null
+        },
+        {
+          "from": "completed",
+          "to": "completed",
+          "action": "RecordDelegatedCompletion",
+          "condition": null
+        },
+        {
+          "from": "interrupted",
+          "to": "interrupted",
+          "action": "RecordDelegatedCompletion",
+          "condition": null
+        },
+        {
+          "from": "failed",
+          "to": "failed",
+          "action": "RecordDelegatedCompletion",
+          "condition": null
+        },
+        {
+          "from": "cancelled",
+          "to": "cancelled",
+          "action": "RecordDelegatedCompletion",
+          "condition": null
+        },
+        {
+          "from": "rolled_back",
+          "to": "rolled_back",
+          "action": "RecordDelegatedCompletion",
+          "condition": null
+        },
+        {
+          "from": "preparing",
+          "to": "preparing",
+          "action": "AttachDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "queued",
+          "to": "queued",
+          "action": "AttachDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "starting",
+          "to": "starting",
+          "action": "AttachDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "running",
+          "to": "running",
+          "action": "AttachDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "waiting",
+          "to": "waiting",
+          "action": "AttachDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "completed",
+          "to": "completed",
+          "action": "AttachDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "interrupted",
+          "to": "interrupted",
+          "action": "AttachDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "failed",
+          "to": "failed",
+          "action": "AttachDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "cancelled",
+          "to": "cancelled",
+          "action": "AttachDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "rolled_back",
+          "to": "rolled_back",
+          "action": "AttachDelegatedTask",
           "condition": null
         }
       ]
@@ -4455,7 +4646,13 @@
       ],
       "refusals": [],
       "sets": [
-        "status"
+        "status",
+        "providerThreadId",
+        "ordinal",
+        "queuePosition",
+        "startedAt",
+        "contextHandoffId",
+        "workStartedAt"
       ],
       "emits": [
         "run.updated"
@@ -4466,7 +4663,8 @@
       "name": "CancelQueuedRun",
       "object": "Run",
       "actors": [
-        "user"
+        "user",
+        "system"
       ],
       "command": "queued-run.cancel",
       "creates": false,
@@ -4491,6 +4689,129 @@
         "run.updated"
       ],
       "builds": "emitCancelQueuedRun"
+    },
+    {
+      "name": "HoldQueuedRun",
+      "object": "Run",
+      "actors": [
+        "system"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "queued"
+      ],
+      "refusals": [],
+      "sets": [
+        "queueHeld"
+      ],
+      "emits": [
+        "run.updated"
+      ],
+      "builds": "emitHoldQueuedRun"
+    },
+    {
+      "name": "UnholdQueuedRun",
+      "object": "Run",
+      "actors": [
+        "system"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "queued"
+      ],
+      "refusals": [],
+      "sets": [
+        "queueHeld"
+      ],
+      "emits": [
+        "run.updated"
+      ],
+      "builds": "emitUnholdQueuedRun"
+    },
+    {
+      "name": "PositionQueuedRun",
+      "object": "Run",
+      "actors": [
+        "system"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "queued"
+      ],
+      "refusals": [],
+      "sets": [
+        "queuePosition"
+      ],
+      "emits": [
+        "run.updated"
+      ],
+      "builds": "emitPositionQueuedRun"
+    },
+    {
+      "name": "RecordDelegatedCompletion",
+      "object": "Run",
+      "actors": [
+        "system"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "preparing",
+        "queued",
+        "starting",
+        "running",
+        "waiting",
+        "completed",
+        "interrupted",
+        "failed",
+        "cancelled",
+        "rolled_back"
+      ],
+      "refusals": [],
+      "sets": [
+        "delegatedCompletion"
+      ],
+      "emits": [
+        "run.updated"
+      ],
+      "builds": "emitRecordDelegatedCompletion"
+    },
+    {
+      "name": "AttachDelegatedTask",
+      "object": "Run",
+      "actors": [
+        "system"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "preparing",
+        "queued",
+        "starting",
+        "running",
+        "waiting",
+        "completed",
+        "interrupted",
+        "failed",
+        "cancelled",
+        "rolled_back"
+      ],
+      "refusals": [],
+      "sets": [
+        "delegatedTaskId"
+      ],
+      "emits": [
+        "run.updated"
+      ],
+      "builds": "emitAttachDelegatedTask"
     },
     {
       "name": "EditQueuedRun",
@@ -4742,7 +5063,8 @@
       "refusals": [],
       "sets": [
         "status",
-        "completedAt"
+        "completedAt",
+        "queuePosition"
       ],
       "emits": [
         "run.updated"
@@ -4838,7 +5160,13 @@
       "refusals": [],
       "sets": [
         "status",
-        "activeAttemptId"
+        "providerInstanceId",
+        "modelSelection",
+        "providerThreadId",
+        "userMessageId",
+        "rootNodeId",
+        "activeAttemptId",
+        "contextHandoffId"
       ],
       "emits": [
         "run.updated"
