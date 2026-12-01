@@ -5,6 +5,7 @@
 
 import type { ActionDescription, Description, Diagnostic } from "../../compiler/Model.vibe"
 import type { EventMap, EventRule, ProviderDeclaration, ProviderForms } from "./Model.vibe"
+import { checkStoring } from "./Normalize.vibe"
 
 /** Ontologies the provider forms read, by the import alias the `.onto` file gives their lowered module. */
 export type Uses = { readonly [alias: string]: Description }
@@ -82,6 +83,7 @@ function checkSent(map: EventMap, providers: ReadonlyArray<ProviderDeclaration>,
 /** Runs every provider-form rule. `uses` holds the ontologies the forms read. */
 export function checkProviderForms(forms: ProviderForms, uses: Uses, diagnostics: Array<Diagnostic>): void {
   for (const map of forms.events) {
+    checkStoring(map, diagnostics)
     const used = uses[map.uses]
     if (used === undefined) {
       diagnostics.push({ line: map.line, message: `translate ${map.name} reads \`${map.uses}\`, which is not a known ontology. Import its lowered module: \`import * as ${map.uses} from "./name.onto.vibe"\`. Known: ${list(Object.keys(uses))}.` })

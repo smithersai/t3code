@@ -1,0 +1,122 @@
+import { assert, it } from "@effect/vitest"
+import * as Schema from "effect/Schema"
+import { describe } from "../../compiler/Describe.vibe"
+import { analyze, lower } from "../../compiler/Lower.vibe"
+import type { Description } from "../../compiler/Model.vibe"
+import { splitClauses } from "./Normalize.vibe"
+
+const CORE = `object Note backed by NoteRow {
+  key id: string
+  status: "a"
+}
+
+action NoteFromProvider on Note {
+  by provider
+}
+
+lifecycle NoteStatus of Note.status {
+  states a
+  initial a
+  new -> a by NoteFromProvider
+}
+`
+
+function core(): Description {
+  return describe(analyze(CORE).ontology)
+}
+
+const STORING = `import * as Core from "./core.onto.vibe"
+import type { AdapterEvent } from "./adapter.ts"
+
+translate AdapterEvents of AdapterEvent in Core {
+  "note.updated" records Note with note causes NoteFromProvider as "note.stored" at thread note.threadId, node note.id
+  "note.seen" records Note with note as "note.stored" through unlessStored
+  "turn.done" causes NoteFromProvider through finishTurn
+  "delta" ignores "live output only"
+}
+
+provider Alpha {
+  driver "alpha"
+  speaks AdapterEvents
+  sends "note.updated", "note.seen", "turn.done", "delta"
+}
+`
+
+function messages(source: string): ReadonlyArray<string> {
+  return analyze(source, { Core: core() }).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+}
+
+it("a translate that says how each event is stored is sound", () => {
+  assert.deepStrictEqual(messages(STORING), [])
+})
+
+it.effect("the storing clauses lower to a draft per stored line and one exhaustive translate function", () =>
+  Effect.gen(function*() {
+    const lowered = yield* lower(STORING, { uses: { Core: core() } })
+    const lines = lowered.code.split("\n")
+    assert.strictEqual(lines.length, STORING.split("\n").length + 2)
+    assert.include(
+      lines[4],
+      `function AdapterEvents_draft_NoteUpdated(event: Extract<AdapterEvent, { readonly type: "note.updated" }>) { return { type: "note.stored" as const, payload: event.note, ...(event.note.threadId === undefined || event.note.threadId === null ? {} : { threadId: event.note.threadId }), ...(event.note.id === undefined || event.note.id === null ? {} : { nodeId: event.note.id }) } }`,
+    )
+    assert.include(lines[5], `function AdapterEvents_draft_NoteSeen(event: Extract<AdapterEvent, { readonly type: "note.seen" }>) { return { type: "note.stored" as const, payload: event.note } }`)
+    assert.include(lines[8], `export type AdapterEventsDraft = ReturnType<typeof AdapterEvents_draft_NoteUpdated> | ReturnType<typeof AdapterEvents_draft_NoteSeen>`)
+    assert.include(
+      lines[8],
+      `export interface AdapterEventsSteps<Out> { readonly unlessStored: (event: Extract<AdapterEvent, { readonly type: "note.seen" }>, draft: ReturnType<typeof AdapterEvents_draft_NoteSeen>) => Out; readonly finishTurn: (event: Extract<AdapterEvent, { readonly type: "turn.done" }>) => Out }`,
+    )
+    assert.include(
+      lines[8],
+      `switch (event.type) { case "note.updated": return on.record(AdapterEvents_draft_NoteUpdated(event)); case "note.seen": return on.steps.unlessStored(event, AdapterEvents_draft_NoteSeen(event)); case "turn.done": return on.steps.finishTurn(event); case "delta": return on.ignore("live output only") } }`,
+    )
+  }))
+
+it.effect("a translate without storing clauses lowers no translate function", () =>
+  Effect.gen(function*() {
+    const plain = STORING.replace(` as "note.stored" at thread note.threadId, node note.id`, "").replace(` as "note.stored" through unlessStored`, "").replace(` through finishTurn`, "")
+    const lowered = yield* lower(plain, { uses: { Core: core() } })
+    assert.notInclude(lowered.code, "translateAdapterEvents")
+  }))
+
+it("every event must say how it is stored once one does, and the clauses must fit the line", () => {
+  const source = STORING
+    .replace(` as "note.stored" through unlessStored`, "")
+    .replace(`"turn.done" causes NoteFromProvider through finishTurn`, `"turn.done" causes NoteFromProvider as "turn.stored" through unlessStored`)
+    .replace(`"delta" ignores "live output only"`, `"delta" ignores "live output only" at run delta.runId`)
+  assert.deepStrictEqual(messages(source), [
+    "6: translate AdapterEvents: \"note.seen\" does not say how it is stored. Add `as \"stored.type\"`, `through step`, or write `ignores \"why\"`.",
+    "7: translate AdapterEvents: \"turn.done\" is stored `as \"turn.stored\"` but carries no snapshot. `as` follows `moves Object with field` or `records Object with field`.",
+    "8: translate AdapterEvents: \"delta\" says `at` without `as`. `at` files the stored event that `as \"type\"` names.",
+  ])
+})
+
+it("a step serves one event", () => {
+  const source = STORING.replace(`through finishTurn`, `through unlessStored`)
+  assert.deepStrictEqual(messages(source), [
+    "7: translate AdapterEvents: step `unlessStored` already serves line 6. One event per step.",
+  ])
+})
+
+const KEYS = ["thread", "run", "node"] as const
+const FIELD = { thread: "threadId", run: "runId", node: "nodeId" } as const
+
+// Any combination of the three clauses on any line: they come off the end whole, and the line before them is untouched.
+it.prop(
+  "splitClauses takes off exactly the clauses that were written",
+  {
+    record: Schema.UndefinedOr(Schema.Literals(["a.b", "turn-item.updated", "x"])),
+    keys: Schema.Array(Schema.Literals(KEYS)),
+    step: Schema.UndefinedOr(Schema.Literals(["s", "unlessStored", "$step_2"])),
+    base: Schema.Literals([`"e" records Note with note`, `"e" causes A, B`, `"e" ignores "why at thread x"`, `"e" moves Note with note causes A`]),
+  },
+  ({ record, keys, step, base }) => {
+    const unique = [...new Set(keys)]
+    const at = unique.length === 0 ? "" : ` at ${unique.map((key, index) => `${key} path${index}.field`).join(", ")}`
+    const text = `${base}${record === undefined ? "" : ` as "${record}"`}${record === undefined ? "" : at}${step === undefined ? "" : ` through ${step}`}`
+    const clauses = splitClauses(text)
+    const address = record === undefined ? [] : unique.map((key, index) => ({ key: FIELD[key], path: `path${index}.field` }))
+    return clauses.text === base && clauses.record === record && clauses.step === step && clauses.address.length === address.length
+      && clauses.address.every((entry, index) => entry.key === address[index]?.key && entry.path === address[index]?.path)
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+)
