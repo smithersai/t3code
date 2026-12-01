@@ -193,12 +193,6 @@ effect function inputsOf(project: Project, file: string, source: string) {
     const used = try ontologyAt(place)
     if (used !== undefined) uses[alias] = describe(used)
   }
-  // An alias named under `uses` is read even when the file imports it from a package, not a `.onto.vibe` path.
-  for (const [alias, source] of Object.entries(named)) {
-    if (uses[alias] !== undefined) continue
-    const used = try ontologyAt(path.resolve(project.root, source))
-    if (used !== undefined) uses[alias] = describe(used)
-  }
   return { shown, uses }
 }
 
