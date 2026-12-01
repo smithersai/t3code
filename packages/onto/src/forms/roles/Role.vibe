@@ -1,14 +1,7 @@
-// The `role` form: a named kind of actor beyond the built-in user, provider
-// and system. A role says who it is in one sentence; an action names the
-// roles that may run it with `by`. The lowered module exports one constant
-// per role listing the actions that role may run, and the description lists
-// the roles, so "what may a guest do" has one answer in code and in the docs.
-//
-//   role guest "someone a thread's owner invited through a share link"
-//
-// lowers to
-//
-//   export const guestRole = { name: "guest", says: "…", may: ["RedeemGuestInvite", …] } as const
+// The `role` form (`role guest "…"`): a named actor beyond user, provider and system.
+// An action names the roles that may run it with `by`. Each role lowers to one constant,
+// `<name>Role`, listing the actions it may run, and the description lists the roles,
+// so "what may a guest do" has one answer in code and in the docs.
 
 import type { Block } from "../../compiler/Scan.vibe"
 import type { ActionType, Diagnostic, Ontology } from "../../compiler/Model.vibe"
