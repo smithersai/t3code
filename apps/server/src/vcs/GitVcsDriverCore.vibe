@@ -3193,7 +3193,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*(
     const dirtyDiff = dirtyTrackedResult.stdout
     const baseDiff = baseResult.stdout
     const hashDiff = (diff: string, files: ReadonlyArray<ReviewDiffFileStat>) =>
-      crypto.digest("SHA-256", new TextEncoder().encode(jsonStringify([diff, files]))).pipe(
+      Effect.flatten(Effect.orDie(Effect.try({ try: () => crypto.digest("SHA-256", new TextEncoder().encode(jsonStringify([diff, files]))).pipe(
         Effect.map(Hex.encode),
         Effect.mapError(
           (cause) =>
@@ -3205,7 +3205,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*(
               cause,
             }),
         ),
-      )
+      ), catch: (e) => e })))
     const [dirtyDiffHash, baseDiffHash] = yield* Effect.all([
       hashDiff(dirtyDiff, dirtyFiles ?? []),
       hashDiff(baseDiff, baseFiles ?? []),

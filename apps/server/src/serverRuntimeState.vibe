@@ -96,7 +96,7 @@ export const persistServerRuntimeState = (input: {
   readonly path: string
   readonly state: PersistedServerRuntimeState
 }) =>
-  writeFileStringAtomically({
+  Effect.flatten(Effect.orDie(Effect.try({ try: () => writeFileStringAtomically({
     filePath: input.path,
     contents: `${jsonStringify(input.state)}\n`,
   }).pipe(
@@ -108,7 +108,7 @@ export const persistServerRuntimeState = (input: {
           cause,
         }),
     ),
-  )
+  ), catch: (e) => e })))
 
 export const clearPersistedServerRuntimeState = Effect.fn(
   "serverRuntimeState.clearPersistedServerRuntimeState",

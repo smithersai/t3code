@@ -16,6 +16,17 @@ import * as Schema from "effect/Schema"
 import type { UnsequencedProjectEvent } from "../persistence/OrchestrationEventStore.vibe"
 import type { ProjectRow } from "./ProjectStore.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync } from throwing
+
 export interface ProjectCreateCommand {
   readonly type: "project.create"
   readonly commandId: CommandId
@@ -77,7 +88,7 @@ export schema ProjectCommandRejection =
   | ProjectWorkspaceConflictError
 
 const ProjectCommandRejectionJson = Schema.fromJsonString(ProjectCommandRejection)
-export const encodeProjectCommandRejection = Schema.encodeSync(ProjectCommandRejectionJson)
+export const encodeProjectCommandRejection = encodeSync(ProjectCommandRejectionJson)
 export const decodeProjectCommandRejection = Schema.decodeUnknownOption(
   ProjectCommandRejectionJson,
 )

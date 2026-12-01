@@ -126,7 +126,7 @@ function formatTraceSummary(
         ? "-"
         : span.perMinute < 0.1
         ? "<0.1"
-        : span.perMinute.toFixed(1),
+        : toFixed(span.perMinute, 1),
       formatMs(span.p50Ms),
       formatMs(span.p90Ms),
       formatMs(span.maxMs),

@@ -359,7 +359,7 @@ export const make = Effect.fn("EasDeviceHost.make")(function*(config: EasDeviceH
     )
 
   const previewDevice = (origin: string, token: Redacted.Redacted<string>) =>
-    http
+    Effect.flatten(Effect.orDie(Effect.try({ try: () => http
       .execute(
         HttpClientRequest.get(`${origin}/api`).pipe(
           HttpClientRequest.bearerToken(redactedValue(token)),
@@ -373,7 +373,7 @@ export const make = Effect.fn("EasDeviceHost.make")(function*(config: EasDeviceH
         Effect.scoped,
         Effect.timeout(PREVIEW_TIMEOUT),
         Effect.retry(TRANSIENT_RETRY),
-      )
+      ), catch: (e) => e })))
 
   const awaitRunning = Effect.fn("EasDeviceHost.awaitRunning")(
     function*(expo: ExpoApi, sessionId: string) {
@@ -702,7 +702,7 @@ export const make = Effect.fn("EasDeviceHost.make")(function*(config: EasDeviceH
             }),
           ),
         onSome: (session) =>
-          http
+          Effect.flatten(Effect.orDie(Effect.try({ try: () => http
             .execute(
               HttpClientRequest.post(
                 `${session.preview.origin}/api/screenshot?device=${encodeUriComponent(session.udid)}`,
@@ -721,7 +721,7 @@ export const make = Effect.fn("EasDeviceHost.make")(function*(config: EasDeviceH
                 reason: "request_failed",
                 cause,
               }),
-          ),
+          ), catch: (e) => e }))),
       }),
     agentEndpoint: (deviceId) =>
       Option.match(sessionFor(deviceId), {

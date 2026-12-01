@@ -377,7 +377,7 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
             const nowIso = DateTime.formatIso(now)
             try Effect.forEach(
               effects,
-              (effect) => sql`
+              (effect) => Effect.flatten(Effect.orDie(Effect.try({ try: () => sql`
               INSERT INTO orchestration_v2_effect_outbox (
                 effect_id,
                 command_id,
@@ -403,7 +403,7 @@ export const layer: Layer.Layer<EffectOutboxV2, never, SqlClient.SqlClient> = La
                 ${nowIso}
               )
               ON CONFLICT(effect_id) DO NOTHING
-            `,
+            `, catch: (e) => e }))),
               { concurrency: 1, discard: true },
             )
             // EventSink owns the corresponding post-commit notification.

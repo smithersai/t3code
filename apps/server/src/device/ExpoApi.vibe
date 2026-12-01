@@ -168,6 +168,10 @@ const ExpoGroup = ExpoApiGraphQLGroup.middleware(ExpoAuth)
  * holds the request with its credential header, and a decode error's can
  * quote session tokens. These errors also travel to clients as RPC defects.
  */
+// The error mapper must return its error synchronously; reading the credential goes through a
+// plain function, which keeps Redacted.value's original throw.
+const credentialSecret = (credential: ExpoCredential): string => redactedValue(credential.header.value)
+
 const toExpoApiError = (
   operation: string,
   credential: ExpoCredential,
@@ -195,7 +199,7 @@ const toExpoApiError = (
       && (status >= 400 || reason._tag === "ResponseError"))
   // Expo's own messages are the reason the user acts on, but nothing promises
   // they never echo a request: the credential is cut out, and they are bounded.
-  const secret = redactedValue(credential.header.value)
+  const secret = credentialSecret(credential)
   const token = secret.replace(/^Bearer /, "")
   const scrub = (text: string) => text.replaceAll(secret, "[redacted]").replaceAll(token, "[redacted]").slice(0, 300)
   const failure = (detail: string) =>
@@ -252,14 +256,15 @@ export const makeExpoApi = (http: HttpClient.HttpClient, credential: ExpoCredent
         Layer.succeed(
           ExpoAuth,
           GraphQLMiddleware.mapRequest((request) =>
-            Effect.succeed({
+            Effect.orDie(Effect.try({ try: () => Redacted.value(credential.header.value), catch: (e) => e }))
+            |> Effect.map(%, (secret) => ({
               ...request,
               headers: Headers.set(
                 request.headers,
                 credential.header.name,
-                redactedValue(credential.header.value),
+                secret,
               ),
-            })
+            }))
           ),
         ),
         GraphQLProtocol.layerHttp({ url: EXPO_GRAPHQL_URL }).pipe(

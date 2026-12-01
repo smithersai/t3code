@@ -230,7 +230,7 @@ export const makeDeviceHubOperations = (options: {
     )
 
   const screenshot: DeviceOperations["screenshot"] = (device) =>
-    httpClient
+    Effect.flatten(Effect.orDie(Effect.try({ try: () => httpClient
       .execute(
         HttpClientRequest.post(
           `${origin}${vendorPrefix(device.platform)}/api/screenshot?device=${encodeUriComponent(device.id)}`,
@@ -251,7 +251,7 @@ export const makeDeviceHubOperations = (options: {
             }),
         ),
         Effect.withSpan("DeviceHubOperations.screenshot"),
-      )
+      ), catch: (e) => e })))
 
   return { list, boot, attach, shutdown, screenshot }
 }

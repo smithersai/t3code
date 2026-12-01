@@ -183,7 +183,7 @@ const EnvServerConfig = Config.all({
 const DevAuthTokenConfig = Config.Redacted("T3CODE_DEV_AUTH_TOKEN").pipe(
   Config.map((token) => Redacted.make(redactedValue(token).trim())),
   Config.mapEffect((token) =>
-    redactedValue(token).length === 0 || redactedValue(token).length >= 32
+    Effect.flatten(Effect.orDie(Effect.try({ try: () => redactedValue(token).length === 0 || redactedValue(token).length >= 32
       ? Effect.succeed(token)
       : Effect.fail(
         new Config.ConfigError(
@@ -193,7 +193,7 @@ const DevAuthTokenConfig = Config.Redacted("T3CODE_DEV_AUTH_TOKEN").pipe(
             }),
           ),
         ),
-      )
+      ), catch: (e) => e })))
   ),
   Config.option,
   Config.map(Option.filter((token) => redactedValue(token).length > 0)),
