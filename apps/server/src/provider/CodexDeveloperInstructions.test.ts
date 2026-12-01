@@ -5,7 +5,7 @@ import { describe, it } from "vite-plus/test";
 import {
   buildCodexAdditionalContext,
   CODEX_ADDITIONAL_CONTEXT_VALUE_MAX_BYTES,
-} from "./CodexDeveloperInstructions.ts";
+} from "./CodexDeveloperInstructions.vibe";
 
 describe("buildCodexAdditionalContext", () => {
   describe.each([

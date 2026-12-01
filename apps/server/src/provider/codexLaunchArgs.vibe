@@ -1,12 +1,17 @@
 import { tokenizeCliArgs } from "@t3tools/shared/cliArgs";
 
-const T3CODE_CODEX_LAUNCH_ARGS_ENV = "T3CODE_CODEX_LAUNCH_ARGS";
+// The default environment is the process's, which only platform code reads.
+module platform {
+  /** @throws {never} */
+  export const resolveCodexLaunchArgs = (
+    launchArgs?: string,
+    environment: NodeJS.ProcessEnv = process.env,
+  ) => environment["T3CODE_CODEX_LAUNCH_ARGS"]?.trim() || launchArgs?.trim() || "";
+}
 
-/** @throws {never} */
-export const resolveCodexLaunchArgs = (
-  launchArgs?: string,
-  environment: NodeJS.ProcessEnv = process.env,
-) => environment[T3CODE_CODEX_LAUNCH_ARGS_ENV]?.trim() || launchArgs?.trim() || "";
+import { resolveCodexLaunchArgs } from platform
+
+export { resolveCodexLaunchArgs }
 
 const codexLaunchArgv = (launchArgs?: string): ReadonlyArray<string> => tokenizeCliArgs(launchArgs);
 
