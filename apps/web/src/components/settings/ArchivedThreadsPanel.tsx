@@ -19,6 +19,7 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsLayout";
 import { searchableSetting } from "./settingsSearch";
 import { ProjectFavicon } from "../ProjectFavicon.vibex";
+import { heldThreadOffers, type ThreadOffers } from "../../ontology/offers.vibe";
 
 export function ArchivedThreadsPanel() {
   const { scope, groups: projectGroups, environments } = useSettingsScope();
@@ -125,13 +126,23 @@ export function ArchivedThreadsPanel() {
   const handleArchivedThreadContextMenu = async (
     threadRef: ScopedThreadRef,
     position: { x: number; y: number },
+    offers: ThreadOffers | undefined,
   ) => {
     const api = readLocalApi();
     if (!api) return;
     const clicked = await api.contextMenu.show(
       [
-        { id: "unarchive", label: "Unarchive" },
-        { id: "delete", label: "Delete", destructive: true },
+        {
+          id: "unarchive",
+          label: "Unarchive",
+          ...(offers?.UnarchiveThread.enabled === false ? { disabled: true } : {}),
+        },
+        {
+          id: "delete",
+          label: "Delete",
+          destructive: true,
+          ...(offers?.DeleteThread.enabled === false ? { disabled: true } : {}),
+        },
       ],
       position,
     );
@@ -220,6 +231,7 @@ export function ArchivedThreadsPanel() {
                           x: event.clientX,
                           y: event.clientY,
                         },
+                        heldThreadOffers(thread),
                       ),
                     );
                     if (result._tag === "Failure") {
@@ -250,6 +262,8 @@ export function ArchivedThreadsPanel() {
                     variant="outline"
                     size="sm"
                     className="shrink-0"
+                    disabled={heldThreadOffers(thread)?.UnarchiveThread.enabled === false}
+                    title={heldThreadOffers(thread)?.UnarchiveThread.reason ?? undefined}
                     onClick={() => {
                       void (async () => {
                         const result = await unarchiveThread(
