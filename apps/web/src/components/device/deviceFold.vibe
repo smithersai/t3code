@@ -84,4 +84,10 @@ module throwing {
   ) => foldRequest(access, deviceId, posture, signal)
 }
 
-export * from throwing
+export {
+  type AndroidFoldPosture,
+  type AndroidFoldState,
+  AndroidFoldError,
+  readAndroidFold,
+  setAndroidFold,
+} from throwing

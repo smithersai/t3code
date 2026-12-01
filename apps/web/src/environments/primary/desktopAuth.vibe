@@ -23,4 +23,4 @@ module throwing {
   }
 }
 
-export * from throwing
+export { readDesktopPrimaryBearerToken, __resetDesktopPrimaryAuthForTests } from throwing

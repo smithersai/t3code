@@ -1302,4 +1302,18 @@ module throwing {
   }
 }
 
-export * from throwing
+export {
+  GHOSTTY_CELL_WIDE,
+  type GhosttyColor,
+  type GhosttyTheme,
+  type GhosttyCell,
+  type GhosttyRow,
+  type GhosttySnapshot,
+  type GhosttySelectionRange,
+  type GhosttyScrollbar,
+  type GhosttyPointInput,
+  type GhosttyMouseInput,
+  ghosttyCellText,
+  GhosttyTerminalCore,
+  ghosttyColorsEqual,
+} from throwing

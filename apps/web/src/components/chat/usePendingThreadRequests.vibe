@@ -486,4 +486,4 @@ module throwing {
   }
 }
 
-export * from throwing
+export { usePendingThreadRequests } from throwing

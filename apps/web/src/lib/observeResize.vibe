@@ -98,4 +98,4 @@ module throwing {
   }
 }
 
-export * from throwing
+export { observeResize } from throwing
