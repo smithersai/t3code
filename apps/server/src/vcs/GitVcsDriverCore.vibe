@@ -1625,7 +1625,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*(
   const resolveDefaultBranchName = (
     cwd: string,
     remoteName: string,
-  ): (string | null)!GitCommandError! =>
+  ): (string | null)!GitCommandError =>
     executeGit(
       "GitVcsDriver.resolveDefaultBranchName",
       cwd,

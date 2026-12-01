@@ -211,7 +211,7 @@ export function applyGrokAcpModelSelection<E>(input: {
   readonly requestedModelId: string | undefined
   readonly requestedReasoningEffort?: string | undefined
   readonly mapError: (cause: EffectAcpErrors.AcpError) => E
-}): (string | undefined)!E! {
+}): (string | undefined)!E {
   const requestedModelId = input.requestedModelId === GROK_DEFAULT_MODEL_SLUG ? undefined : input.requestedModelId
   const modelChanged = requestedModelId !== undefined && requestedModelId !== input.currentModelId
   const reasoningProvided = input.requestedReasoningEffort !== undefined

@@ -146,9 +146,9 @@ export const make = effect {
     projectCwd: string,
     relativeCandidates: readonly string[],
     candidateScope: "filesystem" | "workspace",
-  ): (string | null)!ProjectFaviconResolutionError! =>
+  ): (string | null)!ProjectFaviconResolutionError =>
     try withSpan(
-      (effect (): (string | null)!ProjectFaviconResolutionError! => {
+      (effect (): (string | null)!ProjectFaviconResolutionError => {
         for (const relativePath of relativeCandidates) {
           const candidate = ((
             candidateScope === "filesystem" && path.isAbsolute(relativePath)
@@ -187,9 +187,9 @@ export const make = effect {
   const findIconFromSource = effect (
     projectCwd: string,
     sourceFile: string,
-  ): (string | null)!ProjectFaviconResolutionError! =>
+  ): (string | null)!ProjectFaviconResolutionError =>
     try withSpan(
-      (effect (): (string | null)!ProjectFaviconResolutionError! => {
+      (effect (): (string | null)!ProjectFaviconResolutionError => {
         const sourcePath = workspacePaths
           .resolveRelativePathWithinRoot({
             workspaceRoot: projectCwd,
@@ -246,9 +246,9 @@ export const make = effect {
   const resolvePathUncached = effect (
     cwd: string,
     faviconPath?: string | undefined,
-  ): (string | null)!ProjectFaviconResolutionError! =>
+  ): (string | null)!ProjectFaviconResolutionError =>
     try withSpan(
-      (effect (): (string | null)!ProjectFaviconResolutionError! => {
+      (effect (): (string | null)!ProjectFaviconResolutionError => {
         const projectCwd = workspacePaths.normalizeWorkspaceRoot(cwd) catch effect (cause) => {
           throw new ProjectFaviconResolutionError({
             operation: "normalize-workspace",

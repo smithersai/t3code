@@ -101,7 +101,7 @@ const DEFAULT_MAX_OUTPUT_BYTES = 1_000_000
 const runForReal = (
   spawner: ChildProcessSpawner.ChildProcessSpawner["Service"],
   input: SourceControlHost.SourceControlProcessInput,
-): SourceControlHost.SourceControlProcessOutput!(VcsProcessSpawnError | VcsProcessExitError)! => {
+): SourceControlHost.SourceControlProcessOutput!(VcsProcessSpawnError | VcsProcessExitError) => {
   const context = {
     operation: input.operation,
     command: input.command,

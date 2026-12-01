@@ -1031,7 +1031,7 @@ export const make = Effect.gen(function*() {
 
   const decodeCursors = (
     cursors: PullRequestListInput["cursors"],
-  ): (ReadonlyMap<string, ListCursor> | null)!PullRequestError! => {
+  ): (ReadonlyMap<string, ListCursor> | null)!PullRequestError => {
     if (cursors === undefined) return Effect.succeed(null)
     const decoded = new Map<string, ListCursor>()
     for (const [key, raw] of Object.entries(cursors)) {
@@ -1883,7 +1883,7 @@ export const make = Effect.gen(function*() {
   const requiredViewerOf = (
     project: SupportedProject,
     operation: string,
-  ): (string | null)!PullRequestError! =>
+  ): (string | null)!PullRequestError =>
     resolveViewers([project], new Map(), { allowPaused: true }).pipe(
       Effect.flatMap(([resolved]) => {
         const error = resolved?.error ?? null

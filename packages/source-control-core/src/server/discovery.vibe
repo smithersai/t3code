@@ -283,7 +283,7 @@ function refineWithSpec(input: {
   readonly process: SourceControlHost.SourceControlHost["Service"]["process"]
   readonly cwd: string
   readonly context: SourceControlProvider.SourceControlProviderContext
-}): (SourceControlProviderInfo | null)!Cause.YieldableError! {
+}): (SourceControlProviderInfo | null)!Cause.YieldableError {
   const { spec, context } = input
   if (spec.type === "managed-cli") {
     return spec.refineUnknownRemote({ cwd: input.cwd, context })

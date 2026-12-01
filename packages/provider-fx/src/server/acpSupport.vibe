@@ -167,9 +167,9 @@ export const applyFxModelSelection = effect (
   runtime: AcpSessionRuntime.AcpSessionRuntime["Service"],
   modelSelection: ModelSelection,
   defaultModel: ((string | undefined)!never!never) | undefined,
-): (string | undefined)!EffectAcpErrors.AcpError! =>
+): (string | undefined)!EffectAcpErrors.AcpError =>
   try withSpan(
-    (effect (): (string | undefined)!EffectAcpErrors.AcpError! => {
+    (effect (): (string | undefined)!EffectAcpErrors.AcpError => {
       const option = (try runtime.getConfigOptions).find(
         (entry) => entry.id === FX_MODEL_CONFIG_ID && entry.type === "select",
       )

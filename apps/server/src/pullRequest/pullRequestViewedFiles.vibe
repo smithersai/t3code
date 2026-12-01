@@ -108,7 +108,7 @@ const makeFileRevisions = (dependencies: FileRevisionsDependencies) => {
     paths: ReadonlyArray<string>,
     operation: string,
     freshness: "held" | "fresh" = "held",
-  ): (ReadonlyMap<string, string> | null)!PullRequestError! => {
+  ): (ReadonlyMap<string, string> | null)!PullRequestError => {
     const read = project.api.getFileRevisions
     if (read === undefined) return Effect.succeed(null)
     // Suspend request construction too; providers may start work while building requests.
