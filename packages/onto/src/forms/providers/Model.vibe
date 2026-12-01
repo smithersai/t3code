@@ -55,6 +55,20 @@ export interface ProviderDeclaration {
   readonly speaks?: string
   readonly sends: ReadonlyArray<string>
   readonly sendsLine: number
+  /** The type the capabilities object satisfies (`capabilities Type`). */
+  readonly capabilityType?: string
+  /** The provider whose capabilities these start from (`capabilities Type like Other`). */
+  readonly capabilityBase?: string
+  /** What the provider can do: `can`, `cannot` and `is` lines, in order. */
+  readonly capabilities: ReadonlyArray<Capability>
+}
+
+/** One capability: a flag (`true` or `false`) or a value, as Vibe literal text. */
+export interface Capability {
+  readonly group: string
+  readonly key: string
+  readonly value: string
+  readonly line: number
 }
 
 export interface ProviderForms {
