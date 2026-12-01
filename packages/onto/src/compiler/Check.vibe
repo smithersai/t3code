@@ -99,10 +99,6 @@ function checkLink(link: LinkType, ontology: Ontology, diagnostics: Array<Diagno
       })
     }
   }
-  const target = ontology.objects.find((object) => object.name === link.to?.object)
-  if (target !== undefined && target.properties.filter((property) => property.key).length > 1) {
-    diagnostics.push({ line: link.to?.line ?? link.line, message: `link ${link.name} points at \`${target.name}\`, whose key is composite. A link points at an object with one key.` })
-  }
   const missing = [
     ...(link.from === undefined ? ["from"] : []),
     ...(link.to === undefined ? ["to"] : []),
