@@ -356,7 +356,7 @@ It answers "which action moves this object to that state". The result is `Declar
 
 ### screen
 
-One screen of an app: which objects it shows and which actions it offers. The form lives in `src/forms/web/` and is how an interface is tied to the ontology. A screen is usually written in its own file and compiled against the ontology it refers to: `onto compile web.onto --with t3code.onto`.
+One screen of an app: which objects it shows and which actions it offers. The form lives in `src/forms/web/` and is how an interface is tied to the ontology. A screen is usually written in its own file, which imports the lowered module of the ontology it refers to under an alias of its choosing (`import * as T3 from "@t3tools/contracts/ontology"`). The compiler is told which `.onto` file is behind the alias the way `translate` is: it finds an import of `./x.onto.vibe` beside the source by itself, and `uses` in `onto.config.json` (or `--uses T3=t3code.onto` for one file) names the others.
 
 ```
 screen      := "screen" Name "{" screen-line* "}"
@@ -377,12 +377,12 @@ lowers, on the lines it occupied, to
 
 ```vibe
 export type QueuedRunsObject = "Run"; export type QueuedRunsAction = "StartQueuedRun" | "EditQueuedRun" | "CancelQueuedRun"
-type QueuedRuns_shows_Run = Base.Run
-type QueuedRuns_offers_StartQueuedRun = typeof Base.decideStartQueuedRun; type QueuedRuns_offers_EditQueuedRun = typeof Base.decideEditQueuedRun; type QueuedRuns_offers_CancelQueuedRun = typeof Base.decideCancelQueuedRun
-export const QueuedRuns = { name: "QueuedRuns", route: null, shows: ["Run"], offers: ["StartQueuedRun", "EditQueuedRun", "CancelQueuedRun"], decide: { StartQueuedRun: Base.decideStartQueuedRun, EditQueuedRun: Base.decideEditQueuedRun, CancelQueuedRun: Base.decideCancelQueuedRun } } as const
+type QueuedRuns_shows_Run = T3.Run
+type QueuedRuns_offers_StartQueuedRun = typeof T3.decideStartQueuedRun; type QueuedRuns_offers_EditQueuedRun = typeof T3.decideEditQueuedRun; type QueuedRuns_offers_CancelQueuedRun = typeof T3.decideCancelQueuedRun
+export const QueuedRuns = { name: "QueuedRuns", route: null, shows: ["Run"], offers: ["StartQueuedRun", "EditQueuedRun", "CancelQueuedRun"], decide: { StartQueuedRun: T3.decideStartQueuedRun, EditQueuedRun: T3.decideEditQueuedRun, CancelQueuedRun: T3.decideCancelQueuedRun } } as const
 ```
 
-`Base` is the lowered module of the `--with` ontology, imported after the last line (`--with-module` names it; the default is `./<base.onto>.vibe`). An object or action declared in the same file is referred to directly. After the description the module also exports `screens`, the same facts as plain JSON.
+`T3` is the alias the file imports the used ontology as; lowering adds no import of its own. An object or action declared in the same file is referred to directly, and a name that two used ontologies both declare is refused. After the description the module also exports `screens`, the same facts as plain JSON.
 
 A component asks its screen, never the object's state:
 
@@ -792,7 +792,7 @@ which is one declaration instead of two, and the brand's name comes from the dec
 
 - A declaration body is line-based: one statement per line, and the body ends at the first line that is only `}`.
 - A link holds one key. Model many-to-many as an object with two links.
-- One ontology per file. Three forms refer across files: `use` links to another file's objects, `translate` reads the ontology it names with `in`, and `screen` reads the one given by `--with`. Lifecycles and actions stay with the file that declares the object.
+- One ontology per file. Three forms refer across files: `use` links to another file's objects, `translate` reads the ontology it names with `in`, and `screen` reads the ontologies behind the aliases its file imports (`uses`). Lifecycles and actions stay with the file that declares the object.
 - `api` records the surface and its typed method names. It does not lower to an RPC group, and its `takes` and `returns` types are recorded, not checked.
 - A wire field is one line, so a struct too long for one line belongs in its own `wire`.
 - Vibe has no loader hook for project file types, so the lowered `.onto.vibe` file is written next to the source. It is generated on demand and never committed; other modules import `./x.onto.vibe`. VIP-83 (`docs/design/vips/0083-project-file-types.md` on vibelang `alpha/t3-ontology`) proposes the hook.

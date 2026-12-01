@@ -21,7 +21,8 @@ const sources = Effect.gen(function* () {
     fs,
     baseSource,
     webSource: yield* fs.readFileString(`${import.meta.dirname}/web.onto`),
-    base: { ontology: analyze(baseSource).ontology, module: "@t3tools/contracts/ontology" },
+    // What onto.config.json's `uses` hands the compiler for the alias web.onto imports.
+    uses: { T3: Ontology.ontology },
   };
 });
 
@@ -45,8 +46,8 @@ const request = (
 describe("the web ontology", () => {
   it.effect("web.onto.vibe is exactly what web.onto lowers to against the server ontology", () =>
     Effect.gen(function* () {
-      const { fs, webSource, base } = yield* sources;
-      const lowered = yield* lower(webSource, { base });
+      const { fs, webSource, uses } = yield* sources;
+      const lowered = yield* lower(webSource, { uses });
       assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/web.onto.vibe`));
     }).pipe(Effect.provide(NodeServices.layer)),
   );
@@ -87,10 +88,10 @@ describe("the web ontology", () => {
 
   it.effect("a screen that offers an action the ontology does not declare does not compile", () =>
     Effect.gen(function* () {
-      const { webSource, base } = yield* sources;
+      const { webSource, uses } = yield* sources;
       assert.ok(webSource.includes("offers UnarchiveThread"));
       const source = webSource.replace("offers UnarchiveThread", "offers UnarchiveThread, PurgeThread");
-      const messages = analyze(source, {}, base).diagnostics.map((diagnostic) => diagnostic.message);
+      const messages = analyze(source, uses).diagnostics.map((diagnostic) => diagnostic.message);
       assert.strictEqual(messages.length, 1);
       assert.match(
         messages[0] ?? "",
@@ -101,10 +102,10 @@ describe("the web ontology", () => {
 
   it.effect("a user action no screen offers does not compile", () =>
     Effect.gen(function* () {
-      const { webSource, base } = yield* sources;
+      const { webSource, uses } = yield* sources;
       const source = webSource.replace("offers ReleaseProviderSession, ", "offers ");
       assert.deepStrictEqual(
-        analyze(source, {}, base).diagnostics.map((diagnostic) => diagnostic.message),
+        analyze(source, uses).diagnostics.map((diagnostic) => diagnostic.message),
         [
           'action ReleaseProviderSession may be run by a user, and no screen offers it. Add `offers ReleaseProviderSession` to a screen that shows ProviderSession, or `omits ReleaseProviderSession "why"`.',
         ],
