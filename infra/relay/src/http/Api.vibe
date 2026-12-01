@@ -78,6 +78,19 @@ import { isRelayHookPath, redactRelayHookUrl } from "../hooks/HookForwarder.vibe
 import * as RelayDb from "../db.vibe"
 import { isWebRequest, makeWebRequest } from platform
 
+module throwing {
+  import * as Redacted from "effect/Redacted"
+  import { HttpServerResponse } from "effect/http"
+
+  export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
+  export const jsonUnsafe = (
+    body: unknown,
+    options?: HttpServerResponse.Options.WithContentType | undefined,
+  ): HttpServerResponse.HttpServerResponse => HttpServerResponse.jsonUnsafe(body, options)
+}
+
+import { jsonUnsafe, redactedValue } from throwing
+
 module platform {
   /** @throws {never} */
   export function isWebRequest(source: unknown): source is Request {
@@ -197,7 +210,7 @@ const relayRequestDeadline = <E, R>(
           yield* Effect.annotateCurrentSpan({
             "relay.request.deadline_exceeded": true,
           })
-          return HttpServerResponse.jsonUnsafe(
+          return jsonUnsafe(
             { error: "relay_request_deadline_exceeded" },
             { status: 504 },
           )
@@ -418,7 +431,7 @@ function isDpopAuthorizationHeader(value: string | undefined): boolean {
 
 function readHttpAuthorizationCredential(credential: Redacted.Redacted<string>): string {
   // Effect beta.73 leaves the scheme separator in decoded HTTP credentials.
-  return Redacted.value(credential).trimStart()
+  return redactedValue(credential).trimStart()
 }
 
 export const layerMetadataApi = HttpApiBuilder.group(

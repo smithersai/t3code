@@ -54,10 +54,10 @@ export const make = effect {
               db
                 .select({ maxTunnels: relayManagedTunnelLimits.maxTunnels })
                 .from(relayManagedTunnelLimits)
-                .where(eq(relayManagedTunnelLimits.userId, input.userId)),
+                .where(eq(relayManagedTunnelLimits.userId, input.userId))
+            .limit(1),
             catch: (e) => e,
-          })))
-            .limit(1) catch effect (cause) => {
+          }))) catch effect (cause) => {
               throw new ManagedTunnelLimitPersistenceError({
                 operation: "load-limit",
                 userId: input.userId,
@@ -78,21 +78,17 @@ export const make = effect {
                     eq(relayEnvironmentLinks.userId, relayManagedEndpointAllocations.userId),
                     eq(relayEnvironmentLinks.environmentId, relayManagedEndpointAllocations.environmentId),
                   ),
-                ),
-            catch: (e) => e,
-          })))
+                )
             .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
-                  and(
+              (and(
                     eq(relayManagedEndpointAllocations.userId, input.userId),
                     ne(relayManagedEndpointAllocations.environmentId, input.environmentId),
                     isNull(relayEnvironmentLinks.revokedAt),
                     eq(relayEnvironmentLinks.managedTunnelsEnabled, true),
-                  ),
-                catch: (e) => e,
-              })),
-            ) catch effect (cause) => {
+                  )),
+            ),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
               throw new ManagedTunnelLimitPersistenceError({
                 operation: "count-tunnels",
                 userId: input.userId,

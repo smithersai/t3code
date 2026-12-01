@@ -10,6 +10,14 @@ import * as Schema from "effect/Schema"
 
 import { sha256Hex } from platform
 
+module throwing {
+  import * as Redacted from "effect/Redacted"
+
+  export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
+}
+
+import { redactedValue } from throwing
+
 module platform {
   // @effect-diagnostics nodeBuiltinImport:off - one sha256 over two strings; Effect.Crypto is async and the digest feeds a synchronous Output.map.
   import * as NodeCrypto from "node:crypto"
@@ -46,10 +54,10 @@ export const relayClientConfigEnv = (config: RelayClientConfig & { readonly url:
     T3CODE_RELAY_URL: config.url,
     T3CODE_MOBILE_OTLP_TRACES_URL: config.mobileTracingUrl,
     T3CODE_MOBILE_OTLP_TRACES_DATASET: config.mobileTracingDataset,
-    T3CODE_MOBILE_OTLP_TRACES_TOKEN: Redacted.value(config.mobileTracingToken),
+    T3CODE_MOBILE_OTLP_TRACES_TOKEN: redactedValue(config.mobileTracingToken),
     T3CODE_RELAY_CLIENT_OTLP_TRACES_URL: config.clientTracingUrl,
     T3CODE_RELAY_CLIENT_OTLP_TRACES_DATASET: config.clientTracingDataset,
-    T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN: Redacted.value(config.clientTracingToken),
+    T3CODE_RELAY_CLIENT_OTLP_TRACES_TOKEN: redactedValue(config.clientTracingToken),
   }) as const
 
 export class EnvValueNotSingleLineError extends Schema.TaggedError<EnvValueNotSingleLineError>()(
@@ -98,7 +106,7 @@ export function reconcileEnvFile(
 const closesQuote = (value: string, quote: string): boolean => value.length > 1 && value.slice(1).includes(quote)
 
 export const tokenDigest = (tokens: ReadonlyArray<Redacted.Redacted<string>>): string =>
-  sha256Hex(tokens.map(Redacted.value).join("\n"))
+  sha256Hex(tokens.map(redactedValue).join("\n"))
 
 export const PublishClientConfig = Alchemy.Action(
   "PublishClientConfig",

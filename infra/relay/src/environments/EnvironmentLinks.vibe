@@ -186,9 +186,7 @@ const make = effect {
                   revokedAt: null,
                   createdAt: now,
                   updatedAt: now,
-                }),
-            catch: (e) => e,
-          })))
+                })
             .onConflictDoUpdate({
               target: [relayEnvironmentLinks.userId, relayEnvironmentLinks.environmentId],
               set: {
@@ -205,7 +203,9 @@ const make = effect {
                 updatedAt: now,
                 holdWebhooksWhileOffline: inheritedHoldWebhooks,
               },
-            }) catch effect (cause) => {
+            }),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
               throw new EnvironmentLinkUpsertPersistenceError({
                 userId: input.userId,
                 environmentId,
@@ -231,10 +231,10 @@ const make = effect {
                   notificationsEnabled: relayEnvironmentLinks.notificationsEnabled,
                   liveActivitiesEnabled: relayEnvironmentLinks.liveActivitiesEnabled,
                 })
-                .from(relayEnvironmentLinks),
+                .from(relayEnvironmentLinks)
+            .where(agentAwarenessDeliveryUserKeyCondition(input)),
             catch: (e) => e,
           })))
-            .where(agentAwarenessDeliveryUserKeyCondition(input))
             |> Effect.map(%, (rows) =>
               rows.map((row) => ({
                 userId: row.userId,
@@ -266,19 +266,15 @@ const make = effect {
                   endpointProviderKind: relayEnvironmentLinks.endpointProviderKind,
                   createdAt: relayEnvironmentLinks.createdAt,
                 })
-                .from(relayEnvironmentLinks),
-            catch: (e) => e,
-          })))
+                .from(relayEnvironmentLinks)
             .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
-                  and(
+              (and(
                     eq(relayEnvironmentLinks.userId, input.userId),
                     isNull(relayEnvironmentLinks.revokedAt),
-                  ),
-                catch: (e) => e,
-              })),
-            )
+                  )),
+            ),
+            catch: (e) => e,
+          })))
             |> Effect.map(%, (rows) =>
               rows.map((row) => ({
                 environmentId: row.environmentId as RelayClientEnvironmentRecord["environmentId"],
@@ -324,10 +320,10 @@ const make = effect {
                     eq(relayEnvironmentLinks.environmentId, input.environmentId),
                     isNull(relayEnvironmentLinks.revokedAt),
                   ),
-                ),
+                )
+            .limit(1),
             catch: (e) => e,
           })))
-            .limit(1)
             |> Effect.map(%, (rows) => {
               const row = rows[0]
               return row
@@ -376,13 +372,9 @@ const make = effect {
                   createdAt: relayEnvironmentLinks.createdAt,
                   holdWebhooksWhileOffline: relayEnvironmentLinks.holdWebhooksWhileOffline,
                 })
-                .from(relayEnvironmentLinks),
-            catch: (e) => e,
-          })))
+                .from(relayEnvironmentLinks)
             .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
-                  and(
+              (and(
                     eq(relayEnvironmentLinks.environmentId, input.environmentId),
                     isNull(relayEnvironmentLinks.revokedAt),
                     eq(relayEnvironmentLinks.endpointProviderKind, "cloudflare_tunnel"),
@@ -391,10 +383,10 @@ const make = effect {
                     input.environmentPublicKey === undefined
                       ? undefined
                       : eq(relayEnvironmentLinks.environmentPublicKey, input.environmentPublicKey),
-                  ),
-                catch: (e) => e,
-              })),
-            )
+                  )),
+            ),
+            catch: (e) => e,
+          })))
             |> Effect.map(%, (rows) =>
               rows.map((row) => ({
                 userId: row.userId,
@@ -426,20 +418,16 @@ const make = effect {
             try: () =>
               db
                 .update(relayEnvironmentLinks)
-                .set({ holdWebhooksWhileOffline: input.holdWebhooksWhileOffline }),
-            catch: (e) => e,
-          })))
+                .set({ holdWebhooksWhileOffline: input.holdWebhooksWhileOffline })
             .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
-                  and(
+              (and(
                     eq(relayEnvironmentLinks.environmentId, input.environmentId),
                     eq(relayEnvironmentLinks.environmentPublicKey, input.environmentPublicKey),
                     isNull(relayEnvironmentLinks.revokedAt),
-                  ),
-                catch: (e) => e,
-              })),
-            ) catch effect (cause) => {
+                  )),
+            ),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
               throw new EnvironmentLinkEnvironmentLookupPersistenceError({
                 environmentId: input.environmentId,
                 cause,
@@ -470,10 +458,10 @@ const make = effect {
                     eq(relayEnvironmentLinks.environmentId, input.environmentId),
                     isNull(relayEnvironmentLinks.revokedAt),
                   ),
-                ),
+                )
+            .returning({ environmentId: relayEnvironmentLinks.environmentId }),
             catch: (e) => e,
-          })))
-            .returning({ environmentId: relayEnvironmentLinks.environmentId }) catch effect (cause) => {
+          }))) catch effect (cause) => {
               throw new EnvironmentLinkRevokePersistenceError({
                 userId: input.userId,
                 environmentId: input.environmentId,

@@ -11,6 +11,16 @@ import * as Schema from "effect/Schema"
 
 import { hmacSha256Base64Url, timingSafeEqualBase64Url } from platform
 
+module throwing {
+  import * as Redacted from "effect/Redacted"
+  import * as Option from "effect/Option"
+
+  export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
+  export const optionGetOrThrow = <A>(self: Option.Option<A>): A => Option.getOrThrow(self)
+}
+
+import { optionGetOrThrow, redactedValue } from throwing
+
 module platform {
   // @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto has no createHmac or timingSafeEqual.
   import * as NodeCrypto from "node:crypto"
@@ -297,7 +307,7 @@ export function makeApnsDeliveryJobPayload(input: {
 }
 
 export function expiresAtForJob(createdAtMs: number): string {
-  return DateTime.formatIso(Option.getOrThrow(DateTime.make(createdAtMs + MAX_JOB_AGE_MS)))
+  return DateTime.formatIso(optionGetOrThrow(DateTime.make(createdAtMs + MAX_JOB_AGE_MS)))
 }
 
 function validatePayloadShape(payload: ApnsDeliveryJobPayload): ApnsDeliveryJobInvalid | null {
@@ -354,7 +364,7 @@ function signatureForPayload(input: {
   readonly secret: Redacted.Redacted<string>
   readonly payload: ApnsDeliveryJobPayload
 }): string {
-  return hmacSha256Base64Url(Redacted.value(input.secret), stableStringify(input.payload))
+  return hmacSha256Base64Url(redactedValue(input.secret), stableStringify(input.payload))
 }
 
 export function signApnsDeliveryJob(input: {
