@@ -1,0 +1,19 @@
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserDocument() {
+    return document
+  }
+
+  export function browserGlobals() {
+    return globalThis
+  }
+}
+
+import * as Platform from platform
+export function isPreviewFocused(): boolean {
+  const activeElement = Platform.browserDocument().activeElement
+  if (!(activeElement instanceof Platform.browserGlobals().HTMLElement)) return false
+  if (!activeElement.isConnected) return false
+  if (activeElement.tagName.toLowerCase() === "webview") return true
+  return activeElement.closest("[data-preview-panel-mode]") !== null
+}
