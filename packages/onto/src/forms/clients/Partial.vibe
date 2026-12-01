@@ -24,8 +24,11 @@ export function actionReads(
     action.invalid?.expression,
     ...action.refusals.flatMap((refusal) => [refusal.when, refusal.says]),
   ]
+  // The decider passes what it holds to the derived function, so it needs what that function takes:
+  // the whole object when the expression uses `it` whole or reads nothing (see `derivedSubject`).
+  const derivedReads = derived === undefined ? [lifecycle.property] : readsOnly(derived.expression)
   const parts = [
-    derived === undefined ? [lifecycle.property] : readsOnly(derived.expression),
+    derivedReads?.length === 0 ? undefined : derivedReads,
     ...expressions.flatMap((expression) => expression === undefined ? [] : [readsOnly(withoutStrings(expression))]),
   ]
   const read: Array<string> = []
