@@ -1,26 +1,28 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, describe, it } from "@effect/vitest";
 import type { RunId, RuntimeRequestId } from "@t3tools/contracts";
 import { analyze, lower } from "@t3tools/onto";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as fc from "fast-check";
-import { assert, describe, it } from "vite-plus/test";
 
 import { pendingRequestOffers, queuedRunOffers } from "./offers.vibe";
 import * as Ontology from "./t3code.onto.vibe";
 import * as Web from "./web.onto.vibe";
 
 const SERVER_ONTOLOGY = `${import.meta.dirname}/../../../server/src/ontology`;
-const read = (path: string) =>
-  Effect.runPromise(
-    FileSystem.FileSystem.pipe(
-      Effect.flatMap((fs) => fs.readFileString(path)),
-      Effect.provide(NodeServices.layer),
-    ),
-  );
-const BASE_SOURCE = await read(`${SERVER_ONTOLOGY}/t3code.onto`);
-const WEB_SOURCE = await read(`${import.meta.dirname}/web.onto`);
-const base = { ontology: analyze(BASE_SOURCE).ontology, module: "./t3code.onto.vibe" };
+
+// The web's screens and the server ontology they are compiled against.
+const sources = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const baseSource = yield* fs.readFileString(`${SERVER_ONTOLOGY}/t3code.onto`);
+  return {
+    fs,
+    baseSource,
+    webSource: yield* fs.readFileString(`${import.meta.dirname}/web.onto`),
+    base: { ontology: analyze(baseSource).ontology, module: "./t3code.onto.vibe" },
+  };
+});
 
 const run = (status: Ontology.RunStatus, id = "run-1") =>
   ({ id: id as RunId, status }) as unknown as Ontology.Run;
@@ -40,16 +42,22 @@ const request = (
   }) as unknown as Ontology.RuntimeRequest;
 
 describe("the web ontology", () => {
-  it("web.onto.vibe is exactly what web.onto lowers to against the server ontology", async () => {
-    const lowered = await Effect.runPromise(lower(WEB_SOURCE, { base }));
-    assert.strictEqual(lowered.code, await read(`${import.meta.dirname}/web.onto.vibe`));
-  });
+  it.effect("web.onto.vibe is exactly what web.onto lowers to against the server ontology", () =>
+    Effect.gen(function* () {
+      const { fs, webSource, base } = yield* sources;
+      const lowered = yield* lower(webSource, { base });
+      assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/web.onto.vibe`));
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
-  it("the web's copy of the lowered server ontology is exactly what t3code.onto lowers to", async () => {
-    const lowered = await Effect.runPromise(lower(BASE_SOURCE));
-    assert.strictEqual(lowered.code, await read(`${import.meta.dirname}/t3code.onto.vibe`));
-    assert.strictEqual(lowered.code, await read(`${SERVER_ONTOLOGY}/t3code.onto.vibe`));
-  });
+  it.effect("the web's copy of the lowered server ontology is exactly what t3code.onto lowers to", () =>
+    Effect.gen(function* () {
+      const { fs, baseSource } = yield* sources;
+      const lowered = yield* lower(baseSource);
+      assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/t3code.onto.vibe`));
+      assert.strictEqual(lowered.code, yield* fs.readFileString(`${SERVER_ONTOLOGY}/t3code.onto.vibe`));
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
   it("every action a user may run is offered by a screen, and screens offer nothing else", () => {
     const userActions = Ontology.ontology.actions
@@ -60,23 +68,32 @@ describe("the web ontology", () => {
     assert.strictEqual(Web.screens.length, 7);
   });
 
-  it("a screen that offers an action the ontology does not declare does not compile", () => {
-    const source = WEB_SOURCE.replace("offers UnarchiveThread", "offers UnarchiveThread, PurgeThread");
-    const messages = analyze(source, base).diagnostics.map((diagnostic) => diagnostic.message);
-    assert.ok(WEB_SOURCE.includes("offers UnarchiveThread"));
-    assert.strictEqual(messages.length, 1);
-    assert.match(messages[0] ?? "", /^screen ArchivedThreads offers `PurgeThread`, which is not a declared action\./);
-  });
+  it.effect("a screen that offers an action the ontology does not declare does not compile", () =>
+    Effect.gen(function* () {
+      const { webSource, base } = yield* sources;
+      assert.ok(webSource.includes("offers UnarchiveThread"));
+      const source = webSource.replace("offers UnarchiveThread", "offers UnarchiveThread, PurgeThread");
+      const messages = analyze(source, base).diagnostics.map((diagnostic) => diagnostic.message);
+      assert.strictEqual(messages.length, 1);
+      assert.match(
+        messages[0] ?? "",
+        /^screen ArchivedThreads offers `PurgeThread`, which is not a declared action\./,
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 
-  it("a user action no screen offers does not compile", () => {
-    const source = WEB_SOURCE.replace("  offers ReleaseProviderSession\n", "");
-    assert.deepStrictEqual(
-      analyze(source, base).diagnostics.map((diagnostic) => diagnostic.message),
-      [
-        'action ReleaseProviderSession may be run by a user, and no screen offers it. Add `offers ReleaseProviderSession` to a screen that shows ProviderSession, or `omits ReleaseProviderSession "why"`.',
-      ],
-    );
-  });
+  it.effect("a user action no screen offers does not compile", () =>
+    Effect.gen(function* () {
+      const { webSource, base } = yield* sources;
+      const source = webSource.replace("  offers ReleaseProviderSession\n", "");
+      assert.deepStrictEqual(
+        analyze(source, base).diagnostics.map((diagnostic) => diagnostic.message),
+        [
+          'action ReleaseProviderSession may be run by a user, and no screen offers it. Add `offers ReleaseProviderSession` to a screen that shows ProviderSession, or `omits ReleaseProviderSession "why"`.',
+        ],
+      );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
 });
 
 describe("what the queue offers on a row", () => {
@@ -121,11 +138,10 @@ describe("what the queue offers on a row", () => {
 });
 
 describe("states this client's ontology does not know", () => {
-  // Found by QueuedRunsControl.browser.test.tsx: a run whose status is not one
-  // of the lowered lifecycle's states made the decider's `match` throw during
-  // render. Property: for any status at all, asking for offers never throws;
-  // a known state gets the lifecycle's answer and an unknown one is left to
-  // the server (enabled, no reason).
+  // A status outside the lowered lifecycle made the decider's `match` throw in
+  // render (found by QueuedRunsControl.browser.test.tsx). For any status,
+  // offers never throw: a known state gets the lifecycle's answer, an unknown
+  // one is left to the server.
   const anyStatus = fc.oneof(
     fc.constantFrom<unknown>(...Ontology.RunStatusStates),
     fc.string(),

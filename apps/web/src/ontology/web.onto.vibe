@@ -1,15 +1,7 @@
-// The web app's screens, written in onto (packages/onto): which objects of the
-// T3 Code ontology each screen shows and which actions it offers. The objects
-// and actions are declared in apps/server/src/ontology/t3code.onto; this file
-// is compiled with `--with` that file, so a screen that offers an action the
-// ontology does not declare, or a user action that no screen offers, fails to
-// compile here. The lowered module is web.onto.vibe; never edit it.
-//
-//   onto compile apps/web/src/ontology/web.onto --with apps/server/src/ontology/t3code.onto
-//
-// A component asks its screen whether an action may run on an object now:
-// `Web.QueuedRuns.decide.CancelQueuedRun(run, { runId })`. It never reads the
-// object's state to decide that itself.
+// The web app's screens: which objects of apps/server/src/ontology/t3code.onto
+// each one shows and which actions it offers. Lowered to web.onto.vibe by
+// `onto compile apps/web/src/ontology/web.onto --with apps/server/src/ontology/t3code.onto`.
+// Components ask `Web.<Screen>.decide.<Action>(object, input)`, never the object's state.
 
 // The sidebar: projects and their threads.
 export type SidebarObject = "Project" | "Thread"; export type SidebarAction = "CreateThread" | "UpdateThread" | "ArchiveThread" | "DeleteThread"
