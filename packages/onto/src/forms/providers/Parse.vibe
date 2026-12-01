@@ -3,6 +3,9 @@
 import type { Diagnostic } from "../../compiler/Model.vibe"
 import type { Block, Statement } from "../../compiler/Scan.vibe"
 import type { EventMap, EventRule, ProviderDeclaration, ProviderForms } from "./Model.vibe"
+import { splitClauses, type Clauses } from "./Normalize.vibe"
+import { CAPABILITY_KEYS, parseCapability, type CapabilityType } from "./Capabilities.vibe"
+import type { Capability } from "./Model.vibe"
 
 const NAME = "[A-Za-z_$][\\w$]*"
 const EVENT = `"([^"]+)"`
@@ -14,10 +17,21 @@ function names(text: string | undefined): ReadonlyArray<string> {
   return (text ?? "").split(",").map((part) => part.trim()).filter((part) => part !== "")
 }
 
+function stored(clauses: Clauses) {
+  return {
+    address: clauses.address,
+    ...(clauses.record === undefined ? {} : { record: clauses.record }),
+    ...(clauses.step === undefined ? {} : { step: clauses.step }),
+  }
+}
+
 function rule(statement: Statement, diagnostics: Array<Diagnostic>): EventRule | undefined {
-  const snapshot = statement.text.match(SNAPSHOT)
+  const clauses = splitClauses(statement.text)
+  const text = clauses.text
+  const snapshot = text.match(SNAPSHOT)
   if (snapshot !== null) {
     return {
+      ...stored(clauses),
       event: snapshot[1] ?? "",
       verb: snapshot[2] === "moves" ? "moves" : "records",
       object: snapshot[3] ?? "",
@@ -26,10 +40,10 @@ function rule(statement: Statement, diagnostics: Array<Diagnostic>): EventRule |
       line: statement.line,
     }
   }
-  const causes = statement.text.match(CAUSES)
-  if (causes !== null) return { event: causes[1] ?? "", verb: "causes", causes: names(causes[2]), line: statement.line }
-  const ignores = statement.text.match(IGNORES)
-  if (ignores !== null) return { event: ignores[1] ?? "", verb: "ignores", causes: [], reason: ignores[2] ?? "", line: statement.line }
+  const causes = text.match(CAUSES)
+  if (causes !== null) return { ...stored(clauses), event: causes[1] ?? "", verb: "causes", causes: names(causes[2]), line: statement.line }
+  const ignores = text.match(IGNORES)
+  if (ignores !== null) return { ...stored(clauses), event: ignores[1] ?? "", verb: "ignores", causes: [], reason: ignores[2] ?? "", line: statement.line }
   diagnostics.push({
     line: statement.line,
     message: "A translate line is `\"event\" moves Object with field`, `\"event\" records Object with field`, either followed by `causes Action, Action`, or `\"event\" causes Action, Action`, or `\"event\" ignores \"why\"`.",
@@ -61,6 +75,8 @@ export function parseProvider(block: Block, diagnostics: Array<Diagnostic>): Pro
   let driver: string | undefined
   let speaks: string | undefined
   const sends: Array<string> = []
+  const capabilities: Array<Capability> = []
+  let capabilityType: CapabilityType | undefined
   let sendsLine = block.line
   for (const statement of block.statements) {
     const key = statement.text.split(/[ \t]+/)[0] ?? ""
@@ -70,6 +86,8 @@ export function parseProvider(block: Block, diagnostics: Array<Diagnostic>): Pro
     else if (key === "sends") {
       sends.push(...names(rest).map((name) => name.replace(/^"|"$/g, "")))
       sendsLine = statement.line
+    } else if (CAPABILITY_KEYS.includes(key)) {
+      capabilityType = parseCapability(statement, capabilities, diagnostics) ?? capabilityType
     } else {
       diagnostics.push({ line: statement.line, message: `A provider line is \`driver "kind"\`, \`speaks TranslateName\` or \`sends "event", "event"\`; \`${statement.text}\` is none of them.` })
     }
@@ -80,6 +98,9 @@ export function parseProvider(block: Block, diagnostics: Array<Diagnostic>): Pro
     endLine: block.endLine,
     sends,
     sendsLine,
+    capabilities,
+    ...(capabilityType === undefined ? {} : { capabilityType: capabilityType.type }),
+    ...(capabilityType?.like === undefined ? {} : { capabilityBase: capabilityType.like }),
     ...(driver === undefined ? {} : { driver }),
     ...(speaks === undefined ? {} : { speaks }),
   }

@@ -108,9 +108,9 @@ export const updateOutdatedHost = (environmentId, input, onStage) => {
             const updateResult = capabilities.serverSelfUpdateProgress === true
                 ? yield* Effect_1.gen(function* () {
                     const terminal = yield* Ref.make(Option.none());
-                    const streamExit = (yield* client[WS_METHODS.serverUpdateServerWithProgress](input).pipe(Stream.runForEach((event) => event.type === "complete"
+                    const streamExit = yield* (Effect.exit(Stream.runForEach(client[WS_METHODS.serverUpdateServerWithProgress](input), (event) => event.type === "complete"
                         ? Ref.set(terminal, Option.some(event.result))
-                        : onStage(event.stage)), Effect.exit));
+                        : onStage(event.stage))));
                     return yield* resolveServerUpdateProgressResult(input.targetVersion, yield* Ref.get(terminal), streamExit);
                 }) : yield* (Effect.catchCauseIf(client[WS_METHODS.serverUpdateServer](input)
             // Older servers can drop the socket before acknowledging the restart.

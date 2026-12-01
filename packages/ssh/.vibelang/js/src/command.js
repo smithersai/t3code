@@ -6,9 +6,9 @@ import * as Option from "effect/Option";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import { withSpan } from "effect/Effect";
-import { $catchExpression, $extract } from "vibelang-runtime";
+import { $catchExpression, $extract } from "vibelang-runtime/internal";
 import * as Effect_1 from "effect/Effect";
-import * as runtime from "vibelang-runtime";
+import * as runtime from "vibelang-runtime/internal";
 import * as Option_1 from "effect/Option";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Crypto from "@t3tools/shared/Crypto";
@@ -242,7 +242,9 @@ export const runSshCommand = (arg_1, ...args_1) => {
                             const $match4 = $optionSubject;
                             {
                                 const $extracted5 = (subject_1 => Option_1.isOption(subject_1) && Option_1.isSome(subject_1) && [subject_1.value])($match4);
-                                $do1 = void 0;
+                                $do1
+                                    =
+                                        void 0;
                                 if ($extracted5 !== false && $extracted5.length === 1) {
                                     let $optionValue = $extracted5[0];
                                     $do1 = $optionSome($optionValue);
@@ -264,7 +266,7 @@ export const runSshCommand = (arg_1, ...args_1) => {
 };
 export const resolveSshTarget = (alias) => {
     return Effect_1.gen(function* resolveSshTarget() { return yield* withSpan((() => {
-        return Effect_1.gen(runtime.$joinedFrame(function* () {
+        return Effect_1.gen(function* () {
             const trimmedAlias = alias.trim();
             if (trimmedAlias.length === 0) {
                 return yield* Effect_1.fail(new SshInvalidTargetError({ message: "SSH host alias is required." }));
@@ -283,6 +285,6 @@ export const resolveSshTarget = (alias) => {
                     port: null,
                 })); });
             });
-        }));
+        });
     })(), "ssh/command.resolveSshTarget"); });
 };

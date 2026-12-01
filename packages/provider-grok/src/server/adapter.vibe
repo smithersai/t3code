@@ -1,3 +1,4 @@
+import * as Providers from "@t3tools/provider-core/server/providers.onto"
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure"
 import {
   XAiPromptFailureText,
@@ -10,7 +11,6 @@ import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/node
 import {
   defaultInstanceIdForDriver,
   ProviderDriverKind,
-  type OrchestrationV2ProviderCapabilities,
   type RuntimeMode,
 } from "@t3tools/contracts"
 import { GrokSettings } from "../settings.vibe"
@@ -68,7 +68,6 @@ import {
   type ProviderAdapterDriverCreateInput,
 } from "@t3tools/provider-core/server/adapterDriver"
 import {
-  AcpProviderCapabilitiesV2,
   makeAcpAdapterV2,
   type AcpAdapterV2ExtensionContext,
   type AcpAdapterV2Flavor,
@@ -92,34 +91,7 @@ export const GROK_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(GROK_DRIVER_K
 const DEFAULT_GROK_SETTINGS = decodeSync(GrokSettings)({})
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError)
 
-const GrokProviderCapabilitiesV2 = {
-  ...AcpProviderCapabilitiesV2,
-  sessions: {
-    ...AcpProviderCapabilitiesV2.sessions,
-    supportsModelSwitchInSession: true,
-    supportsRuntimeModeSwitchInSession: false,
-  },
-  threads: {
-    ...AcpProviderCapabilitiesV2.threads,
-    canReadThreadSnapshot: true,
-    canForkThread: false,
-    canForkFromTurn: false,
-  },
-  subagents: {
-    ...AcpProviderCapabilitiesV2.subagents,
-    supportsSubagents: true,
-    exposesSubagentThreadIds: true,
-    emitsSubagentLifecycle: true,
-  },
-  tools: {
-    ...AcpProviderCapabilitiesV2.tools,
-    supportsMcpTools: true,
-  },
-  checkpointing: {
-    ...AcpProviderCapabilitiesV2.checkpointing,
-    providerCanReadConversationSnapshot: true,
-  },
-} satisfies OrchestrationV2ProviderCapabilities
+const GrokProviderCapabilitiesV2 = Providers.GrokCapabilities
 
 export interface GrokAdapterV2Options {
   readonly instanceId: Parameters<typeof makeAcpAdapterV2>[0]["instanceId"]

@@ -9,7 +9,7 @@ import {
   buildTriageLaunchPrompt,
   type TriageContextInput,
   TRIAGE_PLAYBOOK,
-} from "./triagePrompt.ts";
+} from "./triagePrompt.vibe";
 
 it("stays byte-identical to .github/triage/PLAYBOOK.md", () => {
   // Older releases fetch the repository playbook.

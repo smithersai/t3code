@@ -5,9 +5,16 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
-import * as T3 from "../ontology/t3code.onto.vibe";
-import { decideProviderEventMove, providerMoveMemory } from "./ProviderEventMoves.vibe";
-import * as Providers from "./providers.onto.vibe";
+import * as T3 from "@t3tools/contracts/ontology";
+import {
+  decideProviderEventMove,
+  ENFORCED_PROVIDER_LIFECYCLES,
+  isEnforcedRefusal,
+  providerMoveMemory,
+} from "./ProviderEventMoves.vibe";
+import * as Providers from "@t3tools/provider-core/server/providers.onto";
+
+const PROVIDERS_SOURCE = `${import.meta.dirname}/../../../../packages/provider-core/src/server/providers.onto`;
 
 const SESSION_STATES = T3.ProviderSessionStatusStates;
 const TURN_STATES = T3.ProviderTurnStatusStates;
@@ -18,9 +25,9 @@ const turn = (status: T3.ProviderTurnStatus) => ({ id: "turn-1", status }) as un
 it.effect("providers.onto.vibe is exactly what providers.onto lowers to", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const source = yield* fs.readFileString(`${import.meta.dirname}/providers.onto`);
+    const source = yield* fs.readFileString(PROVIDERS_SOURCE);
     const lowered = yield* lower(source, { uses: { T3: T3.ontology } });
-    assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/providers.onto.vibe`));
+    assert.strictEqual(lowered.code, yield* fs.readFileString(`${PROVIDERS_SOURCE}.vibe`));
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -115,7 +122,8 @@ it.prop(
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
 
-// Any sequence of turn snapshots: remembering them gives the same decisions as deciding each pair directly.
+// Any sequence of turn snapshots: remembering them gives the same decisions as deciding each pair directly
+// from the last snapshot the lifecycle allowed.
 it.prop(
   "a run of turn snapshots is decided pair by pair",
   { statuses: Schema.Array(Schema.Literals(TURN_STATES)) },
@@ -129,10 +137,81 @@ it.prop(
         driver: "codex",
         providerTurn: next,
       } as never);
-      if (JSON.stringify(remembered) !== JSON.stringify(Providers.decideProviderTurnUpdated(previous, next))) return false;
-      previous = next;
+      const direct = Providers.decideProviderTurnUpdated(previous, next);
+      if (JSON.stringify(remembered) !== JSON.stringify(direct)) return false;
+      // An enforced lifecycle forgets a snapshot it refuses.
+      if (!isEnforcedRefusal(direct)) previous = next;
     }
     return true;
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
+
+// Any run of session snapshots under enforcement: the remembered session only ever takes a declared provider
+// move, so every Moved decision chains from the state the one before it reached, and a refused snapshot is
+// forgotten (the next one is decided from the state the session really holds).
+it.prop(
+  "an enforced lifecycle remembers only the moves it allows",
+  { statuses: Schema.Array(Schema.Literals(SESSION_STATES)) },
+  ({ statuses }) => {
+    if (!ENFORCED_PROVIDER_LIFECYCLES.has("ProviderSessionStatus")) return true;
+    const memory = providerMoveMemory(session("ready"));
+    let held: T3.ProviderSessionStatus = "ready";
+    for (const status of statuses) {
+      const move = decideProviderEventMove(memory, {
+        type: "provider_session.updated",
+        driver: "pi",
+        providerSession: session(status),
+      } as never);
+      if (move === undefined) return false;
+      if (move._tag === "Refused") {
+        if (!isEnforcedRefusal(move) || move.from !== held) return false;
+        continue;
+      }
+      if (move._tag === "Moved") {
+        if (move.from !== held) return false;
+        const allowed: Readonly<Record<string, ReadonlyArray<string> | undefined>> = T3.ProviderSessionStatusMoves(held);
+        if (!(allowed[move.action] ?? []).includes(move.to)) return false;
+      }
+      held = status;
+    }
+    return memory.sessions.get("session-1")?.status === held;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
+it("lets Pi end its own session from ready, the move the replays make", () => {
+  assert.deepStrictEqual(Providers.decideProviderSessionUpdated(session("ready"), session("stopped")), {
+    _tag: "Moved",
+    event: "provider_session.updated",
+    action: "EndProviderSession",
+    from: "ready",
+    to: "stopped",
+  });
+  assert.strictEqual(Providers.decideProviderSessionUpdated(session("running"), session("stopped"))._tag, "Refused");
+});
+
+// Every declared provider has capabilities, and the ACP providers start from the ACP registry's.
+it("declares what every provider can do", () => {
+  const all = [
+    Providers.CodexCapabilities,
+    Providers.ClaudeCapabilities,
+    Providers.OpenCodeCapabilities,
+    Providers.CursorCapabilities,
+    Providers.PiCapabilities,
+    Providers.MuseCapabilities,
+    Providers.AcpRegistryCapabilities,
+    Providers.GrokCapabilities,
+    Providers.FxCapabilities,
+    Providers.AntigravityCapabilities,
+  ];
+  for (const capabilities of all) assert.strictEqual(Object.keys(capabilities).length, 12);
+  assert.strictEqual(Providers.CodexCapabilities.runtimePolicy.enforcement, "native");
+  assert.isFalse(Providers.AcpRegistryCapabilities.tools.supportsMcpTools);
+  assert.isTrue(Providers.GrokCapabilities.tools.supportsMcpTools);
+  assert.strictEqual(
+    Providers.GrokCapabilities.identity,
+    Providers.AcpRegistryCapabilities.identity,
+    "a group Grok does not change is the registry's own",
+  );
+});

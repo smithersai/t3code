@@ -63,6 +63,7 @@ function readTraceId(error) {
         return undefined;
     }
 }
+/** @throws {never} */
 export function safeErrorLogAttributes(error) {
     const errorTag = readErrorTag(error);
     const traceId = readTraceId(error);

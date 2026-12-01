@@ -1,0 +1,134 @@
+// How a provider event is stored: the clauses a `translate` line may end with.
+//
+//   "message.updated" records Message with message as "message.updated" at thread message.threadId, run message.runId
+//   "node.updated" records ExecutionNode with node as "node.updated" at node node.id through unlessStored
+//   "turn.terminal" causes CompleteRun, FailRun through terminalTurn
+//
+// `as` names the stored event the snapshot becomes, `at` the thread, run and
+// node it is filed under (paths into the provider event), and `through` the
+// hand-written step it passes on the way (one that reads the store or builds
+// the stored event itself). A translate with any of them lowers to one
+// function, `translate<Name>`, an exhaustive switch over the event names that
+// builds each stored event and hands it to the caller's `record`, `ignore` or
+// named step. The server's normalization is that function plus its steps.
+
+import type { Diagnostic } from "../../compiler/Model.vibe"
+import { quote } from "../../compiler/Text.vibe"
+import type { Address, EventMap, EventRule } from "./Model.vibe"
+import { pascal } from "./Model.vibe"
+
+const NAME = "[A-Za-z_$][\\w$]*"
+const PATH = `${NAME}(?:\\.${NAME})*`
+const KEY = "(thread|run|node)"
+const THROUGH = new RegExp(`[ \\t]+through[ \\t]+(${NAME})$`)
+const AT = new RegExp(`[ \\t]+at[ \\t]+(${KEY}[ \\t]+${PATH}(?:[ \\t]*,[ \\t]*${KEY}[ \\t]+${PATH})*)$`)
+const AS = /[ \t]+as[ \t]+"([^"]+)"$/
+const ADDRESS = new RegExp(`^${KEY}[ \\t]+(${PATH})$`)
+
+/** The clauses at the end of a translate line, and the line without them. */
+export interface Clauses {
+  readonly text: string
+  readonly record?: string
+  readonly address: ReadonlyArray<Address>
+  readonly step?: string
+}
+
+const FIELDS: { readonly [key: string]: Address["key"] } = { thread: "threadId", run: "runId", node: "nodeId" }
+
+/** Takes `as`, `at` and `through` off the end of a statement, in that order from the end. */
+export function splitClauses(statement: string): Clauses {
+  let text = statement
+  const through = text.match(THROUGH)
+  if (through !== null) text = text.slice(0, text.length - through[0].length)
+  const at = text.match(AT)
+  if (at !== null) text = text.slice(0, text.length - at[0].length)
+  const as = text.match(AS)
+  if (as !== null) text = text.slice(0, text.length - as[0].length)
+  const address = (at?.[1] ?? "").split(",").map((part) => part.trim()).filter((part) => part !== "").map((part) => {
+    const match = part.match(ADDRESS)
+    return { key: FIELDS[match?.[1] ?? ""] ?? "threadId", path: match?.[2] ?? "" }
+  })
+  return {
+    text,
+    address,
+    ...(as === null ? {} : { record: as[1] ?? "" }),
+    ...(through === null ? {} : { step: through[1] ?? "" }),
+  }
+}
+
+/** Whether the translate says how its events are stored, so that it lowers to `translate<Name>`. */
+export function stores(map: EventMap): boolean {
+  return map.rules.some((rule) => rule.record !== undefined || rule.step !== undefined)
+}
+
+function checkRule(map: EventMap, rule: EventRule, diagnostics: Array<Diagnostic>): void {
+  const where = `translate ${map.name}: "${rule.event}"`
+  if (rule.record !== undefined && rule.field === undefined) {
+    diagnostics.push({ line: rule.line, message: `${where} is stored \`as "${rule.record}"\` but carries no snapshot. \`as\` follows \`moves Object with field\` or \`records Object with field\`.` })
+  }
+  if (rule.address.length > 0 && rule.record === undefined) {
+    diagnostics.push({ line: rule.line, message: `${where} says \`at\` without \`as\`. \`at\` files the stored event that \`as "type"\` names.` })
+  }
+  const keys = rule.address.map((entry) => entry.key)
+  if (new Set(keys).size !== keys.length) diagnostics.push({ line: rule.line, message: `${where} names a thread, run or node twice in \`at\`.` })
+  if (stores(map) && rule.verb !== "ignores" && rule.record === undefined && rule.step === undefined) {
+    diagnostics.push({ line: rule.line, message: `${where} does not say how it is stored. Add \`as "stored.type"\`, \`through step\`, or write \`ignores "why"\`.` })
+  }
+}
+
+/** The rules of the storing clauses. */
+export function checkStoring(map: EventMap, diagnostics: Array<Diagnostic>): void {
+  const steps = new Map<string, number>()
+  for (const rule of map.rules) {
+    checkRule(map, rule, diagnostics)
+    if (rule.step === undefined) continue
+    const first = steps.get(rule.step)
+    if (first === undefined) steps.set(rule.step, rule.line)
+    else diagnostics.push({ line: rule.line, message: `translate ${map.name}: step \`${rule.step}\` already serves line ${first}. One event per step.` })
+  }
+}
+
+type Put = (line: number, code: string) => void
+
+function eventType(map: EventMap, rule: EventRule): string {
+  return `Extract<${map.union}, { readonly type: ${quote(rule.event)} }>`
+}
+
+function draftName(map: EventMap, rule: EventRule): string {
+  return `${map.name}_draft_${pascal(rule.event)}`
+}
+
+function emitDraft(map: EventMap, rule: EventRule, put: Put): void {
+  const filed = rule.address.map(({ key, path }) => `...(event.${path} === undefined || event.${path} === null ? {} : { ${key}: event.${path} })`)
+  const fields = [`type: ${quote(rule.record ?? "")} as const`, `payload: event.${rule.field ?? ""}`, ...filed]
+  put(rule.line, `function ${draftName(map, rule)}(event: ${eventType(map, rule)}) { return { ${fields.join(", ")} } }`)
+}
+
+function branch(map: EventMap, rule: EventRule): string {
+  const drafted = rule.record === undefined ? "" : `${draftName(map, rule)}(event)`
+  if (rule.step !== undefined) return `return on.steps.${rule.step}(${drafted === "" ? "event" : `event, ${drafted}`})`
+  if (drafted !== "") return `return on.record(${drafted})`
+  return `return on.ignore(${quote(rule.reason ?? "")})`
+}
+
+function stepType(map: EventMap, rule: EventRule): string {
+  const draft = rule.record === undefined ? "" : `, draft: ReturnType<typeof ${draftName(map, rule)}>`
+  return `readonly ${rule.step ?? ""}: (event: ${eventType(map, rule)}${draft}) => Out`
+}
+
+/** Lowers the storing clauses: a draft builder on each `as` line, and the draft type, the steps and `translate<Name>` on the closing line. */
+export function emitStoring(map: EventMap, put: Put): void {
+  if (!stores(map)) return
+  const drafted = map.rules.filter((rule) => rule.record !== undefined)
+  for (const rule of drafted) emitDraft(map, rule, put)
+  const name = map.name
+  const drafts = drafted.map((rule) => `ReturnType<typeof ${draftName(map, rule)}>`)
+  put(map.endLine, `export type ${name}Draft = ${drafts.length === 0 ? "never" : drafts.join(" | ")}`)
+  const steps = map.rules.filter((rule) => rule.step !== undefined).map((rule) => stepType(map, rule))
+  put(map.endLine, `export interface ${name}Steps<Out> { ${steps.join("; ")} }`)
+  const cases = map.rules.map((rule) => `case ${quote(rule.event)}: ${branch(map, rule)}`)
+  put(
+    map.endLine,
+    `export function translate${name}<Out>(event: ${map.union}, on: { readonly record: (draft: ${name}Draft) => Out; readonly ignore: (reason: string) => Out; readonly steps: ${name}Steps<Out> }): Out { switch (event.type) { ${cases.join("; ")} } }`,
+  )
+}

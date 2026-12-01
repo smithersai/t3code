@@ -1,0 +1,38 @@
+import { assert, it } from "@effect/vitest"
+import fc from "fast-check"
+import { analyze } from "./Lower.vibe"
+
+// The key rule two lanes wrote apart and the train merged: a singleton has no key, and any other object
+// has one or more. Every count of keys, with and without `singleton`, gets exactly the message of its case.
+const RUNS = { seed: 20261201, numRuns: 300 }
+
+const source = (keys: number, plain: number, singleton: boolean) =>
+  [
+    "object Install {",
+    ...(singleton ? ["  singleton"] : []),
+    ...Array.from({ length: keys }, (_, index) => `  key k${index}: string`),
+    ...Array.from({ length: plain }, (_, index) => `  p${index}: string`),
+    "}",
+    "",
+  ].join("\n")
+
+it("accepts one key or several, a singleton only without a key, and names the fix otherwise", () => {
+  fc.assert(
+    fc.property(fc.integer({ min: 0, max: 4 }), fc.integer({ min: 1, max: 3 }), fc.boolean(), (keys, plain, singleton) => {
+      const messages = analyze(source(keys, plain, singleton)).diagnostics.map((diagnostic) => diagnostic.message)
+      const expected = singleton && keys > 0
+        ? [
+          `object Install is a singleton, so it has no key. Remove \`key\` from ${
+            Array.from({ length: keys }, (_, index) => `k${index}`).join(", ")
+          } or remove \`singleton\`.`,
+        ]
+        : !singleton && keys === 0
+        ? [
+          "object Install needs a key, and has none; or write `singleton`. Mark the property that identifies it: `key id: InstallId`.",
+        ]
+        : []
+      assert.deepStrictEqual(messages, expected)
+    }),
+    RUNS,
+  )
+})

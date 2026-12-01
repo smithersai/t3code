@@ -2,12 +2,13 @@
 import * as Stream from "effect/Stream";
 import { WS_METHODS } from "@t3tools/contracts";
 import { createAtomCommandScheduler, createEnvironmentRpcCommand, createEnvironmentRpcQueryAtomFamily, createEnvironmentRpcSubscriptionAtomFamily, } from "./runtime.js";
+import { jsonStringify } from "./preview.vibe.throwing.js";
 export function createPreviewEnvironmentAtoms(runtime) {
     const lifecycleScheduler = createAtomCommandScheduler();
     const statusScheduler = createAtomCommandScheduler();
     const lifecycleConcurrency = {
         mode: "serial",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
+        key: ({ environmentId, input }) => jsonStringify([environmentId, input.threadId]),
     };
     return {
         list: createEnvironmentRpcQueryAtomFamily(runtime, {
@@ -83,7 +84,7 @@ export function createPreviewEnvironmentAtoms(runtime) {
             scheduler: statusScheduler,
             concurrency: {
                 mode: "latest",
-                key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId, input.tabId]),
+                key: ({ environmentId, input }) => jsonStringify([environmentId, input.threadId, input.tabId]),
             },
         }),
     };

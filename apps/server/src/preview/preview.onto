@@ -24,12 +24,16 @@ lifecycle PreviewControl of PreviewSession.control {
 // A client navigates a desktop tab; it asks the server to steer a server tab instead.
 action NavigatePreview on PreviewSession {
   by user, provider
+  rpc "preview.navigate"
+  requires "preview:operate"
   command "preview.navigate"
   invalid says "The server controls this tab."
 }
 
 action ReportPreviewStatus on PreviewSession {
   by user, system
+  rpc "preview.reportStatus"
+  requires "preview:operate"
   command "preview.reportStatus"
   input serverControlled: boolean
   refuse ControlRequired when it.runtime === "server" && !input.serverControlled says "The server controls this tab."

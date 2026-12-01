@@ -1,34 +1,24 @@
-# The Vibe toolchain this branch pins is VibeLang 0.0.15 built from vibelang 21ea9941.
-# Put its four tarballs in .vibelang-toolchain/0.0.15-21ea99419129/tarballs/ first (see docs/operations/development.md).
-pnpm install
-node scripts/build-vibelang-declarations.mjs
+# The Vibe toolchain this branch pins is VibeLang 0.0.15 (npm). Put its four tarballs in
+# .vibelang-toolchain/0.0.15-21ea99419129/tarballs/ first: npm pack vibelang@0.0.15 vibelang-runtime@0.0.15
+# vibelang-vite@0.0.15 vibelang-unplugin@0.0.15
+pnpm install                                  # also lowers every .onto file and builds the declarations
 
-# The language: type-check it and run its tests (26 tests)
-cd packages/onto && vibelang --noEmit && vp test run && cd ../..
-
-# The ontology
-O="node --import vibelang/register packages/onto/src/cli/Main.vibe"
-F=apps/server/src/ontology/t3code.onto
-$O check $F                                   # sound? and the counts
-$O compile $F                                 # writes t3code.onto.vibe, line for line
+O="node packages/onto/bin/onto.mjs"
+F=packages/contracts/src/ontology/t3code.onto
+$O check --all                                # every ontology in the repository: 21 sources
+$O compile --all                              # writes each x.onto.vibe beside its source (ignored by git)
+$O fmt --check --all
+$O check $F                                   # one file, with its counts
 $O explain $F RuntimeRequest                  # one object, action, lifecycle, link or event, in sentences
 $O can $F PinThread archived                  # is this allowed in this state? exit code 2 when not
 $O describe $F --out packages/onto/docs/t3code-ontology.json
 $O graph $F --out packages/onto/docs/t3code-ontology.svg
-$O doc $F                                     # every object, link, lifecycle, action and event as tables
 
-# The server on the ontology: the fourteen test files that touch what was rewired (364 tests)
-cd apps/server && vp test run src/orchestration-v2/Orchestrator.control-reads.test.ts \
-  src/orchestration-v2/RuntimeRequestService.test.ts src/orchestration-v2/runtimeLayer.test.ts \
-  src/orchestration-v2/ThreadStop.test.ts src/orchestration-v2/ThreadMessageIntake.test.ts \
-  src/orchestration-v2/EffectWorker.test.ts src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts \
-  src/orchestration-v2/GuestShare.test.ts src/orchestration-v2/DelegatedCompletionDelivery.test.ts \
-  src/orchestration-v2/ThreadManagementService.test.ts src/orchestration-v2/ThreadSettlementService.test.ts \
-  src/orchestration-v2/FoundationPersistence.test.ts src/orchestration-v2/ProjectionStore.test.ts \
-  src/ontology/t3code.onto.test.ts
+# The language: type-check it and run its tests (17 files, 104 tests)
+cd packages/onto && pnpm typecheck && pnpm test && cd ../..
 
-# The whole server suite (430 files, about 30 minutes on 4 cores)
-cd apps/server && vp test run
+# The server on the ontology (114 files, 1844 tests, about 12 minutes on 4 cores)
+cd apps/server && pnpm typecheck && pnpm exec onto run -- vp test run src/orchestration-v2 src/ontology
 
 # This page
-python3 -I packages/onto/docs/build-explainer.py
+python3 packages/onto/docs/build-explainer.py

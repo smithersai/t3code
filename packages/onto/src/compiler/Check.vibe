@@ -16,6 +16,7 @@ import { NEW } from "./Model.vibe"
 import { checkRoles } from "../forms/roles/Role.vibe"
 import { checkUses, usedObjects } from "../forms/use/Use.vibe"
 import { checkUniqueCommands } from "../forms/commands/UniqueCommands.vibe"
+import { checkAccess } from "../forms/scopes/Requires.vibe"
 import { checkStorages } from "../forms/persistence/Storage.vibe"
 import { checkProjections } from "../forms/persistence/Projection.vibe"
 
@@ -388,6 +389,7 @@ export function check(ontology: Ontology, diagnostics: Array<Diagnostic>): void 
   checkUses(ontology, diagnostics)
   checkContracts(ontology, diagnostics)
   checkUniqueCommands(ontology, diagnostics)
+  checkAccess(ontology, diagnostics)
   for (const object of ontology.objects) checkObject(object, ontology, diagnostics)
   for (const link of ontology.links) checkLink(link, ontology, diagnostics)
   for (const lifecycle of ontology.lifecycles) checkLifecycle(lifecycle, ontology, diagnostics)

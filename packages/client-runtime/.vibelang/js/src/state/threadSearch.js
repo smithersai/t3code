@@ -6,10 +6,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { foldSearchQuery, messageSearchTokens, THREAD_OPEN_DEDUPE_MS, } from "@t3tools/shared/paletteSearch";
 import { threadSearchPullRequests } from "@t3tools/shared/threadPullRequests";
 import { getThreadSortTimestamp } from "./threadSort.js";
-// When this client last sent an open per thread, by its own clock: a server
-// timestamp would be off by any clock skew. The server merges opens closer
-// together than THREAD_OPEN_DEDUPE_MS anyway, so skipping them saves a command
-// and a broadcast while flipping between threads.
+import { jsonStringify } from "./threadSearch.vibe.throwing.js";
 const sentThreadOpens = new Map();
 // When this client last opened each thread, sent or not, so recent threads
 // follow quick switches the server merges.
@@ -50,13 +47,13 @@ const EMPTY_SEARCH_ROWS = [];
 const EMPTY_READS = [];
 export function makeThreadSearchKey(environmentIds, query, scope = {}) {
     const sorted = [...environmentIds].sort((left, right) => left.localeCompare(right));
-    return JSON.stringify(Object.keys(scope).length === 0 ? [sorted, query] : [sorted, query, scope]);
+    return jsonStringify(Object.keys(scope).length === 0 ? [sorted, query] : [sorted, query, scope]);
 }
 function parseThreadSearchKey(key) {
     return decodeThreadSearchKey(key);
 }
 export function threadSearchMatchKey(match) {
-    return JSON.stringify([match.environmentId, match.threadId]);
+    return jsonStringify([match.environmentId, match.threadId]);
 }
 /**
  * Message matches from every environment, plus, from environments whose shells omit older settled
@@ -122,7 +119,7 @@ export function createThreadSearchResultsAtomFamily(options) {
     return {
         results,
         /** One environment's older settled rows for a search key, for `mountRows`. */
-        rows: (key, environmentId) => rowsAtom(JSON.stringify([key, environmentId])),
+        rows: (key, environmentId) => rowsAtom(jsonStringify([key, environmentId])),
     };
 }
 /**

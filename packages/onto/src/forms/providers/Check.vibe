@@ -5,6 +5,8 @@
 
 import type { ActionDescription, Description, Diagnostic } from "../../compiler/Model.vibe"
 import type { EventMap, EventRule, ProviderDeclaration, ProviderForms } from "./Model.vibe"
+import { checkStoring } from "./Normalize.vibe"
+import { checkCapabilities } from "./Capabilities.vibe"
 
 /** Ontologies the provider forms read, by the import alias the `.onto` file gives their lowered module. */
 export type Uses = { readonly [alias: string]: Description }
@@ -82,6 +84,7 @@ function checkSent(map: EventMap, providers: ReadonlyArray<ProviderDeclaration>,
 /** Runs every provider-form rule. `uses` holds the ontologies the forms read. */
 export function checkProviderForms(forms: ProviderForms, uses: Uses, diagnostics: Array<Diagnostic>): void {
   for (const map of forms.events) {
+    checkStoring(map, diagnostics)
     const used = uses[map.uses]
     if (used === undefined) {
       diagnostics.push({ line: map.line, message: `translate ${map.name} reads \`${map.uses}\`, which is not a known ontology. Import its lowered module: \`import * as ${map.uses} from "./name.onto.vibe"\`. Known: ${list(Object.keys(uses))}.` })
@@ -94,6 +97,7 @@ export function checkProviderForms(forms: ProviderForms, uses: Uses, diagnostics
   const drivers = new Map<string, number>()
   for (const provider of forms.providers) {
     checkProvider(provider, forms, diagnostics)
+    checkCapabilities(provider, forms.providers, diagnostics)
     if (provider.driver === undefined) continue
     const first = drivers.get(provider.driver)
     if (first === undefined) drivers.set(provider.driver, provider.line)

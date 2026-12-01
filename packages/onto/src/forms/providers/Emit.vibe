@@ -10,6 +10,8 @@ import { quote, toJson, type Json } from "../../compiler/Text.vibe"
 import { causedBy, type Uses } from "./Check.vibe"
 import type { EventMap, EventRule, ProviderDeclaration, ProviderForms } from "./Model.vibe"
 import { pascal } from "./Model.vibe"
+import { emitStoring } from "./Normalize.vibe"
+import { emitCapabilities } from "./Capabilities.vibe"
 
 type Lines = Map<number, string>
 
@@ -67,6 +69,7 @@ function emitEvents(map: EventMap, used: Description | undefined, lines: Lines):
   const table: { [event: string]: Json } = {}
   for (const rule of map.rules) table[rule.event] = describeRule(rule, used)
   put(lines, map.endLine, `export const ${name}: { readonly [E in ${name}Type]: Onto.EventRule } = ${toJson(table)}`)
+  emitStoring(map, (line, code) => put(lines, line, code))
 }
 
 function emitProvider(provider: ProviderDeclaration, lines: Lines): void {
@@ -77,6 +80,7 @@ function emitProvider(provider: ProviderDeclaration, lines: Lines): void {
     provider.endLine,
     `export const ${provider.name}Provider: Onto.ProviderDeclaration<${speaks}Type> = { name: ${quote(provider.name)}, driver: ${quote(provider.driver ?? "")}, speaks: ${quote(speaks)}, sends: ${provider.name}_sends }`,
   )
+  emitCapabilities(provider, (line, code) => put(lines, line, code))
 }
 
 /** Lowers the provider forms into `lines`, keyed by `.onto` line. */

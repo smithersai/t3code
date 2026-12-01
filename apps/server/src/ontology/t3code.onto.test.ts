@@ -140,3 +140,14 @@ it("the audit reports a stored move no lifecycle declares, and only that", () =>
   const created = { type: "run.created", payload: { id: "run-1", status: "starting" } } as never;
   assert.deepStrictEqual(audit.observe([created]), []);
 });
+
+it("the audit forgets the oldest object when it is full, so a long-running server stays bounded", () => {
+  const audit = makeAudit(2);
+  const event = (id: string, status: string) =>
+    ({ type: "provider-session.updated", payload: { id, status } }) as never;
+  audit.observe([event("a", "running"), event("b", "running"), event("c", "running")]);
+  // `a` was forgotten, so this is a first sighting again and is not judged.
+  assert.deepStrictEqual(audit.observe([event("a", "starting")]), []);
+  // `c` is still remembered.
+  assert.strictEqual(audit.observe([event("c", "starting")]).length, 1);
+});

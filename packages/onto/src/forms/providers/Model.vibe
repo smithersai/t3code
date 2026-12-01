@@ -19,7 +19,19 @@ export interface EventRule {
   readonly causes: ReadonlyArray<string>
   /** Why the event changes nothing (`ignores`). */
   readonly reason?: string
+  /** The stored event the snapshot becomes (`as "message.updated"`). */
+  readonly record?: string
+  /** Where the stored event is filed (`at thread message.threadId, node message.nodeId`). */
+  readonly address: ReadonlyArray<Address>
+  /** The hand-written step the event passes through (`through name`). */
+  readonly step?: string
   readonly line: number
+}
+
+/** One entry of `at`: a stored event's thread, run or node, read from a path into the provider event. */
+export interface Address {
+  readonly key: "threadId" | "runId" | "nodeId"
+  readonly path: string
 }
 
 /** `translate ProviderEvent of ProviderAdapterV2Event in T3 { … }`. */
@@ -43,6 +55,20 @@ export interface ProviderDeclaration {
   readonly speaks?: string
   readonly sends: ReadonlyArray<string>
   readonly sendsLine: number
+  /** The type the capabilities object satisfies (`capabilities Type`). */
+  readonly capabilityType?: string
+  /** The provider whose capabilities these start from (`capabilities Type like Other`). */
+  readonly capabilityBase?: string
+  /** What the provider can do: `can`, `cannot` and `is` lines, in order. */
+  readonly capabilities: ReadonlyArray<Capability>
+}
+
+/** One capability: a flag (`true` or `false`) or a value, as Vibe literal text. */
+export interface Capability {
+  readonly group: string
+  readonly key: string
+  readonly value: string
+  readonly line: number
 }
 
 export interface ProviderForms {

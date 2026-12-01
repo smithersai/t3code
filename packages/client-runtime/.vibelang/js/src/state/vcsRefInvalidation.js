@@ -33,11 +33,22 @@ export const invalidateCachedVcsRefs = (registry, target) => {
     return Effect_1.gen(function* invalidateCachedVcsRefs() { return yield* withSpan(Effect_1.gen(function* () {
         const cache = yield* Persistence.EnvironmentCacheStore;
         yield* withVcsRefsPersistenceLock(target.environmentId, Effect_1.gen(function* () {
-            const persistedCacheReadable = yield* (Effect.catch(Effect.as(cache.clearVcsRefs(target.environmentId), true), (error) => { var topic_1; return Effect.as((topic_1 = Effect.logWarning("Could not remove invalidated cached Git refs."), Effect.annotateLogs({
-                environmentId: target.environmentId,
-                cwd: target.cwd,
-                ...safeErrorLogAttributes(error),
-            })(topic_1)), false); }));
+            const persistedCacheReadable = yield* (Effect.catch(Effect.as(cache.clearVcsRefs(target.environmentId), true), (error) => {
+                return Effect_1.gen(function* () {
+                    const program = yield* Effect.orDie(Effect.try({
+                        try: () => {
+                            var topic_1;
+                            return (Effect.as((topic_1 = Effect.logWarning("Could not remove invalidated cached Git refs."), Effect.annotateLogs({
+                                environmentId: target.environmentId,
+                                cwd: target.cwd,
+                                ...safeErrorLogAttributes(error),
+                            })(topic_1)), false));
+                        },
+                        catch: (cause) => cause,
+                    }));
+                    return yield* program;
+                });
+            }));
             invalidateVcsRefs(registry, target, persistedCacheReadable);
         }));
     }), "VcsRefsState.invalidateCached"); });

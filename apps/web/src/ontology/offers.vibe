@@ -3,10 +3,16 @@
 // action, whether the control is enabled and the ontology's refusal sentence.
 // Components read these instead of deciding from an object's state.
 
-import type { RuntimeRequestId } from "@t3tools/contracts"
+import type { OrchestrationV2ThreadShell, RuntimeRequestId } from "@t3tools/contracts"
 import { offer, type Offer } from "@t3tools/onto/web"
 
-import { RunStatusStates, RuntimeRequestStatusStates, type Run, type RuntimeRequest } from "@t3tools/contracts/ontology"
+import {
+  RunStatusStates,
+  RuntimeRequestStatusStates,
+  type Run,
+  type RuntimeRequest,
+  type Thread,
+} from "@t3tools/contracts/ontology"
 import * as Web from "./web.onto.vibe"
 
 export interface QueuedRunOffers {
@@ -71,4 +77,13 @@ export function pendingRequestOffers(
     respond: offer(decide.RespondToRuntimeRequest(request, { requestId })),
     dismiss: offer(decide.DismissUserInput(request, {})),
   }
+}
+
+/**
+ * The ontology's Thread for the shell the thread list holds. The shell carries
+ * every property the deciders read; a server from before visited tracking
+ * omits `lastVisitedAt`, which the object holds as `null`.
+ */
+export function threadOf(shell: OrchestrationV2ThreadShell): Thread {
+  return { ...shell, lastVisitedAt: shell.lastVisitedAt ?? null }
 }

@@ -6,8 +6,7 @@
 import { describe } from "../compiler/Describe.vibe"
 import { analyze, formatDiagnostics, lower } from "../compiler/Lower.vibe"
 import type { Description } from "../compiler/Model.vibe"
-import type { Base } from "../forms/web/Screen.vibe"
-import { format } from "./Format.vibe"
+import { hold } from "./Format.vibe"
 
 export interface Config {
   /** Directories, relative to the root, that are searched for `.onto` files. */
@@ -16,17 +15,8 @@ export interface Config {
   readonly exclude: ReadonlyArray<string>
   /** The runtime module for the sources (relative to the root) that do not import the default one. */
   readonly runtime: Readonly<Record<string, string>>
-  /** The sources (relative to the root) whose screens refer to another ontology: what `--with` says for one file. */
-  readonly with: Readonly<Record<string, With>>
-  /** The ontologies a source reads by import alias (`translate … in T3`), when the `.onto` is not beside the import. */
+  /** The ontologies a source reads by import alias (`translate … in T3`, a screen's `offers`), when the `.onto` is not beside the import. */
   readonly uses: Readonly<Record<string, Readonly<Record<string, string>>>>
-}
-
-export interface With {
-  /** The `.onto` file that declares the objects and actions, relative to the root. */
-  readonly base: string
-  /** The module its lowered code is imported from. */
-  readonly module: string
 }
 
 export interface Project {
@@ -60,17 +50,6 @@ function entries(value: unknown): ReadonlyArray<readonly [string, unknown]> {
   return typeof value === "object" && value !== null ? Object.entries(value) : []
 }
 
-function withFrom(value: unknown): Readonly<Record<string, With>> {
-  const out: Record<string, With> = {}
-  for (const [file, entry] of entries(value)) {
-    const fields = new Map(entries(entry))
-    const base = fields.get("base")
-    const module = fields.get("module")
-    if (typeof base === "string" && typeof module === "string") out[file] = { base, module }
-  }
-  return out
-}
-
 function usesFrom(value: unknown): Readonly<Record<string, Readonly<Record<string, string>>>> {
   const out: Record<string, Record<string, string>> = {}
   for (const [file, entry] of entries(value)) {
@@ -94,7 +73,6 @@ export function configFrom(json: unknown): Config {
     include: include.length === 0 ? ["."] : include,
     exclude: strings(record["exclude"]),
     runtime,
-    with: withFrom(record["with"]),
     uses: usesFrom(record["uses"]),
   }
 }
@@ -199,8 +177,8 @@ effect function ontologyAt(file: string) {
 }
 
 /**
- * What a source reads from other files: the ontology its screens refer to (`with`) and the ontologies
- * it reads by import alias, found beside each `import * as A from "./x.onto.vibe"` or named under `uses`.
+ * What a source reads from other files: the ontologies it reads by import alias,
+ * found beside each `import * as A from "./x.onto.vibe"` or named under `uses`.
  */
 effect function inputsOf(project: Project, file: string, source: string) {
   const path = try Path.Path
@@ -215,10 +193,13 @@ effect function inputsOf(project: Project, file: string, source: string) {
     const used = try ontologyAt(place)
     if (used !== undefined) uses[alias] = describe(used)
   }
-  const entry = project.config.with[shown]
-  const ontology = entry === undefined ? undefined : try ontologyAt(path.resolve(project.root, entry.base))
-  const base: Base | undefined = entry === undefined || ontology === undefined ? undefined : { ontology, module: entry.module }
-  return { shown, uses, base }
+  // An alias named under `uses` is read even when the file imports it from a package, not a `.onto.vibe` path.
+  for (const [alias, source] of Object.entries(named)) {
+    if (uses[alias] !== undefined) continue
+    const used = try ontologyAt(path.resolve(project.root, source))
+    if (used !== undefined) uses[alias] = describe(used)
+  }
+  return { shown, uses }
 }
 
 /** Lowers one source the way `onto.config.json` says. Gives the lowered text, or the diagnostics when it is not sound. */
@@ -226,14 +207,14 @@ export effect function lowerSource(project: Project, file: string) {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
   const source = try fs.readFileString(file)
-  const { shown, uses, base } = try inputsOf(project, file, source)
+  const { shown, uses } = try inputsOf(project, file, source)
   const name = path.relative(project.root, file)
-  const analysis = analyze(source, uses, base)
+  const analysis = analyze(source, uses)
   if (analysis.diagnostics.length > 0) {
     return { shown: name, code: undefined, errors: formatDiagnostics(name, analysis.diagnostics) }
   }
   const runtime = project.config.runtime[shown]
-  const options = { ...(runtime === undefined ? {} : { runtime }), uses, ...(base === undefined ? {} : { base }) }
+  const options = { ...(runtime === undefined ? {} : { runtime }), uses }
   return { shown: name, code: (try lower(source, options)).code, errors: undefined }
 }
 
@@ -276,8 +257,8 @@ export effect function check(project: Project, sources: ReadonlyArray<string>) {
   const errors: Array<string> = []
   for (const file of sources) {
     const source = try fs.readFileString(file)
-    const { uses, base } = try inputsOf(project, file, source)
-    const analysis = analyze(source, uses, base)
+    const { uses } = try inputsOf(project, file, source)
+    const analysis = analyze(source, uses)
     if (analysis.diagnostics.length > 0) {
       errors.push(formatDiagnostics(path.relative(project.root, file), analysis.diagnostics))
     }
@@ -285,14 +266,30 @@ export effect function check(project: Project, sources: ReadonlyArray<string>) {
   return errors
 }
 
-/** Formats the sources. With `write` false nothing is written; the result names the files that would change. */
-export effect function formatFiles(project: Project, sources: ReadonlyArray<string>, write: boolean) {
+export error FormatError {
+  message: string
+}
+
+/** Formats Vibe text that belongs to the file at the path, as `vibelang-format` does. */
+export type FormatVibe = (text: string, path: string) => string!FormatError
+
+/**
+ * Formats the sources: their forms, and their Vibe lines with `vibe`. With
+ * `write` false nothing is written; the result names the files that would change.
+ */
+export effect function formatFiles(
+  project: Project,
+  sources: ReadonlyArray<string>,
+  write: boolean,
+  vibe: FormatVibe = (text) => succeed(text),
+) {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
   const changed: Array<string> = []
   for (const file of sources) {
     const source = try fs.readFileString(file)
-    const formatted = format(source)
+    const held = hold(source)
+    const formatted = held.restore(try vibe(held.text, file + LOWERED_SUFFIX))
     if (formatted === source) continue
     changed.push(path.relative(project.root, file))
     if (write) try fs.writeFileString(file, formatted)

@@ -54,24 +54,25 @@ export function cursorUsageResponseToLimits(response, checkedAt) {
 }
 export const readCursorUsageLimits = (arg_1, ...args_1) => {
     try {
-        return ((settings, environment = $process_env(), allowKeychain = false) => Effect_1.gen(function* readCursorUsageLimits() { return yield* withSpan(Effect_1.gen(function* () {
+        return ((settings, environment = undefined, allowKeychain = false) => Effect_1.gen(function* readCursorUsageLimits() { return yield* withSpan(Effect_1.gen(function* () {
+            const resolvedEnvironment = environment === undefined ? $process_env() : environment;
             const checkedAt = DateTime.formatIso(yield* DateTime.now);
             return yield* (Effect.orElseSucceed(Effect.timeout(Effect_1.gen(function* () {
                 const fs = yield* FileSystem.FileSystem;
                 const path = yield* Path.Path;
                 const platform = yield* HostProcess.Platform;
                 const endpoint = (settings.apiEndpoint?.trim()
-                    || environment.CURSOR_API_ENDPOINT?.trim()
+                    || resolvedEnvironment.CURSOR_API_ENDPOINT?.trim()
                     || DEFAULT_CURSOR_API_ENDPOINT).replace(/\/$/, "");
-                let token = environment.CURSOR_AUTH_TOKEN?.trim();
+                let token = resolvedEnvironment.CURSOR_AUTH_TOKEN?.trim();
                 // An explicit API key can name a different account from the stored login.
-                if (!token && environment.CURSOR_API_KEY?.trim()) {
+                if (!token && resolvedEnvironment.CURSOR_API_KEY?.trim()) {
                     return yield* Effect.orDie(Effect.try({
                         try: () => makeUnavailableUsageLimits({ checkedAt, reason: "unsupported" }),
                         catch: (e) => e,
                     }));
                 }
-                const credentialStore = environment.AGENT_CLI_CREDENTIAL_STORE;
+                const credentialStore = resolvedEnvironment.AGENT_CLI_CREDENTIAL_STORE;
                 if (!token && credentialStore === "memory") {
                     return yield* Effect.orDie(Effect.try({
                         try: () => makeUnavailableUsageLimits({
@@ -107,13 +108,13 @@ export const readCursorUsageLimits = (arg_1, ...args_1) => {
                     token = (yield* keychain.accessToken)?.trim();
                 }
                 else if (!token) {
-                    const home = (platform === "win32" ? environment.USERPROFILE : environment.HOME)
+                    const home = (platform === "win32" ? resolvedEnvironment.USERPROFILE : resolvedEnvironment.HOME)
                         || (yield* HostProcess.HomeDirectory);
                     const directory = platform === "win32"
-                        ? path.join(environment.APPDATA || path.join(home, "AppData", "Roaming"), "Cursor")
+                        ? path.join(resolvedEnvironment.APPDATA || path.join(home, "AppData", "Roaming"), "Cursor")
                         : platform === "darwin"
                             ? path.join(home, ".cursor")
-                            : path.join(environment.XDG_CONFIG_HOME || path.join(home, ".config"), "cursor");
+                            : path.join(resolvedEnvironment.XDG_CONFIG_HOME || path.join(home, ".config"), "cursor");
                     const credentials = yield* (Effect.flatMap(Effect.catchTags(fs.readFileString(path.join(directory, "auth.json")), {
                         PlatformError: (error) => error.reason._tag === "NotFound" ? Effect.succeed("{}") : Effect.fail(error),
                     }), decodeCredentials));

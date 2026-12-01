@@ -12,6 +12,7 @@ import { compareSemverVersions } from "@t3tools/shared/semver";
 import { buildServerProvider, COMPACT_SLASH_COMMAND, nonEmptyTrimmed, providerModelsFromSettings, } from "@t3tools/provider-core/server/snapshotProbe";
 import * as OpenCodeRuntime from "./OpenCodeRuntime.js";
 import * as OpenCodeServerOwner from "./OpenCodeServerOwner.js";
+import { jsonStringify } from "./status.vibe.throwing.js";
 const OPENCODE_PRESENTATION = {
     displayName: "OpenCode",
     showInteractionModeToggle: false,
@@ -351,7 +352,7 @@ function subProviderLabelFor(input) {
         : label;
 }
 const catalogFingerprint = (models) => models
-    .map((model) => JSON.stringify([
+    .map((model) => jsonStringify([
     model.providerID,
     model.id,
     model.name,
@@ -559,10 +560,15 @@ export const checkOpenCodeProviderStatus = (openCodeSettings, cwd, probeRuntime,
                     },
                 });
             }
-            const probedExit = yield* Effect.exit(Effect.mapError(probeRuntime, (cause) => new OpenCodeProbeError({
-                cause,
-                detail: OpenCodeRuntime.openCodeRuntimeErrorDetail(cause),
-            })));
+            const probedExit = yield* Effect.exit(Effect.catch(probeRuntime, (cause) => {
+                return Effect_1.gen(function* () {
+                    const detail = yield* Effect.orDie(Effect.try({
+                        try: () => OpenCodeRuntime.openCodeRuntimeErrorDetail(cause),
+                        catch: (defect) => defect,
+                    }));
+                    return yield* Effect_1.fail(new OpenCodeProbeError({ cause, detail }));
+                });
+            }));
             if (probedExit._tag === "Failure") {
                 yield* logDiscoveryFailure({ phase: "version", isExternalServer, cause: probedExit.cause });
                 return fallback(Cause.squash(probedExit.cause));
@@ -616,10 +622,15 @@ export const checkOpenCodeProviderStatus = (openCodeSettings, cwd, probeRuntime,
                         : {}),
                 }), loadInventory)))
                 : serverOwner.withServer(loadInventory);
-            const inventoryExit = yield* Effect.exit(Effect.mapError(inventoryEffect, (cause) => new OpenCodeProbeError({
-                cause,
-                detail: OpenCodeRuntime.openCodeRuntimeErrorDetail(cause),
-            })));
+            const inventoryExit = yield* Effect.exit(Effect.catch(inventoryEffect, (cause) => {
+                return Effect_1.gen(function* () {
+                    const detail = yield* Effect.orDie(Effect.try({
+                        try: () => OpenCodeRuntime.openCodeRuntimeErrorDetail(cause),
+                        catch: (defect) => defect,
+                    }));
+                    return yield* Effect_1.fail(new OpenCodeProbeError({ cause, detail }));
+                });
+            }));
             if (inventoryExit._tag === "Failure") {
                 yield* logDiscoveryFailure({
                     phase: "inventory",

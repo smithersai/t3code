@@ -120,8 +120,11 @@ export const readOpenCodeUsage = (root, sinceMs) => {
                                             const $match1 = cause;
                                             {
                                                 {
-                                                    runtime.$assertMatch((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                                        !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "PlatformError", $match1);
+                                                    runtime.$assertMatch((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                                        $match1
+                                                            !== null &&
+                                                        $matchCache2.propertyHas($match1, "_tag") &&
+                                                        $matchCache2.get($match1, "_tag") === "PlatformError", $match1);
                                                     return yield* (isNotFound(cause) ? Effect.succeed(false) : Effect.fail(cause));
                                                 }
                                             }
@@ -222,8 +225,11 @@ export const readOpenCodeUsage = (root, sinceMs) => {
                                                         const $match3 = cause;
                                                         {
                                                             {
-                                                                runtime.$assertMatch((typeof $match3 === "function" || typeof $match3 === "object") && $match3
-                                                                    !== null && $matchCache4.propertyHas($match3, "_tag") && $matchCache4.get($match3, "_tag") === "PlatformError", $match3);
+                                                                runtime.$assertMatch((typeof $match3 === "function" || typeof $match3 === "object") &&
+                                                                    $match3
+                                                                        !== null &&
+                                                                    $matchCache4.propertyHas($match3, "_tag") &&
+                                                                    $matchCache4.get($match3, "_tag") === "PlatformError", $match3);
                                                                 return yield* (isNotFound(cause)
                                                                     ? Effect.succeed(null)
                                                                     : (Effect.flatMap(isSymbolicLink(entry), (link) => link ? Effect.succeed(null) : Effect.fail(cause))));

@@ -1,0 +1,115 @@
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserDocument() {
+    return document
+  }
+
+  export function browserWindow() {
+    return window
+  }
+
+  /** @throws {never} */
+  export function typeOfDocument() {
+    return typeof document
+  }
+
+  /** @throws {never} */
+  export function typeOfWindow() {
+    return typeof window
+  }
+}
+
+import * as Platform from platform
+export const DRAFT_HERO_TRANSITION_ANIMATION_ID = "t3-draft-hero-transition"
+export const DRAFT_HERO_TRANSITION_EASING = "cubic-bezier(0.4, 0, 0.2, 1)"
+export const MOBILE_COMPOSER_VIEW_TRANSITION_NAME = "t3-mobile-composer"
+export const MOBILE_DRAFT_HEADLINE_VIEW_TRANSITION_NAME = "t3-mobile-draft-headline"
+const MOBILE_COMPOSER_TRANSITION_DURATION_PROPERTY = "--mobile-composer-transition-duration"
+
+type ComposerViewTransition = {
+  readonly finished: Promise<void>
+}
+
+let activeMobileComposerTransition: Promise<void> | null = null
+
+type ComposerViewTransitionDocument = Document & {
+  startViewTransition?: (update: () => void | Promise<void>) => ComposerViewTransition
+}
+
+export async function waitForDraftHeroTransition(): Promise<void> {
+  const mobileComposerTransition = activeMobileComposerTransition
+  if (Platform.typeOfDocument() === "undefined" || typeof Platform.browserDocument().getAnimations !== "function") {
+    await mobileComposerTransition
+    return
+  }
+
+  const activeTransitions = Platform.browserDocument()
+    .getAnimations()
+    .filter((animation) => animation.id === DRAFT_HERO_TRANSITION_ANIMATION_ID)
+
+  await Promise.all([
+    mobileComposerTransition,
+    ...activeTransitions.map(async (animation) => {
+      try {
+        await animation.finished
+      } catch {}
+    }),
+  ])
+}
+
+export async function runMobileComposerTransition(
+  update: () => void | Promise<void>,
+  options: { active: boolean; durationMs: number },
+): Promise<void> {
+  if (Platform.typeOfDocument() === "undefined" || Platform.typeOfWindow() === "undefined") {
+    await update()
+    return
+  }
+
+  const transitionDocument = Platform.browserDocument() as ComposerViewTransitionDocument
+  const mobileViewport = Platform.browserWindow().matchMedia?.("(max-width: 639px)").matches ?? false
+  const prefersReducedMotion = Platform.browserWindow().matchMedia?.("(prefers-reduced-motion: reduce)").matches
+    ?? false
+  if (
+    !options.active
+    || !mobileViewport
+    || prefersReducedMotion
+    || !transitionDocument.startViewTransition
+  ) {
+    await update()
+    return
+  }
+
+  let updateStarted = false
+  const runUpdate = async () => {
+    if (updateStarted) return
+    updateStarted = true
+    await update()
+  }
+  let transitionFinished: Promise<void> | null = null
+  transitionDocument.documentElement.style.setProperty(
+    MOBILE_COMPOSER_TRANSITION_DURATION_PROPERTY,
+    `${String(options.durationMs)}ms`,
+  )
+  transitionDocument.documentElement.dataset.mobileComposerRouteTransition = "true"
+  try {
+    const transition = transitionDocument.startViewTransition(runUpdate)
+    transitionFinished = transition.finished.catch(() => undefined)
+    activeMobileComposerTransition = transitionFinished
+    try {
+      await transition.finished
+    } catch {
+      await runUpdate()
+    }
+  } catch {
+    await runUpdate()
+  } finally {
+    if (activeMobileComposerTransition === transitionFinished) {
+      activeMobileComposerTransition = null
+    }
+    delete transitionDocument.documentElement.dataset.mobileComposerRouteTransition
+    transitionDocument.documentElement.style.removeProperty(
+      MOBILE_COMPOSER_TRANSITION_DURATION_PROPERTY,
+    )
+  }
+}

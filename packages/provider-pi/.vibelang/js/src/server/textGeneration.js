@@ -17,7 +17,8 @@ const PI_TIMEOUT_MS = 180_000;
 const isTextGenerationError = Schema.is(TextGenerationError);
 export const makePiTextGeneration = (arg_1, ...args_1) => {
     try {
-        return ((piSettings, environment = $process_env()) => Effect_1.gen(function* makePiTextGeneration() { return yield* withSpan(Effect_1.gen(function* () {
+        return ((piSettings, environment = undefined) => Effect_1.gen(function* makePiTextGeneration() { return yield* withSpan(Effect_1.gen(function* () {
+            const resolvedEnvironment = environment === undefined ? $process_env() : environment;
             const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
             const runPiJson = (request) => {
                 return Effect_1.gen(function* runPiJson() { return yield* withSpan(((effect, request) => {
@@ -43,7 +44,7 @@ export const makePiTextGeneration = (arg_1, ...args_1) => {
                     }
                     const launch = buildPiRpcLaunch({
                         launchArgs: resolvedLaunchArgs.args,
-                        environment,
+                        environment: resolvedEnvironment,
                         mcpSession: undefined,
                         extensionPath: undefined,
                         ephemeral: true,

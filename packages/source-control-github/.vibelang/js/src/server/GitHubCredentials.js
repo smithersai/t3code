@@ -145,8 +145,11 @@ export const make = Effect_1.gen(function* make() {
                         try {
                             const $match1 = error;
                             {
-                                if ((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                    !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "GitHubNotSignedInError") {
+                                if ((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                    $match1
+                                        !== null &&
+                                    $matchCache2.propertyHas($match1, "_tag") &&
+                                    $matchCache2.get($match1, "_tag") === "GitHubNotSignedInError") {
                                     return yield* (choice === undefined ? Effect.fail(error) : fromGh(host, undefined));
                                 }
                             }

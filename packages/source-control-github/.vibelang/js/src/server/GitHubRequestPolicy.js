@@ -226,7 +226,7 @@ export const make = Effect_1.gen(function* make() {
                 // stalls must not hold a shared slot for undici's own five-minute body timeout.
                 const answer = yield* (Effect.timeoutOrElse(send({
                     ...REQUEST_HEADERS,
-                    authorization: `Bearer ${Redacted.value(token)}`,
+                    authorization: `Bearer ${yield* Effect.orDie(Effect.try({ try: () => Redacted.value(token), catch: (e) => e }))}`,
                 }), {
                     duration: input.timeout ?? DEFAULT_TIMEOUT,
                     orElse: () => Effect.fail(new GitHubApiRequestError({ ...context, cause: new Cause.TimeoutError() })),

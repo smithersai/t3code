@@ -4,7 +4,6 @@ import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
 import * as Ref from "effect/Ref";
 import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { withSpan } from "effect/Effect";
 import { $extract } from "vibelang-runtime/internal";
@@ -31,8 +30,9 @@ import * as AcpRegistrySupport from "./AcpRegistrySupport.js";
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.js";
 import * as AcpRegistryAuth from "./auth.js";
 import * as AcpRegistryAuthenticationState from "./authenticationState.js";
+import { decodeSync } from "./driver.vibe.throwing.js";
 const DRIVER_KIND = ProviderDriverKind.make("acpRegistry");
-const decodeSettings = Schema.decodeSync(AcpRegistrySettings);
+const decodeSettings = decodeSync(AcpRegistrySettings);
 // Cache only successful authenticated probes so sign-in changes remain visible.
 const PROBE_SUCCESS_TTL_MS = 15 * 60 * 1_000;
 const EMPTY_CAPABILITIES = createModelCapabilities({ optionDescriptors: [] });
@@ -186,7 +186,9 @@ export function applyAcpRegistryAvailableCommands(provider, commands) {
             const $match4 = $optionSubject;
             {
                 const $extracted5 = (subject_1 => Option_1.isOption(subject_1) && Option_1.isSome(subject_1) && [subject_1.value])($match4);
-                $do1 = void 0;
+                $do1
+                    =
+                        void 0;
                 if ($extracted5 !== false && $extracted5.length === 1) {
                     let $optionValue = $extracted5[0];
                     $do1 = $optionSome($optionValue);
@@ -222,7 +224,9 @@ function applyAcpRegistryUrlAuthAction(provider, action) {
             const $match9 = $optionSubject;
             {
                 const $extracted10 = (subject_2 => Option_1.isOption(subject_2) && Option_1.isSome(subject_2) && [subject_2.value])($match9);
-                $do2 = void 0;
+                $do2
+                    =
+                        void 0;
                 if ($extracted10 !== false && $extracted10.length === 1) {
                     let $optionValue = $extracted10[0];
                     $do2 = $optionSome($optionValue);

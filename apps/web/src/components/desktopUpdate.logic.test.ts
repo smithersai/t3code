@@ -29,7 +29,9 @@ const baseState: DesktopUpdateState = {
 };
 
 describe("desktop update button state", () => {
-  it("keeps retry action available after a download error", () => {
+  // Ruled 2026-12-01 (packages/onto/docs/decisions/desktop-update-download.md): the desktop
+  // refuses a download while the update is in `error`, so the button no longer offers one.
+  it("offers no download for an update in error; the way back is a check", () => {
     const state: DesktopUpdateState = {
       ...baseState,
       status: "error",
@@ -38,8 +40,21 @@ describe("desktop update button state", () => {
       errorContext: "download",
       canRetry: true,
     };
+    expect(resolveDesktopUpdateButtonAction(state)).toBe("none");
+    expect(canCheckForUpdate(state)).toBe(true);
+    expect(getDesktopUpdateButtonTooltip(state)).toContain("Check for updates to try again");
+  });
+
+  it("keeps the retry available after a failed download leaves the update available", () => {
+    const state: DesktopUpdateState = {
+      ...baseState,
+      status: "available",
+      availableVersion: "1.1.0",
+      message: "network timeout",
+      errorContext: "download",
+      canRetry: true,
+    };
     expect(resolveDesktopUpdateButtonAction(state)).toBe("download");
-    expect(getDesktopUpdateButtonTooltip(state)).toContain("Click to retry");
   });
 
   it("prefers a newly available release over a stale downloaded version", () => {
