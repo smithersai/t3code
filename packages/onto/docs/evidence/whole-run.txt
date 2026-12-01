@@ -1,0 +1,15 @@
+# Round 3. Two places in Orchestrator.vibe handed the event function a whole run instead of
+# the change. The build stopped on both. (Output of the declarations build, long types cut.)
+
+apps/server/src/orchestration-v2/Orchestrator.vibe:2132:53 - error TS2345: Argument of type '{ readonly id: string & Brand<"RunId">; … }'
+  is not assignable to parameter of type '{ readonly status: "starting"; } & Partial<Pick<{ … }, "contextHandoffId" | …'.
+    Types of property 'status' are incompatible.
+      Type '"cancelled" | "completed" | "failed" | "interrupted" | "preparing" | "queued" | "rolled_back" | "running" | "starting" | "waiting"' is not assignable to type '"starting"'.
+apps/server/src/orchestration-v2/Orchestrator.vibe:4789:9 - error TS2345: Argument of type '{ readonly id: string & Brand<"RunId">; … }'
+  is not assignable to parameter of type '{ readonly status: "starting"; } & Partial<Pick<{ … }, "activeAttemptId" | …'.
+    Types of property 'status' are incompatible.
+
+# The fix in both: build the change first, typed to what the action sets, and make the run from it.
+#   const starting = { providerThreadId, ordinal, status: "starting" as const, queuePosition: null, … }
+#   const startingRun: OrchestrationV2Run = { ...queuedRun, ...starting }
+#   Ontology.emitReleaseQueuedRun(releaseRun, starting, { threadId, runId, … })

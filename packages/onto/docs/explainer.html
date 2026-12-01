@@ -43,36 +43,47 @@ footer { margin-top:4rem; color:var(--muted); font: .8rem/1.5 ui-sans-serif, sys
 @media (max-width: 40rem) { body { font-size:17px; } h1 { font-size:1.9rem; } pre { font-size:.74rem; } }
 </style></head><body><main>
 <h1>T3 Code now has an ontology, and a language to write it in</h1>
-<p class="lede">The language is called <b>onto</b>. Its files end in <code>.onto</code>. It is Vibe plus seven new kinds of declaration. This page shows what it is, what T3 Code looks like written in it, and what the server now gets from it. Every piece of code and every output below is copied from the repository or from a command that was run.</p>
+<p class="lede">The language is called <b>onto</b>. Its files end in <code>.onto</code>. It is Vibe plus a small set of declarations. This page shows what it is, what T3 Code looks like written in it, and what each part of the app now gets from it: the server, the providers, storage, the contracts, the web app, desktop and mobile. Every piece of code and every output below is copied from the repository or from a command that was run.</p>
 
 <h2>Try it in two minutes</h2>
-<p>Four commands, from the repository root, after <code>pnpm install</code>. <code>O</code> is short for <code>node --import vibelang/register packages/onto/src/cli/Main.vibe</code>. This is what each one printed.</p>
-<p><b>1. Is the ontology sound?</b> <code>check</code> reads the file, applies every rule, and counts what it found.<br>
+<p>Six commands, from the repository root, after <code>pnpm install</code>. <code>onto</code> is short for <code>node packages/onto/bin/onto.mjs</code>. This is what each one printed.</p>
+<p><b>1. Is everything sound?</b> <code>check --all</code> finds every <code>.onto</code> file in the repository and applies every rule. <code>check</code> on one file also counts what it found.<br>
 <b>2. May I do this now?</b> <code>can</code> answers for one action and one state. It exits with code 2 when the answer is no.<br>
 <b>3. What is this?</b> <code>explain</code> says one declaration in sentences.<br>
-<b>4. Is the generated code current?</b> <code>compile</code> writes the Vibe. Comparing it with the committed file shows nothing drifted.</p>
-<figure class="code"><div class="label">packages/onto/docs/evidence/try.txt</div><pre class="wrap"><code>$ onto check apps/server/src/ontology/t3code.onto
-apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 6 lifecycles, 95 actions, 6 derived, 2 shapes, 41 events.
+<b>4. Is the generated code current?</b> <code>compile --all</code> writes the Vibe beside each source, and only when it changed.</p>
+<figure class="code"><div class="label">packages/onto/docs/evidence/try.txt</div><pre class="wrap"><code>$ onto check --all
+onto: 21 sources, all sound.
 
-$ onto can apps/server/src/ontology/t3code.onto PinThread archived
+$ onto check packages/contracts/src/ontology/t3code.onto
+packages/contracts/src/ontology/t3code.onto: sound. 14 objects, 18 links, 7 lifecycles, 107 actions, 6 derived, 2 shapes, 41 events.
+
+$ onto can packages/contracts/src/ontology/t3code.onto PinThread archived
 No. PinThread is not valid while Thread is archived. Valid in: active.
 exit code 2
 
-$ onto explain apps/server/src/ontology/t3code.onto ReleaseProviderSession
-ReleaseProviderSession is an action on ProviderSession. user and system may run it. Its command is &quot;provider-session.detach&quot;.
-It is valid while ProviderSession is starting, ready, running, waiting and error.
-It moves starting to stopped when released before it was ready.
-It moves ready to stopped when idle timeout or shutdown.
-It moves running to stopped when shutdown during a turn.
-It moves waiting to stopped when shutdown while waiting.
-It moves error to stopped when released after an error.
-It sets status, lastError and updatedAt.
-It emits provider-session.detached and provider-session.updated.
-emitReleaseProviderSession builds its provider-session.updated event from an allowed decision.
+$ onto can packages/contracts/src/ontology/t3code.onto HoldQueuedRun queued
+Yes. HoldQueuedRun moves Run from queued to queued. Run by: system.
+exit code 0
 
-$ onto compile apps/server/src/ontology/t3code.onto --out /tmp/t3code.onto.vibe &amp;&amp; diff -s /tmp/t3code.onto.vibe apps/server/src/ontology/t3code.onto.vibe
-wrote /tmp/t3code.onto.vibe
-The committed lowered file is identical to a fresh compile.</code></pre></figure>
+$ onto explain packages/contracts/src/ontology/t3code.onto RecordDelegatedCompletion
+RecordDelegatedCompletion is an action on Run. system may run it.
+It is valid while Run is preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled and rolled_back.
+In preparing it leaves the state alone.
+In queued it leaves the state alone.
+In starting it leaves the state alone.
+In running it leaves the state alone.
+In waiting it leaves the state alone.
+In completed it leaves the state alone.
+In interrupted it leaves the state alone.
+In failed it leaves the state alone.
+In cancelled it leaves the state alone.
+In rolled_back it leaves the state alone.
+It sets delegatedCompletion.
+It emits run.updated.
+emitRecordDelegatedCompletion builds its run.updated event from an allowed decision.
+
+$ onto compile --all
+onto: 21 sources, 0 lowered, 21 up to date.</code></pre></figure>
 
 <h2>What an ontology is</h2>
 <ol class="five">
@@ -83,28 +94,30 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
 <li>Then a person and an agent see the same things and are held to the same rules, and a rule changed in one place changes everywhere.</li>
 </ol>
 <p>Before this work, T3 Code's rules lived in <code>if</code> statements spread through a 13,000-line file called <code>Orchestrator.vibe</code>. Now every command the server accepts is declared in one file, with who may send it and when it is valid, and the server asks that file.</p>
+<p>The whole app, counted from the 19 <code>.onto</code> files in the repository:</p>
 <div class="numbers">
-<div><b>14</b>objects</div><div><b>18</b>links</div><div><b>6</b>lifecycles</div><div><b>95</b>actions</div><div><b>67</b>of 67 commands</div><div><b>41</b>events</div><div><b>6</b>derived values</div><div><b>2</b>shapes</div>
+<div><b>19</b>ontology files</div><div><b>38</b>objects</div><div><b>23</b>links</div><div><b>25</b>lifecycles</div><div><b>182</b>actions</div><div><b>41</b>events</div><div><b>56</b>wire types</div><div><b>6</b>tables</div><div><b>10</b>providers</div><div><b>10</b>screens</div>
 </div>
+<p>The shared core, <code>packages/contracts/src/ontology/t3code.onto</code>, is the file every app reads. It alone holds 14 objects, 18 links, 7 lifecycles, 107 actions, 41 events and all 67 of the server's 67 commands.</p>
 
 <h2>The T3 Code ontology</h2>
 <p>Each box is an object. Each line is a link, labeled the way you read it from the first object to the second. The words in <span style="color:var(--accent)">red</span> are the actions that change that object. The line in <span style="color:var(--t)">blue</span> is the start of its lifecycle: the states it moves through.</p>
-<div class="wide"><div class="diagram"><svg viewBox="0 0 1242 677" role="img" aria-label="The T3 Code ontology: 14 objects and the links between them" xmlns="http://www.w3.org/2000/svg">
+<div class="wide"><div class="diagram"><svg viewBox="0 0 1242 692" role="img" aria-label="The T3 Code ontology: 14 objects and the links between them" xmlns="http://www.w3.org/2000/svg">
 <path class="edge" d="M 348 40 L 230 40"/>
 <path class="edge" d="M 455.0 229 L 455.0 165"/>
 <path class="edge" d="M 348 253 L 230 253"/>
 <path class="edge" d="M 455.0 442 L 455.0 378"/>
-<path class="edge" d="M 348 643.0 C 292 643.0, 292 303.5, 348 303.5"/>
-<path class="edge" d="M 562 633.0 C 608 617.0, 608 669.0, 562 653.0"/>
+<path class="edge" d="M 348 658.0 C 292 658.0, 292 303.5, 348 303.5"/>
+<path class="edge" d="M 562 648.0 C 608 632.0, 608 684.0, 562 668.0"/>
 <path class="edge" d="M 230 249 L 348 149"/>
 <path class="edge" d="M 1119.0 52 L 1119.0 197.0 L 592 197.0 L 562 247"/>
 <path class="edge" d="M 894 253 L 1012 253"/>
 <path class="edge" d="M 680 249 L 562 149"/>
 <path class="edge" d="M 787.0 442 L 787.0 265"/>
 <path class="edge" d="M 680 466 L 562 466"/>
-<path class="edge" d="M 1119.0 561 L 1119.0 593.0 L 592 593.0 L 562 643"/>
+<path class="edge" d="M 1119.0 576 L 1119.0 608.0 L 592 608.0 L 562 658"/>
 <path class="edge" d="M 1012 466 L 894 466"/>
-<path class="edge" d="M 123.0 531 L 123.0 625"/>
+<path class="edge" d="M 123.0 531 L 123.0 640"/>
 <path class="edge" d="M 230 462 L 348 362"/>
 <path class="edge" d="M 680 40 L 562 40"/>
 <path class="edge" d="M 680 62 L 562 62"/>
@@ -140,7 +153,7 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
 <text class="box-verb" x="361" y="318">promote queued steer</text>
 <text class="box-verb" x="361" y="333">reorder queued</text>
 <text class="box-verb" x="361" y="348">delegated task</text>
-<text class="box-verb" x="361" y="363">and 22 more actions</text>
+<text class="box-verb" x="361" y="363">and 27 more actions</text>
 <rect class="box" x="680" y="229" width="214" height="36" rx="9"/>
 <text class="box-name" x="693" y="253">ProviderThread</text>
 <rect class="box" x="1012" y="229" width="214" height="119" rx="9"/>
@@ -157,34 +170,38 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
 <text class="box-verb" x="29" y="516">recapture · supersede</text>
 <rect class="box" x="348" y="442" width="214" height="36" rx="9"/>
 <text class="box-name" x="361" y="466">RunAttempt</text>
-<rect class="box" x="680" y="442" width="214" height="36" rx="9"/>
+<rect class="box" x="680" y="442" width="214" height="89" rx="9"/>
 <text class="box-name" x="693" y="466">ProviderTurn</text>
-<rect class="box" x="1012" y="442" width="214" height="119" rx="9"/>
+<text class="box-state" x="693" y="486">pending → running → completed …</text>
+<text class="box-verb" x="693" y="501">open · start · complete</text>
+<text class="box-verb" x="693" y="516">interrupt · fail · cancel</text>
+<rect class="box" x="1012" y="442" width="214" height="134" rx="9"/>
 <text class="box-name" x="1025" y="466">RuntimeRequest</text>
 <text class="box-state" x="1025" y="486">pending → resolved → expired …</text>
 <text class="box-verb" x="1025" y="501">open · respond</text>
-<text class="box-verb" x="1025" y="516">dismiss user input · cancel</text>
-<text class="box-verb" x="1025" y="531">expire · deliver response</text>
-<text class="box-verb" x="1025" y="546">fail delivery</text>
-<rect class="box" x="16" y="625" width="214" height="36" rx="9"/>
-<text class="box-name" x="29" y="649">CheckpointScope</text>
-<rect class="box" x="348" y="625" width="214" height="36" rx="9"/>
-<text class="box-name" x="361" y="649">ExecutionNode</text>
+<text class="box-verb" x="1025" y="516">dismiss user input · reopen</text>
+<text class="box-verb" x="1025" y="531">cancel · expire</text>
+<text class="box-verb" x="1025" y="546">deliver response</text>
+<text class="box-verb" x="1025" y="561">fail delivery</text>
+<rect class="box" x="16" y="640" width="214" height="36" rx="9"/>
+<text class="box-name" x="29" y="664">CheckpointScope</text>
+<rect class="box" x="348" y="640" width="214" height="36" rx="9"/>
+<text class="box-name" x="361" y="664">ExecutionNode</text>
 <text class="edge-label" x="289" y="34" text-anchor="middle">belongs to</text>
 <text class="edge-label" x="455" y="201" text-anchor="middle">runs in</text>
 <text class="edge-label" x="289" y="247" text-anchor="middle">answers</text>
 <text class="edge-label" x="455" y="414" text-anchor="middle">tries</text>
-<text class="edge-label" x="312" y="473" text-anchor="middle">is a step of</text>
-<text class="edge-label" x="602" y="647" text-anchor="middle">is under</text>
+<text class="edge-label" x="312" y="481" text-anchor="middle">is a step of</text>
+<text class="edge-label" x="602" y="662" text-anchor="middle">is under</text>
 <text class="edge-label" x="289" y="194" text-anchor="middle">is said in</text>
 <text class="edge-label" x="840" y="191" text-anchor="middle">is shown in</text>
 <text class="edge-label" x="953" y="247" text-anchor="middle">is loaded in</text>
 <text class="edge-label" x="621" y="194" text-anchor="middle">backs</text>
 <text class="edge-label" x="787" y="358" text-anchor="middle">happens on</text>
 <text class="edge-label" x="621" y="460" text-anchor="middle">carries out</text>
-<text class="edge-label" x="840" y="587" text-anchor="middle">blocks</text>
+<text class="edge-label" x="840" y="602" text-anchor="middle">blocks</text>
 <text class="edge-label" x="953" y="460" text-anchor="middle">was asked during</text>
-<text class="edge-label" x="123" y="582" text-anchor="middle">is captured in</text>
+<text class="edge-label" x="123" y="590" text-anchor="middle">is captured in</text>
 <text class="edge-label" x="289" y="407" text-anchor="middle">saves files after</text>
 <text class="edge-label" x="621" y="34" text-anchor="middle">was delegated by</text>
 <text class="edge-label" x="621" y="56" text-anchor="middle">works in</text>
@@ -195,8 +212,8 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
 <h2>One object, start to finish: RuntimeRequest</h2>
 <p>When Codex wants to run a command, it stops and asks. That ask is a RuntimeRequest. Here is its whole life in three steps.</p>
 <p class="step">Step 1. You declare it</p>
-<p>This is the real declaration, from <code>apps/server/src/ontology/t3code.onto</code>, line 153. <code>backed by</code> points at the type the server already uses. <code>key</code> marks the property that identifies one request.</p>
-<figure class="code"><div class="label">t3code.onto, line 153</div><pre class=""><code><span class="k">object</span> <span class="t">RuntimeRequest</span> <span class="k">backed by</span> <span class="t">OrchestrationV2RuntimeRequest</span> {
+<p>This is the real declaration, from <code>packages/contracts/src/ontology/t3code.onto</code>, line 164. <code>backed by</code> points at the type the server already uses. <code>key</code> marks the property that identifies one request.</p>
+<figure class="code"><div class="label">t3code.onto, line 164</div><pre class=""><code><span class="k">object</span> <span class="t">RuntimeRequest</span> <span class="k">backed by</span> <span class="t">OrchestrationV2RuntimeRequest</span> {
   <span class="k">key</span> id: <span class="t">RuntimeRequestId</span>
   nodeId: <span class="t">NodeId</span>
   providerTurnId: <span class="t">ProviderTurnId</span> | <span class="k">null</span>
@@ -207,7 +224,7 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
   feedback?: string | <span class="k">undefined</span>
 }</code></pre></figure>
 <p>Its lifecycle says which states exist and which action causes each move. A request starts <code>pending</code>. Three things can end it.</p>
-<figure class="code"><div class="label">t3code.onto, line 379</div><pre class=""><code><span class="k">lifecycle</span> <span class="t">RuntimeRequestStatus</span> <span class="k">of</span> <span class="t">RuntimeRequest</span>.status {
+<figure class="code"><div class="label">t3code.onto, line 390</div><pre class=""><code><span class="k">lifecycle</span> <span class="t">RuntimeRequestStatus</span> <span class="k">of</span> <span class="t">RuntimeRequest</span>.status {
   <span class="k">states</span> pending, resolved, expired, cancelled
   <span class="k">initial</span> pending
   <span class="k">terminal</span> expired, cancelled
@@ -221,7 +238,7 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
   <span class="k">stay</span> pending, resolved, expired, cancelled <span class="k">by</span> <span class="t">FailRuntimeRequestDelivery</span>
 }</code></pre></figure>
 <p>The action says who may answer, what they send, and when the answer is refused. Each <code>refuse</code> line carries the message the user sees.</p>
-<figure class="code"><div class="label">t3code.onto, line 398</div><pre class="wrap"><code><span class="k">action</span> <span class="t">RespondToRuntimeRequest</span> <span class="k">on</span> <span class="t">RuntimeRequest</span> {
+<figure class="code"><div class="label">t3code.onto, line 409</div><pre class="wrap"><code><span class="k">action</span> <span class="t">RespondToRuntimeRequest</span> <span class="k">on</span> <span class="t">RuntimeRequest</span> {
   <span class="k">by</span> user
   <span class="k">command</span> <span class="s">&quot;runtime-request.respond&quot;</span>
   <span class="k">input</span> requestId: <span class="t">RuntimeRequestId</span>
@@ -236,13 +253,13 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
 }</code></pre></figure>
 <p class="step">Step 2. The compiler turns it into Vibe</p>
 <p>Run <code>onto compile</code>. Each line becomes typed Vibe on the same line number. The object becomes a set of checks against the real type: if someone renames <code>resolvedAt</code> in the contract, the build fails on that line of the <code>.onto</code> file. Here are the first four of them.</p>
-<figure class="code"><div class="label">t3code.onto.vibe, from line 153</div><pre class=""><code><span class="k">export</span> <span class="k">type</span> <span class="t">RuntimeRequest</span> = <span class="t">OrchestrationV2RuntimeRequest</span>
+<figure class="code"><div class="label">t3code.onto.vibe, from line 164</div><pre class=""><code><span class="k">export</span> <span class="k">type</span> <span class="t">RuntimeRequest</span> = <span class="t">OrchestrationV2RuntimeRequest</span>
 <span class="k">type</span> <span class="t">RuntimeRequest_id</span> = <span class="t">Onto</span>.<span class="t">Property</span>&lt;<span class="t">RuntimeRequest</span>, <span class="s">&quot;id&quot;</span>, <span class="t">RuntimeRequestId</span>&gt;
 <span class="k">type</span> <span class="t">RuntimeRequest_nodeId</span> = <span class="t">Onto</span>.<span class="t">Property</span>&lt;<span class="t">RuntimeRequest</span>, <span class="s">&quot;nodeId&quot;</span>, <span class="t">NodeId</span>&gt;
 <span class="k">type</span> <span class="t">RuntimeRequest_providerTurnId</span> = <span class="t">Onto</span>.<span class="t">Property</span>&lt;<span class="t">RuntimeRequest</span>, <span class="s">&quot;providerTurnId&quot;</span>, <span class="t">ProviderTurnId</span> | <span class="k">null</span>&gt;
 <span class="c">// … and 7 more declarations like these</span></code></pre></figure>
 <p>The action becomes a <b>decider</b>: a function that takes the request and the answer and returns either "allowed, here is what to change and emit" or "refused, here is why". Long lines are cut with <code>…</code> here; the file has them whole.</p>
-<figure class="code"><div class="label">t3code.onto.vibe, lines 398 to 410</div><pre class=""><code><span class="k">export</span> <span class="k">type</span> <span class="t">RespondToRuntimeRequestCause</span> = <span class="s">&quot;Missing&quot;</span> | <span class="s">&quot;InvalidState&quot;</span> | <span class="s">&quot;NotResumable&quot;</span> | <span class="s">&quot;FeedbackNotAllowed&quot;</span>
+<figure class="code"><div class="label">t3code.onto.vibe, lines 409 to 421</div><pre class=""><code><span class="k">export</span> <span class="k">type</span> <span class="t">RespondToRuntimeRequestCause</span> = <span class="s">&quot;Missing&quot;</span> | <span class="s">&quot;InvalidState&quot;</span> | <span class="s">&quot;NotResumable&quot;</span> | <span class="s">&quot;FeedbackNotAllowed&quot;</span>
 <span class="k">type</span> <span class="t">RespondToRuntimeRequest_input_requestId</span> = { <span class="k">readonly</span> requestId: <span class="t">RuntimeRequestId</span> }
 <span class="k">type</span> <span class="t">RespondToRuntimeRequest_input_decision</span> = { <span class="k">readonly</span> decision?: <span class="t">ProviderApprovalDecision</span> | <span class="k">undefined</span> }
 <span class="k">type</span> <span class="t">RespondToRuntimeRequest_input_feedback</span> = { <span class="k">readonly</span> feedback?: string | <span class="k">undefined</span> }
@@ -293,8 +310,8 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
           cause: <span class="s">&quot;Feedback requires a live approval that supports it and a decline decision.&quot;</span>,
         })
       }</code></pre></figure>
-<p>This is what it does now, at line 8227. One call. The messages are the same ones, word for word, because they now live in the ontology.</p>
-<figure class="code"><div class="label">Orchestrator.vibe now, line 8227</div><pre class=""><code>      <span class="k">const</span> respond = <span class="t">Ontology</span>.decideRespondToRuntimeRequest(context.request, <span class="k">command</span>)
+<p>This is what it does now, at line 8263. One call. The messages are the same ones, word for word, because they now live in the ontology.</p>
+<figure class="code"><div class="label">Orchestrator.vibe now, line 8263</div><pre class=""><code>      <span class="k">const</span> respond = <span class="t">Ontology</span>.decideRespondToRuntimeRequest(context.request, <span class="k">command</span>)
       <span class="k">if</span> (respond._tag === <span class="s">&quot;Refused&quot;</span>) {
         <span class="k">return</span> yield* <span class="k">new</span> <span class="t">OrchestratorDispatchError</span>({
           commandId: <span class="k">command</span>.commandId,
@@ -356,8 +373,8 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
   <span class="k">sets</span> pinnedAt, pinOrderKey, settledOverride, settledAt, snoozedUntil, snoozedAt, lastSnoozeWakeAt, updatedAt
   <span class="k">emits</span> <span class="s">&quot;thread.pinned&quot;</span>
 }</code></pre></figure>
-<p>The compiler writes one decider for all of them, chosen by the command's type. The server calls it once, at line 2695.</p>
-<figure class="code"><div class="label">Orchestrator.vibe now, line 2695</div><pre class=""><code>    <span class="k">const</span> guard = <span class="t">Ontology</span>.decideThreadCommand(thread, <span class="k">command</span>)
+<p>The compiler writes one decider for all of them, chosen by the command's type. The server calls it once, at line 2717.</p>
+<figure class="code"><div class="label">Orchestrator.vibe now, line 2717</div><pre class=""><code>    <span class="k">const</span> guard = <span class="t">Ontology</span>.decideThreadCommand(thread, <span class="k">command</span>)
     <span class="k">const</span> decided = guard._tag === <span class="s">&quot;Refused&quot;</span>
       ? <span class="t">Result</span>.fail(guard.message)
       : decideGuestShareCommand({
@@ -366,7 +383,7 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
         now,
       })</code></pre></figure>
 <p>The event's name comes from the decision too. One command has two possible outcomes, and it is the only one still spelled out.</p>
-<figure class="code"><div class="label">Orchestrator.vibe now, line 3570</div><pre class=""><code>    <span class="c">// The ontology names the event each thread command builds. A model change that also</span>
+<figure class="code"><div class="label">Orchestrator.vibe now, line 3592</div><pre class=""><code>    <span class="c">// The ontology names the event each thread command builds. A model change that also</span>
     <span class="c">// changes the provider is the one command with two outcomes.</span>
     <span class="k">const</span> eventType = <span class="k">command</span>.<span class="k">type</span> === <span class="s">&quot;thread.model-selection.set&quot;</span>
         &amp;&amp; thread.providerInstanceId !== <span class="k">command</span>.modelSelection.instanceId
@@ -378,8 +395,8 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
 <p>A <b>run</b> is one message being answered. A <b>provider session</b> is one running Codex or Claude process. Their states change for two different reasons, and the ontology treats the two differently.</p>
 <h3>When someone asks: a decider, then an event built from it</h3>
 <p>Cancelling a queued message, releasing a prepared run, failing it, retrying it, stopping a run before the provider started, and releasing a session at shutdown all go through a decider. The decider's answer is then the only thing that can build the event. This is the action:</p>
-<figure class="code"><div class="label">t3code.onto, line 980</div><pre class=""><code><span class="k">action</span> <span class="t">CancelQueuedRun</span> <span class="k">on</span> <span class="t">Run</span> {
-  <span class="k">by</span> user
+<figure class="code"><div class="label">t3code.onto, line 996</div><pre class=""><code><span class="k">action</span> <span class="t">CancelQueuedRun</span> <span class="k">on</span> <span class="t">Run</span> {
+  <span class="k">by</span> user, system
   <span class="k">command</span> <span class="s">&quot;queued-run.cancel&quot;</span>
   <span class="k">input</span> runId: <span class="t">RunId</span>
   <span class="k">missing</span> <span class="k">says</span> <span class="s">`Run ${input.runId} is not queued.`</span>
@@ -494,7 +511,102 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
          }
          for (const [providerThreadId, work] of cancelledBackgroundWork) {
            const noteRun = latestStartedRun(projection, providerThreadId)</code></pre></figure>
-<p>81 actions have a function like this today.</p>
+<p>93 actions have a function like this today.</p>
+<h3>Every run event the orchestrator writes is now built this way</h3>
+<p>Until this round, <code>Orchestrator.vibe</code> still wrote 22 <code>run.updated</code> events by hand: the queue being held, a run being restarted, a child's results being recorded on its parent. Each is now an action, decided and then built. The file has 29 such calls. Five actions were missing and were declared for it. This is one:</p>
+<figure class="code"><div class="label">t3code.onto, line 1007</div><pre class=""><code><span class="k">action</span> <span class="t">HoldQueuedRun</span> <span class="k">on</span> <span class="t">Run</span> {
+  <span class="k">by</span> system
+  <span class="k">sets</span> queueHeld
+  <span class="k">emits</span> <span class="s">&quot;run.updated&quot;</span>
+}</code></pre></figure>
+<p>One site, before and after. The old code set <code>queuePosition</code>; the action had not said it does. That is one word added to <code>sets</code>, and now it is written down.</p>
+<figure class="code"><div class="label">packages/onto/docs/evidence/run-built.diff.txt</div><pre class=""><code>@@ -1364,6 +1387,7 @@
+       code: handoffUnsupported ? &quot;context_handoff_unsupported&quot; : &quot;queued_start_failed&quot;,
+       class: handoffUnsupported ? &quot;validation_error&quot; : &quot;unknown&quot;,
+     })
++    const failRun = yield* declared(Ontology.decideFailRun(queuedRun, {}))
+     yield* writeSystemEvents([
+       ...(attempt !== undefined &amp;&amp; rootNode !== undefined
+         ? [
+@@ -1424,15 +1448,17 @@
+             },
+           },
+         ]),
+-      {
+-        type: &quot;run.updated&quot;,
+-        threadId,
+-        runId: queuedRun.id,
+-        ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
+-        providerInstanceId: queuedRun.providerInstanceId,
+-        occurredAt: now,
+-        payload: { ...queuedRun, status: &quot;failed&quot;, queuePosition: null, completedAt: now },
+-      },
++      Ontology.emitFailRun(
++        failRun,
++        { status: &quot;failed&quot;, queuePosition: null, completedAt: now },
++        {
++          threadId,
++          runId: queuedRun.id,
++          ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
++          providerInstanceId: queuedRun.providerInstanceId,
++          occurredAt: now,
++        },
++      ),
+     ])
+   })
+ </code></pre></figure>
+<p>Two sites handed over a whole run instead of the change. The build stopped on both, at the line:</p>
+<figure class="code"><div class="label">packages/onto/docs/evidence/whole-run.txt</div><pre class="wrap"><code># Round 3. Two places in Orchestrator.vibe handed the event function a whole run instead of
+# the change. The build stopped on both. (Output of the declarations build, long types cut.)
+
+apps/server/src/orchestration-v2/Orchestrator.vibe:2132:53 - error TS2345: Argument of type &#x27;{ readonly id: string &amp; Brand&lt;&quot;RunId&quot;&gt;; … }&#x27;
+  is not assignable to parameter of type &#x27;{ readonly status: &quot;starting&quot;; } &amp; Partial&lt;Pick&lt;{ … }, &quot;contextHandoffId&quot; | …&#x27;.
+    Types of property &#x27;status&#x27; are incompatible.
+      Type &#x27;&quot;cancelled&quot; | &quot;completed&quot; | &quot;failed&quot; | &quot;interrupted&quot; | &quot;preparing&quot; | &quot;queued&quot; | &quot;rolled_back&quot; | &quot;running&quot; | &quot;starting&quot; | &quot;waiting&quot;&#x27; is not assignable to type &#x27;&quot;starting&quot;&#x27;.
+apps/server/src/orchestration-v2/Orchestrator.vibe:4789:9 - error TS2345: Argument of type &#x27;{ readonly id: string &amp; Brand&lt;&quot;RunId&quot;&gt;; … }&#x27;
+  is not assignable to parameter of type &#x27;{ readonly status: &quot;starting&quot;; } &amp; Partial&lt;Pick&lt;{ … }, &quot;activeAttemptId&quot; | …&#x27;.
+    Types of property &#x27;status&#x27; are incompatible.
+
+# The fix in both: build the change first, typed to what the action sets, and make the run from it.
+#   const starting = { providerThreadId, ordinal, status: &quot;starting&quot; as const, queuePosition: null, … }
+#   const startingRun: OrchestrationV2Run = { ...queuedRun, ...starting }
+#   Ontology.emitReleaseQueuedRun(releaseRun, starting, { threadId, runId, … })</code></pre></figure>
+<p>When the server moves a run on its own (shutdown, recovery, deleting a thread), there is no command to refuse. Those go through two small helpers that every service shares:</p>
+<figure class="code"><div class="label">apps/server/src/ontology/decided.vibe</div><pre class=""><code><span class="c">// What the server does with a decision of the ontology when it moves an object</span>
+<span class="c">// on its own, outside a command: shutdown, recovery, deletion, the queue.</span>
+
+<span class="k">import</span> <span class="k">type</span> * <span class="k">as</span> <span class="t">DateTime</span> <span class="k">from</span> <span class="s">&quot;effect/DateTime&quot;</span>
+<span class="k">import</span> * <span class="k">as</span> <span class="t">Effect</span> <span class="k">from</span> <span class="s">&quot;effect/Effect&quot;</span>
+<span class="k">import</span> * <span class="k">as</span> <span class="t">Ontology</span> <span class="k">from</span> <span class="s">&quot;./t3code.onto.vibe&quot;</span>
+
+<span class="k">type</span> <span class="t">Decided</span> = { <span class="k">readonly</span> _tag: <span class="s">&quot;Allowed&quot;</span> } | { <span class="k">readonly</span> _tag: <span class="s">&quot;Refused&quot;</span>; <span class="k">readonly</span> message: string }
+
+/** <span class="t">The</span> <span class="s">`Allowed`</span> <span class="k">of</span> a decision. <span class="t">A</span> refusal here <span class="k">is</span> a defect <span class="k">of</span> the server, not <span class="k">of</span> a caller: it dies with the decider&#x27;s message. */
+<span class="k">export</span> <span class="k">const</span> declared = &lt;<span class="t">Decision</span> extends <span class="t">Decided</span>&gt;(
+  decision: <span class="t">Decision</span>,
+): <span class="t">Extract</span>&lt;<span class="t">Decision</span>, { <span class="k">readonly</span> _tag: <span class="s">&quot;Allowed&quot;</span> }&gt;!never =&gt;
+  decision._tag === <span class="s">&quot;Refused&quot;</span>
+    ? <span class="t">Effect</span>.die(<span class="k">new</span> <span class="t">Error</span>(<span class="s">`ontology: ${decision.message}`</span>))
+    : <span class="t">Effect</span>.succeed(decision <span class="k">as</span> <span class="t">Extract</span>&lt;<span class="t">Decision</span>, { <span class="k">readonly</span> _tag: <span class="s">&quot;Allowed&quot;</span> }&gt;)
+
+/** <span class="t">The</span> server ends a run nobody finished: a queued run leaves the queue, a run <span class="k">in</span> progress <span class="k">is</span> cancelled. */
+<span class="k">export</span> <span class="k">const</span> cancelledRun = &lt;<span class="t">Env</span> extends <span class="k">object</span>&gt;(
+  run: <span class="t">Ontology</span>.<span class="t">Run</span>,
+  completedAt: <span class="t">DateTime</span>.<span class="t">Utc</span>,
+  envelope: <span class="t">Env</span>,
+): (<span class="t">Env</span> &amp; { <span class="k">readonly</span> <span class="k">type</span>: <span class="s">&quot;run.updated&quot;</span>; <span class="k">readonly</span> payload: <span class="t">Ontology</span>.<span class="t">Run</span> })!never =&gt; {
+  <span class="k">const</span> change = { status: <span class="s">&quot;cancelled&quot;</span>, queuePosition: <span class="k">null</span>, completedAt } <span class="k">as</span> <span class="k">const</span>
+  <span class="k">return</span> run.status === <span class="s">&quot;queued&quot;</span>
+    ? <span class="t">Effect</span>.map(
+      declared(<span class="t">Ontology</span>.decideCancelQueuedRun(run, { runId: run.id })),
+      (cancel) =&gt; <span class="t">Ontology</span>.emitCancelQueuedRun(cancel, change, envelope),
+    )
+    : <span class="t">Effect</span>.map(
+      declared(<span class="t">Ontology</span>.decideCancelRun(run, {})),
+      (cancel) =&gt; <span class="t">Ontology</span>.emitCancelRun(cancel, change, envelope),
+    )
+}
+</code></pre></figure>
 <h3>When a provider reports it: checked against the lifecycle</h3>
 <p>Nobody asks a run to finish. Codex finishes, and says so. The server stores what the provider reports. For these, the ontology does not decide; it <b>checks</b>. Every event the server stores passes one place, the event store. There, each run, session, request, checkpoint, thread and subagent event is compared with its lifecycle.</p>
 <figure class="code"><div class="label">apps/server/src/ontology/audit.vibe, line 53</div><pre class=""><code>      case <span class="s">&quot;run.created&quot;</span>:
@@ -549,7 +661,7 @@ Run              waiting      -&gt; cancelled    seen 2 times
 # `when` that says why (AdoptRun, CancelRun, RestartRun, ReopenRun, ReattachProviderSession,
 # RecaptureCheckpoint, and more moves for CompleteRun, FailRun, InterruptRun and RollBackRun).</code></pre></figure>
 <p>So the run lifecycle below is not a guess. Every line is a move the server makes, with the action that makes it and the reason.</p>
-<figure class="code"><div class="label">t3code.onto, line 853</div><pre class="wrap"><code><span class="k">lifecycle</span> <span class="t">RunStatus</span> <span class="k">of</span> <span class="t">Run</span>.status {
+<figure class="code"><div class="label">t3code.onto, line 864</div><pre class="wrap"><code><span class="k">lifecycle</span> <span class="t">RunStatus</span> <span class="k">of</span> <span class="t">Run</span>.status {
   <span class="k">states</span> preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back
   <span class="k">initial</span> preparing, queued, starting
   <span class="k">terminal</span> rolled_back
@@ -608,8 +720,13 @@ Run              waiting      -&gt; cancelled    seen 2 times
   <span class="k">stay</span> preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back <span class="k">by</span> <span class="t">RecordSecretRequest</span>
   <span class="k">stay</span> preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back <span class="k">by</span> <span class="t">RecordLinkRequest</span>
   <span class="k">stay</span> preparing <span class="k">by</span> <span class="t">ReportPreparedRunProgress</span>
+  <span class="k">stay</span> queued <span class="k">by</span> <span class="t">HoldQueuedRun</span>
+  <span class="k">stay</span> queued <span class="k">by</span> <span class="t">UnholdQueuedRun</span>
+  <span class="k">stay</span> queued <span class="k">by</span> <span class="t">PositionQueuedRun</span>
+  <span class="k">stay</span> preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back <span class="k">by</span> <span class="t">RecordDelegatedCompletion</span>
+  <span class="k">stay</span> preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back <span class="k">by</span> <span class="t">AttachDelegatedTask</span>
 }</code></pre></figure>
-<figure class="code"><div class="label">t3code.onto, line 1192</div><pre class="wrap"><code><span class="k">lifecycle</span> <span class="t">ProviderSessionStatus</span> <span class="k">of</span> <span class="t">ProviderSession</span>.status {
+<figure class="code"><div class="label">t3code.onto, line 1242</div><pre class="wrap"><code><span class="k">lifecycle</span> <span class="t">ProviderSessionStatus</span> <span class="k">of</span> <span class="t">ProviderSession</span>.status {
   <span class="k">states</span> starting, ready, running, waiting, stopped, error
   <span class="k">initial</span> starting
   <span class="k">new</span> <span class="o">-&gt;</span> starting <span class="k">by</span> <span class="t">AttachProviderSession</span>
@@ -673,17 +790,290 @@ $ cd apps/server &amp;&amp; vibelang --noEmit
 
 $ pnpm exec vp lint apps/server/src/ontology packages/onto     # no findings
 $ eslint --config .vibelang/eslint.config.mjs &lt;the touched .vibe files&gt;   # no findings
-$ vibelang-format --check &lt;the touched .vibe files&gt;            # formatted</code></pre></figure>
+$ vibelang-format --check &lt;the touched .vibe files&gt;            # formatted
 
-<h2>The seven forms of the language</h2>
-<p>A <code>.onto</code> file is a Vibe file. These seven declarations are added. Everything else in the file is ordinary Vibe and is left alone.</p>
+# Round 3, branch onto/core on onto/train (2026-12-01). Every run.updated the orchestrator builds
+# now goes through decide and emit (22 hand-built sites converted), and four more in
+# ThreadDeletion.vibe and ProviderRuntimeRecoveryService.vibe.
+$ cd apps/server &amp;&amp; onto run -- vibelang --noEmit
+exit 0
+$ cd apps/server &amp;&amp; onto run -- vp test run src/orchestration-v2 src/ontology      # after the orchestrator sites
+ Test Files  114 passed (114)
+      Tests  1844 passed (1844)
+   Duration  705.38s
+# &quot;ontology: undeclared move&quot; warnings in that run: 0
+$ cd apps/server &amp;&amp; onto run -- vp test run src/orchestration-v2/ThreadDeletion src/orchestration-v2/ProviderRuntimeRecovery src/orchestration-v2/Orchestrator src/ontology   # after the service sites
+ Test Files  6 passed (6)
+      Tests  38 passed (38)
+$ cd packages/onto &amp;&amp; onto run -- vp test run
+ Test Files  17 passed (17)
+      Tests  104 passed (104)
+# The whole server suite was not re-run in round 3.</code></pre></figure>
+
+<h2>The whole app, area by area</h2>
+<p>Seven teams of agents took the language to the rest of T3 Code. Each area below shows one real declaration and the code it replaced. The table after them counts, per area, what runs on the ontology and what does not.</p>
+
+<h3>Server commands</h3>
+<p>Besides the shared core, seven server areas have their own ontology file: sign-in sessions and pairing links, guest shares, linked peer environments, project clones and worktree setup, the preview tab, scheduled tasks, and the outbox of side effects. A file names the core's objects with <code>use</code> instead of declaring them again.</p>
+<figure class="code"><div class="label">apps/server/src/guest/guest.onto</div><pre class="wrap"><code><span class="k">lifecycle</span> <span class="t">GuestShareStage</span> <span class="k">of</span> <span class="t">GuestShare</span>.stage {
+  <span class="k">states</span> invited, joined
+  <span class="k">initial</span> invited
+  <span class="k">new</span> <span class="o">-&gt;</span> invited <span class="k">by</span> <span class="t">OpenGuestShare</span>
+  invited <span class="o">-&gt;</span> joined <span class="k">by</span> <span class="t">RedeemGuestInvite</span>
+  <span class="k">stay</span> joined <span class="k">by</span> <span class="t">RedeemGuestInvite</span>
+  <span class="k">stay</span> joined <span class="k">by</span> <span class="t">UseGuestSession</span>
+  <span class="k">stay</span> joined <span class="k">by</span> <span class="t">SubmitGuestMessage</span>
+}</code></pre></figure>
+<p>A <code>role</code> is a new kind of actor. A guest may only run the actions that say <code>by guest</code>.</p>
+<figure class="code"><div class="label">apps/server/src/guest/guest.onto</div><pre class="wrap"><code>role guest <span class="s">&quot;someone a thread&#x27;s owner invited through a share link to watch the thread and propose messages&quot;</span></code></pre></figure>
+
+<h3>Providers</h3>
+<p>Codex, Claude, OpenCode and seven more agents each send the server a stream of events. <code>translate</code> says, once, what each event does to the ontology. <code>provider</code> says which events each agent sends.</p>
+<figure class="code"><div class="label">apps/server/src/provider/providers.onto</div><pre class="wrap"><code>translate <span class="t">ProviderEvent</span> <span class="k">of</span> <span class="t">ProviderAdapterV2Event</span> <span class="k">in</span> <span class="t">T3</span> {
+  <span class="s">&quot;app_thread.created&quot;</span> records <span class="t">Thread</span> with appThread causes <span class="t">CreateThread</span>
+  <span class="s">&quot;provider_session.updated&quot;</span> moves <span class="t">ProviderSession</span> with providerSession
+  <span class="s">&quot;provider_thread.updated&quot;</span> records <span class="t">ProviderThread</span> with providerThread
+  <span class="s">&quot;provider_turn.updated&quot;</span> moves <span class="t">ProviderTurn</span> with providerTurn causes <span class="t">BeginRun</span>, <span class="t">AdoptRun</span>, <span class="t">ReopenRun</span>
+  <span class="s">&quot;node.updated&quot;</span> records <span class="t">ExecutionNode</span> with node
+  <span class="s">&quot;subagent.updated&quot;</span> moves <span class="t">Subagent</span> with subagent
+  <span class="s">&quot;message.updated&quot;</span> records <span class="t">Message</span> with message
+  <span class="s">&quot;turn_item.updated&quot;</span> records <span class="t">TurnItem</span> with turnItem
+<span class="c">// … and 5 more event lines</span></code></pre></figure>
+<figure class="code"><div class="label">apps/server/src/provider/providers.onto</div><pre class="wrap"><code>provider <span class="t">Codex</span> {
+  driver <span class="s">&quot;codex&quot;</span>
+  speaks <span class="t">ProviderEvent</span>
+  sends <span class="s">&quot;app_thread.created&quot;</span>, <span class="s">&quot;provider_thread.updated&quot;</span>, <span class="s">&quot;provider_turn.updated&quot;</span>, <span class="s">&quot;node.updated&quot;</span>, <span class="s">&quot;subagent.updated&quot;</span>, <span class="s">&quot;message.updated&quot;</span>, <span class="s">&quot;turn_item.updated&quot;</span>, <span class="s">&quot;runtime_request.updated&quot;</span>, <span class="s">&quot;plan.updated&quot;</span>, <span class="s">&quot;command_output.delta&quot;</span>, <span class="s">&quot;turn.terminal&quot;</span>
+}</code></pre></figure>
+<p>What it replaced in the session manager:</p>
+<figure class="code"><div class="label">ProviderSessionManager.vibe, the changed lines</div><pre class="wrap"><code>@@ -49,6 +49,7 @@
++import * as ProviderEventMoves from &quot;../provider/ProviderEventMoves.vibe&quot;
+@@ -1887,6 +1888,7 @@
++        const moves = ProviderEventMoves.providerMoveMemory(entry.runtime.providerSession)
+@@ -1908,7 +1910,16 @@
+-            return observeActivity(
++            const move = ProviderEventMoves.decideProviderEventMove(moves, event)
++            // The lifecycles are observed, not enforced: a move they refuse is logged and the event still flows.
++            const logMove = move === undefined || move._tag === &quot;Unchanged&quot;
++              ? Effect.void
++              : Effect.logDebug(&quot;orchestration-v2.provider-event.move&quot;, {
++                providerSessionId: entry.runtime.providerSessionId,
++                driver: entry.runtime.driver,
++                ...move,
++              })
++            return logMove.pipe(Effect.andThen(observeActivity(
+@@ -1979,7 +1990,7 @@
+-            )
++            )))</code></pre></figure>
+
+<h3>Storage</h3>
+<p><code>storage</code> says which table keeps an object and which column keeps each property. It lowers to the SQL for one row, and a test compares every declared table with what the migrations really build.</p>
+<figure class="code"><div class="label">apps/server/src/persistence/persistence.onto</div><pre class="wrap"><code>storage <span class="t">OrchestrationCommandReceipt</span> <span class="k">in</span> orchestration_command_receipts {
+  column commandId <span class="t">TEXT</span>
+  column aggregateKind <span class="t">TEXT</span>
+  column aggregateId <span class="t">TEXT</span>
+  column commandType <span class="t">TEXT</span>
+  column acceptedAt <span class="t">TEXT</span>
+  column resultSequence <span class="t">INTEGER</span>
+  column status <span class="t">TEXT</span>
+  column error <span class="t">TEXT</span> <span class="k">null</span>
+  index idx_orch_command_receipts_aggregate <span class="k">on</span> aggregateKind, aggregateId
+  index idx_orch_command_receipts_sequence <span class="k">on</span> resultSequence
+}</code></pre></figure>
+<p>What it replaced: the hand-written SQL of that repository.</p>
+<figure class="code"><div class="label">OrchestrationCommandReceipts.vibe, the changed lines</div><pre class="wrap"><code>@@ -8,18 +8,15 @@
++import {
++  findOrchestrationCommandReceipt,
++  insertOrchestrationCommandReceiptIfAbsent,
++  OrchestrationCommandReceipt,
++  upsertOrchestrationCommandReceipt,
++} from &quot;./persistence.onto.vibe&quot;
+-export const OrchestrationCommandReceipt = Schema.Struct({
+-  commandId: CommandId,
+-  aggregateKind: Schema.Literals([&quot;project&quot;, &quot;thread&quot;]),
+-  aggregateId: Schema.Union([ProjectId, ThreadId]),
+-  commandType: Schema.String,
+-  acceptedAt: IsoDateTime,
+-  resultSequence: NonNegativeInt,
+-  status: Schema.Literals([&quot;accepted&quot;, &quot;rejected&quot;]),
+-  error: Schema.NullOr(Schema.String),
+-})
+-export type OrchestrationCommandReceipt = typeof OrchestrationCommandReceipt.Type
++// The receipt, its table and its row SQL are declared in persistence.onto.
++export { OrchestrationCommandReceipt } from &quot;./persistence.onto.vibe&quot;
+@@ -49,55 +46,13 @@
+-    execute: (receipt) =&gt; sql`
+-        INSERT INTO orchestration_command_receipts (
+-          command_id,
+-          aggregate_kind,
+-          aggregate_id,
+-          command_type,
+-          accepted_at,
+-          result_sequence,
+-          status,
+… (63 more changed lines in the file)</code></pre></figure>
+<p><code>projection</code> says which events update a read model. An event nobody handles stops the build.</p>
+<figure class="code"><div class="label">apps/server/src/orchestration-v2/projections.onto</div><pre class="wrap"><code>projection <span class="t">ThreadProjection</span> <span class="k">of</span> <span class="t">OrchestrationV2ThreadProjection</span> <span class="k">from</span> <span class="t">OrchestrationV2DomainEvent</span> {
+  touch = { ...it, thread: { ...it.thread, updatedAt: <span class="k">event</span>.occurredAt }, updatedAt: <span class="k">event</span>.occurredAt }
+  <span class="k">on</span> <span class="s">&quot;thread.pull-request-link-updated&quot;</span> = { ...it, thread: applyThreadPullRequestLinkUpdate(it.thread, <span class="k">event</span>.payload) }
+  <span class="k">on</span> <span class="s">&quot;thread.created&quot;</span>, <span class="s">&quot;thread.archived&quot;</span>, <span class="s">&quot;thread.unarchived&quot;</span>, <span class="s">&quot;thread.deleted&quot;</span>, <span class="s">&quot;thread.settled&quot;</span>, <span class="s">&quot;thread.unsettled&quot;</span>, <span class="s">&quot;thread.snoozed&quot;</span>, &quot;thread.unsno …
+  <span class="c">// Reordering and PR refreshes preserve the orchestrator&#x27;s activity timestamp.</span>
+  <span class="k">on</span> <span class="s">&quot;thread.active-reordered&quot;</span>, <span class="s">&quot;thread.pull-request-synced&quot;</span> = { ...base, thread: <span class="k">event</span>.payload, updatedAt: <span class="k">event</span>.payload.updatedAt }
+  <span class="k">on</span> <span class="s">&quot;thread.visited&quot;</span>, <span class="s">&quot;thread.marked-unread&quot;</span> = { ...it, thread: <span class="k">event</span>.payload }
+  <span class="k">on</span> <span class="s">&quot;run.created&quot;</span>, <span class="s">&quot;run.updated&quot;</span> = withLocalVisibleTurnItems({ ...base, runs: upsertById(base.runs, preserveRunRecordedFields(base.runs.find((run) =&gt; …
+<span class="c">// … and 18 more event lines</span></code></pre></figure>
+
+<h3>Contracts</h3>
+<p>A contract is the shape of what crosses the wire between the server and an app. <code>wire</code> writes the shape once, as a type, and the compiler writes the schema.</p>
+<figure class="code"><div class="label">packages/contracts/src/orchestrationV2Objects.onto</div><pre class="wrap"><code>wire <span class="t">OrchestrationV2RuntimeRequest</span> {
+  id: <span class="t">RuntimeRequestId</span>
+  nodeId: <span class="t">NodeId</span>
+  providerTurnId: <span class="t">ProviderTurnId</span> | <span class="k">null</span>
+  nativeRequestRef: <span class="t">OrchestrationV2ProviderRef</span> | <span class="k">null</span>
+  kind: <span class="t">ProviderRequestKind</span> | <span class="s">&quot;dynamic_tool_call&quot;</span> | <span class="s">&quot;user_input&quot;</span> | <span class="s">&quot;auth_refresh&quot;</span>
+  status: <span class="s">&quot;pending&quot;</span> | <span class="s">&quot;resolved&quot;</span> | <span class="s">&quot;expired&quot;</span> | <span class="s">&quot;cancelled&quot;</span>
+  responseCapability: { <span class="k">type</span>: <span class="s">&quot;live&quot;</span>, providerSessionId: <span class="t">ProviderSessionId</span>, supportsFeedback?: boolean } | { <span class="k">type</span>: <span class="s">&quot;message&quot;</span> } | { <span class="k">type</span>: <span class="s">&quot;not_resumable&quot;</span>, reason: string }
+  createdAt: <span class="t">DateTime</span>.<span class="t">Utc</span>
+  resolvedAt: <span class="t">DateTime</span>.<span class="t">Utc</span> | <span class="k">null</span>
+  decision?: <span class="t">ProviderApprovalDecision</span>
+  feedback?: string
+  answers?: <span class="t">ProviderUserInputAnswers</span>
+}</code></pre></figure>
+<p>What it replaced in the contracts package:</p>
+<figure class="code"><div class="label">orchestrationV2.ts, the changed lines</div><pre class="wrap"><code>@@ -138,17 +138,26 @@
+-export const OrchestrationV2NativeRefStrength = Schema.Literals([&quot;strong&quot;, &quot;weak&quot;, &quot;none&quot;]);
+-export type OrchestrationV2NativeRefStrength = typeof OrchestrationV2NativeRefStrength.Type;
++import {
++  OrchestrationV2NativeRefStrength,
++  OrchestrationV2ProviderRef,
++  OrchestrationV2CheckpointScope,
++  OrchestrationV2ProviderSessionDetached,
++  OrchestrationV2RuntimeRequest,
++  OrchestrationV2CheckpointFileSummary,
++  OrchestrationV2Checkpoint,
++} from &quot;./orchestrationV2Objects.onto.vibe&quot;;
+-export const OrchestrationV2ProviderRef = Schema.Struct({
+-  driver: ProviderDriverKind,
+-  nativeId: Schema.NullOr(TrimmedNonEmptyString),
+-  strength: OrchestrationV2NativeRefStrength,
+-  fingerprint: Schema.optional(TrimmedNonEmptyString),
+-  ordinal: Schema.optional(NonNegativeInt),
+-});
+-export type OrchestrationV2ProviderRef = typeof OrchestrationV2ProviderRef.Type;
++// Declared in orchestrationV2Objects.onto; this module only passes them on.
++export {
++  OrchestrationV2NativeRefStrength,
++  OrchestrationV2ProviderRef,
++  OrchestrationV2CheckpointScope,
++  OrchestrationV2ProviderSessionDetached,
+… (82 more changed lines in the file)</code></pre></figure>
+
+<h3>Web screens</h3>
+<p>A <code>screen</code> says which objects a screen shows and which actions it offers. A user action that no screen offers is an error, unless the file says why it is left out.</p>
+<figure class="code"><div class="label">apps/web/src/ontology/web.onto</div><pre class="wrap"><code>screen <span class="t">QueuedRuns</span> {
+  shows <span class="t">Thread</span>, <span class="t">Run</span>
+  offers <span class="t">StartQueuedRun</span>, <span class="t">PromoteQueuedRunToSteer</span>, <span class="t">EditQueuedRun</span>, <span class="t">CancelQueuedRun</span>, <span class="t">ResumeQueue</span>
+  omits <span class="t">ReorderQueuedRun</span> <span class="s">&quot;No control in the web app sends queued-run.reorder.&quot;</span>
+}</code></pre></figure>
+<p>A button then asks the same decider the server uses. Its tooltip is the ontology's refusal message.</p>
+<figure class="code"><div class="label">QueuedRunsControl.vibex, the changed lines</div><pre class="wrap"><code>@@ -24,6 +24,7 @@
++import { queuedRunOffers } from &quot;../../ontology/offers.vibe&quot;
+@@ -124,6 +125,7 @@
++      offers: queuedRunOffers(run),
+@@ -143,6 +145,7 @@
++      offers: queuedRunOffers(null),
+@@ -267,7 +270,7 @@
+-                            disabled={item.runId === null || busyRunId !== null}
++                            disabled={!item.offers.start.enabled || busyRunId !== null}
+@@ -324,7 +327,7 @@
+-                            disabled={item.runId === null
++                            disabled={!item.offers.edit.enabled
+@@ -344,6 +347,7 @@
++                            ?? item.offers.edit.reason
+@@ -358,7 +362,7 @@
+-                              disabled={item.runId === null || busyRunId !== null}
+… (4 more changed lines in the file)</code></pre></figure>
+
+<h3>Desktop and mobile</h3>
+<p>The desktop app's own machinery is declared too: the backend process, how the server is exposed on the network, SSH password prompts, and app updates.</p>
+<figure class="code"><div class="label">apps/desktop/src/backend/backend.onto</div><pre class="wrap"><code><span class="k">lifecycle</span> <span class="t">BackendPhase</span> <span class="k">of</span> <span class="t">DesktopBackend</span>.backendPhase {
+  <span class="k">states</span> stopped, stopping, starting, ready, restarting
+  <span class="k">initial</span> stopped
+  stopped <span class="o">-&gt;</span> starting <span class="k">by</span> <span class="t">StartBackend</span> <span class="k">when</span> <span class="s">&quot;the configuration resolves and the preflight passes&quot;</span>
+  restarting <span class="o">-&gt;</span> starting <span class="k">by</span> <span class="t">StartBackend</span> <span class="k">when</span> <span class="s">&quot;the configuration resolves and the preflight passes&quot;</span>
+  stopping <span class="o">-&gt;</span> starting <span class="k">by</span> <span class="t">StartBackend</span> <span class="k">when</span> <span class="s">&quot;the old process is still exiting&quot;</span>
+  <span class="k">stay</span> starting, ready <span class="k">by</span> <span class="t">StartBackend</span>
+  starting <span class="o">-&gt;</span> ready <span class="k">by</span> <span class="t">MarkBackendReady</span>
+  starting <span class="o">-&gt;</span> restarting <span class="k">by</span> <span class="t">ExitBackendRun</span> <span class="k">when</span> <span class="s">&quot;the process exited while wanted&quot;</span>
+  ready <span class="o">-&gt;</span> restarting <span class="k">by</span> <span class="t">ExitBackendRun</span> <span class="k">when</span> <span class="s">&quot;the process exited while wanted&quot;</span>
+  stopping <span class="o">-&gt;</span> stopped <span class="k">by</span> <span class="t">ExitBackendRun</span> <span class="k">when</span> <span class="s">&quot;the process exited after a stop&quot;</span>
+  <span class="k">stay</span> starting, ready, restarting <span class="k">by</span> <span class="t">ScheduleBackendRestart</span>
+  restarting <span class="o">-&gt;</span> starting <span class="k">by</span> <span class="t">RunScheduledRestart</span> <span class="k">when</span> <span class="s">&quot;the restart delay has passed&quot;</span>
+  <span class="k">stay</span> starting, ready <span class="k">by</span> <span class="t">RunScheduledRestart</span>
+<span class="c">// … and 6 more lines</span></code></pre></figure>
+<figure class="code"><div class="label">DesktopBackendManager.vibe, the changed lines</div><pre class="wrap"><code>@@ -25,6 +25,7 @@
++import * as Backend from &quot;./backend.onto.vibe&quot;
+@@ -241,7 +242,7 @@
+-interface ActiveBackendRun {
++export interface ActiveBackendRun {
+@@ -250,7 +251,8 @@
+-interface BackendManagerState {
++/** The manager&#x27;s state; its phases and moves are declared in backend.onto. */
++export interface BackendManagerState {
+@@ -982,7 +984,7 @@
+-      if (!latest.desiredRunning || Option.isSome(latest.restartFiber)) {
++      if (Backend.decideScheduleBackendRestart(latest, { reason })._tag === &quot;Refused&quot;) {
+@@ -1011,7 +1013,7 @@
+-                const shouldRestart = latest.desiredRunning
++                const shouldRestart = Backend.decideRunScheduledRestart(latest, {})._tag === &quot;Allowed&quot;
+@@ -1138,9 +1140,8 @@
+… (5 more changed lines in the file)</code></pre></figure>
+<p>A server update has different fields in each state. <code>variant</code> declares an object like that, one <code>case</code> per state.</p>
+<figure class="code"><div class="label">packages/client-runtime/src/ontology/serverUpdate.onto</div><pre class="wrap"><code>variant <span class="t">ServerUpdate</span> <span class="k">on</span> status {
+  singleton
+  case idle
+  case running
+    stage: <span class="t">ServerUpdateStage</span>
+    fromVersion: string
+    targetVersion: string
+  case failed
+    stage: <span class="t">ServerUpdateStage</span>
+    fromVersion: string
+    targetVersion: string
+    message: string
+}</code></pre></figure>
+<p>Mobile asks the shared ontology whether the user may still answer a request, instead of comparing a string:</p>
+<figure class="code"><div class="label">apps/mobile/src/state/runtime-request-response.vibe (new)</div><pre class="wrap"><code>+
++/** Whether the user may still answer the request, by the lifecycle the server decides with. */
++export function awaitsUserResponse(request: Pick&lt;Ontology.RuntimeRequest, &quot;status&quot;&gt;): boolean {
++  return isAvailable(Ontology.ontology, &quot;RespondToRuntimeRequest&quot;, request.status, &quot;user&quot;).available
++}
++import { awaitsUserResponse } from &quot;./runtime-request-response.vibe&quot;
++  const pendingRequest = projection.runtimeRequests.find(awaitsUserResponse) ?? null</code></pre></figure>
+
+<h3>What runs on the ontology, and what does not</h3>
+<table>
+<tr><th>Area</th><th>Runs on the ontology</th><th>Does not yet</th></tr>
+<tr><td>Server commands</td><td>All 67 commands are declared. 41 are decided by a decider. 29 run events in the orchestrator and 4 in two services are built by <code>emit</code>.</td><td>26 commands are still guarded by hand (forks, merge-back, delegated tasks, stop). 6 run events in five services are still written by hand: CheckpointCaptureService.vibe, CheckpointRollbackService.vibe, ProviderEventIngestor.vibe, ProviderTurnStartService.vibe, RunExecutionService.vibe.</td></tr>
+<tr><td>Server areas</td><td>7 files: auth, guest, peer, project, preview, scheduled tasks, outbox. 11 objects, 11 lifecycles, 39 actions.</td><td>The other directories of <code>apps/server/src</code> have no ontology file.</td></tr>
+<tr><td>Providers</td><td>10 providers and 12 event kinds are declared. Session and turn snapshots are decided by the lowered deciders.</td><td>The run moves an event causes are named (<code>causes</code>) and checked at the event store, not decided. The adapters themselves are unchanged.</td></tr>
+<tr><td>Storage</td><td>6 tables are declared and checked against the migrations. 2 repositories run the lowered SQL. 1 read model with 22 event lines is folded by a projection.</td><td>The migrations create 34 tables: 28 are not declared. Of the 14 modules in <code>persistence/</code>, 12 still hold hand-written SQL.</td></tr>
+<tr><td>Contracts</td><td>56 wire types are written in onto and lowered to schemas.</td><td><code>orchestrationV2.ts</code> still holds 303 hand-written <code>Schema.Struct</code>s. The <code>api</code> form records a surface; it does not build the RPC group.</td></tr>
+<tr><td>Web</td><td>10 screens offer 44 actions and omit 5 with a reason. Every user action is offered or omitted.</td><td>2 components ask the lowered deciders (queued runs, pending requests). The other controls still read state by hand.</td></tr>
+<tr><td>Desktop</td><td>4 files: backend process, server exposure, SSH prompts, updates. The update flow and the restart decisions run on the lowered deciders.</td><td>Everything else in the desktop app is not declared.</td></tr>
+<tr><td>Mobile</td><td>Reads the shared ontology in 3 places: pending requests, thread activity, server updates.</td><td>No screens are declared for mobile. Its type-check does not lower <code>.onto</code> files first.</td></tr>
+</table>
+<p>Every file, with what it declares:</p>
+<table><tr><th>File</th><th>Declares</th></tr><tr><td><code>apps/desktop/src/backend/backend.onto</code></td><td>1 object, 1 lifecycle, 7 actions, 2 derives</td></tr><tr><td><code>apps/desktop/src/backend/exposure.onto</code></td><td>1 object, 1 lifecycle, 1 action, 1 derive</td></tr><tr><td><code>apps/desktop/src/ssh/ssh.onto</code></td><td>1 object, 1 lifecycle, 4 actions, 1 derive</td></tr><tr><td><code>apps/server/src/auth/auth.onto</code></td><td>3 objects, 3 lifecycles, 8 actions, 3 derives, 1 role</td></tr><tr><td><code>apps/server/src/guest/guest.onto</code></td><td>1 object, 1 lifecycle, 4 actions, 1 derive, 1 role</td></tr><tr><td><code>apps/server/src/orchestration-v2/outbox.onto</code></td><td>1 object, 1 lifecycle, 8 actions</td></tr><tr><td><code>apps/server/src/orchestration-v2/projections.onto</code></td><td>1 projection</td></tr><tr><td><code>apps/server/src/peer/peer.onto</code></td><td>2 objects, 1 link, 2 lifecycles, 5 actions, 1 derive, 1 use</td></tr><tr><td><code>apps/server/src/persistence/persistence.onto</code></td><td>6 objects, 6 storages</td></tr><tr><td><code>apps/server/src/preview/preview.onto</code></td><td>1 object, 1 lifecycle, 2 actions, 1 derive</td></tr><tr><td><code>apps/server/src/project/project.onto</code></td><td>2 objects, 2 links, 2 lifecycles, 8 actions, 1 use</td></tr><tr><td><code>apps/server/src/provider/providers.onto</code></td><td>1 translate, 10 providers</td></tr><tr><td><code>apps/server/src/scheduledTasks/scheduledTasks.onto</code></td><td>1 object, 2 links, 1 lifecycle, 4 actions, 1 derive, 1 role, 1 use</td></tr><tr><td><code>apps/web/src/ontology/web.onto</code></td><td>10 screens</td></tr><tr><td><code>infra/relay/src/environments/relay.onto</code></td><td>1 object, 1 lifecycle, 3 actions, 2 derives</td></tr><tr><td><code>packages/client-runtime/src/ontology/desktop.onto</code></td><td>2 objects, 2 lifecycles, 15 actions, 6 derives</td></tr><tr><td><code>packages/client-runtime/src/ontology/serverUpdate.onto</code></td><td>1 variant, 1 lifecycle, 6 actions, 1 derive</td></tr><tr><td><code>packages/contracts/src/ontology/t3code.onto</code></td><td>14 objects, 2 shapes, 18 links, 7 lifecycles, 107 actions, 6 derives, 41 events</td></tr><tr><td><code>packages/contracts/src/orchestrationV2Objects.onto</code></td><td>56 wires</td></tr></table>
+
+<h2>The forms of the language</h2>
+<p>A <code>.onto</code> file is a Vibe file. The seven declarations below are the core. The area sections above showed the rest: <code>role</code>, <code>use</code>, <code>variant</code>, <code>storage</code>, <code>projection</code>, <code>translate</code>, <code>provider</code>, <code>wire</code> and <code>screen</code>. Everything else in the file is ordinary Vibe and is left alone. <code>packages/onto/docs/language.md</code> has the grammar and every form beside what it lowers to.</p>
 
 <h3>object: a thing with identity</h3>
 <p>You saw one above. Without <code>backed by</code>, an object becomes a Vibe <code>schema</code> with a branded id of its own (see <code>packages/onto/examples/board.onto</code>).</p>
 
 <h3>shape: what several objects share</h3>
 <p>Palantir calls this an interface. A shape lists properties. An object that says <code>is InThread</code> must have them, and the compiler checks.</p>
-<figure class="code"><div class="label">t3code.onto, lines 47 and 170</div><pre class=""><code><span class="k">shape</span> <span class="t">InThread</span> {
+<figure class="code"><div class="label">t3code.onto, lines 50 and 181</div><pre class=""><code><span class="k">shape</span> <span class="t">InThread</span> {
   threadId: <span class="t">ThreadId</span>
 }
 
@@ -697,7 +1087,7 @@ $ vibelang-format --check &lt;the touched .vibe files&gt;            # formatted
 
 <h3>link: how two objects connect</h3>
 <p>A link is stored as one object's key inside the other. It reads in both directions: a run <i>runs in</i> a thread, a thread <i>has</i> runs.</p>
-<figure class="code"><div class="label">t3code.onto, line 195</div><pre class=""><code><span class="k">link</span> <span class="t">RunThread</span> {
+<figure class="code"><div class="label">t3code.onto, line 206</div><pre class=""><code><span class="k">link</span> <span class="t">RunThread</span> {
   <span class="k">from</span> <span class="t">Run</span> many
   <span class="k">to</span> <span class="t">Thread</span> one
   <span class="k">via</span> threadId
@@ -710,7 +1100,7 @@ $ vibelang-format --check &lt;the touched .vibe files&gt;            # formatted
 
 <h3>lifecycle: the states, and what moves between them</h3>
 <p>The request's lifecycle above becomes a list of states, a type, a check that the states match the contract exactly, a <code>match</code> that says what each action does from each state, and a step function that answers "which action moves this object to that state".</p>
-<figure class="code"><div class="label">t3code.onto.vibe, line 379 (one line, wrapped for reading)</div><pre class="wrap"><code><span class="k">export</span> <span class="k">const</span> <span class="t">RuntimeRequestStatusStates</span> = [<span class="s">&quot;pending&quot;</span>, <span class="s">&quot;resolved&quot;</span>, <span class="s">&quot;expired&quot;</span>, <span class="s">&quot;cancelled&quot;</span>] <span class="k">as</span> <span class="k">const</span>
+<figure class="code"><div class="label">t3code.onto.vibe, line 390 (one line, wrapped for reading)</div><pre class="wrap"><code><span class="k">export</span> <span class="k">const</span> <span class="t">RuntimeRequestStatusStates</span> = [<span class="s">&quot;pending&quot;</span>, <span class="s">&quot;resolved&quot;</span>, <span class="s">&quot;expired&quot;</span>, <span class="s">&quot;cancelled&quot;</span>] <span class="k">as</span> <span class="k">const</span>
 <span class="k">export</span> <span class="k">type</span> <span class="t">RuntimeRequestStatus</span> = (typeof <span class="t">RuntimeRequestStatusStates</span>)[number]
 <span class="k">type</span> <span class="t">RuntimeRequestStatus_matches_RuntimeRequest</span> = <span class="t">Onto</span>.<span class="t">Exact</span>&lt;<span class="t">RuntimeRequest</span>[<span class="s">&quot;status&quot;</span>], <span class="t">RuntimeRequestStatus</span>&gt;
 <span class="k">export</span> <span class="k">type</span> <span class="t">RuntimeRequestStatusAction</span> = <span class="s">&quot;OpenRuntimeRequest&quot;</span> | <span class="s">&quot;RespondToRuntimeRequest&quot;</span> | <span class="s">&quot;DismissUserInput&quot;</span> | <span class="s">&quot;CancelRuntimeRequest&quot;</span> | <span class="s">&quot;ExpireRuntimeRequest&quot;</span> | &quot;<span class="t">Delive</span> …
@@ -735,12 +1125,12 @@ $ vibelang-format --check &lt;the touched .vibe files&gt;            # formatted
 
 <h3>derive: a value you compute instead of storing</h3>
 <p>A thread has no "state" field. It has two timestamps. The ontology derives one state from them, and the thread's lifecycle is built on that.</p>
-<figure class="code"><div class="label">t3code.onto, line 461</div><pre class="wrap"><code><span class="k">derive</span> presence <span class="k">on</span> <span class="t">Thread</span>: <span class="s">&quot;active&quot;</span> | <span class="s">&quot;archived&quot;</span> | <span class="s">&quot;deleted&quot;</span> = it.deletedAt !== <span class="k">null</span> ? <span class="s">&quot;deleted&quot;</span> : it.archivedAt !== <span class="k">null</span> ? <span class="s">&quot;archived&quot;</span> : <span class="s">&quot;active&quot;</span></code></pre></figure>
-<figure class="code"><div class="label">lowers to</div><pre class="wrap"><code><span class="k">export</span> <span class="k">function</span> presence(it: <span class="t">Thread</span>): <span class="s">&quot;active&quot;</span> | <span class="s">&quot;archived&quot;</span> | <span class="s">&quot;deleted&quot;</span> { <span class="k">return</span> it.deletedAt !== <span class="k">null</span> ? <span class="s">&quot;deleted&quot;</span> : it.archivedAt !== <span class="k">null</span> ? <span class="s">&quot;archived&quot;</span> : <span class="s">&quot;active&quot;</span> }</code></pre></figure>
+<figure class="code"><div class="label">t3code.onto, line 472</div><pre class="wrap"><code><span class="k">derive</span> presence <span class="k">on</span> <span class="t">Thread</span>: <span class="s">&quot;active&quot;</span> | <span class="s">&quot;archived&quot;</span> | <span class="s">&quot;deleted&quot;</span> = it.deletedAt !== <span class="k">null</span> ? <span class="s">&quot;deleted&quot;</span> : it.archivedAt !== <span class="k">null</span> ? <span class="s">&quot;archived&quot;</span> : <span class="s">&quot;active&quot;</span></code></pre></figure>
+<figure class="code"><div class="label">lowers to</div><pre class="wrap"><code><span class="k">export</span> <span class="k">function</span> presence(it: <span class="t">Pick</span>&lt;<span class="t">Thread</span>, <span class="s">&quot;deletedAt&quot;</span> | <span class="s">&quot;archivedAt&quot;</span>&gt;): <span class="s">&quot;active&quot;</span> | <span class="s">&quot;archived&quot;</span> | <span class="s">&quot;deleted&quot;</span> { <span class="k">return</span> it.deletedAt !== <span class="k">null</span> ? <span class="s">&quot;deleted&quot;</span> : it.archivedAt !== <span class="k">null</span> ? <span class="s">&quot;archived&quot;</span> : <span class="s">&quot;active&quot;</span> }</code></pre></figure>
 
 <h3>event: what is recorded when an action runs</h3>
 <p>An event is one kind of record in the server's log. <code>carries</code> says which object is inside it. That is what lets an action build it.</p>
-<figure class="code"><div class="label">t3code.onto, line 359</div><pre class="wrap"><code><span class="k">event</span> <span class="t">RunUpdated</span> <span class="s">&quot;run.updated&quot;</span> <span class="k">in</span> <span class="t">OrchestrationV2DomainEvent</span> <span class="k">carries</span> <span class="t">Run</span></code></pre></figure>
+<figure class="code"><div class="label">t3code.onto, line 370</div><pre class="wrap"><code><span class="k">event</span> <span class="t">RunUpdated</span> <span class="s">&quot;run.updated&quot;</span> <span class="k">in</span> <span class="t">OrchestrationV2DomainEvent</span> <span class="k">carries</span> <span class="t">Run</span></code></pre></figure>
 <figure class="code"><div class="label">lowers to</div><pre class="wrap"><code><span class="k">export</span> <span class="k">type</span> <span class="t">RunUpdated</span> = <span class="t">Onto</span>.<span class="t">EventOf</span>&lt;<span class="t">OrchestrationV2DomainEvent</span>, <span class="s">&quot;run.updated&quot;</span>&gt;
 <span class="k">type</span> <span class="t">RunUpdated_carries_Run</span> = <span class="t">Onto</span>.<span class="t">Carries</span>&lt;<span class="t">RunUpdated</span>, <span class="t">Run</span>&gt;</code></pre></figure>
 <p>If the server's event list has no such event, or the event holds something else, this line does not compile.</p>
@@ -992,53 +1382,45 @@ Emitted by ResumeQueue, StopThread, StartQueuedRun, PromoteQueuedRunToSteer, Reo
 
 $ onto check apps/server/src/ontology/t3code.onto
 apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 6 lifecycles, 95 actions, 6 derived, 2 shapes, 41 events.</code></pre></figure>
-<p><code>packages/onto/SKILL.md</code> teaches a coding agent the language: the seven forms, the commands, how to add a state, an action or a command, and what not to do (never edit the generated file, never hand-write a guard or an event the ontology already declares, never silence an undeclared-move warning).</p>
+<p><code>packages/onto/SKILL.md</code> teaches a coding agent the language: every form, the commands, how to add a state, an action or a command, and what not to do (never edit the generated file, never hand-write a guard or an event the ontology already declares, never silence an undeclared-move warning).</p>
 
 <h2>How to run everything</h2>
-<figure class="code"><div class="label">from the repository root, branch vibe-ontology</div><pre class="wrap"><code># The Vibe toolchain this branch pins is VibeLang 0.0.15 built from vibelang 21ea9941.
-# Put its four tarballs in .vibelang-toolchain/0.0.15-21ea99419129/tarballs/ first (see docs/operations/development.md).
-pnpm install
-node scripts/build-vibelang-declarations.mjs
+<figure class="code"><div class="label">from the repository root, branch onto/core</div><pre class="wrap"><code># The Vibe toolchain this branch pins is VibeLang 0.0.15 (npm). Put its four tarballs in
+# .vibelang-toolchain/0.0.15-21ea99419129/tarballs/ first: npm pack vibelang@0.0.15 vibelang-runtime@0.0.15
+# vibelang-vite@0.0.15 vibelang-unplugin@0.0.15
+pnpm install                                  # also lowers every .onto file and builds the declarations
 
-# The language: type-check it and run its tests (26 tests)
-cd packages/onto &amp;&amp; vibelang --noEmit &amp;&amp; vp test run &amp;&amp; cd ../..
-
-# The ontology
-O=&quot;node --import vibelang/register packages/onto/src/cli/Main.vibe&quot;
-F=apps/server/src/ontology/t3code.onto
-$O check $F                                   # sound? and the counts
-$O compile $F                                 # writes t3code.onto.vibe, line for line
+O=&quot;node packages/onto/bin/onto.mjs&quot;
+F=packages/contracts/src/ontology/t3code.onto
+$O check --all                                # every ontology in the repository: 21 sources
+$O compile --all                              # writes each x.onto.vibe beside its source (ignored by git)
+$O fmt --check --all
+$O check $F                                   # one file, with its counts
 $O explain $F RuntimeRequest                  # one object, action, lifecycle, link or event, in sentences
 $O can $F PinThread archived                  # is this allowed in this state? exit code 2 when not
 $O describe $F --out packages/onto/docs/t3code-ontology.json
 $O graph $F --out packages/onto/docs/t3code-ontology.svg
-$O doc $F                                     # every object, link, lifecycle, action and event as tables
 
-# The server on the ontology: the fourteen test files that touch what was rewired (364 tests)
-cd apps/server &amp;&amp; vp test run src/orchestration-v2/Orchestrator.control-reads.test.ts \
-  src/orchestration-v2/RuntimeRequestService.test.ts src/orchestration-v2/runtimeLayer.test.ts \
-  src/orchestration-v2/ThreadStop.test.ts src/orchestration-v2/ThreadMessageIntake.test.ts \
-  src/orchestration-v2/EffectWorker.test.ts src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts \
-  src/orchestration-v2/GuestShare.test.ts src/orchestration-v2/DelegatedCompletionDelivery.test.ts \
-  src/orchestration-v2/ThreadManagementService.test.ts src/orchestration-v2/ThreadSettlementService.test.ts \
-  src/orchestration-v2/FoundationPersistence.test.ts src/orchestration-v2/ProjectionStore.test.ts \
-  src/ontology/t3code.onto.test.ts
+# The language: type-check it and run its tests (17 files, 104 tests)
+cd packages/onto &amp;&amp; pnpm typecheck &amp;&amp; pnpm test &amp;&amp; cd ../..
 
-# The whole server suite (430 files, about 30 minutes on 4 cores)
-cd apps/server &amp;&amp; vp test run
+# The server on the ontology (114 files, 1844 tests, about 12 minutes on 4 cores)
+cd apps/server &amp;&amp; pnpm typecheck &amp;&amp; pnpm exec onto run -- vp test run src/orchestration-v2 src/ontology
 
 # This page
-python3 -I packages/onto/docs/build-explainer.py</code></pre></figure>
+python3 packages/onto/docs/build-explainer.py</code></pre></figure>
 
 <h2>What is not done</h2>
 <ul>
-<li><b>Most events are still built by hand.</b> 81 actions have an event function. The server calls six of them, and takes the event's name from the decision for the 24 thread commands. The orchestrator has about forty more places that write a <code>run.updated</code> event themselves. They are checked at the event store, not built by the ontology.</li>
-<li><b>Moves a provider reports are checked, not decided.</b> When a provider says a run finished, the server stores it. A move the lifecycle does not declare is logged, not refused. Refusing it would change what the server does today.</li>
-<li><b>38 of the 67 commands go through a decider. 29 are declared and not yet wired.</b> All 67 are in the ontology with who may send them and the states they are valid in. The ones not wired have guards that mix several objects (forks, delegated tasks, the queue).</li>
+<li><b>26 of the 67 commands are still guarded by hand.</b> All 67 are declared, with who may send them and the states they are valid in. 41 go through a decider. The rest have guards that mix several objects (forks, merge-back, delegated tasks, stop), and each needs its tests read before it moves.</li>
+<li><b>6 run events in five services are still written by hand.</b> They are in CheckpointCaptureService.vibe, CheckpointRollbackService.vibe, ProviderEventIngestor.vibe, ProviderTurnStartService.vibe, RunExecutionService.vibe. Their target state is computed, or they roll back a run from a state the lifecycle does not list (a failed run). Building them from a decider would refuse moves the server makes today, so each needs its move declared and tested first. They are still checked at the event store.</li>
+<li><b>Moves a provider reports are checked, not refused.</b> When a provider says a run finished, the server stores it. A move the lifecycle does not declare is logged.</li>
 <li><b>An action builds one event.</b> When answering a request also updates a node and a turn item, the server still builds those two.</li>
-<li><b>The lowered file is committed.</b> Vibe cannot yet load a <code>.onto</code> file directly, so <code>t3code.onto.vibe</code> sits next to its source and you run <code>onto compile</code> after a change. VIP-83 in the vibelang repository proposes the fix. It is a proposal, not built.</li>
-<li><b>No editor support.</b> Errors show in the terminal, not as squiggles in the <code>.onto</code> file. VIP-83 covers this too.</li>
-<li><b>Ids still use <code>Schema.brand</code>.</b> VIP-77 has a shorter form. <code>docs/language.md</code> says what would change. The fork's toolchain was not moved for it.</li>
+<li><b>A refusal does not carry the object it refused.</b> A caller that wants to show the object's state reads it again.</li>
+<li><b>No decider for a partial object.</b> The web app holds thread shells, not whole threads. Derived values accept a part of an object; deciders do not yet.</li>
+<li><b>Errors name the line, not the column.</b> A Vibe error inside a declaration points at the right line of the <code>.onto</code> file and at a column of the lowered text.</li>
+<li><b>Vibe cannot load a <code>.onto</code> file directly.</b> The lowered file is written beside its source by every script that needs it, and is ignored by git. VIP-83 in the vibelang repository proposes a loader hook and editor diagnostics. It is a proposal, not built.</li>
+<li><b>The whole server suite was not re-run this round.</b> The orchestration and ontology tests were: 114 files, 1,844 tests, all passing. The last whole-suite run (5,149 passing, the same 5 failures as the untouched base) was in round 2.</li>
 </ul>
 <footer>Built by <code>packages/onto/docs/build-explainer.py</code> from the files it names. To refresh: run the commands above, then the script.</footer>
 </main></body></html>
