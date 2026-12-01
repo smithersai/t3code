@@ -178,7 +178,9 @@ export const make = (...args_1) => {
                                         const $match4 = $optionSubject;
                                         {
                                             const $extracted5 = (subject_1 => Option_1.isOption(subject_1) && Option_1.isSome(subject_1) && [subject_1.value])($match4);
-                                            $do1 = void 0;
+                                            $do1
+                                                =
+                                                    void 0;
                                             if ($extracted5 !== false && $extracted5.length === 1) {
                                                 let $optionValue = $extracted5[0];
                                                 $do1 = $optionSome($optionValue);

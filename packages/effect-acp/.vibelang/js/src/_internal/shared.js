@@ -25,8 +25,11 @@ export const callRpc = (method, effect) => {
                             try {
                                 const $match1 = cause;
                                 {
-                                    if ((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                        !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "RpcClientError") {
+                                    if ((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                        $match1
+                                            !== null &&
+                                        $matchCache2.propertyHas($match1, "_tag") &&
+                                        $matchCache2.get($match1, "_tag") === "RpcClientError") {
                                         return yield* (() => { return (_tail_2 => { return Effect_1.gen(function* () {
                                             const _completion_2 = _tail_2(), _value_2 = _completion_2[1];
                                             return _completion_2[0] ? yield* _value_2 : _value_2;

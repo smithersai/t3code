@@ -230,8 +230,11 @@ export const makeOpenCodeTextGeneration = (openCodeSettings) => {
                                                 try {
                                                     const $match1 = cause;
                                                     {
-                                                        if ((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                                            !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "OpenCodeTextGenerationSessionRequestError") {
+                                                        if ((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                                            $match1
+                                                                !== null &&
+                                                            $matchCache2.propertyHas($match1, "_tag") &&
+                                                            $matchCache2.get($match1, "_tag") === "OpenCodeTextGenerationSessionRequestError") {
                                                             return yield* (() => { return (_tail_2 => { return Effect_1.gen(function* () {
                                                                 const _completion_2 = _tail_2(), _value_2 = _completion_2[1];
                                                                 return _completion_2[0] ? yield* _value_2 : _value_2;
@@ -243,8 +246,11 @@ export const makeOpenCodeTextGeneration = (openCodeSettings) => {
                                                         }
                                                     }
                                                     {
-                                                        if ((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                                            !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "OpenCodeTextGenerationSessionPayloadError") {
+                                                        if ((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                                            $match1
+                                                                !== null &&
+                                                            $matchCache2.propertyHas($match1, "_tag") &&
+                                                            $matchCache2.get($match1, "_tag") === "OpenCodeTextGenerationSessionPayloadError") {
                                                             return yield* (() => { return (_tail_3 => { return Effect_1.gen(function* () {
                                                                 const _completion_3 = _tail_3(), _value_3 = _completion_3[1];
                                                                 return _completion_3[0] ? yield* _value_3 : _value_3;
@@ -256,8 +262,11 @@ export const makeOpenCodeTextGeneration = (openCodeSettings) => {
                                                         }
                                                     }
                                                     {
-                                                        if ((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                                            !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "OpenCodeTextGenerationPromptRequestError") {
+                                                        if ((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                                            $match1
+                                                                !== null &&
+                                                            $matchCache2.propertyHas($match1, "_tag") &&
+                                                            $matchCache2.get($match1, "_tag") === "OpenCodeTextGenerationPromptRequestError") {
                                                             return yield* (() => { return (_tail_4 => { return Effect_1.gen(function* () {
                                                                 const _completion_4 = _tail_4(), _value_4 = _completion_4[1];
                                                                 return _completion_4[0] ? yield* _value_4 : _value_4;
@@ -269,8 +278,11 @@ export const makeOpenCodeTextGeneration = (openCodeSettings) => {
                                                         }
                                                     }
                                                     {
-                                                        if ((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                                            !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "OpenCodeTextGenerationPromptResponseError") {
+                                                        if ((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                                            $match1
+                                                                !== null &&
+                                                            $matchCache2.propertyHas($match1, "_tag") &&
+                                                            $matchCache2.get($match1, "_tag") === "OpenCodeTextGenerationPromptResponseError") {
                                                             return yield* (() => { return (_tail_5 => { return Effect_1.gen(function* () {
                                                                 const _completion_5 = _tail_5(), _value_5 = _completion_5[1];
                                                                 return _completion_5[0] ? yield* _value_5 : _value_5;
@@ -283,8 +295,11 @@ export const makeOpenCodeTextGeneration = (openCodeSettings) => {
                                                     }
                                                     {
                                                         {
-                                                            runtime.$assertMatch((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                                                !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "OpenCodeTextGenerationEmptyOutputError", $match1);
+                                                            runtime.$assertMatch((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                                                $match1
+                                                                    !== null &&
+                                                                $matchCache2.propertyHas($match1, "_tag") &&
+                                                                $matchCache2.get($match1, "_tag") === "OpenCodeTextGenerationEmptyOutputError", $match1);
                                                             return yield* (() => { return (_tail_6 => { return Effect_1.gen(function* () {
                                                                 const _completion_6 = _tail_6(), _value_6 = _completion_6[1];
                                                                 return _completion_6[0] ? yield* _value_6 : _value_6;

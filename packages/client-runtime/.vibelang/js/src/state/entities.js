@@ -3,6 +3,7 @@ import { $schemaErrorMatcher } from "vibelang-runtime/internal";
 import * as Schema_1 from "effect/Schema";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { jsonStringify } from "./entities.vibe.throwing.js";
 export class InvalidScopedProjectKeyError extends Schema_1.TaggedError()("InvalidScopedProjectKeyError", {
     key: Schema_1.String,
 }) {
@@ -10,7 +11,7 @@ export class InvalidScopedProjectKeyError extends Schema_1.TaggedError()("Invali
         $schemaErrorMatcher(this, "InvalidScopedProjectKeyError");
     }
     get message() {
-        return `Invalid scoped project atom key: ${JSON.stringify(this.key)}.`;
+        return `Invalid scoped project atom key: ${jsonStringify(this.key)}.`;
     }
 }
 export class InvalidScopedThreadKeyError extends Schema_1.TaggedError()("InvalidScopedThreadKeyError", {
@@ -20,7 +21,7 @@ export class InvalidScopedThreadKeyError extends Schema_1.TaggedError()("Invalid
         $schemaErrorMatcher(this, "InvalidScopedThreadKeyError");
     }
     get message() {
-        return `Invalid scoped thread atom key: ${JSON.stringify(this.key)}.`;
+        return `Invalid scoped thread atom key: ${jsonStringify(this.key)}.`;
     }
 }
 const InvalidScopedProjectRefCollectionKeyErrorCauseField = Schema.Defect();
@@ -32,7 +33,7 @@ export class InvalidScopedProjectRefCollectionKeyError extends Schema_1.TaggedEr
         $schemaErrorMatcher(this, "InvalidScopedProjectRefCollectionKeyError");
     }
     get message() {
-        return `Invalid scoped project reference collection atom key: ${JSON.stringify(this.key)}.`;
+        return `Invalid scoped project reference collection atom key: ${jsonStringify(this.key)}.`;
     }
 }
 const decodeProjectRefCollectionKey = Schema.decodeUnknownSync(Schema.Array(Schema.Tuple([Schema.String, Schema.String])));
@@ -43,7 +44,7 @@ export function threadKey(ref) {
     return `${ref.environmentId}\u0000${ref.threadId}`;
 }
 export function projectRefCollectionKey(refs) {
-    return JSON.stringify(refs.map((ref) => [ref.environmentId, ref.projectId]));
+    return jsonStringify(refs.map((ref) => [ref.environmentId, ref.projectId]));
 }
 export function parseProjectKey(key) {
     const separator = key.indexOf("\u0000");

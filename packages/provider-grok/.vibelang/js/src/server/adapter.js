@@ -30,10 +30,11 @@ import * as ProviderContinuationRequests from "@t3tools/provider-core/server/Pro
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { ProviderAdapterDriverCreateError, } from "@t3tools/provider-core/server/adapterDriver";
 import { AcpProviderCapabilitiesV2, makeAcpAdapterV2, } from "@t3tools/provider-acp/server/adapter";
+import { decodeSync } from "./adapter.vibe.throwing.js";
 export const GROK_PROVIDER = ProviderDriverKind.make("grok");
 const GROK_DRIVER_KIND = GROK_PROVIDER;
 export const GROK_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(GROK_DRIVER_KIND);
-const DEFAULT_GROK_SETTINGS = Schema.decodeSync(GrokSettings)({});
+const DEFAULT_GROK_SETTINGS = decodeSync(GrokSettings)({});
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
 const GrokProviderCapabilitiesV2 = {
     ...AcpProviderCapabilitiesV2,

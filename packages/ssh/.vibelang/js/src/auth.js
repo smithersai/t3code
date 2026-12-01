@@ -3,7 +3,7 @@ import * as Config from "effect/Config";
 import * as Option from "effect/Option";
 import { withSpan } from "effect/Effect";
 import * as Effect_1 from "effect/Effect";
-import * as runtime from "vibelang-runtime";
+import * as runtime from "vibelang-runtime/internal";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -95,42 +95,24 @@ const buildSshAskpassHelperDescriptor = (input) => {
 };
 const ensureSshAskpassHelpers = (input) => {
     return Effect_1.gen(function* ensureSshAskpassHelpers() { return yield* withSpan((() => {
-        return Effect_1.gen(runtime.$joinedFrame(function* () {
+        return Effect_1.gen(function* () {
             const fs = yield* FileSystem.FileSystem;
             const path = yield* Path.Path;
             const descriptor = yield* buildSshAskpassHelperDescriptor(input);
             const platform = yield* HostProcess.Platform;
             yield* fs.makeDirectory(path.dirname(descriptor.launcherPath), { recursive: true });
-            {
-                let pending_1 = runtime.$normal;
-                try {
-                    for (const file of descriptor.files) {
-                        try {
-                            {
-                                const existing = yield* fs.exists(file.path);
-                                const current = existing ? yield* fs.readFileString(file.path) : null;
-                                if (current !== file.contents) {
-                                    yield* fs.writeFileString(file.path, file.contents);
-                                }
-                                if (file.mode !== undefined && platform !== "win32") {
-                                    yield* fs.chmod(file.path, file.mode);
-                                }
-                            }
-                        }
-                        catch (thrown_1) {
-                            pending_1 = thrown_1;
-                            break;
-                        }
-                    }
+            for (const file of descriptor.files) {
+                const existing = yield* fs.exists(file.path);
+                const current = existing ? yield* fs.readFileString(file.path) : null;
+                if (current !== file.contents) {
+                    yield* fs.writeFileString(file.path, file.contents);
                 }
-                catch (thrown_2) {
-                    throw runtime.$finallyFailure(pending_1, thrown_2);
+                if (file.mode !== undefined && platform !== "win32") {
+                    yield* fs.chmod(file.path, file.mode);
                 }
-                if (pending_1 !== runtime.$normal)
-                    throw pending_1;
             }
             return descriptor.launcherPath;
-        }));
+        });
     })(), "ssh/auth.ensureSshAskpassHelpers"); });
 };
 export const buildSshChildEnvironment = (...args_1) => {

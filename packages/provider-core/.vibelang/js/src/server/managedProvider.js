@@ -181,16 +181,16 @@ export const makeManagedServerProvider = (input) => {
             const refreshIntervalChanges = yield* Queue.sliding(1);
             if (input.refreshInterval === undefined) {
                 const serverSettingsChanges = yield* host.settings.subscribe;
-                (yield* serverSettingsChanges.pipe(Stream.map((settings) => Duration.toMillis(resolveServerBackgroundActivitySettings(settings).providerHealthRefreshInterval)), Stream.changes, Stream.runForEach(() => Queue.offer(refreshIntervalChanges, undefined).pipe(Effect.asVoid)), Effect.forkScoped));
+                yield* (Effect.forkScoped(Stream.runForEach(Stream.changes(Stream.map(serverSettingsChanges, (settings) => Duration.toMillis(resolveServerBackgroundActivitySettings(settings).providerHealthRefreshInterval))), () => Effect.asVoid(Queue.offer(refreshIntervalChanges, undefined)))));
             }
             yield* (Effect.forkScoped(Stream.runForEach(input.streamSettings, (nextSettings) => Effect.asVoid(applySnapshot(nextSettings)))));
-            yield* (Effect.forkScoped(Effect.forever((topic_1 = Effect.flatMap(getRefreshInterval, (refreshInterval) => Effect.flatMap(
+            yield* (Effect.forkScoped(Effect.forever((topic_1 = Effect.flatMap(getRefreshInterval, (refreshInterval) => Effect.flatMap(Effect.orDie(Effect.try({ try: () => Duration.toMillis(Duration.fromInputUnsafe(refreshInterval)), catch: (e) => e })), (refreshMillis) => Effect.flatMap(
             // races the interval against a settings-change signal, not a timeout
-            Effect.raceFirst(Effect.as(Effect.sleep(Duration.toMillis(Duration.fromInputUnsafe(refreshInterval)) <= 0
+            Effect.raceFirst(Effect.as(Effect.sleep(refreshMillis <= 0
                 ? "60 seconds"
-                : refreshInterval), true), Effect.as(Queue.take(refreshIntervalChanges), false)), (intervalElapsed) => intervalElapsed && Duration.toMillis(Duration.fromInputUnsafe(refreshInterval)) > 0
+                : refreshInterval), true), Effect.as(Queue.take(refreshIntervalChanges), false)), (intervalElapsed) => intervalElapsed && refreshMillis > 0
                 ? (Effect.flatMap(shouldRefreshOnInterval, (shouldRefresh) => shouldRefresh ? (Effect.asVoid(refreshSnapshot())) : Effect.void))
-                : Effect.void)), Effect.ignoreCause({ log: true })(topic_1)))));
+                : Effect.void))), Effect.ignoreCause({ log: true })(topic_1)))));
             yield* (Effect.forkScoped((topic_2 = applySnapshot(initialSettings, { forceRefresh: true }), Effect.ignoreCause({ log: true })(topic_2))));
             return {
                 resolveMaintenance: input.resolveMaintenance,

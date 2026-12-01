@@ -63,10 +63,7 @@ export const makeCursorSdkCatalog = (...args_1) => {
             return CursorSdkCatalog.of({
                 read: (apiKey) => {
                     return Effect_1.gen(function* read() { return yield* withSpan(Effect_1.gen(function* () {
-                        return yield* all({
-                            user: probes.readUser(apiKey),
-                            models: Cache.get(modelCache, apiKey),
-                        }, { concurrency: "unbounded" });
+                        return yield* all({ user: probes.readUser(apiKey), models: Cache.get(modelCache, apiKey) }, { concurrency: "unbounded" });
                     }), "CursorSdkCatalog.read"); });
                 },
             });

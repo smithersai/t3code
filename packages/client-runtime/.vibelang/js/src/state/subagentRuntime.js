@@ -2,6 +2,7 @@
 import { groupBy } from "effect/Array";
 import * as DateTime from "effect/DateTime";
 import { isOrchestrationV2WorkActive, isProviderNativeSubagentThread } from "@t3tools/contracts";
+import { makeUnsafe } from "./subagentRuntime.vibe.throwing.js";
 const TERMINAL_STATUSES = new Set([
     "completed",
     "failed",
@@ -27,7 +28,7 @@ function workflowUsage(source) {
     };
 }
 function isoFromEpochMillis(value) {
-    return value === undefined ? null : DateTime.formatIso(DateTime.makeUnsafe(value));
+    return value === undefined ? null : DateTime.formatIso(makeUnsafe(value));
 }
 function workflowMembersToRuntime(coordinator, workflow) {
     return workflow.agents.map((agent) => {

@@ -23,7 +23,18 @@ export class SessionHttpClientUnavailable extends TaggedError("SessionHttpClient
     }
 }
 function initialConfigOption(initialConfig) {
-    return Effect.catch(Effect.asSome(initialConfig), (error) => { var topic_1; return Effect.as((topic_1 = Effect.logWarning("Could not load the initial environment configuration."), Effect.annotateLogs({ ...safeErrorLogAttributes(error) })(topic_1)), Option.none()); });
+    return Effect.catch(Effect.asSome(initialConfig), (error) => {
+        return Effect_1.gen(function* () {
+            const program = yield* Effect.orDie(Effect.try({
+                try: () => {
+                    var topic_1;
+                    return (Effect.as((topic_1 = Effect.logWarning("Could not load the initial environment configuration."), Effect.annotateLogs({ ...safeErrorLogAttributes(error) })(topic_1)), Option.none()));
+                },
+                catch: (cause) => cause,
+            }));
+            return yield* program;
+        });
+    });
 }
 const DEFAULT_SESSION_STATE_TIMEOUT_MS = 6_000;
 const MAX_SESSION_STATE_TIMEOUT_MS = 60_000;

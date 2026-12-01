@@ -14,6 +14,7 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 import * as EnvironmentSupervisor from "../connection/supervisor.js";
 import { request, EnvironmentRpcUnavailableError } from "../rpc/client.js";
 import { createEnvironmentQueryAtomFamily } from "./runtime.js";
+import { jsonStringify } from "./fileMetadata.vibe.throwing.js";
 const METADATA_STALE_TIME_MS = 60_000;
 const METADATA_CACHE_LIMIT = 1024;
 class FileMetadataRequest extends Request.Class {
@@ -23,7 +24,7 @@ export function createFileMetadataAtoms(runtime) {
     const invalidationVersions = new WeakMap();
     const inFlight = new WeakMap();
     const retainedThreads = new Map();
-    const threadKey = (ref) => JSON.stringify([ref.environmentId, ref.threadId]);
+    const threadKey = (ref) => jsonStringify([ref.environmentId, ref.threadId]);
     const retainThreadFamily = Atom.family((key) => Atom.make((get) => {
         let retained = retainedThreads.get(key);
         if (!retained) {
@@ -37,7 +38,7 @@ export function createFileMetadataAtoms(runtime) {
         });
     }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`file-metadata-thread:${key}`)));
     const revisions = Atom.family((key) => Atom.make(0).pipe(Atom.withLabel(`file-metadata-revision:${key}`)));
-    const revision = (environmentId, path) => revisions(JSON.stringify([environmentId, normalizeProjectPathForComparison(path)]));
+    const revision = (environmentId, path) => revisions(jsonStringify([environmentId, normalizeProjectPathForComparison(path)]));
     const knownEntry = (session, path, now) => {
         const key = normalizeProjectPathForComparison(path);
         const cached = cache.get(session)?.get(key);
