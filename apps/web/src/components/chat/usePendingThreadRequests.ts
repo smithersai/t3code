@@ -258,6 +258,8 @@ export function usePendingThreadRequests(input: {
       respondingUserInputRequestIds.includes(activePendingUserInput.requestId)
     : false;
   const activePendingApproval = pendingApprovals[0] ?? null;
+  const activePendingApprovalCanRespond =
+    activePendingApproval !== null && canRespondTo(activePendingApproval.requestId);
 
   const onRespondToApproval = async (
     requestId: RuntimeRequestId,
@@ -266,11 +268,7 @@ export function usePendingThreadRequests(input: {
   ) => {
     if (!activeThreadId || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
       return;
-    if (
-      pendingApprovals.find((approval) => approval.requestId === requestId)?.responseCapability !==
-      "live"
-    )
-      return;
+    if (!canRespondTo(requestId)) return;
 
     setRespondingRequestIds((existing) =>
       existing.includes(requestId) ? existing : [...existing, requestId],
@@ -499,6 +497,7 @@ export function usePendingThreadRequests(input: {
     activePendingProgress,
     activePendingResolvedAnswers,
     activePendingIsResponding,
+    activePendingApprovalCanRespond,
     respondingRequestIds,
     onRespondToApproval: onRespondToApprovalStable,
     onDismissUserInput: onDismissUserInputStable,
