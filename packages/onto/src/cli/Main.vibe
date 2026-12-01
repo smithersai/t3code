@@ -122,8 +122,10 @@ function fail(errors: ReadonlyArray<string>) {
 effect function compileAll(quiet: boolean) {
   const project = try Project.open(cwd())
   const report = try Project.compile(project, project.sources, true)
-  for (const file of report.written) try Console.log(`lowered ${file}`)
-  for (const file of report.removed) try Console.log(`removed ${file}`)
+  // Before another tool runs, the notes go to the error stream: its output may be read by a program.
+  const note = quiet ? Console.error : Console.log
+  for (const file of report.written) try note(`lowered ${file}`)
+  for (const file of report.removed) try note(`removed ${file}`)
   if (!quiet && report.errors.length === 0) {
     try Console.log(
       `onto: ${project.sources.length} sources, ${report.written.length} lowered, ${report.unchanged.length} up to date.`,
