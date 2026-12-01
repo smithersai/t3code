@@ -526,3 +526,42 @@ it.prop(
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
+
+// checkpoint.rollback, before (the checkpoint's part, after the provider thread and capability checks): not found,
+// not ready, its scope not on record, then a scope other than the one the user chose.
+it.prop(
+  "RollBackToCheckpoint refuses where the old checkpoint checks refused, with their messages",
+  {
+    present: Schema.Boolean,
+    status: Schema.Literals(Ontology.CheckpointStatusStates),
+    scopeRecorded: Schema.Boolean,
+    scope: Schema.Literals(["scope:a", "scope:b"]),
+  },
+  (fields) => {
+    const checkpoint = fields.present
+      ? ({
+          id: "checkpoint:c",
+          threadId: "thread:t",
+          runId: null,
+          status: fields.status,
+          scopeId: fields.scope,
+        } as never)
+      : undefined;
+    const old = !fields.present
+      ? "Checkpoint checkpoint:c was not found."
+      : fields.status !== "ready"
+        ? `Checkpoint checkpoint:c is ${fields.status} and cannot be restored.`
+        : !fields.scopeRecorded
+          ? `Checkpoint scope ${fields.scope} was not found.`
+          : fields.scope !== "scope:a"
+            ? `Checkpoint checkpoint:c belongs to scope ${fields.scope}, not scope:a.`
+            : undefined;
+    const decision = Ontology.decideRollBackToCheckpoint(checkpoint, {
+      checkpointId: "checkpoint:c" as never,
+      scopeId: "scope:a" as never,
+      scopeRecorded: fields.scopeRecorded,
+    });
+    return message(decision) === old;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
