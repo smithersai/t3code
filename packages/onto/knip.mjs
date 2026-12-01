@@ -19,10 +19,8 @@ export default function onto(_source, path) {
 }
 
 /**
- * The `.onto` sources of each workspace, as knip entries relative to it. Other
- * modules import an ontology as `./x.onto.vibe`, which is generated and ignored
- * by git, so knip does not follow that import to the source: the source is
- * named as an entry instead.
+ * The `.onto` sources of each workspace, as knip entries relative to it: knip does
+ * not follow an import of the generated, git-ignored `./x.onto.vibe` to its source.
  *
  * @param {string} root The repository root.
  * @param {ReadonlyArray<string>} parents Directories whose children are workspaces, such as `apps`.
