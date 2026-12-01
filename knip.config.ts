@@ -53,6 +53,8 @@ const config = {
         "src/provider/testFixtures/*.mjs",
         // graphqlgen reads its config.
         "graphql.config.ts",
+        // Other modules import the ontology as the Vibe it lowers to, ./x.onto.vibe, which is generated.
+        "src/**/*.onto",
       ],
       // The generated operations export every selection's class.
       ignoreIssues: { "**/*.graphql.ts": ["exports", "types", "namespaceMembers"] },
@@ -137,6 +139,13 @@ const config = {
     "packages/*": {
       // These workspace packages are private to this monorepo.
       includeEntryExports: true,
+    },
+    "packages/onto": {
+      includeEntryExports: true,
+      // The example ontology is compiled on its own; the CLI is started by path.
+      entry: ["examples/*.onto", "src/cli/Main.vibe"],
+      // docs/evidence/bad holds .onto files that are wrong on purpose: text the explainer quotes, not sources.
+      project: ["**/*.{js,mjs,cjs,ts,mts,cts,vibe,vibex,onto}", "!docs/evidence/**"],
     },
     "packages/effect-acp": {
       includeEntryExports: true,
