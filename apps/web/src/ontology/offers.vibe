@@ -7,7 +7,7 @@
 import type { RuntimeRequestId } from "@t3tools/contracts"
 import { offer, type Offer } from "@t3tools/onto/web"
 
-import type { Run, RuntimeRequest } from "./t3code.onto.vibe"
+import { RunStatusStates, RuntimeRequestStatusStates, type Run, type RuntimeRequest } from "./t3code.onto.vibe"
 import * as Web from "./web.onto.vibe"
 
 export interface QueuedRunOffers {
@@ -23,9 +23,21 @@ export interface QueuedRunOffers {
 const UNSAVED: Offer = { enabled: false, reason: "This message is still being saved.", cause: "Missing" }
 const UNSAVED_QUEUED_RUN: QueuedRunOffers = { start: UNSAVED, edit: UNSAVED, cancel: UNSAVED }
 
+// A server newer than this client can send a state this client's ontology
+// does not have. The lowered lifecycle cannot place such an object, so the
+// client does not decide: the control stays enabled and the server, which
+// knows the state, allows or refuses the command with its own message.
+const SERVER_DECIDES: Offer = { enabled: true, reason: null, cause: null }
+
+/** Whether `state` is one of the states this client's lowered lifecycle knows. */
+export function knownState(states: ReadonlyArray<string>, state: unknown): boolean {
+  return typeof state === "string" && states.includes(state)
+}
+
 /** What the queue offers on one of its rows. `run` is `null` until the server has saved the row's run. */
 export function queuedRunOffers(run: Run | null): QueuedRunOffers {
   if (run === null) return UNSAVED_QUEUED_RUN
+  if (!knownState(RunStatusStates, run.status)) return { start: SERVER_DECIDES, edit: SERVER_DECIDES, cancel: SERVER_DECIDES }
   const decide = Web.QueuedRuns.decide
   return {
     start: offer(decide.StartQueuedRun(run, {})),
@@ -49,6 +61,9 @@ export function pendingRequestOffers(
   let request: RuntimeRequest | undefined
   for (const candidate of requests) {
     if (candidate.id === requestId) request = candidate
+  }
+  if (request !== undefined && !knownState(RuntimeRequestStatusStates, request.status)) {
+    return { respond: SERVER_DECIDES, dismiss: SERVER_DECIDES }
   }
   const decide = Web.PendingRequests.decide
   return {
