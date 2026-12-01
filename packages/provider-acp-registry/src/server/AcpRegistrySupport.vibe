@@ -45,6 +45,19 @@ import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSession
 
 import { readProcessId } from platform
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeSync, encodeUriComponent } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
@@ -190,7 +203,7 @@ const decodeNpmPackageManifest = Schema.decodeUnknownEffect(
 const decodePackageInstallReceipt = Schema.decodeUnknownOption(
   Schema.fromJsonString(AcpRegistryPackageInstallReceipt),
 )
-const encodePackageInstallReceipt = Schema.encodeSync(
+const encodePackageInstallReceipt = encodeSync(
   Schema.fromJsonString(AcpRegistryPackageInstallReceipt),
 )
 const decodeHttpsUrl = Schema.decodeUnknownEffect(HttpsUrl)
@@ -346,7 +359,7 @@ export const acpRegistryManagedBinaryDirectories = Effect.fn("acpRegistryManaged
           === path.join(
             installsDirectory,
             receipt.value.agentId,
-            encodeURIComponent(receipt.value.agentVersion),
+            encodeUriComponent(receipt.value.agentVersion),
             receipt.value.distribution === "npx" ? "npm" : "python",
             ...(receipt.value.distribution === "npx" && input.platform === "win32" ? [] : ["bin"]),
           )
@@ -375,7 +388,7 @@ export const acpRegistryManagedBinaryDirectories = Effect.fn("acpRegistryManaged
       )
     const cachedAgentByInstall = new Map(
       cachedAgents.map(
-        (agent) => [`${agent.id}\0${encodeURIComponent(agent.version)}`, agent] as const,
+        (agent) => [`${agent.id}\0${encodeUriComponent(agent.version)}`, agent] as const,
       ),
     )
     for (const agent of (yield* listDirectories(installsDirectory)).toSorted()) {
@@ -648,7 +661,7 @@ export const makeAcpRegistryCatalog = Effect.fn("AcpRegistryCatalog.make")(funct
   const registryCachePath = path.join(registryDirectory, "registry.json")
   const installsDirectory = input.toolsDir
   const agentInstallRoot = (agent: AcpRegistryAgent) =>
-    path.join(installsDirectory, agent.id, encodeURIComponent(agent.version))
+    path.join(installsDirectory, agent.id, encodeUriComponent(agent.version))
   const packageInstallRoot = (agent: AcpRegistryAgent, distribution: "npx" | "uvx") =>
     path.join(agentInstallRoot(agent), distribution === "npx" ? "npm" : "python")
   const packageBinDirectory = (agent: AcpRegistryAgent, distribution: "npx" | "uvx") =>

@@ -37,7 +37,18 @@ import {
   type ProviderSnapshotSettings,
 } from "@t3tools/provider-core/server/snapshotSettings"
 
-const decodePiSettings = Schema.decodeSync(PiSettings)
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync } from throwing
+
+const decodePiSettings = decodeSync(PiSettings)
 
 const DRIVER_KIND = ProviderDriverKind.make("pi")
 const UPDATE = makePackageManagedProviderMaintenanceResolver({

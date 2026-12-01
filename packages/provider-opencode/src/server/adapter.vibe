@@ -14,6 +14,12 @@ import {
 } from "@t3tools/provider-core/server/adapterDriver"
 
 module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+
   import type {
     Event as OpenCodeEvent,
     Message as OpenCodeMessage,
@@ -3634,7 +3640,7 @@ module throwing {
   })
 }
 
-import { OPENCODE_PROVIDER, makeOpenCodeAdapterV2 } from throwing
+import { OPENCODE_PROVIDER, decodeSync, makeOpenCodeAdapterV2 } from throwing
 export {
   OPENCODE_PROVIDER,
   OPENCODE_SDK_PROTOCOL,
@@ -3651,7 +3657,7 @@ export {
 export type { OpenCodeAdapterV2Options, OpenCodeProtocolLogEvent } from throwing
 
 export const OPENCODE_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(OPENCODE_PROVIDER)
-const DEFAULT_OPENCODE_SETTINGS = Schema.decodeSync(OpenCodeSettings)({})
+const DEFAULT_OPENCODE_SETTINGS = decodeSync(OpenCodeSettings)({})
 export type OpenCodeAdapterV2DriverEnv =
   | OpenCodeRuntime.OpenCodeRuntime
   | IdAllocator.IdAllocatorV2

@@ -24,6 +24,13 @@ import { acpProviderOptionDescriptors, flattenSelectChoices } from "@t3tools/pro
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.vibe"
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 const MAX_AUTH_METHODS = 32
 const MAX_MODELS = 256
 const MAX_ID_LENGTH = 128
@@ -209,7 +216,7 @@ export function normalizeAcpRegistryCommands(
       skills.push({
         name: skillName,
         ...(description ? { description } : {}),
-        path: `acp://skill/${encodeURIComponent(skillName)}`,
+        path: `acp://skill/${encodeUriComponent(skillName)}`,
         scope: "agent",
         enabled: true,
       })

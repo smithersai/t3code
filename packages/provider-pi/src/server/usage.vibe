@@ -13,6 +13,13 @@ import {
 import * as HostProcess from "@t3tools/shared/HostProcess"
 import type { PiSettings } from "../settings.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 schema PiScanState { mutable sessionId: string }
 schema Usage {
   readonly input?: Schema.Unknown | undefined
@@ -91,7 +98,7 @@ function parseRecord(parsed: unknown, state: typeof PiScanState.Type): readonly 
       reportedCostUsd,
       speed: "standard",
       // Forks preserve IDs/timestamps; short random IDs need timestamp/model to avoid cross-session collisions.
-      dedupeKey: JSON.stringify(["pi", entry.id, entry.timestamp, model]),
+      dedupeKey: jsonStringify(["pi", entry.id, entry.timestamp, model]),
     },
   ]
 }
