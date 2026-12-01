@@ -72,3 +72,22 @@ exit 124      # hangs. It hangs the same way on onto/train alone (timeout 200, e
 $ cd apps/server && timeout 1080 onto run -- vp test run src/orchestration-v2 src/ontology --exclude '**/ProviderSwitch.integration.test.ts'
 # stalled with no CPU use while SelectionRestart.integration.test.ts ran; stopped by hand, no summary. Not diagnosed.
 # "ontology: " defects from declared() in either run: 0
+
+# Round 4, restarted (2026-12-01, after merging onto/train 2d77a9b4 into onto/core):
+$ pnpm install --frozen-lockfile
+exit 1 on the merged head: prepare stopped at providers.onto.test.ts:206 TS2367 (a filter for "new", never a state); fixed in e28187fe, then exit 0 (7 min 31 s).
+$ node packages/onto/bin/onto.mjs check --all
+onto: 21 sources, all sound.
+$ cd apps/server && onto run -- vibelang --noEmit
+exit 0   (after every commit below)
+$ cd apps/server && onto run -- vp test run <the files that cover each handler>
+remote.stop: RemoteDelegatedTask + commandGuards, 2 files green
+delegated requests: 7 files, 132 tests green
+fork, merge-back: 8 files, 34 tests green
+detach: 4 files (incl. ProviderSwitch.integration), 55 tests green; client-runtime threadWorkflows.ontology 2 tests green
+create: 4 files, 71 tests green
+wake policy, completion delivery: 6 files, 122 tests green
+remote complete, created record: 4 files, 37 tests green
+run events: src/ontology + CheckpointCaptureService + ProviderTurnStartService, 60 tests green
+RunExecutionService.test.ts with movedRun: red (fixtures hold runs with no status); that site was reverted and stays by hand.
+# The whole server suite was not run in this round.
