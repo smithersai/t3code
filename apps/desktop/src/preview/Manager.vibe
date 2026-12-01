@@ -61,7 +61,7 @@ import {
   RECORDING_POINTER_CHANNEL,
   START_PICK_CHANNEL,
 } from "./GuestProtocol.ts"
-import { isPreviewAnnotationPayload } from "./PickedElementPayload.ts"
+import { isPreviewAnnotationPayload } from "./PickedElementGuards.vibe"
 import { captureFavicon, safeHttpOrigin, selectFaviconCandidates } from "./FaviconCapture.ts"
 import { DEFAULT_RECORDING_INPUT_OPTIONS, type RecordingInputOptions } from "./RecordingInput.ts"
 import { crc32, pngBlob } from platform
