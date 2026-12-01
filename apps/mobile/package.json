@@ -47,8 +47,8 @@
     "generate": "node --import vibelang/register --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/generate-uniwind-themes.mts",
     "generate:highlights": "node --import vibelang/register scripts/generate-highlights.mts",
     "eas-build-on-success": "node --import vibelang/register scripts/upload-sourcemaps.mts build",
-    "test": "vp test run --project unit --project react",
-    "typecheck": "vibelang --noEmit"
+    "test": "node ../../packages/onto/bin/onto.mjs run -- vp test run --project unit --project react",
+    "typecheck": "node ../../packages/onto/bin/onto.mjs run -- vibelang --noEmit"
   },
   "dependencies": {
     "@clerk/expo": "catalog:",
