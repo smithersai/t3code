@@ -357,8 +357,7 @@ import { ComposerControlsBar } from "./ComposerControlsBar"
 import { composerCommandKeyHandler } from "./composerCommandKey"
 
 module throwing {
-  export const encodeUriComponent = (value: string | number | boolean): string =>
-    encodeURIComponent(value)
+  export const encodeUriComponent = (value: string | number | boolean): string => encodeURIComponent(value)
 }
 
 import { encodeUriComponent } from throwing

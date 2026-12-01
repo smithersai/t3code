@@ -174,10 +174,8 @@ import * as Platform from platform
 
 module throwing {
   export const jsonParse = (text: string): unknown => JSON.parse(text)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
-  export const encodeUriComponent = (value: string | number | boolean): string =>
-    encodeURIComponent(value)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeUriComponent = (value: string | number | boolean): string => encodeURIComponent(value)
 }
 
 import { encodeUriComponent, jsonParse, jsonStringify } from throwing

@@ -16,8 +16,7 @@ import { applyOrchestrationV2ProjectionEvent } from "@t3tools/client-runtime/sta
 import { boundedSnapshotProjection } from "@t3tools/shared/orchestrationV2BoundedSnapshot"
 
 module throwing {
-  export const encodeUriComponent = (value: string | number | boolean): string =>
-    encodeURIComponent(value)
+  export const encodeUriComponent = (value: string | number | boolean): string => encodeURIComponent(value)
 }
 
 import { encodeUriComponent } from throwing

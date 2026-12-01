@@ -25,8 +25,7 @@ import { randomUUID } from "./utils"
 
 module throwing {
   export const makeUtc = <Input, Utc>(make: (input: Input) => Utc, input: Input): Utc => make(input)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { makeUtc, jsonStringify } from throwing
