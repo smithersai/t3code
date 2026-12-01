@@ -1,19 +1,23 @@
 {
-  "include": ["apps", "packages", "infra"],
-  "exclude": ["packages/onto/docs/evidence/bad", "apps/server/src/ontology/t3code.onto.vibe"],
+  "include": [
+    "apps",
+    "packages",
+    "infra"
+  ],
+  "exclude": [
+    "packages/onto/docs/evidence/bad",
+    "apps/server/src/ontology/t3code.onto.vibe"
+  ],
   "runtime": {
     "packages/onto/examples/board.onto": "../src/runtime/Onto.vibe",
     "packages/onto/examples/job.onto": "../src/runtime/Onto.vibe",
     "packages/contracts/src/orchestrationV2Objects.onto": "./ontoRuntime.ts"
   },
-  "with": {
-    "apps/web/src/ontology/web.onto": {
-      "base": "packages/contracts/src/ontology/t3code.onto",
-      "module": "@t3tools/contracts/ontology"
-    }
-  },
   "uses": {
     "apps/server/src/provider/providers.onto": {
+      "T3": "packages/contracts/src/ontology/t3code.onto"
+    },
+    "apps/web/src/ontology/web.onto": {
       "T3": "packages/contracts/src/ontology/t3code.onto"
     }
   }

@@ -109,12 +109,11 @@ api Orchestration over websocket {
 
 ## Screens: what an app offers
 
-`screen` (in `src/forms/web/`) says which objects one screen shows and which actions it offers. The web app's screens are `apps/web/src/ontology/web.onto`, compiled against the server ontology:
+`screen` (in `src/forms/web/`) says which objects one screen shows and which actions it offers. The web app's screens are `apps/web/src/ontology/web.onto`, which imports the shared ontology as `T3` (`uses` in `onto.config.json` says which `.onto` file that is):
 
 ```sh
-$O check apps/web/src/ontology/web.onto --with $F
-$O compile apps/web/src/ontology/web.onto --with $F     # writes web.onto.vibe; never edit it
-$O compile $F --out apps/web/src/ontology/t3code.onto.vibe   # the web's copy of the lowered ontology
+$O check apps/web/src/ontology/web.onto --uses T3=$F
+$O compile --all     # writes web.onto.vibe (generated, ignored by git); onto.config.json names T3
 ```
 
 ```onto
