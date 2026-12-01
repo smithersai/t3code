@@ -145,3 +145,52 @@ storage StoredPairingLink in auth_pairing_links {
   unique credential
   index idx_auth_pairing_links_active on revokedAt, consumedAt, expiresAt
 }
+
+// The event store: one row per application event, in append order. Appends
+// and reads stay hand-written in OrchestrationEventStore.vibe (sequence is
+// assigned by SQLite, reads page and filter). The partial index
+// orchestration_events_v2_created_threads_idx also has a WHERE this
+// declaration does not state.
+
+object StoredOrchestrationEvent {
+  key sequence: number
+  eventId: string
+  aggregateKind: string
+  streamId: string
+  streamVersion: number
+  eventType: string
+  occurredAt: string
+  commandId: string | null
+  causationEventId: string | null
+  correlationId: string | null
+  actorKind: string
+  payloadJson: string
+  metadataJson: string
+  applicationEventVersion: number
+}
+
+storage StoredOrchestrationEvent in orchestration_events {
+  column sequence INTEGER
+  column eventId TEXT
+  column aggregateKind TEXT
+  column streamId TEXT
+  column streamVersion INTEGER
+  column eventType TEXT
+  column occurredAt TEXT
+  column commandId TEXT null
+  column causationEventId TEXT null
+  column correlationId TEXT null
+  column actorKind TEXT
+  column payloadJson TEXT
+  column metadataJson TEXT
+  column applicationEventVersion INTEGER
+  unique eventId
+  unique index idx_orch_events_stream_version on aggregateKind, streamId, streamVersion
+  index idx_orch_events_stream_sequence on aggregateKind, streamId, sequence
+  index idx_orch_events_command_id on commandId
+  index idx_orch_events_correlation_id on correlationId
+  index idx_orchestration_events_application_sequence on applicationEventVersion, sequence
+  index idx_orchestration_events_application_high_water on sequence
+  index idx_orchestration_events_agent_stream_sequence on streamId, sequence
+  index orchestration_events_v2_created_threads_idx on streamId
+}
