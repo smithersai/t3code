@@ -315,7 +315,7 @@ Type errors inside `Type` and `Expression` text come from `vibe`, with the `.ont
 - Line N of the lowered `.vibe` is line N of the `.onto`. The description and the runtime import are appended after the last line.
 - Lines outside a declaration are not changed.
 - The runtime module is `@t3tools/onto/runtime` by default; `--runtime` changes it.
-- The lowered file is generated. Change the `.onto` file and run `onto compile`.
+- The lowered file is generated and ignored by git. Nobody runs `onto compile` by hand: every script that reads sources lowers first (see [Tooling](#tooling)).
 
 ## Next: ids as `schema … = brand` (VIP-77)
 
@@ -338,5 +338,32 @@ which is one declaration instead of two, and the brand's name comes from the dec
 - A declaration body is line-based: one statement per line, and the body ends at the first line that is only `}`.
 - A link holds one key. Model many-to-many as an object with two links.
 - One ontology per file; declarations do not refer across files.
-- Vibe has no loader hook for project file types, so the lowered `.onto.vibe` file is written next to the source and committed. VIP-83 (`docs/design/vips/0083-project-file-types.md` on vibelang `alpha/t3-ontology`) proposes the hook.
+- Vibe has no loader hook for project file types, so the lowered `.onto.vibe` file is written next to the source. It is generated on demand and never committed; other modules import `./x.onto.vibe`. VIP-83 (`docs/design/vips/0083-project-file-types.md` on vibelang `alpha/t3-ontology`) proposes the hook.
 - An action builds one event: the first it emits that carries its object. The other events it emits (a node or a turn item that changes with it) are still built by the server.
+
+## Tooling
+
+A `.onto` file is compiled in place. `onto.config.json` at the repository root names the directories that hold sources (`include`), the paths that are skipped (`exclude`) and the sources that import a runtime module other than `@t3tools/onto/runtime` (`runtime`). Every command finds that file from the directory it runs in.
+
+| Command | What it does |
+| --- | --- |
+| `onto compile --all` | Lowers every source beside itself as `x.onto.vibe`. Writes a file only when its text changes, and removes a lowered file whose source is gone. Exit code 1 with `file.onto:line: message` for each problem. |
+| `onto compile --all --watch` | The same, again each time a `.onto` file changes. |
+| `onto check --all` | The ontology rules, without writing. |
+| `onto fmt --all`, `onto fmt --check --all` | Formats the declaration forms: the header on one line with single spaces, one statement per line indented two spaces, the closing brace in the first column, no trailing whitespace. Lines outside a form, and the expression of a one-line `derive` or `event`, are Vibe and are not touched. `--check` writes nothing and exits 1 naming the files that would change. |
+| `onto run [--watch] -- <command>` | Lowers every source, then runs the command. Each line the command prints about `x.onto.vibe` is rewritten to name `x.onto`; the line number is the same, because lowering keeps lines, and a line past the end of the source (the appended description) becomes its last line. The exit code is the command's. |
+
+So a Vibe type error, an ESLint or oxlint report and a test failure in lowered code all read `x.onto:line`.
+
+Where the pipeline calls them:
+
+- **Type-check and tests.** A package that owns a `.onto` file wraps its own scripts: `onto run -- vibelang --noEmit`, `onto run -- vp test run`. The root `typecheck` and `test` scripts stay plain `vp run -r …`, which runs those.
+- **Declaration build.** `build:declarations` (and so `pnpm install`, through `prepare`) runs `onto compile --all` first.
+- **Vitest, `vp dev`, `vp build`.** The Vite plugin `@t3tools/onto/vite` (in the root `vite.config.ts`) lowers when the configuration loads and again when a dev server or a test watcher sees a `.onto` file change.
+- **The server's dev loop.** `onto run --watch -- node --watch …`: a saved `.onto` file is lowered, and Node restarts on the changed `x.onto.vibe`.
+- **Lint.** `onto check --all` and `onto fmt --check --all` lint the sources for onto's own rules; oxlint and ESLint then lint the lowered Vibe under `onto run`, so their messages name the `.onto` line.
+- **Format.** `fmt` and `fmt:check` end with `onto fmt`. `vibelang-format` does not read `.onto` files.
+- **knip.** `@t3tools/onto/knip` is the knip compiler for `.onto`: importing it lowers every source, and a `.onto` file is read as its lowered Vibe.
+- **Pre-commit.** The hook runs `onto check --all` and `onto fmt --check --all`.
+
+`editor/` holds a TextMate grammar (`source.onto`, which embeds `source.vibe`), a language configuration and a VS Code extension manifest. [pipeline.md](pipeline.md) lists every check the repository runs, its command and its result.

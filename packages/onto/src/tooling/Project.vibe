@@ -35,6 +35,8 @@ export interface Report {
 
 export const CONFIG_FILE = "onto.config.json"
 export const LOWERED_SUFFIX = ".vibe"
+/** A file being written before it replaces a lowered file. One left by a killed process is ignored by git. */
+export const SCRATCH_PREFIX = ".onto-lowering-"
 const SKIPPED = new Set(["node_modules", "dist", "dist-electron", "build", "target"])
 
 function strings(value: unknown): ReadonlyArray<string> {
@@ -115,6 +117,24 @@ export effect function select(project: Project, files: ReadonlyArray<string>) {
   return files.length === 0 ? project.sources : files.map((file) => path.resolve(file))
 }
 
+/**
+ * Replaces a file's text in one step. The type-check, a test run, knip and a
+ * watcher may each lower the same source at the same moment, and a tool may
+ * be reading the lowered file meanwhile: the text is written to a file of its
+ * own and renamed over the target, so a reader sees the old text or the new
+ * text, never a part of either.
+ */
+export effect function replaceFile(file: string, text: string) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const token = `${(try Random.nextIntBetween(0, 2147483647)).toString(36)}${(try Random.nextIntBetween(0, 2147483647)).toString(36)}`
+  const scratch = path.join(path.dirname(file), SCRATCH_PREFIX + token)
+  try onError(effect {
+    try fs.writeFileString(scratch, text)
+    try fs.rename(scratch, file)
+  }, () => Effect.ignore(fs.remove(scratch, { force: true })))
+}
+
 /** Compiles the sources in place and removes lowered files left without a source. */
 export effect function compile(project: Project, sources: ReadonlyArray<string>, prune: boolean) {
   const fs = try FileSystem.FileSystem
@@ -137,7 +157,7 @@ export effect function compile(project: Project, sources: ReadonlyArray<string>,
     const before = fs.readFileString(out) catch () => undefined
     if (before === lowered.code) unchanged.push(shown)
     else {
-      try fs.writeFileString(out, lowered.code)
+      try replaceFile(out, lowered.code)
       written.push(shown)
     }
   }

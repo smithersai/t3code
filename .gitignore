@@ -65,3 +65,4 @@ node_modules/
 
 # onto sources (x.onto) are lowered in place by `onto compile --all`; the lowered Vibe is generated.
 *.onto.vibe
+.onto-lowering-*

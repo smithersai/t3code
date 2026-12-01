@@ -7,7 +7,7 @@ description: Read and write onto ontologies (.onto files), a Vibe superset that 
 
 onto is Vibe plus seven declaration forms. A `.onto` file says what exists in a domain (objects), how the things relate (links), what states they move through (lifecycles), what may change them and who may do it (actions), what is computed from them (derive), and what is recorded when something happens (events). The compiler lowers each form to typed Vibe on the same lines. Everything else in the file is ordinary Vibe; read the Vibe skill before writing any.
 
-In T3 Code the ontology is `apps/server/src/ontology/t3code.onto`. Its lowered module, `t3code.onto.vibe`, is generated: never edit it. The server imports it as `Ontology`.
+In T3 Code the ontology is `apps/server/src/ontology/t3code.onto`. Its lowered module, `t3code.onto.vibe`, is generated in place by every script that reads sources and ignored by git: never edit or commit it. The server imports it as `Ontology`.
 
 ## Before you change server behavior, ask the ontology
 
@@ -20,7 +20,9 @@ $O can $F RespondToRuntimeRequest resolved   # is this action valid in this stat
 $O describe $F                               # the whole ontology as JSON
 $O doc $F                                    # the whole ontology as Markdown tables
 $O graph $F --out packages/onto/docs/t3code-ontology.svg
-$O compile $F                                # writes apps/server/src/ontology/t3code.onto.vibe
+$O compile --all                             # lowers every .onto file in place (scripts do this for you)
+$O fmt --all                                 # formats the declaration forms; --check only reports
+$O run -- vibelang --noEmit                  # any tool, with its reports rewritten to the .onto file and line
 ```
 
 At run time the same facts are in `Ontology.ontology` (type `Onto.Description`). `Onto.validActions(Ontology.ontology, "Run", "queued", "user")` lists what a user may do to a queued run.
@@ -128,7 +130,7 @@ Every event the server stores is also checked against the lifecycles (`apps/serv
 
 ## Don'ts
 
-- Do not edit `*.onto.vibe`. Change the `.onto` file and run `onto compile`.
+- Do not edit or commit `*.onto.vibe`. Change the `.onto` file; the type-check, the tests, the linters and the dev server lower it themselves (`docs/language.md`, Tooling).
 - Do not hand-write a status guard in the orchestrator for something the ontology declares. Call the decider.
 - Do not write `type: "run.updated"` and a spread payload by hand for an action that has `emit<Name>`. Call it.
 - Do not silence an `ontology: undeclared move` warning. Declare the move.

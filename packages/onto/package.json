@@ -15,9 +15,18 @@
       "types": "./src/runtime/Onto.vibe",
       "import": "./src/runtime/Onto.vibe"
     },
-    "./vite": "./vite.mjs",
-    "./knip": "./knip.mjs",
-    "./sync": "./sync.mjs"
+    "./vite": {
+      "types": "./vite.d.mts",
+      "default": "./vite.mjs"
+    },
+    "./knip": {
+      "types": "./knip.d.mts",
+      "default": "./knip.mjs"
+    },
+    "./sync": {
+      "types": "./sync.d.mts",
+      "default": "./sync.mjs"
+    }
   },
   "scripts": {
     "typecheck": "node bin/onto.mjs run -- vibelang --noEmit",
