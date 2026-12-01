@@ -340,6 +340,11 @@
     }
   },
   "exports": {
+    "./ontology": {
+      "types": "./src/ontology/t3code.onto.d.vibe.ts",
+      "vibelang-source": "./src/ontology/t3code.onto.vibe",
+      "default": "./.vibelang/js/src/ontology/t3code.onto.js"
+    },
     ".": {
       "types": "./src/index.ts",
       "import": {
@@ -358,8 +363,8 @@
     }
   },
   "scripts": {
-    "typecheck": "vibelang --noEmit",
-    "test": "vp test run --config ../../vite.config.ts --dir ."
+    "typecheck": "onto run -- vibelang --noEmit",
+    "test": "onto run -- vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
     "effect": "catalog:",

@@ -1,16 +1,16 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import type { RunId, RuntimeRequestId } from "@t3tools/contracts";
+import * as Ontology from "@t3tools/contracts/ontology";
 import { analyze, lower } from "@t3tools/onto";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as fc from "fast-check";
 
 import { pendingRequestOffers, queuedRunOffers } from "./offers.vibe";
-import * as Ontology from "./t3code.onto.vibe";
 import * as Web from "./web.onto.vibe";
 
-const SERVER_ONTOLOGY = `${import.meta.dirname}/../../../server/src/ontology`;
+const SERVER_ONTOLOGY = `${import.meta.dirname}/../../../../packages/contracts/src/ontology`;
 
 // The web's screens and the server ontology they are compiled against.
 const sources = Effect.gen(function* () {
@@ -20,7 +20,7 @@ const sources = Effect.gen(function* () {
     fs,
     baseSource,
     webSource: yield* fs.readFileString(`${import.meta.dirname}/web.onto`),
-    base: { ontology: analyze(baseSource).ontology, module: "./t3code.onto.vibe" },
+    base: { ontology: analyze(baseSource).ontology, module: "@t3tools/contracts/ontology" },
   };
 });
 
@@ -50,12 +50,13 @@ describe("the web ontology", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("the web's copy of the lowered server ontology is exactly what t3code.onto lowers to", () =>
+  it.effect("the web has no copy of the ontology: the one lowered module is what t3code.onto lowers to", () =>
     Effect.gen(function* () {
       const { fs, baseSource } = yield* sources;
       const lowered = yield* lower(baseSource);
-      assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/t3code.onto.vibe`));
       assert.strictEqual(lowered.code, yield* fs.readFileString(`${SERVER_ONTOLOGY}/t3code.onto.vibe`));
+      assert.strictEqual(yield* fs.exists(`${import.meta.dirname}/t3code.onto`), false);
+      assert.strictEqual(yield* fs.exists(`${import.meta.dirname}/t3code.onto.vibe`), false);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
@@ -80,7 +81,7 @@ describe("the web ontology", () => {
       const { webSource, base } = yield* sources;
       assert.ok(webSource.includes("offers UnarchiveThread"));
       const source = webSource.replace("offers UnarchiveThread", "offers UnarchiveThread, PurgeThread");
-      const messages = analyze(source, base).diagnostics.map((diagnostic) => diagnostic.message);
+      const messages = analyze(source, {}, base).diagnostics.map((diagnostic) => diagnostic.message);
       assert.strictEqual(messages.length, 1);
       assert.match(
         messages[0] ?? "",
@@ -94,7 +95,7 @@ describe("the web ontology", () => {
       const { webSource, base } = yield* sources;
       const source = webSource.replace("offers ReleaseProviderSession, ", "offers ");
       assert.deepStrictEqual(
-        analyze(source, base).diagnostics.map((diagnostic) => diagnostic.message),
+        analyze(source, {}, base).diagnostics.map((diagnostic) => diagnostic.message),
         [
           'action ReleaseProviderSession may be run by a user, and no screen offers it. Add `offers ReleaseProviderSession` to a screen that shows ProviderSession, or `omits ReleaseProviderSession "why"`.',
         ],

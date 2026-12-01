@@ -6,7 +6,7 @@
 import type { RuntimeRequestId } from "@t3tools/contracts"
 import { offer, type Offer } from "@t3tools/onto/web"
 
-import { RunStatusStates, RuntimeRequestStatusStates, type Run, type RuntimeRequest } from "./t3code.onto.vibe"
+import { RunStatusStates, RuntimeRequestStatusStates, type Run, type RuntimeRequest } from "@t3tools/contracts/ontology"
 import * as Web from "./web.onto.vibe"
 
 export interface QueuedRunOffers {
