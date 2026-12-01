@@ -14,6 +14,7 @@ import { BASE_ALIAS, checkScreens, describeScreens, emitScreens, parseScreens, t
 import { checkProviderForms, type Uses } from "../forms/providers/Check.vibe"
 import { emitProviderForms } from "../forms/providers/Emit.vibe"
 import { parseProviderForms } from "../forms/providers/Parse.vibe"
+import { checkVariants, emitVariants, parseVariants, withVariants, type Variant } from "../forms/clients/Variant.vibe"
 
 export interface LowerOptions {
   /** The module the lowered code imports the onto runtime from. */
@@ -33,6 +34,7 @@ export interface Lowered {
 export interface Analysis {
   readonly ontology: Ontology
   readonly screens: ReadonlyArray<Screen>
+  readonly variants: ReadonlyArray<Variant>
   readonly diagnostics: ReadonlyArray<Diagnostic>
   readonly spans: ReadonlyArray<{ readonly line: number; readonly endLine: number }>
 }
@@ -43,18 +45,21 @@ export const DEFAULT_RUNTIME = "@t3tools/onto/runtime"
 export function analyze(source: string, uses: Uses = {}, base?: Base): Analysis {
   const diagnostics: Array<Diagnostic> = []
   const blocks = scan(source, diagnostics)
-  const ontology = parse(blocks, diagnostics)
+  const variants = parseVariants(blocks, diagnostics)
+  const ontology = withVariants(parse(blocks, diagnostics), variants)
   const providerForms = parseProviderForms(blocks, diagnostics)
   // Ontology rules assume well-formed declarations, so syntax problems are reported first, alone.
   const screens = parseScreens(blocks, diagnostics)
   if (diagnostics.length === 0) {
     check(ontology, diagnostics)
+    checkVariants(variants, ontology, diagnostics)
     checkScreens(screens, ontology, base, diagnostics)
   }
   if (diagnostics.length === 0) checkProviderForms(providerForms, uses, diagnostics)
   return {
     ontology,
     screens,
+    variants,
     diagnostics: [...diagnostics].sort((a, b) => a.line - b.line),
     spans: blocks.map((block) => ({ line: block.line, endLine: block.endLine })),
   }
@@ -72,6 +77,7 @@ export effect function lower(source: string, options: LowerOptions = {}) {
   const emitted = emit(analysis.ontology)
   emitScreens(analysis.screens, analysis.ontology, emitted)
   emitProviderForms(parseProviderForms(scan(source, []), []), options.uses ?? {}, emitted)
+  emitVariants(analysis.variants, emitted)
   const lines = source.split("\n")
   for (const span of analysis.spans) {
     for (let line = span.line; line <= span.endLine; line += 1) lines[line - 1] = emitted.get(line) ?? ""

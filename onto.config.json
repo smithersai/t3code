@@ -9,6 +9,7 @@
   ],
   "runtime": {
     "packages/onto/examples/board.onto": "../src/runtime/Onto.vibe",
+    "packages/onto/examples/job.onto": "../src/runtime/Onto.vibe",
     "packages/contracts/src/orchestrationV2Objects.onto": "./ontoRuntime.ts"
   },
   "with": {

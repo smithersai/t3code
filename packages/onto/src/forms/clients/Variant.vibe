@@ -1,0 +1,233 @@
+// The `variant` form: an object backed by a discriminated union, with one
+// lifecycle state per union member. A client's view of a long-running job is
+// often such a union (`{ status: "idle" } | { status: "running", stage, … } |
+// { status: "failed", message, … }`): each state carries its own fields, so a
+// plain object cannot name them. A variant names every member and its fields,
+// checks them against the union, and gives code one typed constructor and one
+// type guard per member. The variant is an object like any other: lifecycles,
+// actions, links and derived values refer to it by name.
+//
+//   variant ServerUpdate backed by ServerUpdateState on status {
+//     singleton
+//     case idle
+//     case running
+//       stage: ServerUpdateStage
+//     case failed
+//       stage: ServerUpdateStage
+//       message: string
+//   }
+
+import type { Diagnostic, ObjectType, Ontology, Property } from "../../compiler/Model.vibe"
+import { property as parseProperty } from "../../compiler/Parse.vibe"
+import type { Block } from "../../compiler/Scan.vibe"
+import type { Lines } from "../../compiler/Emit.vibe"
+import { quote } from "../../compiler/Text.vibe"
+
+/** One member of the union: its discriminant value and the fields only it has. */
+export interface VariantCase {
+  readonly tag: string
+  readonly line: number
+  readonly properties: ReadonlyArray<Property>
+}
+
+export interface Variant {
+  readonly name: string
+  readonly line: number
+  readonly backing?: string
+  /** The property whose literal value tells the members apart. */
+  readonly discriminant: string
+  readonly singleton: boolean
+  /** Properties written before the first `case`: every member has them. */
+  readonly common: ReadonlyArray<Property>
+  readonly cases: ReadonlyArray<VariantCase>
+}
+
+const NAME = "[A-Za-z_$][\\w$]*"
+const TAG = /^case[ \t]+([A-Za-z_$][\w$-]*)$/
+const HEADER = new RegExp(`^backed[ \\t]+by[ \\t]+(.+)[ \\t]+on[ \\t]+(${NAME})$`)
+
+function list(values: ReadonlyArray<string>): string {
+  return values.length === 0 ? "(none declared)" : values.join(", ")
+}
+
+/** `up-to-date` → `UpToDate`: the suffix of the member's type, guard and constructor. */
+export function memberSuffix(tag: string): string {
+  return tag.split(/[-_]/).filter((part) => part !== "").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("")
+}
+
+function sameProperty(a: Property, b: Property): boolean {
+  return a.name === b.name && a.type === b.type && a.optional === b.optional
+}
+
+export function parseVariant(block: Block, diagnostics: Array<Diagnostic>): Variant {
+  const header = block.header.match(HEADER)
+  if (header === null) {
+    diagnostics.push({ line: block.line, message: `Write \`variant ${block.name} backed by UnionType on discriminant {\`, naming the union and the property that tells its members apart.` })
+  }
+  const common: Array<Property> = []
+  const cases: Array<{ tag: string; line: number; properties: Array<Property> }> = []
+  let singleton = false
+  for (const statement of block.statements) {
+    const tag = statement.text.match(TAG)
+    const current = cases.at(-1)
+    if (statement.text === "singleton") {
+      singleton = true
+    } else if (tag !== null) {
+      cases.push({ tag: tag[1] ?? "", line: statement.line, properties: [] })
+    } else {
+      const parsed = parseProperty(statement, statement.text, diagnostics, `\`${statement.text}\` is not a variant line. A variant line is \`singleton\`, \`case <state>\` or a property.`)
+      if (parsed === undefined) continue
+      if (current !== undefined && parsed.key) {
+        diagnostics.push({ line: statement.line, message: `variant ${block.name} declares key \`${parsed.name}\` inside case ${current.tag}. Every member has the key: write it before the first \`case\`.` })
+      }
+      const into = current === undefined ? common : current.properties
+      if (into.some((existing) => existing.name === parsed.name)) {
+        diagnostics.push({ line: statement.line, message: `${block.name}${current === undefined ? "" : ` case ${current.tag}`} declares \`${parsed.name}\` twice.` })
+        continue
+      }
+      into.push(parsed)
+    }
+  }
+  const backing = header?.[1]?.trim()
+  return {
+    name: block.name,
+    line: block.line,
+    ...(backing === undefined || backing === "" ? {} : { backing }),
+    discriminant: header?.[2] ?? "",
+    singleton,
+    common,
+    cases,
+  }
+}
+
+/** Every variant the file declares. */
+export function parseVariants(blocks: ReadonlyArray<Block>, diagnostics: Array<Diagnostic>): ReadonlyArray<Variant> {
+  return blocks.filter((block) => block.kind === "variant").map((block) => parseVariant(block, diagnostics))
+}
+
+/**
+ * The variant seen as an object: its discriminant, its common properties, and
+ * every property all members share with one type. These are what actions may
+ * `set` and what lifecycles may track.
+ */
+export function variantObject(variant: Variant): ObjectType {
+  const [first, ...rest] = variant.cases
+  const shared = (first?.properties ?? []).filter((candidate) =>
+    !variant.common.some((existing) => existing.name === candidate.name)
+    && rest.every((member) => member.properties.some((other) => sameProperty(candidate, other)))
+  )
+  const discriminant: Property = {
+    name: variant.discriminant,
+    type: variant.cases.length === 0 ? "never" : variant.cases.map((member) => quote(member.tag)).join(" | "),
+    optional: false,
+    key: false,
+    line: variant.line,
+  }
+  return {
+    name: variant.name,
+    line: variant.line,
+    ...(variant.backing === undefined ? {} : { backing: variant.backing }),
+    shapes: [],
+    properties: [discriminant, ...variant.common, ...shared],
+    ...(variant.singleton ? { singleton: true } : {}),
+  }
+}
+
+/** Adds each variant to the ontology's objects, so every other form can refer to it. */
+export function withVariants(ontology: Ontology, variants: ReadonlyArray<Variant>): Ontology {
+  return variants.length === 0 ? ontology : { ...ontology, objects: [...ontology.objects, ...variants.map(variantObject)] }
+}
+
+function checkCases(variant: Variant, diagnostics: Array<Diagnostic>): void {
+  if (variant.cases.length === 0) {
+    diagnostics.push({ line: variant.line, message: `variant ${variant.name} has no \`case\`. Write one \`case <state>\` line per member of ${variant.backing ?? "its union"}.` })
+  }
+  const seen = new Map<string, number>()
+  const suffixes = new Map<string, string>()
+  for (const member of variant.cases) {
+    const first = seen.get(member.tag)
+    if (first !== undefined) {
+      diagnostics.push({ line: member.line, message: `variant ${variant.name} declares case \`${member.tag}\` twice (first on line ${first}).` })
+    }
+    seen.set(member.tag, member.line)
+    const suffix = memberSuffix(member.tag)
+    const clash = suffixes.get(suffix)
+    if (clash !== undefined && clash !== member.tag) {
+      diagnostics.push({ line: member.line, message: `variant ${variant.name}: cases \`${clash}\` and \`${member.tag}\` both lower to ${variant.name}${suffix}. Rename one.` })
+    }
+    suffixes.set(suffix, member.tag)
+    for (const field of [...variant.common, ...member.properties]) {
+      if (field.name === variant.discriminant) {
+        diagnostics.push({ line: field.line, message: `variant ${variant.name} declares \`${variant.discriminant}\`, its discriminant. \`case ${member.tag}\` already sets it; remove this line.` })
+      }
+    }
+    for (const field of member.properties) {
+      if (variant.common.some((existing) => existing.name === field.name)) {
+        diagnostics.push({ line: field.line, message: `variant ${variant.name} declares \`${field.name}\` before the first case, so every member has it. Remove it from case ${member.tag}.` })
+      }
+    }
+  }
+}
+
+function checkLifecycles(variant: Variant, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  const tags = variant.cases.map((member) => member.tag)
+  for (const lifecycle of ontology.lifecycles) {
+    if (lifecycle.object !== variant.name || lifecycle.property !== variant.discriminant) continue
+    const missing = tags.filter((tag) => !lifecycle.states.includes(tag))
+    const extra = lifecycle.states.filter((state) => !tags.includes(state))
+    if (missing.length > 0 || extra.length > 0) {
+      diagnostics.push({
+        line: lifecycle.line,
+        message: `lifecycle ${lifecycle.name} tracks variant ${variant.name}, so its states are its cases, one each: ${list(tags)}.${missing.length === 0 ? "" : ` Missing: ${missing.join(", ")}.`}${extra.length === 0 ? "" : ` Not a case: ${extra.join(", ")}.`}`,
+      })
+    }
+  }
+}
+
+/** The variant rules, run after the ontology's own. */
+export function checkVariants(variants: ReadonlyArray<Variant>, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  for (const variant of variants) {
+    if (variant.backing === undefined) {
+      diagnostics.push({ line: variant.line, message: `variant ${variant.name} needs \`backed by\` a discriminated union: \`variant ${variant.name} backed by ${variant.name}State on ${variant.discriminant === "" ? "status" : variant.discriminant} {\`.` })
+    }
+    checkCases(variant, diagnostics)
+    checkLifecycles(variant, ontology, diagnostics)
+  }
+}
+
+function put(lines: Lines, line: number, code: string): void {
+  const before = lines.get(line)
+  lines.set(line, before === undefined || before === "" ? code : `${before}; ${code}`)
+}
+
+function emitCase(variant: Variant, member: VariantCase, lines: Lines): void {
+  const type = `${variant.name}${memberSuffix(member.tag)}`
+  const tag = quote(member.tag)
+  const fields = [variant.discriminant, ...variant.common.map((field) => field.name), ...member.properties.map((field) => field.name)]
+  const takes = fields.length > 1
+  put(lines, member.line, `export type ${type} = Extract<${variant.name}, { readonly ${variant.discriminant}: ${tag} }>`)
+  put(lines, member.line, `type ${type}_fields = Onto.Exact<keyof ${type}, ${fields.map(quote).join(" | ")}>`)
+  put(lines, member.line, `export function is${type}(it: ${variant.name}): it is ${type} { return it.${variant.discriminant} === ${tag} }`)
+  put(
+    lines,
+    member.line,
+    takes
+      ? `export function make${type}(fields: Omit<${type}, ${quote(variant.discriminant)}>): ${type} { return { ...fields, ${variant.discriminant}: ${tag} } }`
+      : `export function make${type}(): ${type} { return { ${variant.discriminant}: ${tag} } }`,
+  )
+  for (const field of member.properties) {
+    const check = field.optional ? "OptionalProperty" : "Property"
+    put(lines, field.line, `type ${type}_${field.name} = Onto.${check}<${type}, ${quote(field.name)}, ${field.type}>`)
+  }
+}
+
+/** Lowers what a variant adds to its object: the case list, and per member a type, a guard and a constructor. */
+export function emitVariants(variants: ReadonlyArray<Variant>, lines: Lines): void {
+  for (const variant of variants) {
+    const cases = `${variant.name}Cases`
+    put(lines, variant.line, `export const ${cases} = [${variant.cases.map((member) => quote(member.tag)).join(", ")}] as const`)
+    put(lines, variant.line, `export type ${variant.name}Case = (typeof ${cases})[number]`)
+    put(lines, variant.line, `type ${variant.name}_cases = Onto.Exact<${variant.name}[${quote(variant.discriminant)}], ${variant.name}Case>`)
+    for (const member of variant.cases) emitCase(variant, member, lines)
+  }
+}

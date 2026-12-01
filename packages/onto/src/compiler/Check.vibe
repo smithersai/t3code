@@ -47,11 +47,13 @@ function duplicates(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
 
 function checkObject(object: ObjectType, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
   const keys = object.properties.filter((property) => property.key)
-  if (keys.length !== 1) {
+  if (object.singleton === true && keys.length > 0) {
+    diagnostics.push({ line: object.line, message: `object ${object.name} is a singleton, so it has no key. Remove \`key\` from ${keys.map((property) => property.name).join(", ")} or remove \`singleton\`.` })
+  } else if (object.singleton !== true && keys.length !== 1) {
     diagnostics.push({
       line: object.line,
       message:
-        `object ${object.name} needs exactly one key, and has ${keys.length}. Mark the property that identifies it: \`key id: ${object.name}Id\`.`,
+        `object ${object.name} needs exactly one key, and has ${keys.length}. Mark the property that identifies it: \`key id: ${object.name}Id\`, or write \`singleton\` when there is only one.`,
     })
   }
   for (const name of object.shapes) {
@@ -116,6 +118,9 @@ function checkLink(link: LinkType, ontology: Ontology, diagnostics: Array<Diagno
         list(from.properties.map((property) => property.name))
       }.`,
     })
+  }
+  if (ontology.objects.some((object) => object.name === link.to?.object && object.singleton === true)) {
+    diagnostics.push({ line: link.to?.line ?? link.line, message: `link ${link.name} ends at ${link.to?.object ?? ""}, a singleton. There is one of it, so no property holds its key; read it directly instead of through a link.` })
   }
   if (link.to !== undefined && link.to.cardinality !== "one") {
     diagnostics.push({

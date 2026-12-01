@@ -21,7 +21,7 @@ export error OntoErrors {
   diagnostics: ReadonlyArray<Diagnostic>
 }
 
-export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event", "wire", "message", "api", "translate", "provider", "storage", "projection", "role", "use", "screen"] as const
+export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event", "wire", "message", "api", "translate", "provider", "storage", "projection", "role", "screen", "use", "variant"] as const
 export type Kind = (typeof KINDS)[number]
 
 export const ACTORS = ["user", "provider", "system"] as const
@@ -48,6 +48,8 @@ export interface ObjectType {
   readonly backing?: string
   readonly shapes: ReadonlyArray<string>
   readonly properties: ReadonlyArray<Property>
+  /** There is exactly one of it, so it has no key. */
+  readonly singleton?: boolean
 }
 
 export interface Shape {
@@ -175,7 +177,10 @@ export interface PropertyDescription {
 
 export interface ObjectDescription {
   readonly name: string
+  /** The key property, or "" for a singleton. */
   readonly key: string
+  /** Present and true when there is exactly one of the object. */
+  readonly singleton?: boolean
   readonly backing: string | null
   readonly shapes: ReadonlyArray<string>
   readonly properties: ReadonlyArray<PropertyDescription>
