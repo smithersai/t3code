@@ -52,7 +52,7 @@ footer { margin-top:4rem; color:var(--muted); font: .8rem/1.5 ui-sans-serif, sys
 <b>3. What is this?</b> <code>explain</code> says one declaration in sentences.<br>
 <b>4. Is the generated code current?</b> <code>compile</code> writes the Vibe. Comparing it with the committed file shows nothing drifted.</p>
 <figure class="code"><div class="label">packages/onto/docs/evidence/try.txt</div><pre class="wrap"><code>$ onto check apps/server/src/ontology/t3code.onto
-apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 6 lifecycles, 95 actions, 6 derived, 2 shapes, 41 events.
+apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 6 lifecycles, 96 actions, 6 derived, 2 shapes, 41 events.
 
 $ onto can apps/server/src/ontology/t3code.onto PinThread archived
 No. PinThread is not valid while Thread is archived. Valid in: active.
@@ -84,27 +84,27 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
 </ol>
 <p>Before this work, T3 Code's rules lived in <code>if</code> statements spread through a 13,000-line file called <code>Orchestrator.vibe</code>. Now every command the server accepts is declared in one file, with who may send it and when it is valid, and the server asks that file.</p>
 <div class="numbers">
-<div><b>14</b>objects</div><div><b>18</b>links</div><div><b>6</b>lifecycles</div><div><b>95</b>actions</div><div><b>67</b>of 67 commands</div><div><b>41</b>events</div><div><b>6</b>derived values</div><div><b>2</b>shapes</div>
+<div><b>14</b>objects</div><div><b>18</b>links</div><div><b>6</b>lifecycles</div><div><b>96</b>actions</div><div><b>67</b>of 67 commands</div><div><b>41</b>events</div><div><b>6</b>derived values</div><div><b>2</b>shapes</div>
 </div>
 
 <h2>The T3 Code ontology</h2>
 <p>Each box is an object. Each line is a link, labeled the way you read it from the first object to the second. The words in <span style="color:var(--accent)">red</span> are the actions that change that object. The line in <span style="color:var(--t)">blue</span> is the start of its lifecycle: the states it moves through.</p>
-<div class="wide"><div class="diagram"><svg viewBox="0 0 1242 677" role="img" aria-label="The T3 Code ontology: 14 objects and the links between them" xmlns="http://www.w3.org/2000/svg">
+<div class="wide"><div class="diagram"><svg viewBox="0 0 1242 692" role="img" aria-label="The T3 Code ontology: 14 objects and the links between them" xmlns="http://www.w3.org/2000/svg">
 <path class="edge" d="M 348 40 L 230 40"/>
 <path class="edge" d="M 455.0 229 L 455.0 165"/>
 <path class="edge" d="M 348 253 L 230 253"/>
 <path class="edge" d="M 455.0 442 L 455.0 378"/>
-<path class="edge" d="M 348 643.0 C 292 643.0, 292 303.5, 348 303.5"/>
-<path class="edge" d="M 562 633.0 C 608 617.0, 608 669.0, 562 653.0"/>
+<path class="edge" d="M 348 658.0 C 292 658.0, 292 303.5, 348 303.5"/>
+<path class="edge" d="M 562 648.0 C 608 632.0, 608 684.0, 562 668.0"/>
 <path class="edge" d="M 230 249 L 348 149"/>
 <path class="edge" d="M 1119.0 52 L 1119.0 197.0 L 592 197.0 L 562 247"/>
 <path class="edge" d="M 894 253 L 1012 253"/>
 <path class="edge" d="M 680 249 L 562 149"/>
 <path class="edge" d="M 787.0 442 L 787.0 265"/>
 <path class="edge" d="M 680 466 L 562 466"/>
-<path class="edge" d="M 1119.0 561 L 1119.0 593.0 L 592 593.0 L 562 643"/>
+<path class="edge" d="M 1119.0 576 L 1119.0 608.0 L 592 608.0 L 562 658"/>
 <path class="edge" d="M 1012 466 L 894 466"/>
-<path class="edge" d="M 123.0 531 L 123.0 625"/>
+<path class="edge" d="M 123.0 531 L 123.0 640"/>
 <path class="edge" d="M 230 462 L 348 362"/>
 <path class="edge" d="M 680 40 L 562 40"/>
 <path class="edge" d="M 680 62 L 562 62"/>
@@ -159,32 +159,33 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
 <text class="box-name" x="361" y="466">RunAttempt</text>
 <rect class="box" x="680" y="442" width="214" height="36" rx="9"/>
 <text class="box-name" x="693" y="466">ProviderTurn</text>
-<rect class="box" x="1012" y="442" width="214" height="119" rx="9"/>
+<rect class="box" x="1012" y="442" width="214" height="134" rx="9"/>
 <text class="box-name" x="1025" y="466">RuntimeRequest</text>
 <text class="box-state" x="1025" y="486">pending → resolved → expired …</text>
 <text class="box-verb" x="1025" y="501">open · respond</text>
-<text class="box-verb" x="1025" y="516">dismiss user input · cancel</text>
-<text class="box-verb" x="1025" y="531">expire · deliver response</text>
-<text class="box-verb" x="1025" y="546">fail delivery</text>
-<rect class="box" x="16" y="625" width="214" height="36" rx="9"/>
-<text class="box-name" x="29" y="649">CheckpointScope</text>
-<rect class="box" x="348" y="625" width="214" height="36" rx="9"/>
-<text class="box-name" x="361" y="649">ExecutionNode</text>
+<text class="box-verb" x="1025" y="516">dismiss user input · reopen</text>
+<text class="box-verb" x="1025" y="531">cancel · expire</text>
+<text class="box-verb" x="1025" y="546">deliver response</text>
+<text class="box-verb" x="1025" y="561">fail delivery</text>
+<rect class="box" x="16" y="640" width="214" height="36" rx="9"/>
+<text class="box-name" x="29" y="664">CheckpointScope</text>
+<rect class="box" x="348" y="640" width="214" height="36" rx="9"/>
+<text class="box-name" x="361" y="664">ExecutionNode</text>
 <text class="edge-label" x="289" y="34" text-anchor="middle">belongs to</text>
 <text class="edge-label" x="455" y="201" text-anchor="middle">runs in</text>
 <text class="edge-label" x="289" y="247" text-anchor="middle">answers</text>
 <text class="edge-label" x="455" y="414" text-anchor="middle">tries</text>
-<text class="edge-label" x="312" y="473" text-anchor="middle">is a step of</text>
-<text class="edge-label" x="602" y="647" text-anchor="middle">is under</text>
+<text class="edge-label" x="312" y="481" text-anchor="middle">is a step of</text>
+<text class="edge-label" x="602" y="662" text-anchor="middle">is under</text>
 <text class="edge-label" x="289" y="194" text-anchor="middle">is said in</text>
 <text class="edge-label" x="840" y="191" text-anchor="middle">is shown in</text>
 <text class="edge-label" x="953" y="247" text-anchor="middle">is loaded in</text>
 <text class="edge-label" x="621" y="194" text-anchor="middle">backs</text>
 <text class="edge-label" x="787" y="358" text-anchor="middle">happens on</text>
 <text class="edge-label" x="621" y="460" text-anchor="middle">carries out</text>
-<text class="edge-label" x="840" y="587" text-anchor="middle">blocks</text>
+<text class="edge-label" x="840" y="602" text-anchor="middle">blocks</text>
 <text class="edge-label" x="953" y="460" text-anchor="middle">was asked during</text>
-<text class="edge-label" x="123" y="582" text-anchor="middle">is captured in</text>
+<text class="edge-label" x="123" y="590" text-anchor="middle">is captured in</text>
 <text class="edge-label" x="289" y="407" text-anchor="middle">saves files after</text>
 <text class="edge-label" x="621" y="34" text-anchor="middle">was delegated by</text>
 <text class="edge-label" x="621" y="56" text-anchor="middle">works in</text>
@@ -494,7 +495,7 @@ The committed lowered file is identical to a fresh compile.</code></pre></figure
          }
          for (const [providerThreadId, work] of cancelledBackgroundWork) {
            const noteRun = latestStartedRun(projection, providerThreadId)</code></pre></figure>
-<p>81 actions have a function like this today.</p>
+<p>82 actions have a function like this today.</p>
 <h3>When a provider reports it: checked against the lifecycle</h3>
 <p>Nobody asks a run to finish. Codex finishes, and says so. The server stores what the provider reports. For these, the ontology does not decide; it <b>checks</b>. Every event the server stores passes one place, the event store. There, each run, session, request, checkpoint, thread and subagent event is compared with its lifecycle.</p>
 <figure class="code"><div class="label">apps/server/src/ontology/audit.vibe, line 64</div><pre class=""><code>      case <span class="s">&quot;run.created&quot;</span>:
@@ -1002,7 +1003,7 @@ RunUpdated is the event &quot;run.updated&quot; in OrchestrationV2DomainEvent. I
 Emitted by ResumeQueue, StopThread, StartQueuedRun, PromoteQueuedRunToSteer, ReorderQueuedRun, AcceptNotificationDelivery, ReleaseQueuedRun, CancelQueuedRun, ReleasePreparedRun, FailPreparedRun, RetryPreparedRun, BeginRun, AwaitRun, ResumeRun, CompleteRun, FailRun, InterruptRun, CancelRun, RestartRun, ReopenRun, RollBackRun, SetDelegatedTaskWakePolicy, AcknowledgeCompletionDelivery, DisposeCompletionDelivery and CompleteRemoteDelegatedTask.
 
 $ onto check apps/server/src/ontology/t3code.onto
-apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 6 lifecycles, 95 actions, 6 derived, 2 shapes, 41 events.</code></pre></figure>
+apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 6 lifecycles, 96 actions, 6 derived, 2 shapes, 41 events.</code></pre></figure>
 <p><code>packages/onto/SKILL.md</code> teaches a coding agent the language: the seven forms, the commands, how to add a state, an action or a command, and what not to do (never edit the generated file, never hand-write a guard or an event the ontology already declares, never silence an undeclared-move warning).</p>
 
 <h2>How to run everything</h2>
@@ -1043,7 +1044,7 @@ python3 -I packages/onto/docs/build-explainer.py</code></pre></figure>
 
 <h2>What is not done</h2>
 <ul>
-<li><b>Most events are still built by hand.</b> 81 actions have an event function. The server calls six of them, and takes the event's name from the decision for the 24 thread commands. The orchestrator has about forty more places that write a <code>run.updated</code> event themselves. They are checked at the event store, not built by the ontology.</li>
+<li><b>Most events are still built by hand.</b> 82 actions have an event function. The server calls six of them, and takes the event's name from the decision for the 24 thread commands. The orchestrator has about forty more places that write a <code>run.updated</code> event themselves. They are checked at the event store, not built by the ontology.</li>
 <li><b>Moves a provider reports are checked, not decided.</b> When a provider says a run finished, the server stores it. A move the lifecycle does not declare is logged, not refused. Refusing it would change what the server does today.</li>
 <li><b>38 of the 67 commands go through a decider. 29 are declared and not yet wired.</b> All 67 are in the ontology with who may send them and the states they are valid in. The ones not wired have guards that mix several objects (forks, delegated tasks, the queue).</li>
 <li><b>An action builds one event.</b> When answering a request also updates a node and a turn item, the server still builds those two.</li>
