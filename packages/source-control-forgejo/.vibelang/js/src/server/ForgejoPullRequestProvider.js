@@ -369,7 +369,8 @@ export const make = Effect_1.gen(function* make() {
                 });
             })(), "ForgejoPullRequestProvider.getFileRevisions"); });
         },
-        getDiff: (input) => Effect.flatten(Effect.orDie(Effect.try({ try: () => Effect.map(request({
+        getDiff: (input) => Effect.flatten(Effect.orDie(Effect.try({
+            try: () => Effect.map(request({
                 ...input,
                 path: input.commit
                     ? `${repoPath(input)}/git/commits/${encodeUriComponent(input.commit)}.diff`
@@ -378,7 +379,9 @@ export const make = Effect_1.gen(function* make() {
                 patch: result.stdout,
                 truncated: result.stdoutTruncated,
                 nextCursor: null,
-            })), catch: (e) => e }))),
+            })),
+            catch: (e) => e,
+        }))),
         getDiffFileContents: (input) => {
             return Effect_1.gen(function* getDiffFileContents() { return yield* withSpan((() => {
                 return Effect_1.gen(function* () {
@@ -390,11 +393,14 @@ export const make = Effect_1.gen(function* make() {
                         }, ForgejoCommit) : null;
                     const oldRef = commit ? commit.parents[0]?.sha : pr.merge_base || pr.base.sha;
                     const newRef = input.commit ?? pr.head.sha;
-                    const content = (repository, ref, path) => Effect.flatten(Effect.orDie(Effect.try({ try: () => Effect.map(read({
+                    const content = (repository, ref, path) => Effect.flatten(Effect.orDie(Effect.try({
+                        try: () => Effect.map(read({
                             ...input,
                             repository,
                             path: `${repoPath({ ...input, repository })}/contents/${path.split("/").map(encodeURIComponent).join("/")}?ref=${encodeUriComponent(ref)}`,
-                        }, Schema.Struct({ content: Schema.String, encoding: Schema.Literal("base64") })), (file) => $Buffer_from(file.content, "base64").toString("utf8")), catch: (e) => e })));
+                        }, Schema.Struct({ content: Schema.String, encoding: Schema.Literal("base64") })), (file) => $Buffer_from(file.content, "base64").toString("utf8")),
+                        catch: (e) => e,
+                    })));
                     const [oldContents, newContents] = yield* Effect.all([
                         input.changeType === "new" || !oldRef
                             ? Effect.succeed("")
@@ -457,12 +463,15 @@ export const make = Effect_1.gen(function* make() {
             method: "POST",
             body: { body: input.body },
         }),
-        updateComment: (input) => Effect.flatten(Effect.orDie(Effect.try({ try: () => write({
+        updateComment: (input) => Effect.flatten(Effect.orDie(Effect.try({
+            try: () => write({
                 ...input,
                 path: `${repoPath(input)}/issues/comments/${encodeUriComponent(input.commentId)}`,
                 method: "PATCH",
                 body: { body: input.body },
-            }), catch: (e) => e }))),
+            }),
+            catch: (e) => e,
+        }))),
         submitReview: (input) => {
             return Effect_1.gen(function* submitReview() { return yield* withSpan((() => {
                 return Effect_1.gen(function* () {

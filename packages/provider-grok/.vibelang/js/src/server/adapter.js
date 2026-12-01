@@ -2,12 +2,13 @@
 import * as Schema from "effect/Schema";
 import { withSpan } from "effect/Effect";
 import * as Effect_1 from "effect/Effect";
+import * as Providers from "@t3tools/provider-core/server/providers.onto";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
 import { XAiPromptFailureText, isXAiTaskCompletedWakeNotification, xAiRateLimitedErrorCode, } from "./xaiAcpExtension.js";
 import { discoverGrokSkills, leadingGrokSkillMention } from "./skills.js";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation } from "@t3tools/shared/nodeRuntime";
-import { defaultInstanceIdForDriver, ProviderDriverKind, } from "@t3tools/contracts";
+import { defaultInstanceIdForDriver, ProviderDriverKind } from "@t3tools/contracts";
 import { GrokSettings } from "../settings.js";
 import * as Crypto from "@t3tools/shared/Crypto";
 import * as Effect from "effect/Effect";
@@ -29,41 +30,14 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { ProviderAdapterDriverCreateError, } from "@t3tools/provider-core/server/adapterDriver";
-import { AcpProviderCapabilitiesV2, makeAcpAdapterV2, } from "@t3tools/provider-acp/server/adapter";
+import { makeAcpAdapterV2, } from "@t3tools/provider-acp/server/adapter";
 import { decodeSync } from "./adapter.vibe.throwing.js";
 export const GROK_PROVIDER = ProviderDriverKind.make("grok");
 const GROK_DRIVER_KIND = GROK_PROVIDER;
 export const GROK_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(GROK_DRIVER_KIND);
 const DEFAULT_GROK_SETTINGS = decodeSync(GrokSettings)({});
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError);
-const GrokProviderCapabilitiesV2 = {
-    ...AcpProviderCapabilitiesV2,
-    sessions: {
-        ...AcpProviderCapabilitiesV2.sessions,
-        supportsModelSwitchInSession: true,
-        supportsRuntimeModeSwitchInSession: false,
-    },
-    threads: {
-        ...AcpProviderCapabilitiesV2.threads,
-        canReadThreadSnapshot: true,
-        canForkThread: false,
-        canForkFromTurn: false,
-    },
-    subagents: {
-        ...AcpProviderCapabilitiesV2.subagents,
-        supportsSubagents: true,
-        exposesSubagentThreadIds: true,
-        emitsSubagentLifecycle: true,
-    },
-    tools: {
-        ...AcpProviderCapabilitiesV2.tools,
-        supportsMcpTools: true,
-    },
-    checkpointing: {
-        ...AcpProviderCapabilitiesV2.checkpointing,
-        providerCanReadConversationSnapshot: true,
-    },
-};
+const GrokProviderCapabilitiesV2 = Providers.GrokCapabilities;
 const registerGrokAcpExtensions = ({ runtime, requestUserInput, applyBackgroundTaskMutation, finishSubagent, captureProposedPlan, lastProposedPlanMarkdown, }) => Effect.andThen(Effect.andThen(Effect.andThen(registerXAiBackgroundTaskTracking(runtime, applyBackgroundTaskMutation), registerXAiSubagentFinished(runtime, finishSubagent)), registerGrokAskUserQuestionExtensions({ runtime, requestUserInput })), registerGrokExitPlanModeExtensions({
     runtime,
     captureProposedPlan,
