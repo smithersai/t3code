@@ -1,1 +1,1 @@
-vp staged && node node_modules/vibelang/bin/vibelang-format --check
+vp staged && node node_modules/vibelang/bin/vibelang-format --check && node packages/onto/bin/onto.mjs check --all && node packages/onto/bin/onto.mjs fmt --check --all

@@ -1,9 +1,6 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import type { OrchestrationV2ServerCommand } from "@t3tools/contracts";
-import { lower, Onto } from "@t3tools/onto";
-import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
+import { Onto } from "@t3tools/onto";
 
 import { makeAudit } from "./audit.vibe";
 import * as Ontology from "./t3code.onto.vibe";
@@ -19,18 +16,6 @@ type DeclaredCommand =
   | Ontology.CheckpointCommand["type"];
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 const everyCommandIsAnAction: Same<OrchestrationV2ServerCommand["type"], DeclaredCommand> = true;
-
-it.effect("t3code.onto.vibe is exactly what t3code.onto lowers to", () =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const source = yield* fs.readFileString(`${import.meta.dirname}/t3code.onto`);
-    const lowered = yield* lower(source);
-    assert.strictEqual(
-      lowered.code,
-      yield* fs.readFileString(`${import.meta.dirname}/t3code.onto.vibe`),
-    );
-  }).pipe(Effect.provide(NodeServices.layer)),
-);
 
 it("the lowered ontology says what a user may do to a pending request", () => {
   assert.deepStrictEqual(

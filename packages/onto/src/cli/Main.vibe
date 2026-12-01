@@ -9,7 +9,10 @@ import { toJson, type Json } from "../compiler/Text.vibe"
 import { explain, markdown } from "../runtime/Explain.vibe"
 import { mermaid, svg } from "../runtime/Graph.vibe"
 import { can } from "../runtime/Onto.vibe"
-import { argv, exitCode } from "./Host.ts"
+import { countLines, mapText } from "../tooling/Map.vibe"
+import { ontoChanges, runMapped } from "../tooling/Run.vibe"
+import * as Project from "../tooling/Project.vibe"
+import { argv, cwd, exitCode } from "./Host.ts"
 
 export error UsageError {
   message: string
@@ -19,8 +22,17 @@ export const USAGE = `onto: a Vibe superset for a domain's ontology
 
   onto compile <file.onto> [--out <file.vibe>] [--runtime <module>]
       Lower the file to Vibe, line for line. Default output: <file.onto>.vibe
-  onto check <file.onto>
+  onto compile --all [--watch]
+      Lower every .onto file of the project in place (onto.config.json names
+      the directories). --watch keeps lowering as the files change.
+  onto check <file.onto> | --all
       Report every ontology error with its line. Exit code 1 when there are any.
+  onto fmt [--check] <file.onto>... | --all
+      Format the declaration forms. --check writes nothing and exits 1 when a
+      file would change. Vibe lines are left to vibelang-format.
+  onto run [--watch] -- <command> [arguments]
+      Lower every .onto file, then run the command with its reports about a
+      lowered file rewritten to name the .onto file and line.
   onto describe <file.onto> [--out <file.json>]
       Write the machine-readable description (JSON).
   onto graph <file.onto> [--out <file.svg>] [--mermaid]
@@ -67,9 +79,91 @@ effect function write(out: string | undefined, text: string) {
   try Console.log(`wrote ${out}`)
 }
 
+function fail(errors: ReadonlyArray<string>) {
+  return new UsageError({ message: errors.join("\n") })
+}
+
+/** Lowers every source of the project and says what changed. Fails with the diagnostics when a source is not sound. */
+effect function compileAll(quiet: boolean) {
+  const project = try Project.open(cwd())
+  const report = try Project.compile(project, project.sources, true)
+  for (const file of report.written) try Console.log(`lowered ${file}`)
+  for (const file of report.removed) try Console.log(`removed ${file}`)
+  if (!quiet && report.errors.length === 0) {
+    try Console.log(`onto: ${project.sources.length} sources, ${report.written.length} lowered, ${report.unchanged.length} up to date.`)
+  }
+  if (report.errors.length > 0) throw fail(report.errors)
+  return project
+}
+
+/** Lowers again each time a source changes. A source that is not sound is reported and waited on. */
+effect function watch() {
+  const path = try Path.Path
+  const project = try Project.open(cwd())
+  const directories = project.config.include.map((entry) => path.resolve(project.root, entry))
+  for try (const _change of try ontoChanges(directories)) {
+    compileAll(true) catch effect (error) => { try Console.error(error.message) }
+  }
+}
+
+effect function runAll(args: ReadonlyArray<string>) {
+  if (args.includes("--watch")) {
+    compileAll(false) catch effect (error) => { try Console.error(error.message) }
+    try watch()
+  } else {
+    try compileAll(false)
+  }
+}
+
+/** The line count of every source, under its absolute path and its path from the root. */
+effect function lineCounts(project: Project.Project) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const counts = new Map<string, number>()
+  for (const file of project.sources) {
+    const count = countLines(try fs.readFileString(file))
+    counts.set(file, count)
+    counts.set(path.relative(project.root, file), count)
+    counts.set(path.relative(cwd(), file), count)
+  }
+  return counts
+}
+
+effect function runCommand(args: ReadonlyArray<string>) {
+  const separator = args.indexOf("--")
+  const [command, ...rest] = separator === -1 ? [] : args.slice(separator + 1)
+  if (command === undefined) throw new UsageError({ message: "run needs a command: onto run -- <command> [arguments]" })
+  const project = try compileAll(true)
+  const counts = try lineCounts(project)
+  if (args.slice(0, separator).includes("--watch")) fork watch()
+  const code = try runMapped(command, rest, (line) => mapText(line, (file) => counts.get(file)))
+  if (code !== 0) try sync(() => exitCode(code))
+}
+
+effect function formatCommand(args: ReadonlyArray<string>, files: ReadonlyArray<string>) {
+  const project = try Project.open(cwd())
+  const checkOnly = args.includes("--check")
+  const changed = try Project.formatFiles(project, try Project.select(project, args.includes("--all") ? [] : files), !checkOnly)
+  if (checkOnly && changed.length > 0) {
+    throw fail([...changed.map((file) => `${file}: not formatted`), "Run `onto fmt --all` to format the declaration forms."])
+  }
+  for (const file of changed) try Console.log(`formatted ${file}`)
+}
+
 export effect function run(args: ReadonlyArray<string>) {
   const [command, file, first, second] = positionals(args)
-  if (command === "compile") {
+  if (command === "run") {
+    try runCommand(args)
+  } else if (command === "fmt") {
+    try formatCommand(args, positionals(args).slice(1))
+  } else if (command === "compile" && args.includes("--all")) {
+    try runAll(args)
+  } else if (command === "check" && args.includes("--all")) {
+    const project = try Project.open(cwd())
+    const errors = try Project.check(project, project.sources)
+    if (errors.length > 0) throw fail(errors)
+    try Console.log(`onto: ${project.sources.length} sources, all sound.`)
+  } else if (command === "compile") {
     const input = try sound(file)
     const runtime = flag(args, "runtime")
     const lowered = try lower(input.source, runtime === undefined ? {} : { runtime })

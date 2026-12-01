@@ -62,3 +62,6 @@ node_modules/
 
 # Loader records are built after declaration generation.
 **/.vibelang/js/.loader/
+
+# onto sources (x.onto) are lowered in place by `onto compile --all`; the lowered Vibe is generated.
+*.onto.vibe

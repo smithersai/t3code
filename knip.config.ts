@@ -1,4 +1,6 @@
 import vibelang from "vibelang/knip";
+// Lowers every .onto file when this configuration loads, then reads each as its lowered Vibe.
+import onto from "./packages/onto/knip.mjs";
 
 // Knip reads .vibe files through VibeLang's compiler. The declaration
 // sidecars vibelang writes beside them, x.d.vibe.ts, are its output.
@@ -157,7 +159,7 @@ const config = {
 
 export default {
   ...config,
-  compilers: { vibe: vibelang, vibex: vibelang },
+  compilers: { vibe: vibelang, vibex: vibelang, onto },
   ignore: [...[config.ignore ?? []].flat(), "**/*.d.vibe.ts", "**/*.d.vibex.ts", ".vibelang/**"],
   ignoreDependencies: [
     ...[config.ignoreDependencies ?? []].flat(),
