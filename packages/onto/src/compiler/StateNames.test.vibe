@@ -1,0 +1,33 @@
+import { assert, it } from "@effect/vitest"
+import { analyze } from "./Lower.vibe"
+
+// A lifecycle state is a string literal of the tracked property, and contracts use
+// kebab-case literals such as "up-to-date". Every form that names a state must accept them.
+const kebab = (parts: ReadonlyArray<string>) => ["s", ...parts].join("-")
+
+const lifecycleOf = (from: string, to: string) =>
+  `object Update {\n  key id: string\n  status: "${from}" | "${to}"\n}\nlifecycle UpdateStatus of Update.status {\n  states ${from}, ${to}\n  initial ${from}\n  ${from} -> ${to} by Finish\n  stay ${to} by Report\n}\naction Finish on Update {\n  by system\n}\naction Report on Update {\n  by system\n}\n`
+
+it("accepts a kebab-case state in a transition", () => {
+  const found = analyze(lifecycleOf("checking", "up-to-date"))
+  assert.deepStrictEqual(found.diagnostics, [])
+  assert.deepStrictEqual(found.ontology.lifecycles[0]?.transitions.map((move) => `${move.from}->${move.to}`), [
+    "checking->up-to-date",
+    "up-to-date->up-to-date",
+  ])
+})
+
+it.prop(
+  "accepts every kebab-case state name in every lifecycle line",
+  {
+    from: Schema.Array(Schema.Literals(["up", "to", "date", "x1", "ready", "b"])),
+    to: Schema.Array(Schema.Literals(["down", "loaded", "y2", "in", "z"])),
+  },
+  ({ from, to }) => {
+    const source = lifecycleOf(kebab(from), `t-${kebab(to)}`)
+    const found = analyze(source)
+    assert.deepStrictEqual(found.diagnostics, [])
+    assert.deepStrictEqual(found.ontology.lifecycles[0]?.transitions.map((move) => move.from), [kebab(from), `t-${kebab(to)}`])
+  },
+  { arbitrary: { seed: 20261201, runs: 200 } },
+)
