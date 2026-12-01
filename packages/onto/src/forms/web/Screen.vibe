@@ -5,6 +5,7 @@
 import type { Description, Diagnostic, Ontology } from "../../compiler/Model.vibe"
 import type { Block } from "../../compiler/Scan.vibe"
 import { quote } from "../../compiler/Text.vibe"
+import { hasPartial } from "../clients/Partial.vibe"
 
 /** A name written in a screen, with the line it was written on. */
 export interface Named {
@@ -97,6 +98,8 @@ interface SeenAction extends SeenObject {
   readonly object: string
   readonly actors: ReadonlyArray<string>
   readonly line: number | null
+  /** Whether the action lowers to `decide<Action>Partial` (see forms/clients/Partial.vibe). */
+  readonly partial: boolean
 }
 
 interface Visible {
@@ -114,9 +117,9 @@ function visible(ontology: Ontology, uses: Uses): Visible {
     ...used.flatMap(([alias, each]) => each.objects.map((object) => ({ name: object.name, alias }))),
   ]
   const actions: ReadonlyArray<SeenAction> = [
-    ...ontology.actions.map((action) => ({ name: action.name, alias: null, object: action.object, actors: action.actors, line: action.line })),
+    ...ontology.actions.map((action) => ({ name: action.name, alias: null, object: action.object, actors: action.actors, line: action.line, partial: hasPartial(action.name, ontology) })),
     ...used.flatMap(([alias, each]) =>
-      each.actions.map((action) => ({ name: action.name, alias, object: action.object, actors: action.actors, line: null }))
+      each.actions.map((action) => ({ name: action.name, alias, object: action.object, actors: action.actors, line: null, partial: !action.creates && action.validIn.length > 0 }))
     ),
   ]
   const local = [...ontology.objects, ...ontology.shapes, ...ontology.links, ...ontology.lifecycles, ...ontology.actions, ...ontology.derived]
@@ -239,10 +242,13 @@ export function emitScreens(screens: ReadonlyArray<Screen>, ontology: Ontology, 
     for (const shown of screen.shows) put(lines, shown.line, `type ${name}_shows_${shown.name} = ${object(shown.name)}`)
     for (const offer of screen.offers) put(lines, offer.line, `type ${name}_offers_${offer.name} = typeof ${decider(offer.name)}`)
     const decide = screen.offers.map((offer) => `${offer.name}: ${decider(offer.name)}`).join(", ")
+    // A client holding part of an object (the web's thread shells) asks these.
+    const partial = screen.offers.filter((offer) => seen.actions.find((candidate) => candidate.name === offer.name)?.partial === true)
+      .map((offer) => `${offer.name}: ${decider(offer.name)}Partial`).join(", ")
     put(
       lines,
       screen.endLine,
-      `export const ${name} = { name: ${quote(name)}, route: ${screen.route === undefined ? "null" : quote(screen.route)}, shows: [${screen.shows.map((shown) => quote(shown.name)).join(", ")}], offers: [${screen.offers.map((offer) => quote(offer.name)).join(", ")}], decide: { ${decide} } } as const`,
+      `export const ${name} = { name: ${quote(name)}, route: ${screen.route === undefined ? "null" : quote(screen.route)}, shows: [${screen.shows.map((shown) => quote(shown.name)).join(", ")}], offers: [${screen.offers.map((offer) => quote(offer.name)).join(", ")}], decide: { ${decide} }, partial: { ${partial} } } as const`,
     )
   }
 }

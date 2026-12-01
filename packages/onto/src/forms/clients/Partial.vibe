@@ -1,0 +1,56 @@
+// A client often holds part of an object: the web keeps thread shells, not
+// whole threads. An action's rules read only a few properties (the state its
+// lifecycle tracks, and whatever `invalid` and `refuse` lines read through
+// `it.<property>`), so each action also lowers to `<Action>Reads`, a `Pick` of
+// those properties, and `decide<Action>Partial`, the same decider over that
+// `Pick`. A shell that carries the properties can ask; one that lacks one does
+// not compile, and the message names the property.
+
+import type { ActionType, Lifecycle, Ontology } from "../../compiler/Model.vibe"
+import { NEW } from "../../compiler/Model.vibe"
+import { quote } from "../../compiler/Text.vibe"
+import { readsOnly } from "./Derive.vibe"
+
+/** The properties an action's rules read, in order, or `undefined` when one of them uses `it` whole. */
+export function actionReads(
+  action: ActionType,
+  lifecycle: Lifecycle,
+  ontology: Ontology,
+): ReadonlyArray<string> | undefined {
+  const derived = ontology.derived.find((candidate) =>
+    candidate.object === lifecycle.object && candidate.name === lifecycle.property
+  )
+  const expressions = [
+    action.invalid?.expression,
+    ...action.refusals.flatMap((refusal) => [refusal.when, refusal.says]),
+  ]
+  const parts = [
+    derived === undefined ? [lifecycle.property] : readsOnly(derived.expression),
+    ...expressions.flatMap((expression) => expression === undefined ? [] : [readsOnly(withoutStrings(expression))]),
+  ]
+  const read: Array<string> = []
+  for (const part of parts) {
+    if (part === undefined) return undefined
+    for (const property of part) if (!read.includes(property)) read.push(property)
+  }
+  return read
+}
+
+/** The expression without its quoted strings, so the word "it" in a message is not a read. */
+function withoutStrings(expression: string): string {
+  return expression.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "\"\"")
+}
+
+/** The type `<Action>Reads` stands for: a `Pick` of the read properties, or the whole object. */
+export function readsType(action: ActionType, lifecycle: Lifecycle, ontology: Ontology): string {
+  const read = actionReads(action, lifecycle, ontology)
+  return read === undefined || read.length === 0
+    ? action.object
+    : `Pick<${action.object}, ${read.map(quote).join(" | ")}>`
+}
+
+/** Whether `decide<Action>Partial` exists: the action is on a lifecycle and does not create its object. */
+export function hasPartial(action: string, ontology: Ontology): boolean {
+  const moves = ontology.lifecycles.flatMap((lifecycle) => lifecycle.transitions).filter((move) => move.action === action)
+  return moves.some((move) => move.from !== NEW)
+}

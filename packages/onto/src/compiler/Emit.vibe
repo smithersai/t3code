@@ -5,6 +5,7 @@
 
 import { emitContracts } from "../forms/contracts/Contracts.vibe"
 import { derivedSubject } from "../forms/clients/Derive.vibe"
+import { readsType } from "../forms/clients/Partial.vibe"
 import type {
   ActionType,
   Derived,
@@ -210,7 +211,7 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
   if (lifecycle === undefined) return
   const moves = lifecycle.transitions.filter((move) => move.action === name)
   const creates = moves.every((move) => move.from === NEW)
-  const subject = creates ? "undefined" : object
+  const subject = creates ? "undefined" : `${name}Reads`
   const causes = [
     creates ? "AlreadyExists" : "Missing",
     ...(creates ? [] : ["InvalidState"]),
@@ -218,6 +219,7 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
   ]
   const validIn = [...new Set(moves.map((move) => move.from))]
   put(lines, action.line, `export type ${name}Cause = ${union(causes)}`)
+  if (!creates) put(lines, action.line, `export type ${name}Reads = ${readsType(action, lifecycle, ontology)}`)
   for (const input of action.inputs) put(lines, input.line, `type ${name}_input_${input.name} = { ${field(input)} }`)
   if (action.sets.length > 0) {
     put(
@@ -237,7 +239,7 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
     put(
       lines,
       action.invalid.line,
-      `function ${name}_invalid(it: ${object}, input: ${name}Input): string { return ${action.invalid.expression} }`,
+      `function ${name}_invalid(it: ${name}Reads, input: ${name}Input): string { return ${action.invalid.expression} }`,
     )
   }
   for (const refusal of action.refusals) {
@@ -285,6 +287,18 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
     }, ${
       creates ? "\"new\"" : lifecycle.name
     }, ${lifecycle.name}, ${name}Cause${event}> { ${guard}; return ${refusals}${allowed} }`,
+  )
+  if (creates) return
+  // The same rules over the properties they read, for a client that holds part of the object.
+  const partial = `Onto.allowed({ action: ${quote(name)}, object: it, from, targets, sets: [${
+    action.sets.map((change) => quote(change.property)).join(", ")
+  }], emits: [${action.emits.map(quote).join(", ")}] })`
+  put(
+    lines,
+    action.endLine,
+    `export function decide${name}Partial(it: ${name}Reads | undefined, input: ${name}Input): Onto.Decision<${
+      quote(name)
+    }, ${name}Reads, ${lifecycle.name}, ${lifecycle.name}, ${name}Cause> { ${guard}; return ${refusals}${partial} }`,
   )
 }
 
