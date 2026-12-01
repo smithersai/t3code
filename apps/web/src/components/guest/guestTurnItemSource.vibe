@@ -36,10 +36,8 @@ module platform {
 import * as Platform from platform
 
 module throwing {
-  export const encodeUriComponent = (value: string | number | boolean): string =>
-    encodeURIComponent(value)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const encodeUriComponent = (value: string | number | boolean): string => encodeURIComponent(value)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { encodeUriComponent, jsonStringify } from throwing

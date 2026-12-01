@@ -5,8 +5,7 @@ import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts"
 import { connectionAtomRuntime } from "./runtime.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
