@@ -1,6 +1,7 @@
 // The ontology rules. Each check reports the `.onto` line and names the valid
 // choices, so the fix is in the message.
 
+import { checkContracts } from "../forms/contracts/Contracts.vibe"
 import type {
   ActionType,
   Diagnostic,
@@ -352,6 +353,7 @@ function checkEvent(event: EventType, ontology: Ontology, diagnostics: Array<Dia
 /** Runs every ontology rule and appends what it finds to `diagnostics`. */
 export function check(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
   duplicates(ontology, diagnostics)
+  checkContracts(ontology, diagnostics)
   for (const object of ontology.objects) checkObject(object, ontology, diagnostics)
   for (const link of ontology.links) checkLink(link, ontology, diagnostics)
   for (const lifecycle of ontology.lifecycles) checkLifecycle(lifecycle, ontology, diagnostics)

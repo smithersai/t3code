@@ -1,0 +1,114 @@
+import { assert, it } from "@effect/vitest"
+import { analyze, lower } from "../../compiler/Lower.vibe"
+import { typeSchema, wireSchema } from "./Wire.vibe"
+
+const SOURCE = `import * as Schema from "effect/Schema"
+import { RunId } from "./ids.ts"
+
+wire EventBase {
+  id: string :: nonEmpty, maxLength 64, brand "EventId"
+  occurredAt: DateTime.Utc
+}
+
+wire Run {
+  id: RunId
+  status: "queued" | "running"
+  attempt: number :: int, min 0
+  note?: string
+  parent: RunId | null
+  tags: string[]
+  capability: { type: "live", feedback?: boolean } | { type: "message" }
+}
+
+message RunChanged in RunEvent over EventBase {
+  type "run.created", "run.updated"
+  carries Run
+  about Run
+}
+
+message RunDeleted in RunEvent over EventBase {
+  type "run.deleted"
+  runId: RunId
+  reason?: string :: maxLength 80
+}
+
+api RunApi over websocket {
+  to owner, guest
+  read "runs.get" of Run takes { id: RunId } returns Run
+  stream "runs.subscribe" of RunEvent
+  call "runs.dispatch" takes Run
+}
+`
+
+it.effect("wire, message and api lower on their own lines", () => effect {
+  const lowered = try lower(SOURCE)
+  try Effect.try(() => {
+    const lines = lowered.code.split("\n")
+    assert.strictEqual(lines[3], "export const EventBase = Schema.Struct({")
+    assert.strictEqual(lines[4], "  id: Schema.String.check(Schema.isMinLength(1)).check(Schema.isMaxLength(64)).pipe(Schema.brand(\"EventId\")),")
+    assert.strictEqual(lines[5], "  occurredAt: Schema.DateTimeUtc,")
+    assert.strictEqual(lines[6], "}); export type EventBase = typeof EventBase.Type")
+    assert.strictEqual(lines[10], "  status: Schema.Literals([\"queued\", \"running\"]),")
+    assert.strictEqual(lines[11], "  attempt: Schema.Number.check(Schema.isInt()).check(Schema.isGreaterThanOrEqualTo(0)),")
+    assert.strictEqual(lines[12], "  note: Schema.optional(Schema.String),")
+    assert.strictEqual(lines[13], "  parent: Schema.NullOr(RunId),")
+    assert.strictEqual(lines[14], "  tags: Schema.Array(Schema.String),")
+    assert.strictEqual(lines[15], "  capability: Schema.Union([Schema.Struct({ type: Schema.Literal(\"live\"), feedback: Schema.optional(Schema.Boolean) }), Schema.Struct({ type: Schema.Literal(\"message\") })]),")
+    assert.strictEqual(lines[18], "export const RunChanged = Schema.Struct({ ...EventBase.fields, type: Schema.Literals([\"run.created\", \"run.updated\"]), payload: Run,")
+    assert.strictEqual(lines[22], "}); export type RunChanged = typeof RunChanged.Type")
+    assert.strictEqual(lines[24], "export const RunDeleted = Schema.Struct({ ...EventBase.fields, type: Schema.Literal(\"run.deleted\"),")
+    assert.strictEqual(lines[27], "  reason: Schema.optional(Schema.String.check(Schema.isMaxLength(80))),")
+    assert.strictEqual(lines[28], "}); export type RunDeleted = typeof RunDeleted.Type; export const RunEvent = Schema.Union([RunChanged, RunDeleted]); export type RunEvent = typeof RunEvent.Type")
+    assert.match(lines[30] ?? "", /^export const RunApi = \{ name: "RunApi", channel: "websocket", audience: \["owner", "guest"\], entries: \[\{ kind: "read", method: "runs.get"/)
+    assert.deepStrictEqual(lowered.description.apis?.[0]?.entries.map((entry) => `${entry.kind} ${entry.method}`), ["read runs.get", "stream runs.subscribe", "call runs.dispatch"])
+    assert.deepStrictEqual(lowered.description.messages?.map((message) => message.types), [["run.created", "run.updated"], ["run.deleted"]])
+    assert.deepStrictEqual(lowered.description.wires?.map((wire) => wire.name), ["EventBase", "Run"])
+  })
+})
+
+it("a file without contract forms keeps the description it had", () => {
+  const analysis = analyze("object Board {\n  key id: string\n}\n")
+  assert.deepStrictEqual(analysis.diagnostics, [])
+  assert.deepStrictEqual(analysis.ontology.contracts, { wires: [], messages: [], apis: [] })
+})
+
+const refused = (source: string): ReadonlyArray<string> => analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+
+it("the contract forms refuse what does not hold together", () => {
+  assert.deepStrictEqual(refused("message A in U {\n  carries string\n}\n"), ["1: message A has no wire type. Add `type \"object.verb\"`."])
+  assert.deepStrictEqual(refused("message A in U {\n  type \"a.b\"\n  carries string\n}\nmessage B in U {\n  type \"a.b\"\n  carries string\n}\n"), ["5: message B and A both claim `a.b` in U. One wire type belongs to one message."])
+  assert.deepStrictEqual(refused("api A over carrier {\n  to user\n}\n"), ["1: api A is over `carrier`, which is not a channel. Channels: websocket, http, ipc."])
+  assert.deepStrictEqual(refused("api A over http {\n  to user\n  call \"x\" runs Close\n}\n"), ["3: call \"x\" runs `Close`, which is not a declared action. Actions: none."])
+  assert.deepStrictEqual(refused("api A over http {\n  to user\n  stream \"x\" of Nothing\n}\n"), ["3: stream \"x\" must be `of` a message union declared here. Message unions: none."])
+  assert.deepStrictEqual(refused("api A over http {\n  read \"x\"\n}\n"), ["1: api A does not say who may use it. Add `to <audience>, …`."])
+  assert.deepStrictEqual(refused("wire W {\n  a: string\n  a: number\n}\n"), ["3: W declares `a` twice."])
+})
+
+it("an unknown schema detail names the valid ones", () => {
+  const diagnostics: Array<{ readonly line: number; readonly message: string }> = []
+  assert.strictEqual(wireSchema("string :: shiny", 7, diagnostics), "Schema.String")
+  assert.deepStrictEqual(diagnostics.map((diagnostic) => diagnostic.line), [7])
+  assert.match(diagnostics[0]?.message ?? "", /^`shiny` is not a schema detail\. Use int, min <n>/)
+})
+
+const Member = Schema.Literals(["RunId", "ThreadId", "string", "number", "boolean", "\"a\"", "\"b|c\"", "{ x: string, y?: \"q\" | null }"])
+const Fields = Schema.Array(Schema.Array(Member).check(Schema.isMinLength(1), Schema.isMaxLength(4))).check(Schema.isMinLength(1), Schema.isMaxLength(6))
+
+it.prop(
+  "a wire type keeps one field per line and every union member, whatever its shape",
+  [Fields, Schema.Boolean],
+  ([fields, nullable]) => {
+    const body = fields.map((members, index) => `  f${index}: ${members.join(" | ")}${nullable ? " | null" : ""}`)
+    const analysis = analyze(["wire W {", ...body, "}", ""].join("\n"))
+    assert.deepStrictEqual(analysis.diagnostics, [])
+    assert.strictEqual(analysis.ontology.contracts?.wires[0]?.fields.length, fields.length)
+    for (const members of fields) {
+      const schema = typeSchema(members.join(" | ") + (nullable ? " | null" : ""))
+      assert.strictEqual(schema.startsWith("Schema.NullOr("), nullable)
+      for (const member of members) {
+        assert.ok(schema.includes(member.startsWith("{") ? "Schema.Struct({ x: Schema.String" : member.startsWith("\"") ? member : typeSchema(member)))
+      }
+    }
+  },
+  { arbitrary: { seed: 20261201, runs: 300 } },
+)

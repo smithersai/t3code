@@ -1,6 +1,7 @@
 // Builds the machine-readable description of an ontology: the one document a
 // person, an agent or a UI reads to learn what exists and what may be done.
 
+import { describeContracts } from "../forms/contracts/Contracts.vibe"
 import type {
   ActionDescription,
   ActionType,
@@ -98,5 +99,6 @@ export function describe(ontology: Ontology): Description {
       union: event.union,
       carries: event.carries ?? null,
     })),
+    ...describeContracts(ontology),
   }
 }
