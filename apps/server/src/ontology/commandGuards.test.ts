@@ -473,3 +473,56 @@ it.prop(
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
+
+// notification.delivery.accept, before: no parent run, or a cohort that is not open or delivers another message or
+// generation, records a no-op. The decider refuses exactly there.
+it.prop(
+  "AcceptNotificationDelivery refuses where the old delivery check recorded a no-op",
+  {
+    present: Schema.Boolean,
+    status: Schema.Literals(RUN_STATES),
+    cohort: Schema.Boolean,
+    disposition: Schema.Literals(["open", "stopped", "disposed"]),
+    delivery: Schema.Literals(["this", "other", "none"]),
+    generation: Schema.Literals([1, 2]),
+    claimed: Schema.UndefinedOr(Schema.Literals([1, 2])),
+  },
+  (fields) => {
+    const delivery =
+      fields.delivery === "none"
+        ? null
+        : {
+            generation: fields.generation,
+            messageId: fields.delivery === "this" ? "message:m" : "message:other",
+            taskIds: [],
+          };
+    const run = fields.present
+      ? ({
+          id: "run:parent",
+          status: fields.status,
+          ...(fields.cohort
+            ? {
+                delegatedCompletion: {
+                  disposition: fields.disposition,
+                  nextGeneration: 3,
+                  delivery,
+                },
+              }
+            : {}),
+        } as never)
+      : undefined;
+    const oldNoOp =
+      !fields.present ||
+      !fields.cohort ||
+      fields.disposition !== "open" ||
+      delivery == null ||
+      delivery.messageId !== "message:m" ||
+      delivery.generation !== fields.claimed;
+    const decision = Ontology.decideAcceptNotificationDelivery(run, {
+      messageId: "message:m" as never,
+      generation: fields.claimed,
+    });
+    return (decision._tag === "Refused") === oldNoOp;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);

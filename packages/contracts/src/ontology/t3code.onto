@@ -1002,9 +1002,15 @@ action RequestRemoteDelegatedTask on Run {
 }
 
 // These three record something beside the run and never move it, so they are valid in every state.
+// A notification is accepted on the parent run whose open cohort delivers it. The generation is the message's own claim,
+// read from the message row, so the server supplies it. A refusal fails nothing: the server records a no-op.
 action AcceptNotificationDelivery on Run {
   by system
   command "notification.delivery.accept"
+  input messageId: MessageId
+  given generation: number | undefined
+  missing says `Notification ${input.messageId} has no parent run.`
+  refuse NotTheOpenDelivery when it.delegatedCompletion === undefined || it.delegatedCompletion.disposition !== "open" || it.delegatedCompletion.delivery == null || it.delegatedCompletion.delivery.messageId !== input.messageId || it.delegatedCompletion.delivery.generation !== given.generation says `Notification ${input.messageId} is not the open delivery of run ${it.id}.`
   emits "subagent.updated", "run.updated", "thread.metadata-updated"
 }
 
