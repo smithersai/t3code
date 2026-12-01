@@ -11,15 +11,15 @@ The full reference is [docs/language.md](docs/language.md): one grammar, and one
 
 ## Where the ontologies are
 
-| File | Declares |
-| --- | --- |
-| `packages/contracts/src/ontology/t3code.onto` | The shared ontology: projects, threads, runs, requests, sessions, checkpoints, subagents. Import its lowered module as `@t3tools/contracts/ontology`. |
-| `packages/contracts/src/orchestrationV2Objects.onto` | Wire schemas (`wire`). |
-| `apps/server/src/provider/providers.onto` | What each provider event does (`translate`, `provider`). |
-| `apps/server/src/persistence/persistence.onto`, `apps/server/src/orchestration-v2/{projections,outbox}.onto` | Tables and read models (`storage`, `projection`). |
-| `apps/server/src/{auth,guest,peer,project,preview,scheduledTasks}/*.onto` | Each area's own objects, roles and actions. |
-| `apps/web/src/ontology/web.onto` | What each screen shows and offers (`screen`). |
-| `apps/desktop/src/**/*.onto`, `packages/client-runtime/src/ontology/*.onto`, `infra/relay/src/environments/relay.onto` | Desktop, client and relay state (`singleton`, `variant`). |
+| File                                                                                                                   | Declares                                                                                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/contracts/src/ontology/t3code.onto`                                                                          | The shared ontology: projects, threads, runs, requests, sessions, checkpoints, subagents. Import its lowered module as `@t3tools/contracts/ontology`. |
+| `packages/contracts/src/orchestrationV2Objects.onto`                                                                   | Wire schemas (`wire`).                                                                                                                                |
+| `apps/server/src/provider/providers.onto`                                                                              | What each provider event does (`translate`, `provider`).                                                                                              |
+| `apps/server/src/persistence/persistence.onto`, `apps/server/src/orchestration-v2/{projections,outbox}.onto`           | Tables and read models (`storage`, `projection`).                                                                                                     |
+| `apps/server/src/{auth,guest,peer,project,preview,scheduledTasks}/*.onto`                                              | Each area's own objects, roles and actions.                                                                                                           |
+| `apps/web/src/ontology/web.onto`                                                                                       | What each screen shows and offers (`screen`).                                                                                                         |
+| `apps/desktop/src/**/*.onto`, `packages/client-runtime/src/ontology/*.onto`, `infra/relay/src/environments/relay.onto` | Desktop, client and relay state (`singleton`, `variant`).                                                                                             |
 
 A lowered `x.onto.vibe` is generated beside its source by every script that reads sources. Git ignores it. Never edit or commit one.
 
@@ -35,8 +35,8 @@ $O describe $F                               # the whole ontology as JSON
 $O doc $F                                    # the whole ontology as Markdown tables
 $O graph $F --out packages/onto/docs/t3code-ontology.svg
 $O compile --all                             # lowers every .onto file in place (scripts do this for you)
-$O fmt --all                                 # formats the declaration forms; --check only reports
-$O run -- vibelang --noEmit                  # any tool, with its reports rewritten to the .onto file and line
+$O fmt --all                                 # formats the forms and the Vibe lines; --check only reports
+$O run -- vibelang --noEmit                  # any tool, with its reports rewritten to the .onto file, line and column
 ```
 
 At run time the same facts are in `Ontology.ontology` (type `Onto.Description`). `Onto.validActions(Ontology.ontology, "Run", "queued", "user")` lists what a user may do to a queued run.
@@ -45,27 +45,27 @@ At run time the same facts are in `Ontology.ontology` (type `Onto.Description`).
 
 Same order as [docs/language.md](docs/language.md). Each name links to its section.
 
-| Form | Declares | You get to call |
-| --- | --- | --- |
-| [`object`](docs/language.md#object) | A thing with identity, one `key`, usually `backed by` a contract type | `Ontology.Run`; a compile error when the contract and the property disagree |
-| [`shape`](docs/language.md#shape) | Properties several objects share (`is InThread`) | `Ontology.InThread` |
-| [`link`](docs/language.md#link) | A relationship stored as a key, read both ways | `threadOfRun(run, threads)`, `runsOfThread(thread, runs)` |
-| [`lifecycle`](docs/language.md#lifecycle) | The states of one property and the action behind each move | `RunStatus`, `RunStatusStates`, `RunStatusMoves(state)`, `RunStatusIsTerminal(state)`, `RunStatusStep(run, to)` |
-| [`action`](docs/language.md#action) | Who may change an object, with what input, when it is refused, what it sets and emits | `decide<Action>(it, input)`, `emit<Action>(allowed, change, envelope)`, `decide<Object>Command(it, command)` |
-| [`derive`](docs/language.md#derive) | A computed value, never stored | `isAnswerable(request)`; takes a `Pick` of what it reads |
-| [`event`](docs/language.md#event) | One member of the event union and the object it carries | `Ontology.RunUpdated`; makes `emit<Action>` exist |
-| [`role`](docs/language.md#role) | An actor beyond `user`, `provider`, `system` | `guestRole.may`, `Onto.validActions(…, "guest")` |
-| [`use`](docs/language.md#use) | Objects of another `.onto` file, to link to | a type import |
-| [`singleton`](docs/language.md#singleton) | An object there is one of; no key | the object's type |
-| [`variant`](docs/language.md#variant) | An object that is a discriminated union, one `case` per member | `ServerUpdateRunning`, `isServerUpdateRunning(it)`, `makeServerUpdateRunning(fields)` |
-| [`wire`](docs/language.md#wire) | A struct that crosses the wire | the `Schema.Struct` and its type, under the wire's name |
-| [`message`](docs/language.md#message) | One tagged member of a wire union | the member schema and the union schema |
-| [`api`](docs/language.md#api) | What clients may reach, for whom, over which channel | `RunApi`, `RunApiMethod` |
-| [`storage`](docs/language.md#storage) | The table that keeps an object | `<Object>Table`, `insert`/`upsert`/`insert…IfAbsent`/`find`/`delete<Object>(sql, …)` |
-| [`projection`](docs/language.md#projection) | How events fold into a read model | `apply<Name>(it, event)`, `<Name>Events` |
-| [`translate`](docs/language.md#translate) | What each provider event does to the ontology | `decide<Event>(stored, next)`, `ProviderEvent["…"]` |
-| [`provider`](docs/language.md#provider) | One adapter: its driver and the events it sends | `CodexProvider` |
-| [`screen`](docs/language.md#screen) | What a screen shows and offers | `Web.QueuedRuns.decide.CancelQueuedRun(run, input)`, `offer(decision)` |
+| Form                                        | Declares                                                                                                                                       | You get to call                                                                                                                               |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`object`](docs/language.md#object)         | A thing with identity, one `key` or several (a composite key), usually `backed by` a contract type                                             | `Ontology.Run`; a compile error when the contract and the property disagree                                                                   |
+| [`shape`](docs/language.md#shape)           | Properties several objects share (`is InThread`)                                                                                               | `Ontology.InThread`                                                                                                                           |
+| [`link`](docs/language.md#link)             | A relationship stored as a key, read both ways                                                                                                 | `threadOfRun(run, threads)`, `runsOfThread(thread, runs)`                                                                                     |
+| [`lifecycle`](docs/language.md#lifecycle)   | The states of one property and the action behind each move                                                                                     | `RunStatus`, `RunStatusStates`, `RunStatusMoves(state)`, `RunStatusIsTerminal(state)`, `RunStatusStep(run, to)`                               |
+| [`action`](docs/language.md#action)         | Who may change an object, with what input, when it is refused, what it sets and emits, and over which `rpc` method with which `requires` scope | `decide<Action>(it, input)`, `emit<Action>(allowed, change, envelope)`, `decide<Object>Command(it, command)`, `<Action>Requires`, `rpcScopes` |
+| [`derive`](docs/language.md#derive)         | A computed value, never stored                                                                                                                 | `isAnswerable(request)`; takes a `Pick` of what it reads                                                                                      |
+| [`event`](docs/language.md#event)           | One member of the event union and the object it carries                                                                                        | `Ontology.RunUpdated`; makes `emit<Action>` exist                                                                                             |
+| [`role`](docs/language.md#role)             | An actor beyond `user`, `provider`, `system`                                                                                                   | `guestRole.may`, `Onto.validActions(…, "guest")`                                                                                              |
+| [`use`](docs/language.md#use)               | Objects of another `.onto` file, to link to                                                                                                    | a type import                                                                                                                                 |
+| [`singleton`](docs/language.md#singleton)   | An object there is one of; no key                                                                                                              | the object's type                                                                                                                             |
+| [`variant`](docs/language.md#variant)       | An object that is a discriminated union, one `case` per member                                                                                 | `ServerUpdateRunning`, `isServerUpdateRunning(it)`, `makeServerUpdateRunning(fields)`                                                         |
+| [`wire`](docs/language.md#wire)             | A struct that crosses the wire                                                                                                                 | the `Schema.Struct` and its type, under the wire's name                                                                                       |
+| [`message`](docs/language.md#message)       | One tagged member of a wire union                                                                                                              | the member schema and the union schema                                                                                                        |
+| [`api`](docs/language.md#api)               | What clients may reach, for whom, over which channel                                                                                           | `RunApi`, `RunApiMethod`                                                                                                                      |
+| [`storage`](docs/language.md#storage)       | The table that keeps an object: columns, a JSON `document`, `given` and `from` columns, partial and expression indexes                         | `<Object>Table`, `insert`/`upsert`/`insert…IfAbsent`/`find`/`delete<Object>(sql, …)`, `encode<Object>Row`                                     |
+| [`projection`](docs/language.md#projection) | How events fold into a read model; with `effect (…)`, the effect each event runs on tables                                                     | `apply<Name>(it, event)` or `apply<Name>(…parameters, event)`, `<Name>Events`                                                                 |
+| [`translate`](docs/language.md#translate)   | What each provider event does to the ontology and how it is stored (`as`, `at`, `through`)                                                     | `decide<Event>(stored, next)`, `ProviderEvent["…"]`, `translate<Name>(event, on)`                                                             |
+| [`provider`](docs/language.md#provider)     | One adapter: its driver and the events it sends                                                                                                | `CodexProvider`                                                                                                                               |
+| [`screen`](docs/language.md#screen)         | Where a screen is (`route`), what it shows and offers                                                                                          | `Web.QueuedRuns.decide.CancelQueuedRun(run, input)`, `offer(decision)`                                                                        |
 
 An action, in full:
 
@@ -89,7 +89,7 @@ and the line that makes it valid, in the lifecycle of `Run.status`:
 
 ## Decide, then build
 
-A decider returns `{ _tag: "Allowed", object, from, targets, sets, emits, builds }` or `{ _tag: "Refused", action, cause, message }`. `cause` is a closed union (`"Missing" | "InvalidState"` plus the action's `refuse` causes); `match` on it without a default. `emit<Action>` needs the `Allowed`, takes only a state the action moves to, and takes only properties the action `sets`.
+A decider returns `{ _tag: "Allowed", object, from, targets, sets, emits, builds }` or `{ _tag: "Refused", action, cause, message, object? }`. A refusal of an object that exists carries that object, typed, so you do not read it again; `Missing` and `AlreadyExists` have none. `cause` is a closed union (`"Missing" | "InvalidState"` plus the action's `refuse` causes); `match` on it without a default. `emit<Action>` needs the `Allowed`, takes only a state the action moves to, and takes only properties the action `sets`.
 
 In a command handler of `apps/server/src/orchestration-v2/Orchestrator.vibe`, `allow(command, decision)` returns the `Allowed` or fails the command with the decider's message:
 
@@ -123,17 +123,17 @@ Every event the server stores is also checked against the lifecycles (`apps/serv
 3. **Add a command.** Give the action `command "the.type"`. `decide<Object>Command` picks it up. The call stops compiling when the server accepts a command type no action declares.
 4. **Change what an action sets.** Add the property to `sets` (and to the object, if the ontology did not name it yet). Until you do, the `emit<Name>` call that sets it does not compile.
 5. **Add a refusal.** Add one `refuse Cause when … says …` line. Every `match` on that action's `cause` stops compiling until it handles the new cause.
-6. **Add an object or a link.** Declare the object `backed by` its contract type with one `key`. Declare the link with `via` naming the property that holds the other object's key. An object from another file comes in with `use`.
-7. **Add a provider event.** Add its line to `translate ProviderEvent` and to the `sends` of each provider that sends it. Until then `providers.onto` does not compile.
+6. **Add an object or a link.** Declare the object `backed by` its contract type with its `key` (several `key` lines make a composite key; a link cannot point at one). Declare the link with `via` naming the property that holds the other object's key. An object from another file comes in with `use`.
+7. **Add a provider event.** Add its line to `translate ProviderEvent` (with `as`, `through` or `ignores`, so it says how it is stored) and to the `sends` of each provider that sends it. Until then `providers.onto` does not compile.
 8. **Add a column or an event to a read model.** Add the `column` line (and a migration), or the `on` line of the `projection`.
 9. **Add a control to a screen.** Add the action to the screen's `offers`. A user action no screen offers needs `omits Action "why"`.
-10. Finish with `onto check --all`, `onto fmt --check --all`, the package's own `typecheck` and `test` scripts (they run under `onto run`, so reports name the `.onto` line), and `cd packages/onto && pnpm test`.
+10. Finish with `onto check --all`, `onto fmt --check --all`, the package's own `typecheck` and `test` scripts (they run under `onto run`, so reports name the `.onto` line and column), and `cd packages/onto && pnpm test`.
 
 ## Across files
 
 - `use Name from "./x.onto"` in the source: another file's objects, for links.
-- `uses` in `onto.config.json` (per file: import alias to `.onto` path): another file's lifecycles and actions, for `translate … in Alias`.
-- `--with` and the `with` config key (the web's screens) are deprecated. Write no new use of them.
+- `uses` in `onto.config.json` (per file: import alias to `.onto` path): another file's objects, lifecycles and actions, for `translate … in Alias` and for `screen`. The source imports the lowered module under that alias. For one file: `onto check web.onto --uses T3=t3code.onto`.
+- There is no `--with`. It was removed.
 
 ## Modeling rules
 
@@ -155,3 +155,5 @@ Every event the server stores is also checked against the lifecycles (`apps/serv
 - Do not add a `default` arm to a `match` on a lifecycle state or a refusal cause: it hides the next missing case.
 - Do not weaken a compile error from `Onto.Property` or `Onto.Exact` with a cast. Fix the ontology or the contract so they agree.
 - Do not hand-write a `Schema.Struct`, a column list or an event switch that a `wire`, `storage` or `projection` already declares.
+- Do not write a scope beside an RPC method by hand. Declare `rpc` and `requires` on the action and read `rpcScopes`.
+- Do not write `--with` or a `with` key. Import the other ontology's lowered module under an alias and name it under `uses`.
