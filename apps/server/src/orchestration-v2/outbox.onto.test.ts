@@ -187,7 +187,11 @@ layer(Layer.fresh(EffectOutbox.layer.pipe(Layer.provideMerge(SqlitePersistence.l
   (it) => {
     it.effect.prop(
       "an enqueued entry is stored as the outbox storage declares",
-      { type: EffectType, thread: Thread, index: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 99 })) },
+      {
+        type: EffectType,
+        thread: Thread,
+        index: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 99 })),
+      },
       ({ type, thread, index }) =>
         Effect.gen(function* () {
           const sql = yield* SqlClient.SqlClient;

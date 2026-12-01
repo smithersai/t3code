@@ -55,7 +55,11 @@ layer(Layer.fresh(SqlitePersistence.layerMemory))((it) => {
           yield* Projections.upsertProjectedMessage(sql, message);
           message = { ...message, text: `${message.text}.`, streaming: !message.streaming };
         }
-        const stored = { ...message, text: message.text.slice(0, -1), streaming: !message.streaming };
+        const stored = {
+          ...message,
+          text: message.text.slice(0, -1),
+          streaming: !message.streaming,
+        };
         const rows = yield* sql<{
           readonly thread_id: string;
           readonly run_id: string | null;
