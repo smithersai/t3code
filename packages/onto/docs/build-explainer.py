@@ -75,11 +75,11 @@ def split_statements(line):
     return line.split("\n")
 
 
-def shorten(lines, keep, width=150):
+def shorten(lines, keep, width=150, what="declarations like these"):
     """The first `keep` lines, each cut at `width`, then one line that says how many follow."""
     out = [line if len(line) <= width else line[:width].rstrip() + " …" for line in lines[:keep]]
     if len(lines) > keep:
-        out.append(f"// … and {len(lines) - keep} more declarations like these")
+        out.append(f"// … and {len(lines) - keep} more {what}")
     return out
 
 
@@ -155,6 +155,11 @@ def diagram():
             text += v + " · "
         if text:
             lines.append(("verb", text.rstrip(" ·")))
+        # A box shows at most five lines of verbs; the rest are counted.
+        shown = [line for line in lines if line[0] == "verb"][:5]
+        if len([line for line in lines if line[0] == "verb"]) > 5:
+            named = sum(len(line[1].split(" · ")) for line in shown)
+            lines = [line for line in lines if line[0] != "verb"] + shown + [("verb", f"and {len(verbs) - named} more actions")]
         rows[obj["name"]] = lines
     heights = {name: 36 + len(lines) * ROW + (8 if lines else 0) for name, lines in rows.items()}
     row_height = {r: max(heights[n] for n, (_, rr) in GRID.items() if rr == r) for r in range(4)}
@@ -356,7 +361,7 @@ add(f"""<!doctype html>
 <p>Run <code>onto compile</code>. Each line becomes typed Vibe on the same line number. The object becomes a set of checks against the real type: if someone renames <code>resolvedAt</code> in the contract, the build fails on that line of the <code>.onto</code> file. Here are the first four of them.</p>
 {code(shorten(lowered(obj_start, len(obj_src)), 4, 130), f"t3code.onto.vibe, from line {obj_start + 1}")}
 <p>The action becomes a <b>decider</b>: a function that takes the request and the answer and returns either "allowed, here is what to change and emit" or "refused, here is why". Long lines are cut with <code>…</code> here; the file has them whole.</p>
-{code(shorten(act_low, 12, 140), f"t3code.onto.vibe, lines {act_start + 1} to {act_start + len(act_src)}")}
+{code(shorten(act_low, 12, 140, what="lines"), f"t3code.onto.vibe, lines {act_start + 1} to {act_start + len(act_src)}")}
 <p class="step">Step 3. The server uses it</p>
 <p>This is what the server did before, in <code>Orchestrator.vibe</code>: four hand-written checks, 36 lines.</p>
 {code(evidence("evidence/respond-before.vibe.txt"), "Orchestrator.vibe before (branch vibe-alpha)")}
@@ -367,7 +372,7 @@ add(f"""<!doctype html>
 
 <h2>Threads: 29 commands, one decider</h2>
 <p>A thread can be archived, settled, snoozed, pinned, reordered, renamed, linked to a pull request, shared with a guest, and more. That is 29 commands. Each used to be guarded by hand. This is part of what the server did before: a list of command names typed out, an <code>if</code> for each rule, then a second list that named the event for every command.</p>
-{code(shorten(evidence("evidence/thread-commands-before.vibe.txt"), 24), "Orchestrator.vibe before: 95 lines, the first 24 shown")}
+{code(shorten(evidence("evidence/thread-commands-before.vibe.txt"), 24, what="lines"), f"Orchestrator.vibe before: {len(evidence('evidence/thread-commands-before.vibe.txt'))} lines, the first 24 shown")}
 <p>Now each command is an action in the ontology. This is one of them. It says that pinning is for live threads, and what an archived thread is told.</p>
 {code(block(ONTO, "action PinThread ")[1], "t3code.onto", wrap=True)}
 <p>The compiler writes one decider for all of them, chosen by the command's type. The server calls it once, at line {thread_at + 1}.</p>
@@ -395,7 +400,7 @@ add(f"""<!doctype html>
 <p>So the run lifecycle below is not a guess. Every line is a move the server makes, with the action that makes it and the reason.</p>
 {code(run_life_src, f"t3code.onto, line {run_life_start + 1}", wrap=True)}
 {code(session_life_src, f"t3code.onto, line {session_life_start + 1}", wrap=True)}
-<p>The project's tests, unmodified, before and after:</p>
+<p>The project's tests, unmodified, before and after. The whole server suite was run, not a sample.</p>
 {code(evidence("evidence/tests.txt"), "packages/onto/docs/evidence/tests.txt", plain=True, wrap=True)}
 
 <h2>The seven forms of the language</h2>
@@ -488,9 +493,9 @@ add(f"""<!doctype html>
 
 <h2>What is not done</h2>
 <ul>
-<li><b>Most events are still built by hand.</b> {len(builders)} actions have an event function, and the server calls seven of them. The orchestrator has about forty more places that write a <code>run.updated</code> event themselves. They are checked at the event store, not built by the ontology.</li>
+<li><b>Most events are still built by hand.</b> {len(builders)} actions have an event function. The server calls six of them, and takes the event's name from the decision for the 24 thread commands. The orchestrator has about forty more places that write a <code>run.updated</code> event themselves. They are checked at the event store, not built by the ontology.</li>
 <li><b>Moves a provider reports are checked, not decided.</b> When a provider says a run finished, the server stores it. A move the lifecycle does not declare is logged, not refused. Refusing it would change what the server does today.</li>
-<li><b>Thirty-four commands go through a decider. Thirty-three are declared and not yet wired.</b> All 67 are in the ontology with who may send them and the states they are valid in. The ones not wired have guards that mix several objects (forks, delegated tasks, the queue).</li>
+<li><b>38 of the 67 commands go through a decider. 29 are declared and not yet wired.</b> All 67 are in the ontology with who may send them and the states they are valid in. The ones not wired have guards that mix several objects (forks, delegated tasks, the queue).</li>
 <li><b>An action builds one event.</b> When answering a request also updates a node and a turn item, the server still builds those two.</li>
 <li><b>The lowered file is committed.</b> Vibe cannot yet load a <code>.onto</code> file directly, so <code>t3code.onto.vibe</code> sits next to its source and you run <code>onto compile</code> after a change. VIP-83 in the vibelang repository proposes the fix. It is a proposal, not built.</li>
 <li><b>No editor support.</b> Errors show in the terminal, not as squiggles in the <code>.onto</code> file. VIP-83 covers this too.</li>

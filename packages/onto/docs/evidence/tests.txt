@@ -1,20 +1,40 @@
-$ cd apps/server && vp test run src/orchestration-v2/Orchestrator.control-reads.test.ts src/orchestration-v2/RuntimeRequestService.test.ts src/orchestration-v2/runtimeLayer.test.ts src/orchestration-v2/ThreadStop.test.ts src/orchestration-v2/ThreadMessageIntake.test.ts src/orchestration-v2/EffectWorker.test.ts src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts src/orchestration-v2/GuestShare.test.ts src/orchestration-v2/DelegatedCompletionDelivery.test.ts src/orchestration-v2/ThreadManagementService.test.ts
-
-# before (vibe-alpha 72b811f7 plus the characterization test 349dd745)
- Test Files  10 passed (10)
-      Tests  231 passed (231)
-
-# after (deciders from t3code.onto)
- Test Files  10 passed (10)
-      Tests  231 passed (231)
+# All commands are run in this repository, on branch vibe-ontology. VibeLang 0.0.15 built from vibelang 21ea9941.
 
 $ cd packages/onto && vp test run
- Test Files  2 passed (2)
-      Tests  18 passed (18)
+ Test Files  3 passed (3)
+      Tests  26 passed (26)
 
-# final state of the branch: the same ten files plus src/ontology/t3code.onto.test.ts
- Test Files  11 passed (11)
-      Tests  234 passed (234)
+# The eleven server test files of the first version (the ones that touch the rewired commands)
+$ cd apps/server && vp test run <the eleven files>
+# before any ontology (vibe-alpha plus the characterization test): 10 files, 231 tests passed
+# first version of the ontology:                                    11 files, 234 tests passed
+# now, with three more files that cover thread settling and the projection store:
+ Test Files  14 passed (14)
+      Tests  364 passed (364)
+
+# The whole server suite, 430 test files
+$ cd apps/server && vp test run
+ Test Files  6 failed | 424 passed (430)
+      Tests  6 failed | 5130 passed | 24 skipped (5160)
+   Duration  1774.65s
+
+# One of the six was a wrong expectation in a test added on this branch. It is fixed.
+# The other five fail the same way on the untouched base branch (vibe-alpha) in this container:
+$ jj new vibe-alpha@origin && cd apps/server && vp test run src/cli/theme.test.ts src/project/ProjectService.test.ts \
+    src/provider/CodexManagedRuntime.test.ts src/storageCleanup.test.ts src/preview/ServerBrowserPage.test.ts
+ Test Files  5 failed (5)
+      Tests  5 failed | 142 passed | 19 skipped (166)
+# They are about file permissions, a missing browser and git worktrees. None touches the ontology.
+
+# Undeclared state changes seen by the event store audit during that whole-suite run:
+#   Run, ProviderSession, Checkpoint, Thread: none
+#   RuntimeRequest: resolved -> pending (2). Subagent: completed -> running (4), running -> pending (3), cancelled -> running (1)
+# All four are now declared in t3code.onto.
 
 $ cd apps/server && vibelang --noEmit
-exit code 0
+# 35 errors (30 EK3889 "JSON without a schema", 5 EK38122), every one in a file this branch does not touch.
+# No error in the ontology, the orchestrator, the event store or the recovery service.
+
+$ pnpm exec vp lint apps/server/src/ontology packages/onto     # no findings
+$ eslint --config .vibelang/eslint.config.mjs <the touched .vibe files>   # no findings
+$ vibelang-format --check <the touched .vibe files>            # formatted
