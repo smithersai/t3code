@@ -1,12 +1,12 @@
-import { textDirection } from "~/textDirection";
+import { textDirection } from "~/textDirection"
 
 type HastNode = {
-  type?: string;
-  tagName?: string;
-  value?: string;
-  properties?: Record<string, unknown>;
-  children?: HastNode[];
-};
+  type?: string
+  tagName?: string
+  value?: string
+  properties?: Record<string, unknown>
+  children?: HastNode[]
+}
 
 // Raw HTML such as `<li>a</li><li>b</li>` has no whitespace between its
 // blocks, so they add their own to keep the words apart.
@@ -31,22 +31,22 @@ const BLOCK_TAGS = new Set([
   "th",
   "tr",
   "ul",
-]);
+])
 
 function proseText(node: HastNode): string {
-  if (node.type === "text") return node.value ?? "";
-  if (node.tagName === "code") return " ";
-  const text = (node.children ?? []).map(proseText).join("");
-  return node.tagName && BLOCK_TAGS.has(node.tagName) ? ` ${text} ` : text;
+  if (node.type === "text") return node.value ?? ""
+  if (node.tagName === "code") return " "
+  const text = (node.children ?? []).map(proseText).join("")
+  return node.tagName && BLOCK_TAGS.has(node.tagName) ? ` ${text} ` : text
 }
 
 function isolateInlineCode(node: HastNode): void {
-  if (node.tagName === "pre") return;
+  if (node.tagName === "pre") return
   if (node.tagName === "code") {
-    node.properties = { ...node.properties, dir: "ltr" };
-    return;
+    node.properties = { ...node.properties, dir: "ltr" }
+    return
   }
-  node.children?.forEach(isolateInlineCode);
+  node.children?.forEach(isolateInlineCode)
 }
 
 /**
@@ -55,14 +55,13 @@ function isolateInlineCode(node: HastNode): void {
  * quote follow it, keeping markers and rules on one side. Inline code is left
  * out of the count and isolated left to right, so its punctuation stays put.
  */
-/** @throws {never} */
 export function rehypeTextDirection() {
   return (tree: HastNode) => {
     for (const block of tree.children ?? []) {
-      if (block.type !== "element" || block.tagName === "pre") continue;
-      const dir = textDirection(proseText(block));
-      if (dir) block.properties = { ...block.properties, dir };
+      if (block.type !== "element" || block.tagName === "pre") continue
+      const dir = textDirection(proseText(block))
+      if (dir) block.properties = { ...block.properties, dir }
     }
-    isolateInlineCode(tree);
-  };
+    isolateInlineCode(tree)
+  }
 }
