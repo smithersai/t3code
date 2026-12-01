@@ -13,6 +13,10 @@ import * as SqlitePersistence from "../persistence/Sqlite.vibe";
 import * as EffectOutbox from "./EffectOutbox.vibe";
 import * as Outbox from "./outbox.onto.vibe";
 
+const encodeRequestJson = Schema.encodeEffect(
+  Schema.fromJsonString(EffectOutbox.OrchestrationEffectRequestV2),
+);
+
 it.effect("outbox.onto.vibe is exactly what outbox.onto lowers to", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
@@ -216,9 +220,7 @@ layer(Layer.fresh(EffectOutbox.layer.pipe(Layer.provideMerge(SqlitePersistence.l
           assert.deepStrictEqual(rows, [
             {
               effect_type: request.type,
-              payload_json: yield* Schema.encodeEffect(
-                Schema.fromJsonString(EffectOutbox.OrchestrationEffectRequestV2),
-              )(request),
+              payload_json: yield* encodeRequestJson(request),
               status: "pending",
               attempt_count: 0,
               lease_owner: null,
