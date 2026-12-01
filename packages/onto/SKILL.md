@@ -77,6 +77,27 @@ event RunUpdated "run.updated" in OrchestrationV2DomainEvent carries Run   // on
 
 Rules of the syntax: a declaration starts at the start of a line; one statement per line; the body ends at a line that is only `}` (`derive` and `event` are one line); `it` is the object and `input` is the action's input inside expressions; types and expressions are Vibe.
 
+Three contract forms declare what crosses the wire (`docs/language.md`, "Contract forms"). They are the source of the schema, not a check against one:
+
+```onto
+wire Checkpoint {
+  id: CheckpointId                   // a schema in scope
+  runId: RunId | null                // Schema.NullOr
+  status: "ready" | "missing"        // Schema.Literals
+  note?: string :: maxLength 200     // optional, with schema detail after `::`
+}
+
+message CheckpointCaptured in DomainEvent over EventBase {
+  type "checkpoint.captured"         // the wire `type` values this member covers
+  carries Checkpoint                 // its `payload`; or declare fields instead
+}
+
+api Orchestration over websocket {
+  to owner, guest
+  stream "orchestration.subscribe" of DomainEvent
+}
+```
+
 ## What you get to call
 
 - `Ontology.Run`: the object's type. `Ontology.RunStatus`: the union of its states. `Ontology.RunStatusStates`: the same as a tuple.
