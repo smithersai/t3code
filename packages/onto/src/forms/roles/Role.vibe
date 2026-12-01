@@ -33,10 +33,16 @@ const NAME = /^[a-z][\w$]*$/
 export function parseRole(block: Block, diagnostics: Array<Diagnostic>): Role {
   const says = block.header.match(/^"([^"\\]*)"$/)
   if (says === null) {
-    diagnostics.push({ line: block.line, message: `Write \`role ${block.name} "who this is, in one sentence"\` on one line.` })
+    diagnostics.push({
+      line: block.line,
+      message: `Write \`role ${block.name} "who this is, in one sentence"\` on one line.`,
+    })
   }
   if (!NAME.test(block.name)) {
-    diagnostics.push({ line: block.line, message: `role ${block.name} must start with a lowercase letter, like the built-in actors ${ACTORS.join(", ")}.` })
+    diagnostics.push({
+      line: block.line,
+      message: `role ${block.name} must start with a lowercase letter, like the built-in actors ${ACTORS.join(", ")}.`,
+    })
   }
   return { name: block.name, line: block.line, says: says?.[1] ?? "" }
 }
@@ -45,9 +51,17 @@ export function parseRole(block: Block, diagnostics: Array<Diagnostic>): Role {
 export function checkRoles(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
   for (const role of ontology.roles ?? []) {
     if (ACTORS.some((actor) => actor === role.name)) {
-      diagnostics.push({ line: role.line, message: `role ${role.name} is a built-in actor. Built-in actors: ${ACTORS.join(", ")}; give the role its own name.` })
+      diagnostics.push({
+        line: role.line,
+        message: `role ${role.name} is a built-in actor. Built-in actors: ${
+          ACTORS.join(", ")
+        }; give the role its own name.`,
+      })
     } else if (!ontology.actions.some((action) => action.actors.includes(role.name))) {
-      diagnostics.push({ line: role.line, message: `role ${role.name} runs no action. Add \`by ${role.name}\` to the actions it may run, or remove it.` })
+      diagnostics.push({
+        line: role.line,
+        message: `role ${role.name} runs no action. Add \`by ${role.name}\` to the actions it may run, or remove it.`,
+      })
     }
   }
 }
@@ -59,7 +73,9 @@ function may(role: Role, actions: ReadonlyArray<ActionType>): ReadonlyArray<stri
 /** One exported constant per role, on the role's line. */
 export function emitRole(role: Role, ontology: Ontology): string {
   const actions = may(role, ontology.actions).map(quote).join(", ")
-  return `export const ${role.name}Role = { name: ${quote(role.name)}, says: ${quote(role.says)}, may: [${actions}] } as const`
+  return `export const ${role.name}Role = { name: ${quote(role.name)}, says: ${
+    quote(role.says)
+  }, may: [${actions}] } as const`
 }
 
 /** The roles, for the description. Absent when the ontology declares none, so existing descriptions do not change. */

@@ -33,7 +33,8 @@ action Submit on Share {
 }
 `
 
-const check = (source: string) => analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+const check = (source: string) =>
+  analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
 
 it.effect("lowers a role on its own line to the actions it may run", effect () => {
   const result = try lower(SOURCE, { runtime: "../../runtime/Onto.vibe" })
@@ -52,8 +53,13 @@ it.effect("describes roles and answers what a role may do", effect () => {
     assert.deepStrictEqual(description.roles, [
       { name: "guest", says: "someone the owner invited through a share link", may: ["Redeem", "Submit"] },
     ])
-    assert.deepStrictEqual(Onto.validActions(description, "Share", "invited", "guest").map((action) => action.name), ["Redeem"])
-    assert.deepStrictEqual(Onto.validActions(description, "Share", "joined", "guest").map((action) => action.name), ["Redeem", "Submit"])
+    assert.deepStrictEqual(Onto.validActions(description, "Share", "invited", "guest").map((action) => action.name), [
+      "Redeem",
+    ])
+    assert.deepStrictEqual(Onto.validActions(description, "Share", "joined", "guest").map((action) => action.name), [
+      "Redeem",
+      "Submit",
+    ])
     assert.deepStrictEqual(Onto.validActions(description, "Share", "invited", "user").map((action) => action.name), [])
   })
 })
