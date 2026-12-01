@@ -11,6 +11,7 @@ type Request = OrchestrationV2RuntimeRequest
 
 /** A request no answer has reached. Resolving takes this type, so it cannot run on a settled request. */
 export type PendingRequest = Request & { readonly status: "pending" }
+export type SettledStatus = Exclude<Request["status"], "pending">
 export type ResolvedRequest = Request & {
   readonly status: "resolved"
   readonly resolvedAt: DateTime.Utc
@@ -23,7 +24,7 @@ export interface Answer {
 
 export data Refusal {
   Missing
-  Settled { status: Request["status"] }
+  Settled { status: SettledStatus }
   NotResumable { reason: string }
   FeedbackNotAllowed
 }
@@ -42,21 +43,22 @@ export function isPending(request: Request): request is PendingRequest {
 
 export function route(request: Request | undefined, answer: Answer): Route {
   if (request === undefined) return Route.Refused({ refusal: Refusal.Missing() })
-  if (!isPending(request)) {
+  if (request.status !== "pending") {
     return Route.Refused({ refusal: Refusal.Settled({ status: request.status }) })
   }
-  return match (request.responseCapability) {
+  const pending: PendingRequest = { ...request, status: request.status }
+  return match (pending.responseCapability) {
     when { type: "not_resumable", let reason }: Route.Refused({ refusal: Refusal.NotResumable({ reason }) });
     when { type: "message" }: answer.feedback !== undefined
       ? Route.Refused({ refusal: Refusal.FeedbackNotAllowed() })
-      : Route.Message({ request });
+      : Route.Message({ request: pending });
     when { type: "live" } and let live: answer.feedback !== undefined
         && (!live.supportsFeedback
-          || request.kind === "user_input"
+          || pending.kind === "user_input"
           || answer.decision !== "decline"
-          || !answer.feedback?.trim())
+          || !answer.feedback.trim())
       ? Route.Refused({ refusal: Refusal.FeedbackNotAllowed() })
-      : Route.Provider({ request, providerSessionId: live.providerSessionId });
+      : Route.Provider({ request: pending, providerSessionId: live.providerSessionId });
   }
 }
 
@@ -92,6 +94,26 @@ export function resolve(
     ...(answer.decision === undefined ? {} : { decision: answer.decision }),
     ...(answer.feedback === undefined ? {} : { feedback: answer.feedback }),
     ...(answer.answers === undefined ? {} : { answers: answer.answers }),
+  }
+}
+
+export type DismissRefusal = "already-answered" | "requires-answer"
+
+/** Only a pending message-backed user-input question can be dismissed without answering the provider. */
+export function dismissRefusal(request: Request | undefined): DismissRefusal | undefined {
+  if (request === undefined || !isPending(request)) return "already-answered"
+  if (request.kind !== "user_input") return "requires-answer"
+  return match (request.responseCapability) {
+    when { type: "message" }: undefined;
+    when { type: "live" }: "requires-answer";
+    when { type: "not_resumable" }: "requires-answer";
+  }
+}
+
+export function dismissRefusalCause(refusal: DismissRefusal): string {
+  return match (refusal) {
+    when "already-answered": "This question has already been answered.";
+    when "requires-answer": "This question needs an answer. Answer it or stop the turn.";
   }
 }
 

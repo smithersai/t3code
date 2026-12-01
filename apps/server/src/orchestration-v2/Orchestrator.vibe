@@ -8588,7 +8588,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         yield* dispatchMessage(answer, events, effects)
         return yield* recordSubagentFollowup(answer, events).pipe(mapDispatchError(answer))
       }
-      if (providerSessionId === null) return
       yield* Ref.update(effects, (existing) => [
         ...existing,
         {
@@ -8597,7 +8596,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           threadId: command.threadId,
           request: {
             type: "runtime-request.respond",
-            providerSessionId,
+            providerSessionId: route.providerSessionId,
             requestId: command.requestId,
             ...(command.decision === undefined ? {} : { decision: command.decision }),
             ...(command.feedback === undefined ? {} : { feedback: command.feedback }),
@@ -8678,18 +8677,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         .pipe(
           Effect.mapError(() => new OrchestratorProjectionError({ threadId: command.threadId })),
         )
-      if (request === undefined || !RuntimeRequestLifecycle.isPending(request)) {
+      const refusal = RuntimeRequestLifecycle.dismissRefusal(request)
+      if (refusal !== undefined) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: "This question has already been answered.",
-        })
-      }
-      if (request.kind !== "user_input" || request.responseCapability.type !== "message") {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: "This question needs an answer. Answer it or stop the turn.",
+          cause: RuntimeRequestLifecycle.dismissRefusalCause(refusal),
         })
       }
       yield* dispatchRuntimeRequestRespond(

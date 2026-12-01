@@ -333,10 +333,28 @@ it.effect("answers a runtime request once and rejects every other response with 
         command: "dismiss",
         cause: answered,
       },
+      {
+        id: "dismiss-expired",
+        request: { kind: "user_input", responseCapability: message, status: "expired" },
+        command: "dismiss",
+        cause: answered,
+      },
+      {
+        id: "dismiss-cancelled",
+        request: { kind: "user_input", responseCapability: message, status: "cancelled" },
+        command: "dismiss",
+        cause: answered,
+      },
       { id: "dismiss-approval", command: "dismiss", cause: unanswerable },
       {
         id: "dismiss-live-question",
         request: { kind: "user_input" },
+        command: "dismiss",
+        cause: unanswerable,
+      },
+      {
+        id: "dismiss-not-resumable-question",
+        request: { kind: "user_input", responseCapability: interrupted },
         command: "dismiss",
         cause: unanswerable,
       },
