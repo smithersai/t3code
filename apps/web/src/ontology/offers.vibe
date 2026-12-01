@@ -112,16 +112,20 @@ export type ThreadAction =
 /** Per action, whether a control on `thread` is enabled and the ontology's sentence when it is not. */
 export type ThreadOffers = { readonly [Action in ThreadAction]: Offer }
 
-/** What the screens that show a thread offer on it, each answer from the decider of the screen that offers it. */
-export function threadOffers(thread: Thread): ThreadOffers {
+/**
+ * What the screens that show a thread offer on it, each answer from the decider of the screen
+ * that offers it. The screens' partial deciders read only the properties their rules read, so
+ * the server's thread shell is asked as it is.
+ */
+export function threadOffers(thread: OrchestrationV2ThreadShell | Thread): ThreadOffers {
   const input = { threadId: thread.id }
-  const sidebar = Web.Sidebar.decide
-  const guestShare = Web.GuestShare.decide
-  const composer = Web.Composer.decide
-  const pullRequest = Web.ThreadPullRequest.decide
+  const sidebar = Web.Sidebar.partial
+  const guestShare = Web.GuestShare.partial
+  const composer = Web.Composer.partial
+  const pullRequest = Web.ThreadPullRequest.partial
   return {
     ArchiveThread: offer(sidebar.ArchiveThread(thread, input)),
-    UnarchiveThread: offer(Web.ArchivedThreads.decide.UnarchiveThread(thread, input)),
+    UnarchiveThread: offer(Web.ArchivedThreads.partial.UnarchiveThread(thread, input)),
     DeleteThread: offer(sidebar.DeleteThread(thread, {})),
     SettleThread: offer(sidebar.SettleThread(thread, input)),
     UnsettleThread: offer(sidebar.UnsettleThread(thread, input)),
@@ -139,12 +143,12 @@ export function threadOffers(thread: Thread): ThreadOffers {
     SetThreadRuntimeMode: offer(composer.SetThreadRuntimeMode(thread, input)),
     SetThreadInteractionMode: offer(composer.SetThreadInteractionMode(thread, input)),
     SetThreadModelSelection: offer(composer.SetThreadModelSelection(thread, input)),
-    ResumeQueue: offer(Web.QueuedRuns.decide.ResumeQueue(thread, input)),
+    ResumeQueue: offer(Web.QueuedRuns.partial.ResumeQueue(thread, input)),
     LinkThreadPullRequest: offer(pullRequest.LinkThreadPullRequest(thread, input)),
     UnlinkThreadPullRequest: offer(pullRequest.UnlinkThreadPullRequest(thread, input)),
     WatchThreadPullRequest: offer(pullRequest.WatchThreadPullRequest(thread, input)),
-    ForkThread: offer(Web.Timeline.decide.ForkThread(thread, {})),
-    MergeBackThread: offer(Web.ThreadRelationships.decide.MergeBackThread(thread, {})),
+    ForkThread: offer(Web.Timeline.partial.ForkThread(thread, {})),
+    MergeBackThread: offer(Web.ThreadRelationships.partial.MergeBackThread(thread, {})),
   }
 }
 
@@ -164,7 +168,7 @@ export function threadOf(shell: OrchestrationV2ThreadShell): Thread {
 export function heldThreadOffers(
   shell: { readonly source?: OrchestrationV2ThreadShell | undefined } | null,
 ): ThreadOffers | undefined {
-  return shell?.source === undefined ? undefined : threadOffers(threadOf(shell.source))
+  return shell?.source === undefined ? undefined : threadOffers(shell.source)
 }
 
 /**
