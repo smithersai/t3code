@@ -18,7 +18,7 @@ import * as Stream from "effect/Stream";
 import { HttpClient, HttpClientResponse } from "effect/http";
 
 import * as AntigravityInstallation from "./AntigravityInstallation.vibe";
-import { type AntigravityReleaseAsset } from "./antigravityRelease.ts";
+import { type AntigravityReleaseAsset } from "./antigravityRelease.vibe";
 import * as Layer from "effect/Layer";
 
 const serverContents = "antigravity runtime\n";

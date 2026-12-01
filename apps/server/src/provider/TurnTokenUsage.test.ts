@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vite-plus/test";
-import { normalizeClaudeTurnTokenUsage } from "./ClaudeTurnTokenUsage.ts";
+import { normalizeClaudeTurnTokenUsage } from "./ClaudeTurnTokenUsage.vibe";
 import {
   accumulateCodexTurnTokenUsage,
   completeCodexTurnTokenUsage,
   getCodexTurnAccumulator,
   makeCodexTurnTokenUsageState,
-} from "./CodexTurnTokenUsage.ts";
+} from "./CodexTurnTokenUsage.vibe";
 
 const breakdown = (input: number, cached: number, output: number) => ({
   totalTokens: input + output,
