@@ -79,6 +79,46 @@ export function pendingRequestOffers(
   }
 }
 
+/** The actions on a thread that the thread menu and the archived-threads list offer. */
+export type ThreadAction =
+  | "ArchiveThread"
+  | "UnarchiveThread"
+  | "DeleteThread"
+  | "SettleThread"
+  | "UnsettleThread"
+  | "SnoozeThread"
+  | "UnsnoozeThread"
+  | "SetThreadAutoSettle"
+  | "PinThread"
+  | "UnpinThread"
+  | "UpdateThreadMetadata"
+  | "MarkThreadUnread"
+  | "OpenGuestShare"
+
+/** Per action, whether a control on `thread` is enabled and the ontology's sentence when it is not. */
+export type ThreadOffers = { readonly [Action in ThreadAction]: Offer }
+
+/** What the screens that show a thread offer on it, each answer from the decider of the screen that offers it. */
+export function threadOffers(thread: Thread): ThreadOffers {
+  const input = { threadId: thread.id }
+  const sidebar = Web.Sidebar.decide
+  return {
+    ArchiveThread: offer(sidebar.ArchiveThread(thread, input)),
+    UnarchiveThread: offer(Web.ArchivedThreads.decide.UnarchiveThread(thread, input)),
+    DeleteThread: offer(sidebar.DeleteThread(thread, {})),
+    SettleThread: offer(sidebar.SettleThread(thread, input)),
+    UnsettleThread: offer(sidebar.UnsettleThread(thread, input)),
+    SnoozeThread: offer(sidebar.SnoozeThread(thread, input)),
+    UnsnoozeThread: offer(sidebar.UnsnoozeThread(thread, input)),
+    SetThreadAutoSettle: offer(sidebar.SetThreadAutoSettle(thread, input)),
+    PinThread: offer(sidebar.PinThread(thread, input)),
+    UnpinThread: offer(sidebar.UnpinThread(thread, input)),
+    UpdateThreadMetadata: offer(sidebar.UpdateThreadMetadata(thread, input)),
+    MarkThreadUnread: offer(sidebar.MarkThreadUnread(thread, input)),
+    OpenGuestShare: offer(Web.GuestShare.decide.OpenGuestShare(thread, input)),
+  }
+}
+
 /**
  * The ontology's Thread for the shell the thread list holds. The shell carries
  * every property the deciders read; a server from before visited tracking
@@ -86,4 +126,14 @@ export function pendingRequestOffers(
  */
 export function threadOf(shell: OrchestrationV2ThreadShell): Thread {
   return { ...shell, lastVisitedAt: shell.lastVisitedAt ?? null }
+}
+
+/**
+ * `threadOffers` for a thread the thread list holds, or `undefined` when the list holds
+ * no server shell for it (then the server decides).
+ */
+export function heldThreadOffers(
+  shell: { readonly source?: OrchestrationV2ThreadShell | undefined } | null,
+): ThreadOffers | undefined {
+  return shell?.source === undefined ? undefined : threadOffers(threadOf(shell.source))
 }
