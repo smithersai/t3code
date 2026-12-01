@@ -33,7 +33,12 @@ function targets(ontology: Ontology, action: string, state: string): ReadonlyArr
 }
 
 /** Every action `actor` may run on `object` while it is in `state`. */
-export function availableActions(ontology: Ontology, object: string, state: string, actor: Actor = "user"): ReadonlyArray<AvailableAction> {
+export function availableActions(
+  ontology: Ontology,
+  object: string,
+  state: string,
+  actor: Actor = "user",
+): ReadonlyArray<AvailableAction> {
   return Onto.validActions(ontology, object, state, actor).map((action) => ({
     action: action.name,
     command: action.command,
@@ -44,8 +49,15 @@ export function availableActions(ontology: Ontology, object: string, state: stri
 }
 
 /** The wire commands `actor` may send for `object` while it is in `state`. */
-export function availableCommands(ontology: Ontology, object: string, state: string, actor: Actor = "user"): ReadonlyArray<string> {
-  return availableActions(ontology, object, state, actor).flatMap((action) => action.command === null ? [] : [action.command])
+export function availableCommands(
+  ontology: Ontology,
+  object: string,
+  state: string,
+  actor: Actor = "user",
+): ReadonlyArray<string> {
+  return availableActions(ontology, object, state, actor).flatMap((action) =>
+    action.command === null ? [] : [action.command]
+  )
 }
 
 export interface Availability {
@@ -66,7 +78,12 @@ export function isAvailable(ontology: Ontology, action: string, state: string, a
 }
 
 /** Whether the wire command `command` may be sent for an object in `state`. A command no action declares is not available. */
-export function isCommandAvailable(ontology: Ontology, command: string, state: string, actor: Actor = "user"): Availability {
+export function isCommandAvailable(
+  ontology: Ontology,
+  command: string,
+  state: string,
+  actor: Actor = "user",
+): Availability {
   const declared = ontology.actions.filter((candidate) => candidate.command === command)
   if (declared.length === 0) return { available: false, reason: `No action declares the command ${command}.` }
   const answers = declared.map((action) => isAvailable(ontology, action.name, state, actor))
