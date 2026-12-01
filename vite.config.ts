@@ -155,6 +155,8 @@ export default defineConfig({
   },
   staged: {
     "*": "vp fmt --no-error-on-unmatched-pattern",
+    // Declaration forms are onto's to format; the Vibe lines of a .onto file are left alone.
+    "*.onto": "node packages/onto/bin/onto.mjs fmt",
   },
   fmt: {
     ignorePatterns: [
