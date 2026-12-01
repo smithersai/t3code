@@ -41,8 +41,11 @@ describe("exposure.onto", () => {
         tailscaleServePort: 443,
       };
       const refused =
-        Exposure.decideSetExposureMode(state, { mode: requested, lanEndpointUrl, hasTailscaleAddress })._tag ===
-        "Refused";
+        Exposure.decideSetExposureMode(state, {
+          mode: requested,
+          lanEndpointUrl,
+          hasTailscaleAddress,
+        })._tag === "Refused";
       assert.strictEqual(
         refused,
         requested === "network-accessible" && lanEndpointUrl === null && !hasTailscaleAddress,

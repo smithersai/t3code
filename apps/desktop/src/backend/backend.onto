@@ -1,8 +1,6 @@
-// The ontology of one desktop backend instance: the server process the desktop
-// keeps running for a local environment. Written in onto (packages/onto); the
-// lowered module is backend.onto.vibe. DesktopBackendManager.vibe holds the
-// state and does the work (spawning, waiting, killing); it asks these deciders
-// whether to restart, start again or stop, instead of comparing flags by hand.
+// One desktop backend instance: the server process the desktop keeps running.
+// DesktopBackendManager.vibe does the work and asks these deciders whether to
+// restart, start again or stop.
 import type { BackendManagerState } from "./DesktopBackendManager.vibe"
 
 // One per backend instance: each instance's manager holds its own state.
