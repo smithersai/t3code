@@ -1,0 +1,127 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "onto",
+  "scopeName": "source.onto",
+  "fileTypes": ["onto"],
+  "patterns": [{ "include": "#derive" }, { "include": "#form" }, { "include": "source.vibe" }],
+  "repository": {
+    "derive": {
+      "name": "meta.derive.onto",
+      "begin": "^(?:(export)[ \\t]+)?(derive)[ \\t]+([A-Za-z_$][\\w$]*)[ \\t]+(on)[ \\t]+([A-Za-z_$][\\w$]*)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.export.onto" },
+        "2": { "name": "storage.type.derive.onto" },
+        "3": { "name": "entity.name.function.onto" },
+        "4": { "name": "keyword.other.onto" },
+        "5": { "name": "entity.name.type.onto" }
+      },
+      "end": "$",
+      "patterns": [{ "include": "source.vibe" }]
+    },
+    "form": {
+      "name": "meta.form.onto",
+      "begin": "^(?:(export)[ \\t]+)?(object|shape|link|lifecycle|action)[ \\t]+([A-Za-z_$][\\w$]*)\\b(?=.*\\{[ \\t]*(?://.*)?$)",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.export.onto" },
+        "2": { "name": "storage.type.$2.onto" },
+        "3": { "name": "entity.name.type.onto" }
+      },
+      "end": "^[ \\t]*(\\})",
+      "endCaptures": { "1": { "name": "punctuation.definition.block.end.onto" } },
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#header" },
+        { "include": "#transition" },
+        { "include": "#refusal" },
+        { "include": "#message" },
+        { "include": "#statement" },
+        { "include": "#field" },
+        { "include": "#string" },
+        { "name": "keyword.control.onto", "match": "\\b(?:when|says)\\b" }
+      ]
+    },
+    "comment": { "name": "comment.line.double-slash.onto", "match": "(?<=^|[ \\t])//.*$" },
+    "string": {
+      "patterns": [
+        { "name": "string.quoted.double.onto", "begin": "\"", "end": "\"|$", "patterns": [{ "name": "constant.character.escape.onto", "match": "\\\\." }] },
+        { "name": "string.quoted.single.onto", "begin": "'", "end": "'|$", "patterns": [{ "name": "constant.character.escape.onto", "match": "\\\\." }] },
+        {
+          "name": "string.template.onto",
+          "begin": "`",
+          "end": "`|$",
+          "patterns": [
+            { "name": "constant.character.escape.onto", "match": "\\\\." },
+            { "name": "meta.template.expression.onto", "begin": "\\$\\{", "end": "\\}", "patterns": [{ "include": "source.vibe" }] }
+          ]
+        }
+      ]
+    },
+    "header": {
+      "begin": "(?<=[\\w$])[ \\t]+(?=(?:backed[ \\t]+by|is|of|on)\\b)",
+      "end": "(\\{)[ \\t]*(?=//|$)",
+      "endCaptures": { "1": { "name": "punctuation.definition.block.begin.onto" } },
+      "patterns": [
+        { "name": "keyword.other.onto", "match": "\\b(?:backed[ \\t]+by|is|of|on)\\b" },
+        { "name": "entity.name.type.onto", "match": "[A-Za-z_$][\\w$]*" },
+        { "name": "punctuation.separator.onto", "match": "[,.]" }
+      ]
+    },
+    "transition": {
+      "match": "^[ \\t]*(?:(new)|([A-Za-z_$][\\w$]*))[ \\t]*(->)[ \\t]*([A-Za-z_$][\\w$]*)[ \\t]+(by)[ \\t]+([A-Za-z_$][\\w$]*)",
+      "captures": {
+        "1": { "name": "constant.language.onto" },
+        "2": { "name": "constant.other.state.onto" },
+        "3": { "name": "keyword.operator.arrow.onto" },
+        "4": { "name": "constant.other.state.onto" },
+        "5": { "name": "keyword.other.onto" },
+        "6": { "name": "entity.name.function.onto" }
+      }
+    },
+    "refusal": {
+      "begin": "^[ \\t]*(refuse)[ \\t]+([A-Za-z_$][\\w$]*)[ \\t]+(when)\\b",
+      "beginCaptures": {
+        "1": { "name": "keyword.control.onto" },
+        "2": { "name": "entity.name.tag.onto" },
+        "3": { "name": "keyword.control.onto" }
+      },
+      "end": "$",
+      "patterns": [{ "name": "keyword.control.onto", "match": "\\bsays\\b" }, { "include": "#comment" }, { "include": "source.vibe" }]
+    },
+    "message": {
+      "begin": "^[ \\t]*(missing|invalid)[ \\t]+(says)\\b",
+      "beginCaptures": { "1": { "name": "keyword.control.onto" }, "2": { "name": "keyword.control.onto" } },
+      "end": "$",
+      "patterns": [{ "include": "#comment" }, { "include": "#string" }]
+    },
+    "statement": {
+      "begin": "^[ \\t]*(from|to|via|forward|reverse|states|initial|terminal|stay|by|command|sets|emits)\\b(?![ \\t]*\\??:)",
+      "beginCaptures": { "1": { "name": "keyword.control.onto" } },
+      "end": "$",
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#string" },
+        { "name": "keyword.other.onto", "match": "\\b(?:many|one|by)\\b" },
+        { "name": "variable.other.onto", "match": "[A-Za-z_$][\\w$]*" },
+        { "name": "punctuation.separator.onto", "match": "," }
+      ]
+    },
+    "field": {
+      "begin": "^[ \\t]*(?:(key|input)[ \\t]+)?([A-Za-z_$][\\w$]*)[ \\t]*(\\?)?(:)",
+      "beginCaptures": {
+        "1": { "name": "storage.modifier.onto" },
+        "2": { "name": "variable.other.property.onto" },
+        "3": { "name": "keyword.operator.optional.onto" },
+        "4": { "name": "punctuation.separator.annotation.onto" }
+      },
+      "end": "$",
+      "patterns": [
+        { "include": "#comment" },
+        { "include": "#string" },
+        { "name": "keyword.operator.type.onto", "match": "[|&]" },
+        { "name": "constant.language.onto", "match": "\\b(?:null|undefined|true|false)\\b" },
+        { "name": "support.type.primitive.onto", "match": "\\b(?:string|number|boolean|bigint|unknown|never)\\b" },
+        { "name": "entity.name.type.onto", "match": "[A-Za-z_$][\\w$.]*" }
+      ]
+    }
+  }
+}
