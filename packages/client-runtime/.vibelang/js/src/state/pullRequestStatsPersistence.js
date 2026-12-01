@@ -8,8 +8,9 @@ import * as Effect_1 from "effect/Effect";
 import * as runtime from "vibelang-runtime/internal";
 import { PullRequestDiffStat, PullRequestListStatsInput, } from "@t3tools/contracts";
 import { persistQuery } from "./queryPersistence.js";
+import { jsonStringify } from "./pullRequestStatsPersistence.vibe.throwing.js";
 const requestKey = Schema.fromJsonString(Schema.Tuple([Schema.String, PullRequestListStatsInput]));
-const statKey = (ref) => JSON.stringify(["pull-request-stat", ref.projectId, ref.host ?? "", ref.repository, ref.number]);
+const statKey = (ref) => jsonStringify(["pull-request-stat", ref.projectId, ref.host ?? "", ref.repository, ref.number]);
 export function persistPullRequestStats() {
     const row = persistQuery(PullRequestDiffStat);
     return {

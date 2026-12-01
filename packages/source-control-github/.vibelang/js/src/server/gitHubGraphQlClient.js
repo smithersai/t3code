@@ -15,6 +15,7 @@ import { HttpClient } from "effect/http";
 import { GraphQLMiddleware, GraphQLProtocol } from "effect/graphql";
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit";
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.js";
+import { contextGetUnsafe, jsonStringify } from "./gitHubGraphQlClient.vibe.throwing.js";
 import { GitHubGraphQlTarget, capResponse as capResponse$platform } from "./gitHubGraphQlClient.vibe.platform.js";
 export { GitHubGraphQlTarget } from "./gitHubGraphQlClient.vibe.platform.js";
 const capResponse = capResponse$platform;
@@ -103,14 +104,14 @@ const refused = (error, context) => {
 };
 // Endpoint URLs isolate hosts. Disable client tracing to protect SHAs and branches in url.full.
 const layerProtocol = GraphQLProtocol.layerHttp({
-    url: ({ context }) => GitHubRequestPolicy.gitHubApiUrls(Context.getUnsafe(context, GitHubGraphQlTarget).host).graphql,
+    url: ({ context }) => GitHubRequestPolicy.gitHubApiUrls(contextGetUnsafe(context, GitHubGraphQlTarget).host).graphql,
 }).pipe(Layer.provide(Layer.effect(HttpClient.HttpClient, Effect_1.gen(function* () {
     const client = yield* HttpClient.HttpClient;
     return HttpClient.transformResponse(client, (effect) => Effect.provideService(capResponse(effect), HttpClient.TracerDisabledWhen, () => true));
 }))));
 export const layer = Layer.merge(GitHubGraphQlAuth.layer, layerProtocol);
 /** Isolate credentials/rate-limit scopes; transport URLs already separate hosts. */
-export const batchKey = (context) => JSON.stringify([
+export const batchKey = (context) => jsonStringify([
     Context.getOrElse(context, GitHubRequestPolicy.PinnedGitHubCredential, () => null)
         ?.credentialFingerprint ?? null,
     Context.getOrElse(context, SourceControlRateLimit.CredentialScope, () => ""),

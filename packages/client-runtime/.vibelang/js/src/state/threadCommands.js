@@ -4,6 +4,7 @@ import * as Option from "effect/Option";
 import { withSpan } from "effect/Effect";
 import { $extract } from "vibelang-runtime/internal";
 import * as Effect_1 from "effect/Effect";
+import * as runtime_1 from "vibelang-runtime/internal";
 import * as Option_1 from "effect/Option";
 import * as Crypto from "@t3tools/shared/Crypto";
 import { Atom } from "effect/reactivity";
@@ -14,11 +15,12 @@ import { createAtomCommandScheduler, createEnvironmentCommand, createEnvironment
 import { archiveThread, closeGuestShare, resolveGuestMessage, cancelQueuedRun, createThread, deleteThread, editQueuedRun, interruptThreadTurn, forkThreadFromRun, markThreadUnread, mergeThreadBack, promoteQueuedRun, resumeThreadQueue, retryWorkspacePreparation, linkThreadPullRequest, respondToThreadApproval, respondToThreadUserInput, dismissThreadUserInput, revertThreadCheckpoint, setThreadInteractionMode, setThreadRuntimeMode, pinThread, reorderPinnedThread, reorderActiveThread, setThreadAutoSettle, settleThread, snoozeThread, startThreadTurn, stopThreadSession, unarchiveThread, unlinkThreadPullRequest, unpinThread, unsettleThread, unsnoozeThread, updateThreadMetadata, visitThread, watchThreadPullRequest, } from "../operations/commands.js";
 import * as EnvironmentSupervisor from "../connection/supervisor.js";
 import * as ThreadHistoryController from "./threadHistoryController.js";
+import { jsonStringify, makeUnsafe } from "./threadCommands.vibe.throwing.js";
 export function createThreadEnvironmentAtoms(runtime, snapshotAtom) {
     const scheduler = createAtomCommandScheduler();
     const concurrency = {
         mode: "serial",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
+        key: ({ environmentId, input }) => jsonStringify([environmentId, input.threadId]),
     };
     const loadEarlierHistory = (input) => {
         return Effect_1.gen(function* loadEarlierHistory() { return yield* withSpan(Effect_1.gen(function* () {
@@ -40,8 +42,12 @@ export function createThreadEnvironmentAtoms(runtime, snapshotAtom) {
         return Effect_1.gen(function* interruptTurn() { return yield* withSpan(Effect_1.gen(function* () {
             const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
             const controller = yield* Effect.serviceOption(ThreadHistoryController.ThreadHistoryController);
-            return yield* (Effect.ensuring(interruptThreadTurn(input), yield* (function* () {
-                let $do1;
+            const $do_t1 = interruptThreadTurn(input);
+            const $do_t2 = Effect;
+            const $do_t3 = runtime_1.$bindMethod($do_t2.ensuring, $do_t2);
+            const $do_t4 = $do_t1;
+            let $do1;
+            {
                 const $optionSubject = controller;
                 const $optionHandlers = {
                     onNone: () => Effect.void,
@@ -53,7 +59,9 @@ export function createThreadEnvironmentAtoms(runtime, snapshotAtom) {
                     const $match4 = $optionSubject;
                     {
                         const $extracted5 = (subject_1 => Option_1.isOption(subject_1) && Option_1.isSome(subject_1) && [subject_1.value])($match4);
-                        $do1 = void 0;
+                        $do1
+                            =
+                                void 0;
                         if ($extracted5 !== false && $extracted5.length === 1) {
                             let $optionValue = $extracted5[0];
                             $do1 = $optionSome($optionValue);
@@ -63,8 +71,8 @@ export function createThreadEnvironmentAtoms(runtime, snapshotAtom) {
                     $do1 = $optionNone();
                     break $match3;
                 }
-                return $do1;
-            })()));
+            }
+            return yield* ($do_t3($do_t4, $do1));
         }), "ThreadCommands.interruptTurn"); });
     };
     const commands = {
@@ -254,7 +262,7 @@ export function createThreadEnvironmentAtoms(runtime, snapshotAtom) {
             scheduler,
             concurrency: {
                 mode: "serial",
-                key: ({ environmentId, input }) => JSON.stringify([environmentId, input.sourceThreadId]),
+                key: ({ environmentId, input }) => jsonStringify([environmentId, input.sourceThreadId]),
             },
         }),
         mergeBack: createEnvironmentCommand(runtime, {
@@ -263,7 +271,7 @@ export function createThreadEnvironmentAtoms(runtime, snapshotAtom) {
             scheduler,
             concurrency: {
                 mode: "serial",
-                key: ({ environmentId, input }) => JSON.stringify([environmentId, input.sourceThreadId, input.targetThreadId]),
+                key: ({ environmentId, input }) => jsonStringify([environmentId, input.sourceThreadId, input.targetThreadId]),
             },
         }),
         resumeThreadQueue: createEnvironmentCommand(runtime, {
@@ -302,7 +310,7 @@ export function createThreadEnvironmentAtoms(runtime, snapshotAtom) {
             scheduler,
             concurrency: {
                 mode: "serial",
-                key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
+                key: ({ environmentId, input }) => jsonStringify([environmentId, input.threadId]),
             },
         }),
         uploadFeedback: createEnvironmentRpcCommand(runtime, {
@@ -346,7 +354,7 @@ export function createThreadEnvironmentAtoms(runtime, snapshotAtom) {
             : {
                 ...thread,
                 pendingRuntimeRequest: null,
-                snoozedUntil: DateTime.makeUnsafe(input.snoozedUntil),
+                snoozedUntil: makeUnsafe(input.snoozedUntil),
                 snoozedAt: now,
             }),
         unsnooze: optimistic.wrap(commands.unsnooze, (thread) => ({

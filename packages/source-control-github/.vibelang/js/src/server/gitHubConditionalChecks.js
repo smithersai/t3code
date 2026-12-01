@@ -84,8 +84,11 @@ export const makeChecksRevalidator = Effect_1.gen(function* makeChecksRevalidato
                                         try {
                                             const $match1 = error;
                                             {
-                                                if ((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                                    !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "GitHubApiNotFoundError") {
+                                                if ((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                                    $match1
+                                                        !== null &&
+                                                    $matchCache2.propertyHas($match1, "_tag") &&
+                                                    $matchCache2.get($match1, "_tag") === "GitHubApiNotFoundError") {
                                                     return yield* Effect_1.gen(function* () {
                                                         entry.supported = false;
                                                         return null;
@@ -93,8 +96,11 @@ export const makeChecksRevalidator = Effect_1.gen(function* makeChecksRevalidato
                                                 }
                                             }
                                             {
-                                                if ((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                                    !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "GitHubApiResponseError") {
+                                                if ((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                                    $match1
+                                                        !== null &&
+                                                    $matchCache2.propertyHas($match1, "_tag") &&
+                                                    $matchCache2.get($match1, "_tag") === "GitHubApiResponseError") {
                                                     return yield* Effect_1.gen(function* () {
                                                         entry.supported &&= !UNSUPPORTED_STATUSES.has(error.status);
                                                         return null;
@@ -188,8 +194,11 @@ export const makeChecksRevalidator = Effect_1.gen(function* makeChecksRevalidato
                         try {
                             const $match3 = e;
                             {
-                                if ((typeof $match3 === "function" || typeof $match3 === "object") && $match3
-                                    !== null && $matchCache4.propertyHas($match3, "_tag") && $matchCache4.get($match3, "_tag") === "ChecksUnavailable") {
+                                if ((typeof $match3 === "function" || typeof $match3 === "object") &&
+                                    $match3
+                                        !== null &&
+                                    $matchCache4.propertyHas($match3, "_tag") &&
+                                    $matchCache4.get($match3, "_tag") === "ChecksUnavailable") {
                                     return false;
                                 }
                             }

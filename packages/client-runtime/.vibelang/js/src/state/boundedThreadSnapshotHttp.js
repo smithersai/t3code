@@ -26,10 +26,23 @@ export const fetchEnvironmentBoundedThreadSnapshot = (input) => {
             method: "GET",
             url: (urls) => urls.threadBoundedSnapshot(endpoint),
             timeoutMs: input.timeoutMs ?? DEFAULT_BOUNDED_THREAD_SNAPSHOT_TIMEOUT_MS,
-            request: ({ client, headers }) => client.threadBoundedSnapshot({
-                ...endpoint,
-                headers: withOrchestrationProtocolHeader(headers),
-            }),
+            request: (arg_1, ...args_1) => {
+                try {
+                    return (({ client, headers }) => Effect_1.gen(function* request() {
+                        const program = yield* Effect.orDie(Effect.try({
+                            try: () => (client.threadBoundedSnapshot({
+                                ...endpoint,
+                                headers: withOrchestrationProtocolHeader(headers),
+                            })),
+                            catch: (cause) => cause,
+                        }));
+                        return yield* program;
+                    }))(arg_1, ...runtime.$spreadItems(args_1));
+                }
+                catch (e_1) {
+                    return Effect_1.die(e_1);
+                }
+            },
         }), ({ turnItemsOmitLocalVisible, ...snapshot }) => ({
             ...snapshot,
             projection: boundedSnapshotProjection({ ...snapshot, turnItemsOmitLocalVisible }),
@@ -70,8 +83,11 @@ export const layer = Layer.effect(ThreadSnapshotLoader.ThreadSnapshotLoader, Eff
                                     try {
                                         const $match1 = e;
                                         {
-                                            if ((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                                !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "EnvironmentResourceNotFoundError") {
+                                            if ((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                                $match1
+                                                    !== null &&
+                                                $matchCache2.propertyHas($match1, "_tag") &&
+                                                $matchCache2.get($match1, "_tag") === "EnvironmentResourceNotFoundError") {
                                                 return yield* (Effect.as((topic_1 = Effect.logDebug("Full thread snapshot not found over HTTP after bounded fallback; treating the thread as deleted."), Effect.annotateLogs({ threadId })(topic_1)), {
                                                     _tag: "missing",
                                                 }));
@@ -130,22 +146,31 @@ export const layer = Layer.effect(ThreadSnapshotLoader.ThreadSnapshotLoader, Eff
                                     try {
                                         const $match3 = error;
                                         {
-                                            if ((typeof $match3 === "function" || typeof $match3 === "object") && $match3
-                                                !== null && $matchCache4.propertyHas($match3, "_tag") && $matchCache4.get($match3, "_tag") === "EnvironmentResourceNotFoundError") {
+                                            if ((typeof $match3 === "function" || typeof $match3 === "object") &&
+                                                $match3
+                                                    !== null &&
+                                                $matchCache4.propertyHas($match3, "_tag") &&
+                                                $matchCache4.get($match3, "_tag") === "EnvironmentResourceNotFoundError") {
                                                 return yield* (Effect.as((topic_3 = Effect.logDebug("Bounded thread snapshot not found over HTTP; treating the thread as deleted."), Effect.annotateLogs({ threadId })(topic_3)), {
                                                     _tag: "missing",
                                                 }));
                                             }
                                         }
                                         {
-                                            if ((typeof $match3 === "function" || typeof $match3 === "object") && $match3
-                                                !== null && $matchCache4.propertyHas($match3, "_tag") && $matchCache4.get($match3, "_tag") === "RemoteEnvironmentAuthInvalidJsonError") {
+                                            if ((typeof $match3 === "function" || typeof $match3 === "object") &&
+                                                $match3
+                                                    !== null &&
+                                                $matchCache4.propertyHas($match3, "_tag") &&
+                                                $matchCache4.get($match3, "_tag") === "RemoteEnvironmentAuthInvalidJsonError") {
                                                 return yield* (Effect.andThen((topic_4 = Effect.logDebug("Bounded thread snapshot returned an invalid response; trying the full HTTP thread snapshot for an older server."), Effect.annotateLogs({ threadId, cause: error.message })(topic_4)), loadFullFallback));
                                             }
                                         }
                                         {
-                                            if ((typeof $match3 === "function" || typeof $match3 === "object") && $match3
-                                                !== null && $matchCache4.propertyHas($match3, "_tag") && $matchCache4.get($match3, "_tag") === "RemoteEnvironmentAuthUndeclaredStatusError") {
+                                            if ((typeof $match3 === "function" || typeof $match3 === "object") &&
+                                                $match3
+                                                    !== null &&
+                                                $matchCache4.propertyHas($match3, "_tag") &&
+                                                $matchCache4.get($match3, "_tag") === "RemoteEnvironmentAuthUndeclaredStatusError") {
                                                 return yield* (error.status === 404
                                                     ? (Effect.andThen((topic_5 = Effect.logDebug("Bounded thread snapshot route was not found; trying the full HTTP thread snapshot for an older server."), Effect.annotateLogs({ threadId })(topic_5)), loadFullFallback))
                                                     : Effect.fail(error));

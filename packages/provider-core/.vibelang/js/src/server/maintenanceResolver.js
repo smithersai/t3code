@@ -44,7 +44,9 @@ const compactEnv = (input) => Object.fromEntries(Object.entries(input).flatMap((
             const $match4 = $optionSubject;
             {
                 const $extracted5 = (subject_1 => Option_1.isOption(subject_1) && Option_1.isSome(subject_1) && [subject_1.value])($match4);
-                $do1 = void 0;
+                $do1
+                    =
+                        void 0;
                 if ($extracted5 !== false && $extracted5.length === 1) {
                     let $optionValue = $extracted5[0];
                     $do1 = $optionSome($optionValue);
@@ -605,7 +607,7 @@ export function createProviderVersionAdvisory(input) {
 const fetchNpmLatestVersion = (packageName) => {
     return Effect_1.gen(function* fetchNpmLatestVersion() { return yield* withSpan(Effect_1.gen(function* () {
         const client = yield* HttpClient.HttpClient;
-        const request = HttpClientRequest.setHeader(HttpClientRequest.get(`https://registry.npmjs.org/${encodeURIComponent(packageName)}/latest`), "accept", "application/json");
+        const request = HttpClientRequest.setHeader(HttpClientRequest.get(`https://registry.npmjs.org/${yield* Effect.orDie(Effect.try({ try: () => encodeURIComponent(packageName), catch: (e) => e }))}/latest`), "accept", "application/json");
         const response = yield* runtime.$catch(yield* (() => { return Effect_1.sync(() => { return (Effect.timeoutOption(client.execute(request), LATEST_VERSION_TIMEOUT_MS)); }); })(), () => Effect_1.sync(() => { return Option.none(); }));
         if (Option.isNone(response)) {
             return null;

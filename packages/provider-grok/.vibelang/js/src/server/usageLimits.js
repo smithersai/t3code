@@ -116,8 +116,11 @@ const readGrokCredential = (environment) => {
                         const $match1 = error;
                         {
                             {
-                                runtime.$assertMatch((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                    !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "PlatformError", $match1);
+                                runtime.$assertMatch((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                    $match1
+                                        !== null &&
+                                    $matchCache2.propertyHas($match1, "_tag") &&
+                                    $matchCache2.get($match1, "_tag") === "PlatformError", $match1);
                                 return yield* (error.reason._tag === "NotFound" ? Effect.succeed("") : Effect.fail(error));
                             }
                         }
@@ -151,8 +154,11 @@ const readGrokCredential = (environment) => {
                         const $match3 = error;
                         {
                             {
-                                runtime.$assertMatch((typeof $match3 === "function" || typeof $match3 === "object") && $match3
-                                    !== null && $matchCache4.propertyHas($match3, "_tag") && $matchCache4.get($match3, "_tag") === "PlatformError", $match3);
+                                runtime.$assertMatch((typeof $match3 === "function" || typeof $match3 === "object") &&
+                                    $match3
+                                        !== null &&
+                                    $matchCache4.propertyHas($match3, "_tag") &&
+                                    $matchCache4.get($match3, "_tag") === "PlatformError", $match3);
                                 return yield* (error.reason._tag === "NotFound" ? Effect.succeed("{}") : Effect.fail(error));
                             }
                         }
@@ -174,7 +180,8 @@ const readGrokCredential = (environment) => {
 };
 export const readGrokAccount = (...args_1) => {
     try {
-        return ((environment = $process_env()) => Effect_1.gen(function* readGrokAccount() { return yield* withSpan(Effect_1.gen(function* () {
+        return ((environment = undefined) => Effect_1.gen(function* readGrokAccount() { return yield* withSpan(Effect_1.gen(function* () {
+            const resolvedEnvironment = environment === undefined ? $process_env() : environment;
             const checkedAt = DateTime.formatIso(yield* DateTime.now);
             const probeFailed = yield* Effect.orDie(Effect.try({
                 try: () => makeUnavailableUsageLimits({
@@ -184,7 +191,7 @@ export const readGrokAccount = (...args_1) => {
                 }),
                 catch: (e) => e,
             }));
-            const credential = yield* Effect.option(Effect.timeout(readGrokCredential(environment), "10 seconds"));
+            const credential = yield* Effect.option(Effect.timeout(readGrokCredential(resolvedEnvironment), "10 seconds"));
             if (Option.isNone(credential))
                 return { email: undefined, usageLimits: probeFailed };
             const email = credential.value?.email?.trim() || undefined;

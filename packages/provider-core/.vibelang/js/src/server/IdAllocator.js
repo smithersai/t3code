@@ -8,6 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import { randomUuidV4 } from "./randomUuid.js";
+import { encodeUriComponent } from "./IdAllocator.vibe.throwing.js";
 export const IdAllocatorV2Kind = Schema_1.Literals(["command",
     "event",
     "raw_event",
@@ -39,7 +40,7 @@ export class IdAllocatorV2AllocationError extends Schema.TaggedError()("IdAlloca
 export const IdAllocatorV2Error = Schema.Union([IdAllocatorV2AllocationError]);
 export class IdAllocatorV2 extends runtime.$service("@t3tools/provider-core/server/IdAllocator/IdAllocatorV2") {
 }
-const encodePart = (part) => encodeURIComponent(String(part));
+const encodePart = (part) => encodeUriComponent(String(part));
 const joinId = (prefix, ...parts) => [prefix, ...parts.map(encodePart)].join(":");
 export function deriveThreadFromProviderThread(input) {
     return ThreadId.make(joinId("thread", "provider", input.driver, ...(input.providerInstanceId === undefined

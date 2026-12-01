@@ -16,9 +16,9 @@ const Delivery = Schema.Struct({
     callbackUrl: Schema.String.check(Schema.isMaxLength(16_384)),
     returnHash: Schema.String.check(Schema.isMaxLength(128)),
 });
-const encodeHandoff = Schema.encodeSync(Schema.fromJsonString(CodexAuthHandoff));
+const encodeHandoff = encodeSync(Schema.fromJsonString(CodexAuthHandoff));
 const decodeHandoff = Schema.decodeUnknownSync(Schema.fromJsonString(CodexAuthHandoff));
-const encodeDelivery = Schema.encodeSync(Schema.fromJsonString(Delivery));
+const encodeDelivery = encodeSync(Schema.fromJsonString(Delivery));
 const decodeDelivery = Schema.decodeUnknownSync(Schema.fromJsonString(Delivery));
 export function codexAuthorizationRequest(value) {
     const url = new URL(value);
@@ -118,7 +118,7 @@ export function codexAuthDeliveryUrl(input, callbackUrl) {
         callbackUrl,
         returnHash: url.hash,
     };
-    url.hash = `codex-auth=${encodeURIComponent(encodeDelivery(delivery))}`;
+    url.hash = `codex-auth=${encodeUriComponent(encodeDelivery(delivery))}`;
     return url.toString();
 }
 export function readCodexAuthDelivery(value) {
@@ -142,3 +142,4 @@ export function readCodexAuthDelivery(value) {
     }
 }
 import { raise as $raise } from "./codexAuthHandoff.vibe.-24-throw-24-ts.js";
+import { encodeSync, encodeUriComponent } from "./codexAuthHandoff.vibe.throwing.js";

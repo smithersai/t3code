@@ -356,7 +356,7 @@ export function isCompactionCommandMessage(message) {
         message.text.trim().toLowerCase() === IDLE_COMPACTION_TEXT &&
         (message.attachments?.length ?? 0) === 0);
 }
-/** Reads a `/goal` control message. Messages with attachments are ordinary prompts. */
+/** Reads a `/goal` control message. Messages with attachments are ordinary prompts. @throws {never} */
 export function parseGoalCommand(message) {
     if ((message.attachments?.length ?? 0) > 0)
         return null;
@@ -654,6 +654,7 @@ export const OrchestrationV2Subagent = Schema.Struct({
     promptOmitted: DedupedBodyMarker,
     resultOmitted: DedupedBodyMarker,
 });
+/** @throws {never} */
 export function isOrchestrationV2WorkActive(status) {
     return status === "pending" || status === "running" || status === "waiting";
 }

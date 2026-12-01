@@ -61,40 +61,50 @@ const make = Effect.gen(function* () {
         return yield* Fiber.awaitAll([...pendingPersists]);
     }));
     yield* Effect.addFinalizer(() => awaitPersisted);
-    const refreshAccount = Effect.fn("CursorUsageAccounts.refreshAccount")(function* (credential, credentialKey, retentionStartMs) {
-        const nowMs = yield* Clock.currentTimeMillis;
-        const fetchMissing = (cache) => {
-            const range = cursorFetchRange(cache, retentionStartMs, nowMs);
-            return accountReader
-                .read(credential, range.sinceMs, range.untilMs)
-                .pipe(Effect.map((result) => ({ range, result })));
-        };
-        let base = caches.get(credentialKey);
-        let fetched = yield* fetchMissing(base);
-        if (base !== undefined
-            && fetched.result.accountKey !== null
-            && fetched.result.accountKey !== base.accountKey) {
-            caches.delete(credentialKey);
-            cacheDirty = true;
-            base = undefined;
-            fetched = yield* fetchMissing(base);
-        }
-        const { range, result } = fetched;
-        if (result.missing || result.error !== null || result.accountKey === null) {
-            failures.set(credentialKey, {
-                atMs: nowMs,
-                error: result.missing || result.error !== null ? result.error : CURSOR_ACCOUNT_READ_ERROR,
-            });
+    const refreshAccount = (credential, credentialKey, retentionStartMs) => {
+        return Effect_1.gen(function* refreshAccount() { return yield* withSpan(Effect_1.gen(function* () {
+            const nowMs = yield* Clock.currentTimeMillis;
+            const fetchMissing = (cache) => {
+                return Effect_1.gen(function* fetchMissing() {
+                    const range = yield* Effect.orDie(Effect.try({
+                        try: () => cursorFetchRange(cache, retentionStartMs, nowMs),
+                        catch: (cause) => cause,
+                    }));
+                    return yield* (Effect.map(accountReader
+                        .read(credential, range.sinceMs, range.untilMs), (result) => ({ range, result })));
+                });
+            };
+            let base = caches.get(credentialKey);
+            let fetched = yield* fetchMissing(base);
+            if (base !== undefined
+                && fetched.result.accountKey !== null
+                && fetched.result.accountKey !== base.accountKey) {
+                caches.delete(credentialKey);
+                cacheDirty = true;
+                base = undefined;
+                fetched = yield* fetchMissing(base);
+            }
+            const { range, result } = fetched;
+            if (result.missing || result.error !== null || result.accountKey === null) {
+                failures.set(credentialKey, {
+                    atMs: nowMs,
+                    error: result.missing || result.error !== null ? result.error : CURSOR_ACCOUNT_READ_ERROR,
+                });
+                yield* schedulePersist;
+                return;
+            }
+            const accountKey2 = result.accountKey;
+            const merged = yield* Effect.orDie(Effect.try({
+                try: () => mergeCursorFetch(base, accountKey2, range, result.records, nowMs, retentionStartMs),
+                catch: (e) => e,
+            }));
+            caches.set(credentialKey, merged.cache);
+            failures.delete(credentialKey);
+            if (merged.changed)
+                cacheDirty = true;
             yield* schedulePersist;
-            return;
-        }
-        const merged = mergeCursorFetch(base, result.accountKey, range, result.records, nowMs, retentionStartMs);
-        caches.set(credentialKey, merged.cache);
-        failures.delete(credentialKey);
-        if (merged.changed)
-            cacheDirty = true;
-        yield* schedulePersist;
-    });
+        }), "CursorUsageAccounts.refreshAccount"); });
+    };
     const startRefresh = (credential, credentialKey, retentionStartMs) => 
     // Enroll and fork atomically so interruption cannot strand a registered refresh.
     Effect.uninterruptible(Effect_1.gen(function* () {

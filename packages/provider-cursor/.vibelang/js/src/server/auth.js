@@ -312,7 +312,8 @@ export const makeCursorAuth = (options) => {
                                     detail: "Could not start Cursor sign-in. Try again.",
                                     cause,
                                 }))]; }));
-                            const expiresAt = DateTime.formatIso(DateTime.makeUnsafe((yield* Clock.currentTimeMillis) + AUTH_TIMEOUT_MS));
+                            const expiresAtMillis = (yield* Clock.currentTimeMillis) + AUTH_TIMEOUT_MS;
+                            const expiresAt = DateTime.formatIso(yield* Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe(expiresAtMillis), catch: (e) => e })));
                             const flow = { id, owner };
                             active = flow;
                             operation = "login";

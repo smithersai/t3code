@@ -7,6 +7,7 @@ import { getProviderOptionCurrentLabel, getProviderOptionStatedValue } from "@t3
 import { formatDuration } from "@t3tools/shared/orchestrationTiming";
 import { threadRuntimeIsActive, } from "./models.js";
 import { formatSubagentDisplayTitle } from "./subagentDisplay.js";
+import { toFixed } from "./threadExecution.vibe.throwing.js";
 const ACTIVITY_RUN_STATUSES = new Set(["preparing", "starting", "running", "waiting"]);
 const INTERRUPTIBLE_RUN_STATUSES = new Set(["preparing", "starting", "running"]);
 function latestMatchingRun(projection, predicate) {
@@ -244,7 +245,7 @@ function formatGoalTokens(tokens) {
         return `${tokens}`;
     if (tokens < 1_000_000)
         return `${Math.round(tokens / 1_000)}k`;
-    return `${(tokens / 1_000_000).toFixed(1).replace(/\.0$/, "")}m`;
+    return `${toFixed(tokens / 1_000_000, 1).replace(/\.0$/, "")}m`;
 }
 export function presentProviderGoal(goal, working) {
     const usage = [];
