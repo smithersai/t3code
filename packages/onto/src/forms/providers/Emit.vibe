@@ -1,9 +1,7 @@
-// What the provider forms lower to, on the lines they occupy.
-//
-// `translate` lowers to a closed union of the mapped event names checked against
-// the adapter's event union (an unmapped or misspelled event does not compile),
-// one decider per `moves` line, and a table of what each event does.
-// `provider` lowers to a constant whose `sends` is typed by that union.
+// Lowers the provider forms on the lines they occupy: `translate` to a closed
+// union of event names checked against the adapter's union, a decider per
+// `moves` line and a table of what each event does; `provider` to a constant
+// whose `sends` is typed by that union.
 
 import type { Description } from "../../compiler/Model.vibe"
 import { quote, toJson, type Json } from "../../compiler/Text.vibe"
@@ -11,6 +9,7 @@ import { causedBy, type Uses } from "./Check.vibe"
 import type { EventMap, EventRule, ProviderDeclaration, ProviderForms } from "./Model.vibe"
 import { pascal } from "./Model.vibe"
 import { emitStoring } from "./Normalize.vibe"
+import { emitCapabilities } from "./Capabilities.vibe"
 
 type Lines = Map<number, string>
 
@@ -29,18 +28,27 @@ function emitMove(map: EventMap, rule: EventRule, used: Description, lines: Line
   if (lifecycle === undefined) return
   const alias = map.uses
   const derived = used.derived.some((candidate) => candidate.object === object && candidate.name === lifecycle.property)
-  const state = (subject: string) => derived ? `${alias}.${lifecycle.property}(${subject})` : `${subject}.${lifecycle.property}`
+  const state = (subject: string) =>
+    derived ? `${alias}.${lifecycle.property}(${subject})` : `${subject}.${lifecycle.property}`
   const actions = used.actions
     .filter((action) => action.actors.some((actor) => actor === "provider"))
     .filter((action) => lifecycle.transitions.some((move) => move.action === action.name))
     .map((action) => action.name)
   const name = `decide${pascal(rule.event)}`
   const type = `${alias}.${lifecycle.name}`
-  put(lines, rule.line, `export const ${name}Actions: ReadonlyArray<${type}Action> = [${actions.map(quote).join(", ")}]`)
   put(
     lines,
     rule.line,
-    `export function ${name}(stored: ${alias}.${object} | undefined, next: ${alias}.${object}): Onto.EventMove<${type}Action, ${type}> { return Onto.eventMove(${quote(rule.event)}, ${quote(object)}, ${type}Moves, ${name}Actions, stored === undefined ? "new" : ${state("stored")}, ${state("next")}) }`,
+    `export const ${name}Actions: ReadonlyArray<${type}Action> = [${actions.map(quote).join(", ")}]`,
+  )
+  put(
+    lines,
+    rule.line,
+    `export function ${name}(stored: ${alias}.${object} | undefined, next: ${alias}.${object}): Onto.EventMove<${type}Action, ${type}> { return Onto.eventMove(${
+      quote(rule.event)
+    }, ${quote(object)}, ${type}Moves, ${name}Actions, stored === undefined ? "new" : ${state("stored")}, ${
+      state("next")
+    }) }`,
   )
 }
 
@@ -61,7 +69,15 @@ function emitEvents(map: EventMap, used: Description | undefined, lines: Lines):
   for (const rule of map.rules) {
     if (rule.object !== undefined && rule.field !== undefined) {
       // The field the line names must carry the object it names, or the line does not compile.
-      put(lines, rule.line, `type ${name}_${pascal(rule.event)}_carries_${rule.object} = Onto.Exact<Extract<${map.union}, { readonly type: ${quote(rule.event)} }>[${quote(rule.field)}], ${map.uses}.${rule.object}>`)
+      put(
+        lines,
+        rule.line,
+        `type ${name}_${
+          pascal(rule.event)
+        }_carries_${rule.object} = Onto.Exact<Extract<${map.union}, { readonly type: ${quote(rule.event)} }>[${
+          quote(rule.field)
+        }], ${map.uses}.${rule.object}>`,
+      )
     }
     if (rule.verb === "moves" && used !== undefined) emitMove(map, rule, used, lines)
   }
@@ -73,12 +89,19 @@ function emitEvents(map: EventMap, used: Description | undefined, lines: Lines):
 
 function emitProvider(provider: ProviderDeclaration, lines: Lines): void {
   const speaks = provider.speaks ?? "never"
-  put(lines, provider.sendsLine, `const ${provider.name}_sends: ReadonlyArray<${speaks}Type> = [${provider.sends.map(quote).join(", ")}]`)
+  put(
+    lines,
+    provider.sendsLine,
+    `const ${provider.name}_sends: ReadonlyArray<${speaks}Type> = [${provider.sends.map(quote).join(", ")}]`,
+  )
   put(
     lines,
     provider.endLine,
-    `export const ${provider.name}Provider: Onto.ProviderDeclaration<${speaks}Type> = { name: ${quote(provider.name)}, driver: ${quote(provider.driver ?? "")}, speaks: ${quote(speaks)}, sends: ${provider.name}_sends }`,
+    `export const ${provider.name}Provider: Onto.ProviderDeclaration<${speaks}Type> = { name: ${
+      quote(provider.name)
+    }, driver: ${quote(provider.driver ?? "")}, speaks: ${quote(speaks)}, sends: ${provider.name}_sends }`,
   )
+  emitCapabilities(provider, (line, code) => put(lines, line, code))
 }
 
 /** Lowers the provider forms into `lines`, keyed by `.onto` line. */

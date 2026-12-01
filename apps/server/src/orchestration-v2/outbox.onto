@@ -4,7 +4,11 @@
 // move declared here.
 
 import type { CommandId, ThreadId } from "@t3tools/contracts"
-import type { OrchestrationEffectRequestV2, OrchestrationEffectV2 } from "./EffectOutbox.vibe"
+import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+import * as SqlClient from "effect/sql/SqlClient"
+import type { OrchestrationEffectV2 } from "./EffectOutbox.vibe"
+import { OrchestrationEffectRequestV2 } from "./EffectRequest.vibe"
 
 object OrchestrationEffect backed by OrchestrationEffectV2 {
   key id: string
@@ -20,6 +24,29 @@ object OrchestrationEffect backed by OrchestrationEffectV2 {
   updatedAt: string
   completedAt: string | null
   lastError: string | null
+}
+
+// Where entries are kept: the request as JSON, with its type beside it for the
+// claim's per-thread ordering. EffectOutbox.vibe enqueues through the lowered
+// insert; its claims and moves stay SQL that takes its states from the lifecycle.
+storage OrchestrationEffect in orchestration_v2_effect_outbox {
+  column id TEXT as effect_id
+  column commandId TEXT
+  column threadId TEXT
+  column effectType TEXT from request.type
+  column request TEXT json by OrchestrationEffectRequestV2 as payload_json
+  column status TEXT
+  column attemptCount INTEGER
+  column availableAt TEXT
+  column leaseOwner TEXT null
+  column leaseExpiresAt TEXT null
+  column createdAt TEXT
+  column updatedAt TEXT
+  column completedAt TEXT null
+  column lastError TEXT null
+  index orchestration_v2_effect_outbox_thread_status_idx on threadId, status, effectType
+  index orchestration_v2_effect_outbox_command_idx on commandId, id
+  index orchestration_v2_effect_outbox_claim_idx on status, availableAt, leaseExpiresAt, createdAt
 }
 
 lifecycle OrchestrationEffectStatus of OrchestrationEffect.status {

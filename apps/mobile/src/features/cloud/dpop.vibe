@@ -12,8 +12,7 @@ import * as Layer from "effect/Layer"
 import { base64UrlToBytes, publicJwkFromUncompressedPublicKey, restoreStoredDpopKeyPair } from "./dpopKeyEncoding"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

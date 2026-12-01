@@ -116,7 +116,9 @@ const make = effect {
     try withSpan(
       (effect (): string!RelayJwtError => {
         return try signRelayJwt({
-          privateKey: try Effect.orDie(Effect.try({ try: () => Redacted.value(config.cloudMintPrivateKey), catch: (e) => e })),
+          privateKey: try Effect.orDie(
+            Effect.try({ try: () => Redacted.value(config.cloudMintPrivateKey), catch: (e) => e }),
+          ),
           typ: LINK_CHALLENGE_TYP,
           payload: {
             kind: LINK_CHALLENGE_KIND,
@@ -163,7 +165,9 @@ const make = effect {
     try withSpan(
       (effect (): string!RelayJwtError => {
         return try signRelayJwt({
-          privateKey: try Effect.orDie(Effect.try({ try: () => Redacted.value(config.cloudMintPrivateKey), catch: (e) => e })),
+          privateKey: try Effect.orDie(
+            Effect.try({ try: () => Redacted.value(config.cloudMintPrivateKey), catch: (e) => e }),
+          ),
           typ: ACCESS_TOKEN_TYP,
           payload: {
             iss: issuer,

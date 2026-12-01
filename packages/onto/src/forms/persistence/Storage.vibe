@@ -170,7 +170,8 @@ function parseColumn(statement: Statement, diagnostics: Array<Diagnostic>): Colu
   if (found === null) {
     diagnostics.push({
       line: statement.line,
-      message: `Write \`column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [json [by <Schema>]] [from <path> | given] [as <column>]\`.`,
+      message:
+        `Write \`column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [json [by <Schema>]] [from <path> | given] [as <column>]\`.`,
     })
     return undefined
   }
@@ -241,7 +242,10 @@ export function parseStorage(block: Block, diagnostics: Array<Diagnostic>): Stor
     const whole = text.match(DOCUMENT)
     if (whole !== null) {
       if (document !== undefined) {
-        diagnostics.push({ line: statement.line, message: `storage ${block.name} already has a document on line ${document.line}.` })
+        diagnostics.push({
+          line: statement.line,
+          message: `storage ${block.name} already has a document on line ${document.line}.`,
+        })
       }
       document = { column: whole[1] ?? "", schema: (whole[2] ?? "").trim(), line: statement.line }
       continue
@@ -311,14 +315,17 @@ function checkDerived(
   if (head === undefined) {
     diagnostics.push({
       line: column.line,
-      message: `column ${column.property} is derived from \`${path.join(".")}\`, but ${object.name} has no \`${path[0] ?? ""}\`. ${object.name} has ${list(names)}.`,
+      message: `column ${column.property} is derived from \`${path.join(".")}\`, but ${object.name} has no \`${
+        path[0] ?? ""
+      }\`. ${object.name} has ${list(names)}.`,
     })
     return
   }
   if (path.length === 1 && holdsNull(head) && !column.nullable) {
     diagnostics.push({
       line: column.line,
-      message: `column ${column.property} is NOT NULL, but ${object.name}.${head.name} is \`${head.type}\`, which holds null. Write \`column ${column.property} ${column.sqlType} null from ${head.name}\`.`,
+      message:
+        `column ${column.property} is NOT NULL, but ${object.name}.${head.name} is \`${head.type}\`, which holds null. Write \`column ${column.property} ${column.sqlType} null from ${head.name}\`.`,
     })
   }
 }
@@ -329,21 +336,35 @@ function checkColumns(storage: Storage, object: ObjectType, diagnostics: Array<D
   const propertyNames = object.properties.map((property) => property.name)
   for (const column of storage.columns) {
     if (column.json && column.sqlType !== "TEXT") {
-      diagnostics.push({ line: column.line, message: `column ${column.property} is \`json\`, so it is TEXT, not ${column.sqlType}.` })
+      diagnostics.push({
+        line: column.line,
+        message: `column ${column.property} is \`json\`, so it is TEXT, not ${column.sqlType}.`,
+      })
     }
     if (column.given === true) {
       if (storage.document === undefined) {
-        diagnostics.push({ line: column.line, message: `column ${column.property} is \`given\`, which only a storage with a \`document\` takes.` })
+        diagnostics.push({
+          line: column.line,
+          message: `column ${column.property} is \`given\`, which only a storage with a \`document\` takes.`,
+        })
       }
       if (propertyNames.includes(column.property)) {
-        diagnostics.push({ line: column.line, message: `column ${column.property} is a property of ${object.name}; it keeps the property, so drop \`given\`.` })
+        diagnostics.push({
+          line: column.line,
+          message:
+            `column ${column.property} is a property of ${object.name}; it keeps the property, so drop \`given\`.`,
+        })
       }
     }
     if (column.from !== undefined || column.given === true) {
       if (column.from !== undefined) checkDerived(storage, object, column, column.from, diagnostics)
       const firstDerived = seenColumns.get(column.column)
       if (firstDerived !== undefined) {
-        diagnostics.push({ line: column.line, message: `storage ${storage.object} names column \`${column.column}\` twice; the first is on line ${firstDerived}.` })
+        diagnostics.push({
+          line: column.line,
+          message:
+            `storage ${storage.object} names column \`${column.column}\` twice; the first is on line ${firstDerived}.`,
+        })
       } else seenColumns.set(column.column, column.line)
       continue
     }
@@ -357,8 +378,8 @@ function checkColumns(storage: Storage, object: ObjectType, diagnostics: Array<D
           }.`,
       })
     } else if (
-      (holdsNull(property) || (column.nullable && (property.optional || storage.document !== undefined))) !==
-        column.nullable
+      (holdsNull(property) || (column.nullable && (property.optional || storage.document !== undefined)))
+      !== column.nullable
     ) {
       // A document's columns are only an index on it, so a nullable column may keep a property that never is.
       diagnostics.push({
@@ -389,7 +410,10 @@ function checkColumns(storage: Storage, object: ObjectType, diagnostics: Array<D
   if (document !== undefined) {
     const first = seenColumns.get(document.column)
     if (first !== undefined) {
-      diagnostics.push({ line: document.line, message: `storage ${storage.object} names column \`${document.column}\` twice; the first is on line ${first}.` })
+      diagnostics.push({
+        line: document.line,
+        message: `storage ${storage.object} names column \`${document.column}\` twice; the first is on line ${first}.`,
+      })
     }
     return
   }
@@ -514,7 +538,14 @@ export function describeStorage(storage: Storage, object: ObjectType): Json {
       })),
       ...(document === undefined
         ? []
-        : [{ property: "", column: document.column, type: "TEXT", nullable: false, primaryKey: false, document: true }]),
+        : [{
+          property: "",
+          column: document.column,
+          type: "TEXT",
+          nullable: false,
+          primaryKey: false,
+          document: true,
+        }]),
     ],
     primaryKey: key.map(columnOf),
     indexes: storage.indexes.map((index) => ({
@@ -538,7 +569,9 @@ function sqlFunctions(storage: Storage, object: ObjectType): string {
     storage.columns.map((column) => `\${${subject}.${(column.from ?? [column.property]).join(".")}}`).join(", ")
   const conflict = keyed.map((column) => column.column).join(", ")
   const where = keyed.map((column) => `${column.column} = \${key.${column.property}}`).join(" AND ")
-  const select = storage.columns.filter((column) => column.from === undefined && column.given !== true).map((column) => `${column.column} AS ${quote(column.property)}`).join(", ")
+  const select = storage.columns.filter((column) => column.from === undefined && column.given !== true).map((column) =>
+    `${column.column} AS ${quote(column.property)}`
+  ).join(", ")
   const update = rest.length === 0
     ? "DO NOTHING"
     : `DO UPDATE SET ${rest.map((column) => `${column.column} = excluded.${column.column}`).join(", ")}`
@@ -566,7 +599,9 @@ export function emitStorages(ontology: Ontology, put: (line: number, code: strin
     put(storage.line, `export const ${storage.object}Table = ${toJson(describeStorage(storage, object))} as const`)
     put(
       storage.endLine,
-      encodes(storage) ? encodedSqlFunctions(storage, object, primaryKeyOf(storage, object)) : sqlFunctions(storage, object),
+      encodes(storage)
+        ? encodedSqlFunctions(storage, object, primaryKeyOf(storage, object))
+        : sqlFunctions(storage, object),
     )
   }
 }

@@ -24,6 +24,7 @@ import * as ProjectionStore from "./ProjectionStore.vibe"
 import * as ServerSettings from "../serverSettings.vibe"
 import { restartContinuationRun } from "./RestartContinuation.vibe"
 import { isBufferedProviderNotification } from "./NotificationMailbox.ts"
+import { cancelledRun, declared } from "../ontology/decided.vibe"
 import * as Ontology from "../ontology/t3code.onto.vibe"
 import { endOrphanedNativeSubagent, endRunlessRootTurns } from "@t3tools/provider-core/server/subagentProjection"
 import {
@@ -336,15 +337,15 @@ export const make = Effect.gen(function*() {
             continue
           }
           if (run.queueHeld === true) continue
-          events.push({
-            id: try allocateEventId(),
-            type: "run.updated",
-            threadId: projection.thread.id,
-            runId: run.id,
-            providerInstanceId: run.providerInstanceId,
-            occurredAt: now,
-            payload: { ...run, queueHeld: true },
-          })
+          events.push(
+            Ontology.emitHoldQueuedRun(try declared(Ontology.decideHoldQueuedRun(run, {})), { queueHeld: true }, {
+              id: try allocateEventId(),
+              threadId: projection.thread.id,
+              runId: run.id,
+              providerInstanceId: run.providerInstanceId,
+              occurredAt: now,
+            }),
+          )
         }
         for (const question of questions) {
           events.push({
@@ -377,15 +378,15 @@ export const make = Effect.gen(function*() {
           })
         }
         for (const run of runs) {
-          events.push({
-            id: try allocateEventId(),
-            type: "run.updated",
-            threadId: projection.thread.id,
-            runId: run.id,
-            providerInstanceId: run.providerInstanceId,
-            occurredAt: now,
-            payload: { ...run, status: "cancelled", queuePosition: null, completedAt: now },
-          })
+          events.push(
+            try cancelledRun(run, now, {
+              id: try allocateEventId(),
+              threadId: projection.thread.id,
+              runId: run.id,
+              providerInstanceId: run.providerInstanceId,
+              occurredAt: now,
+            }),
+          )
           for (
             const attempt of projection.attempts.filter(
               (candidate) =>

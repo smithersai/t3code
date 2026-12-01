@@ -24,7 +24,8 @@ module throwing {
   import * as Schema from "effect/Schema"
   import type * as SchemaAST from "effect/SchemaAST"
 
-  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
     (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
       Schema.encodeSync(schema, options)(input, parseOptions)
 }
@@ -394,7 +395,10 @@ export const make = effect {
         const params: Array<readonly [string, string]> = []
         if (filters === undefined) return { params, unresolvedAuthor: null }
         if (filters.draft !== undefined) {
-          params.push([filters.draft === "only" ? "states" : "stateNots", try Effect.orDie(Effect.try({ try: () => encodeIds(["draft"]), catch: (e) => e }))])
+          params.push([
+            filters.draft === "only" ? "states" : "stateNots",
+            try Effect.orDie(Effect.try({ try: () => encodeIds(["draft"]), catch: (e) => e })),
+          ])
         }
         const groups = filters.labels ?? []
         const excluded = filters.excludedLabels ?? []
@@ -414,9 +418,19 @@ export const make = effect {
           // Several ids in `labels` match a pull request holding any one of them, which is exactly
           // one group; the remaining groups are the service's to narrow.
           const group = groups.find((names) => idsOf(names).length === names.length)
-          if (group !== undefined) params.push(["labels", try Effect.orDie(Effect.try({ try: () => encodeIds(idsOf(group)), catch: (e) => e }))])
+          if (group !== undefined) {
+            params.push([
+              "labels",
+              try Effect.orDie(Effect.try({ try: () => encodeIds(idsOf(group)), catch: (e) => e })),
+            ])
+          }
           const excludedIds = idsOf(excluded)
-          if (excludedIds.length > 0) params.push(["labelNots", try Effect.orDie(Effect.try({ try: () => encodeIds(excludedIds), catch: (e) => e }))])
+          if (excludedIds.length > 0) {
+            params.push([
+              "labelNots",
+              try Effect.orDie(Effect.try({ try: () => encodeIds(excludedIds), catch: (e) => e })),
+            ])
+          }
         }
         if (filters.author !== undefined && !input.authorNarrowed) {
           const handle = resolvePullRequestAuthorFilter(filters.author, input.viewer)
@@ -425,7 +439,11 @@ export const make = effect {
           const user = (read(
             "listChangeRequests",
             input,
-            { path: `/users/${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(handle), catch: (e) => e }))}` },
+            {
+              path: `/users/${try Effect.orDie(
+                Effect.try({ try: () => encodeURIComponent(handle), catch: (e) => e }),
+              )}`,
+            },
             User,
           )
             |> Effect.asSome(%)) catch effect (error) => match (error) {
@@ -579,7 +597,11 @@ export const make = effect {
         return {
           items: page.items,
           revision,
-          nextCursor: page.next === null ? null : try Effect.orDie(Effect.try({ try: () => encodeDiffCursor({ ...revision, after: page.next! }), catch: (e) => e })),
+          nextCursor: page.next === null
+            ? null
+            : try Effect.orDie(
+              Effect.try({ try: () => encodeDiffCursor({ ...revision, after: page.next! }), catch: (e) => e }),
+            ),
         }
       },
       "GitCafePullRequestProvider.readDiffPage",
@@ -753,7 +775,9 @@ export const make = effect {
             "merge",
             input,
             {
-              path: `${base}/commit?ref=${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(`refs/heads/${pull.targetBranch}`), catch: (e) => e }))}`,
+              path: `${base}/commit?ref=${try Effect.orDie(
+                Effect.try({ try: () => encodeURIComponent(`refs/heads/${pull.targetBranch}`), catch: (e) => e }),
+              )}`,
             },
             BranchCommit,
           )).oid
@@ -834,26 +858,29 @@ export const make = effect {
             base,
           )
           const readPage = Effect.fn("readPage")(function(rows: number, after: string | null) {
-  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
-            const query = new URLSearchParams({ limit: String(rows), sort: "newest" })
-            if (input.state !== "all") query.set("state", input.state)
-            if (input.query?.trim()) query.set("q", input.query.trim())
-            for (const [key, value] of filterParams) query.set(key, value)
-            if (actorId !== undefined) {
-              query.set(
-                input.involvement === "reviewing" ? "reviewers" : "authors",
-                encodeIds([actorId]),
-              )
-            }
-            if (after !== null) query.set("after", after)
-            return read(
-              "listChangeRequests",
-              input,
-              { path: `${base}/pulls?${query}` },
-              Json.GitCafePulls,
-            ) |> Effect.tap(%, effect (page) => learnAuthors(input.host, page.items))
-          }, catch: (e) => e })))
-})
+            return Effect.flatten(Effect.orDie(Effect.try({
+              try: () => {
+                const query = new URLSearchParams({ limit: String(rows), sort: "newest" })
+                if (input.state !== "all") query.set("state", input.state)
+                if (input.query?.trim()) query.set("q", input.query.trim())
+                for (const [key, value] of filterParams) query.set(key, value)
+                if (actorId !== undefined) {
+                  query.set(
+                    input.involvement === "reviewing" ? "reviewers" : "authors",
+                    encodeIds([actorId]),
+                  )
+                }
+                if (after !== null) query.set("after", after)
+                return read(
+                  "listChangeRequests",
+                  input,
+                  { path: `${base}/pulls?${query}` },
+                  Json.GitCafePulls,
+                ) |> Effect.tap(%, effect (page) => learnAuthors(input.host, page.items))
+              },
+              catch: (e) => e,
+            })))
+          })
           if (unresolvedAuthor !== null) {
             // Rows are only ever handed out narrowed by actor, so a continuation always carries on
             // the same narrowed listing.
@@ -869,7 +896,10 @@ export const make = effect {
             if (found === undefined) {
               return { items: [], truncated: after !== null, continues: false }
             }
-            filterParams.push(["authors", try Effect.orDie(Effect.try({ try: () => encodeIds([found]), catch: (e) => e }))])
+            filterParams.push([
+              "authors",
+              try Effect.orDie(Effect.try({ try: () => encodeIds([found]), catch: (e) => e })),
+            ])
           }
           const limit = Math.max(1, input.limit)
           const items: Array<Json.GitCafePull> = []
@@ -957,7 +987,9 @@ export const make = effect {
                 : readPages(
                   "getChangeRequest",
                   input,
-                  `${base}/commits/${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(pull.headOid!), catch: (e) => e }))}/checks`,
+                  `${base}/commits/${try Effect.orDie(
+                    Effect.try({ try: () => encodeURIComponent(pull.headOid!), catch: (e) => e }),
+                  )}/checks`,
                   Json.GitCafeChecks,
                 ),
               pull.headOid === null

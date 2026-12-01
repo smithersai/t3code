@@ -2,10 +2,7 @@ import type { AssetResource, OrchestrationV2TurnItem } from "@t3tools/contracts"
 import { toolOutputImageBlocks, toolOutputImages } from "@t3tools/shared/toolOutput"
 
 module throwing {
-
-
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

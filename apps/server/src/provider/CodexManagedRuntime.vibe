@@ -13,8 +13,7 @@ import { COMMAND_TIMEOUT_MS } from "./CodexManagedTokenProtocol.vibe"
 import { materializeCodexShadowHome } from "./Drivers/CodexHomeLayout.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -122,13 +121,16 @@ export const makeCodexManagedRuntime = effect (
         delete environment.OPENAI_API_KEY
         delete environment.OPENAI_BASE_URL
         return {
-          config: try Effect.orDie(Effect.try({ try: () => decodeSettings({
-            enabled: options.enabled,
-            setupMode: "managed",
-            binaryPath: executable.executablePath,
-            homePath,
-            launchArgs: managedCodexLaunchArgs(invocation.command, authArgs),
-          }), catch: (e) => e })),
+          config: try Effect.orDie(Effect.try({
+            try: () => decodeSettings({
+              enabled: options.enabled,
+              setupMode: "managed",
+              binaryPath: executable.executablePath,
+              homePath,
+              launchArgs: managedCodexLaunchArgs(invocation.command, authArgs),
+            }),
+            catch: (e) => e,
+          })),
           environment,
           revision: profileKey,
         } satisfies CodexEffectiveRuntime

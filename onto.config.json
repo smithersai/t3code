@@ -14,7 +14,7 @@
     "packages/contracts/src/orchestrationV2Objects.onto": "./ontoRuntime.ts"
   },
   "uses": {
-    "apps/server/src/provider/providers.onto": {
+    "packages/provider-core/src/server/providers.onto": {
       "T3": "packages/contracts/src/ontology/t3code.onto"
     },
     "apps/web/src/ontology/web.onto": {

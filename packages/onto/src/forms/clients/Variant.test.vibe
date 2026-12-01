@@ -168,6 +168,15 @@ it("refuses two cases that lower to one name", () => {
   )
 })
 
+it("accepts a composite key and refuses a link that ends at one", () => {
+  assert.deepStrictEqual(messages("object Grant {\n  key userId: string\n  key scope: string\n}\n"), [])
+  const linked =
+    "object Grant {\n  key userId: string\n  key scope: string\n}\nobject Use {\n  key id: string\n  grant: string\n}\nlink UseGrant {\n  from Use many\n  to Grant one\n  via grant\n  forward grant \"uses\"\n  reverse uses \"is used by\"\n}\n"
+  assert.deepStrictEqual(messages(linked), [
+    "11: link UseGrant ends at Grant, whose key is composite (userId, scope). `via` holds a single key; link to an object with one key.",
+  ])
+})
+
 it("names a member's type after its kebab-case state", () => {
   assert.strictEqual(memberSuffix("up-to-date"), "UpToDate")
   assert.strictEqual(memberSuffix("idle"), "Idle")
@@ -178,7 +187,7 @@ it("refuses a keyed singleton, a keyless object and a link to a singleton", () =
     "1: object Install is a singleton, so it has no key. Remove `key` from id or remove `singleton`.",
   ])
   assert.deepStrictEqual(messages("object Install {\n  version: string\n}\n"), [
-    "1: object Install needs a key, and has none. Mark the property that identifies it: `key id: InstallId`, or write `singleton` when there is only one.",
+    "1: object Install needs a key, and has none; or write `singleton`. Mark the property that identifies it: `key id: InstallId`.",
   ])
   const linked =
     "object Install {\n  singleton\n  version: string\n}\nobject Window {\n  key id: string\n  version: string\n}\nlink WindowInstall {\n  from Window many\n  to Install one\n  via version\n  forward install \"runs\"\n  reverse windows \"shows\"\n}\n"

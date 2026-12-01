@@ -7,6 +7,8 @@ import {
 } from "@t3tools/client-runtime/state/runtime"
 import { useCallback, useContext } from "react"
 
+import { threadCommandGate } from "./threadCommandGate.vibe"
+
 export function useAtomCommand<A, E, W>(
   command: AtomCommand<W, A, E>,
   options?: string | AtomCommandOptions,
@@ -17,7 +19,8 @@ export function useAtomCommand<A, E, W>(
   const reportDefect = typeof options === "string" ? true : (options?.reportDefect ?? true)
 
   return useCallback(
-    (value: W) => runAtomCommand(registry, command, value, { label, reportFailure, reportDefect }),
+    (value: W) =>
+      runAtomCommand(registry, threadCommandGate.gated(command), value, { label, reportFailure, reportDefect }),
     [command, label, registry, reportDefect, reportFailure],
   )
 }

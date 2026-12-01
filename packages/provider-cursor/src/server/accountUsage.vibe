@@ -8,8 +8,7 @@ import * as Schema from "effect/Schema"
 import * as CursorKeychain from "./CursorKeychain.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -182,7 +181,9 @@ export const readCursorAccountUsage = effect (
                   HttpClientRequest.post(DASHBOARD_USAGE_URL).pipe(
                     HttpClientRequest.setHeaders({
                       Origin: "https://cursor.com",
-                      Cookie: `WorkosCursorSessionToken=${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(`${userId}::${accessToken}`), catch: (e) => e }))}`,
+                      Cookie: `WorkosCursorSessionToken=${try Effect.orDie(
+                        Effect.try({ try: () => encodeURIComponent(`${userId}::${accessToken}`), catch: (e) => e }),
+                      )}`,
                     }),
                     HttpClientRequest.bodyText(
                       pageRequestBody(page, pageSize, sinceMs, endDate),

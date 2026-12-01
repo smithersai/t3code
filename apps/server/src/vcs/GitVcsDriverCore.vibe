@@ -51,8 +51,7 @@ import * as ServerConfig from "../config.vibe"
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -3193,19 +3192,27 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*(
     const dirtyDiff = dirtyTrackedResult.stdout
     const baseDiff = baseResult.stdout
     const hashDiff = (diff: string, files: ReadonlyArray<ReviewDiffFileStat>) =>
-      Effect.flatten(Effect.orDie(Effect.try({ try: () => crypto.digest("SHA-256", new TextEncoder().encode(jsonStringify([diff, files]))).pipe(
-        Effect.map(Hex.encode),
-        Effect.mapError(
-          (cause) =>
-            new GitCommandError({
-              operation: "GitVcsDriver.getReviewDiffPreview.hash",
-              command: "crypto.digest SHA-256",
-              cwd,
-              detail: "Failed to hash review diff.",
-              cause,
-            }),
+      Effect.flatten(
+        Effect.orDie(
+          Effect.try({
+            try: () =>
+              crypto.digest("SHA-256", new TextEncoder().encode(jsonStringify([diff, files]))).pipe(
+                Effect.map(Hex.encode),
+                Effect.mapError(
+                  (cause) =>
+                    new GitCommandError({
+                      operation: "GitVcsDriver.getReviewDiffPreview.hash",
+                      command: "crypto.digest SHA-256",
+                      cwd,
+                      detail: "Failed to hash review diff.",
+                      cause,
+                    }),
+                ),
+              ),
+            catch: (e) => e,
+          }),
         ),
-      ), catch: (e) => e })))
+      )
     const [dirtyDiffHash, baseDiffHash] = yield* Effect.all([
       hashDiff(dirtyDiff, dirtyFiles ?? []),
       hashDiff(baseDiff, baseFiles ?? []),

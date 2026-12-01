@@ -26,8 +26,7 @@ import { proxyConfig } from "../shared/proxy.vibe"
 import { changeRequestsCreatedBy } from "../../apps/server/src/orchestration-v2/PullRequestSyncReactor.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
   export const toFixed = (value: number, digits?: number): string => value.toFixed(digits)
 }
 
@@ -1681,9 +1680,11 @@ const summarize = (
     `- Pass: ${percent(passRate(rows))} of ${rows.length} samples. Samples that failed to run count as failures.`,
     codex
       ? "- Cost: not applicable (subscription through proxy)."
-      : `- Estimated cost $${toFixed(cost, 2)}, $${toFixed((cost / rows.length), 3)} per sample.`,
+      : `- Estimated cost $${toFixed(cost, 2)}, $${toFixed(cost / rows.length, 3)} per sample.`,
     `- Agent tokens: ${agent.tokens}${codex ? "." : ` ($${toFixed(agent.cost, 2)}).`}`,
-    `- Shell simulator (${options.shellModel}) tokens: ${shell.tokens} (API-price estimate $${toFixed(shell.cost, 2)}).`,
+    `- Shell simulator (${options.shellModel}) tokens: ${shell.tokens} (API-price estimate $${
+      toFixed(shell.cost, 2)
+    }).`,
     ...(codex
       ? [
         "- Code-mode tools use case mocks and a simulated machine. Native subagent prompts and asynchronous notifications are approximate.",

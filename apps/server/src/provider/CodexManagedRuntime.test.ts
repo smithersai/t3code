@@ -21,7 +21,7 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.vibe";
 import * as CodexInstallation from "./CodexInstallation.vibe";
 import { makeCodexManagedRuntime } from "./CodexManagedRuntime.vibe";
 import * as ProviderCredentialStore from "./ProviderCredentialStore.vibe";
-import { codexAppServerArgs } from "./codexLaunchArgs.ts";
+import { codexAppServerArgs } from "./codexLaunchArgs.vibe";
 import * as Crypto from "@t3tools/shared/Crypto";
 
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));

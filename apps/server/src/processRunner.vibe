@@ -20,8 +20,7 @@ import { concatBytes, utf8ByteLength } from platform
 module throwing {
   import * as Duration from "effect/Duration"
 
-  export const durationFromInputUnsafe = (input: Duration.Input): Duration.Duration =>
-    Duration.fromInputUnsafe(input)
+  export const durationFromInputUnsafe = (input: Duration.Input): Duration.Duration => Duration.fromInputUnsafe(input)
 }
 
 import { durationFromInputUnsafe } from throwing
@@ -252,43 +251,46 @@ function finalizeRunProcess<R>(
   effect: Effect.Effect<ProcessRunOutput, ProcessRunError, R | Scope.Scope>,
   input: ProcessRunInput,
 ): Effect.Effect<ProcessRunOutput, ProcessRunError, Exclude<R, Scope.Scope>> {
-  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
-  const timeout = durationFromInputUnsafe(input.timeout ?? DEFAULT_TIMEOUT)
-  const timeoutBehavior = input.timeoutBehavior ?? "error"
+  return Effect.flatten(Effect.orDie(Effect.try({
+    try: () => {
+      const timeout = durationFromInputUnsafe(input.timeout ?? DEFAULT_TIMEOUT)
+      const timeoutBehavior = input.timeoutBehavior ?? "error"
 
-  return effect.pipe(
-    Effect.scoped,
-    Effect.timeoutOption(timeout),
-    Effect.flatMap((result) => {
-      if (Option.isSome(result)) {
-        return Effect.succeed(result.value)
-      }
-      if (timeoutBehavior === "timedOutResult") {
-        return Effect.succeed(
-          {
-            stdout: "",
-            stderr: "",
-            code: null,
-            timedOut: true,
-            stdoutTruncated: false,
-            stderrTruncated: false,
-            stdoutInvalidUtf8: false,
-            stderrInvalidUtf8: false,
-          } satisfies ProcessRunOutput,
-        )
-      }
-      return Effect.fail(
-        new ProcessTimeoutError({
-          command: input.command,
-          argumentCount: input.args.length,
-          cwd: input.cwd,
-          spawnCwd: input.spawnCwd,
-          timeoutMs: Duration.toMillis(timeout),
+      return effect.pipe(
+        Effect.scoped,
+        Effect.timeoutOption(timeout),
+        Effect.flatMap((result) => {
+          if (Option.isSome(result)) {
+            return Effect.succeed(result.value)
+          }
+          if (timeoutBehavior === "timedOutResult") {
+            return Effect.succeed(
+              {
+                stdout: "",
+                stderr: "",
+                code: null,
+                timedOut: true,
+                stdoutTruncated: false,
+                stderrTruncated: false,
+                stdoutInvalidUtf8: false,
+                stderrInvalidUtf8: false,
+              } satisfies ProcessRunOutput,
+            )
+          }
+          return Effect.fail(
+            new ProcessTimeoutError({
+              command: input.command,
+              argumentCount: input.args.length,
+              cwd: input.cwd,
+              spawnCwd: input.spawnCwd,
+              timeoutMs: Duration.toMillis(timeout),
+            }),
+          )
         }),
       )
-    }),
-  )
-}, catch: (e) => e })))
+    },
+    catch: (e) => e,
+  })))
 }
 
 const commandName = (command: string) => command.replace(/^.*[\\/]/, "")

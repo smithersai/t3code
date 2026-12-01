@@ -9,8 +9,7 @@ import * as Stream from "effect/Stream"
 import { discardResponseBody, responsePayloads } from "@t3tools/shared/mcpResponsePayloads"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

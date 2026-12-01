@@ -14,6 +14,7 @@ export interface Diagnostic {
 }
 
 import type { Role, RoleDescription } from "../forms/roles/Role.vibe"
+import type { Access } from "../forms/scopes/Requires.vibe"
 import type { Use } from "../forms/use/Use.vibe"
 export type { Role, RoleDescription, Use }
 
@@ -21,7 +22,26 @@ export error OntoErrors {
   diagnostics: ReadonlyArray<Diagnostic>
 }
 
-export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event", "wire", "message", "api", "translate", "provider", "storage", "projection", "role", "screen", "use", "variant"] as const
+export const KINDS = [
+  "object",
+  "shape",
+  "link",
+  "lifecycle",
+  "action",
+  "derive",
+  "event",
+  "wire",
+  "message",
+  "api",
+  "translate",
+  "provider",
+  "storage",
+  "projection",
+  "role",
+  "screen",
+  "use",
+  "variant",
+] as const
 export type Kind = (typeof KINDS)[number]
 
 export const ACTORS = ["user", "provider", "system"] as const
@@ -124,6 +144,8 @@ export interface ActionType {
   readonly refusals: ReadonlyArray<Refusal>
   readonly sets: ReadonlyArray<{ readonly property: string; readonly line: number }>
   readonly emits: ReadonlyArray<string>
+  /** `rpc` and `requires` lines (src/forms/scopes). */
+  readonly access?: Access
 }
 
 export interface Derived {
@@ -177,7 +199,7 @@ export interface PropertyDescription {
 
 export interface ObjectDescription {
   readonly name: string
-  /** The key property, or "" for a singleton. */
+  /** The key property; a composite key's properties joined by ", "; "" for a singleton. */
   readonly key: string
   /** Present and true when there is exactly one of the object. */
   readonly singleton?: boolean
@@ -230,6 +252,10 @@ export interface ActionDescription {
   readonly emits: ReadonlyArray<string>
   /** The lowered function that builds this action's event from an allowed decision, or null when it has none. */
   readonly builds: string | null
+  /** The RPC method that runs the action, when it declares one. */
+  readonly rpc?: string
+  /** The scope a session must hold to run the action, when it declares one. */
+  readonly requires?: string
 }
 
 export interface EventDescription {

@@ -19,6 +19,7 @@ import type {
 import { builtEvent, NEW } from "./Model.vibe"
 import { quote } from "./Text.vibe"
 import { emitRole } from "../forms/roles/Role.vibe"
+import { emitAccess } from "../forms/scopes/Requires.vibe"
 import { emitUse, usedObjects } from "../forms/use/Use.vibe"
 import { emitStorages } from "../forms/persistence/Storage.vibe"
 import { emitProjections } from "../forms/persistence/Projection.vibe"
@@ -265,8 +266,9 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
       stateOf(lifecycle, ontology, "it")
     }; const targets = ${lifecycle.name}Moves(from).${name} ?? []; if (targets.length === 0) return Onto.refused(${
       quote(name)
-    }, "InvalidState", ${invalid})`
-  const refusals = action.refusals.map((refusal) => `${name}_refuse_${refusal.cause}(it, input) ?? `).join("")
+    }, "InvalidState", ${invalid}, it)`
+  const refusals = action.refusals.map((refusal) => `Onto.refusing(${name}_refuse_${refusal.cause}(it, input), it) ?? `)
+    .join("")
   const built = builtEvent(action, ontology)
   const builds = built === undefined ? "" : `, builds: ${quote(built.type)}`
   const event = built === undefined ? "" : `, ${quote(built.type)}`
@@ -364,5 +366,6 @@ export function emit(ontology: Ontology): Lines {
   emitContracts(ontology, lines)
   emitStorages(ontology, (line, code) => put(lines, line, code))
   emitProjections(ontology, (line, code) => put(lines, line, code))
+  emitAccess(ontology, (line, code) => put(lines, line, code))
   return lines
 }

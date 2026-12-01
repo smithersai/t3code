@@ -2,40 +2,40 @@
 
 `onto/train` is the trunk (`vibe-ontology`) plus every area branch, in one linear history, conflicts resolved and checks run. Area lanes rebase onto it. This file is its state: what was copied, what every lane must adopt, what was checked, and what is red.
 
-Last pass: 3, 2026-12-01. Toolchain: npm `vibelang*@0.0.15` tarballs in `.vibelang-toolchain/0.0.15-21ea99419129/tarballs/`, Node 24.22.2, pnpm 12.14.0, 4 vCPU Linux x64.
+Last pass: 4 (round 2), 2026-12-01. Toolchain: npm `vibelang*@0.0.15` tarballs in `.vibelang-toolchain/0.0.15-21ea99419129/tarballs/` (`npm pack vibelang@0.0.15 vibelang-runtime@0.0.15 vibelang-vite@0.0.15 vibelang-unplugin@0.0.15`), Node 24.22.2, pnpm 12.14.0, 4 vCPU Linux x64.
 
-**Pass 2 rebuilt the train.** The trunk moved from `66575e8dd800` to `1c7a1366c0a0` and six lanes rewrote their history onto it, so every earlier copy was dropped and copied afresh. Commit ids of pass 1 (`…7086b993a4bf`) are gone from the branch: rebase onto the new head, not onto an old id.
-
-**Pass 3 appended, and left four lanes behind.** It copied what applied to the pass-2 train: the clients lane's 7 new commits and the server lane's 4. It rebased the train onto the trunk's newest commit (`2aeb8e09e3db`), so every train commit id changed again. It did not copy the new work of tooling, contracts, providers or persistence, which rebased onto the pass-1 train (`7086b993a4bf`) after pass 2 had replaced it. See "Not on the train" below; those lanes must rebase onto the current head.
+**The train is append-only from `9ce1c7d48535` on** (lead's ruling, 07:40 UTC). It is the trunk; `vibe-ontology` is retired at `c284ec8e3312`, which is on the train. Nothing below that commit was rewritten in pass 4 and nothing will be: merge `onto/train@origin` into your branch, never rebase onto it. The train copies your non-merge commits it does not hold yet, by description and diff.
 
 ## Copied up to
 
-In this order. A lane's commits are those after its fork point from the trunk.
+Pass 4, in the order the commits sit on the train after `9ce1c7d48535`. Earlier passes: see this file's history.
 
-| Order | Branch                      | Copied up to   | Commits | Notes                                                                                                                           |
-| ----- | --------------------------- | -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| 0     | `vibe-ontology`             | `2aeb8e09e3db` | trunk   | pass 3 rebased the train onto it; only `docs/t3code-ontology.json` conflicted and was regenerated                               |
-| 1     | `onto/tooling`              | `ef66a123f40d` | 12      | forked at `f967f39346`, three commits behind the trunk                                                                          |
-| 2     | `onto/contracts`            | `bb9e634a6b1a` | 8       |                                                                                                                                 |
-| 3     | `onto/providers`            | `ff69160cf900` | 6       |                                                                                                                                 |
-| 4     | `onto/persistence`          | `2a954c7c997d` | 13      |                                                                                                                                 |
-| 5     | `onto/server`               | `6f7288acd8fe` | 14      |                                                                                                                                 |
-| 10    | `onto/clients`, third part  | `8eb25ed98b7b` | 7       | pass 3                                                                                                                          |
-| 11    | the train's alias fix       |                | 1       | pass 3                                                                                                                          |
-| 12    | `onto/server`, new commits  | `fa53f8cd756a` | 4       | pass 3: the four after `ef979c3784`; its first 14 were rewritten on the newest trunk and are on the train in their earlier form |
-| 6     | `onto/web`                  | `5bb3b19d5d67` | 9       |                                                                                                                                 |
-| 7     | `onto/clients`, first part  | `793322f21645` | 7       | the commits it had before it rebased onto the train                                                                             |
-| 8     | the train's own two commits |                | 2       | the trunk and providers fix, then the ontology move (below)                                                                     |
-| 9     | `onto/clients`, second part | `7023f6e21925` | 11      | written on the train, so they come after the move                                                                               |
-
-### Not on the train
-
-| Branch             | Tip            | What is missing                                                                                                                     | Why                                                                                                                                                                                                                                                     |
-| ------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onto/providers`   | `37992dbdd277` | 4 new commits after `d186bc77e4`                                                                                                    | tried and dropped: red below. They also carry 1,115 generated `.d.ts` files (`9f46c2661b`), which must not be committed                                                                                                                                 |
-| `onto/persistence` | `1321df32a4e2` | 3 new commits after `74bf343e41`                                                                                                    | tried and dropped: composite keys against the clients lane's `singleton`, red below                                                                                                                                                                     |
-| `onto/tooling`     | `84086b40a6e3` | the web and mobile parts of `8165f74a57` (no-throw repairs) and `84086b40a6` (style); the other three are its earlier commits again | the evals and scripts parts of `8165f74a57` are on the train. Its web and mobile parts conflict in 19 files with the repairs the web lane (`e628083b87`) and the clients lane (`be4e1bfd41`) made to the same lines, which are on the train and compile |
-| `onto/contracts`   | `b0e40daad684` | nothing new: its two commits after the pass-1 train are the two already here                                                        |                                                                                                                                                                                                                                                         |
+| Order | Branch             | Copied up to   | Commits | Notes |
+| ----- | ------------------ | -------------- | ------- | ----- |
+| 1     | `vibe-ontology`    | `c284ec8e3312` | 2       | its last round; `t3code-ontology.json` and `.svg` regenerated from the merged ontology |
+| 2     | `onto/providers`   | `5ee2f4768007` | 6       | clean. The 1,115 generated `.d.ts` files of `6fb2432c5c26` and `ProviderReleases.d.ts` of `13d8a7a8267b` are left out |
+| 3     | `onto/persistence` | `33d33fbcfb41` | 10      | key rule merged with the clients lane's (below); then the train's property test |
+| 4     | `onto/tooling`     | `bff303482e1d` | 6       | clean. Its tree no longer differs from the train's in `apps/web` or `apps/mobile`: the 19 conflicting files are gone |
+| 5     | `onto/server`      | `3e64c33779c3` | 5       | clean |
+| 6     | `onto/web`         | `1f1dc6865c20` | 9       | `--with`, `base` and the `with` key are removed here; one import conflict in `tooling/Project.vibe` |
+| 7     | `onto/core`        | `ead934b8c549` | 1       | |
+| 8     | `onto/providers`   | `7ec3c3f8893c` | 6       | one conflict in `tooling/Project.vibe` (the named-alias loop, kept without `base`) |
+| 9     | `onto/persistence` | `aa9e9fb4d716` | 2       | |
+| 10    | `onto/web`         | `c64033626918` | 1       | |
+| 11    | `onto/core`        | `a2af54ba8f0e` | 3       | its documents taken whole; `language.md` and `SKILL.md` merged (decision 12) |
+| 12    | `onto/providers`   | `a8a5bfe4968f` | 1       | |
+| 13    | `onto/persistence` | `eb71e3fddc3b` | 4       | |
+| 14    | `onto/server`      | `dfd3a337ec0d` | 3       | |
+| 15    | `onto/clients`     | `b175e6dc25ff` | 3       | its key rule replaces the train's wording (decision 13); then the train's one-check fix |
+| 16    | `onto/contracts`   | `d3a4ada4c9c7` | 1       | |
+| 17    | `onto/providers`   | `64f13204292e` | 1       | |
+| 18    | `onto/clients`     | `934a66717b6a` | 1       | |
+| 19    | `onto/tooling`     | `b456a616a215` | 5       | three formatting commits and two documents; where a formatting commit met a later change the train's text is kept (14 files, decision 14) |
+| 20    | `onto/tooling`     | `7a1d7d6e8ffd` | 7       | pass 5. Its divider edit to `apps/server/src/provider/providers.onto` is dropped: the providers lane moved that file |
+| 21    | `onto/contracts`   | `c39b11f9b9ee` | 1       | pass 5 |
+| 22    | `onto/providers`   | `377b40707d9d` | 4       | pass 5. `forms/providers/Providers.test.vibe`: the lane's text over tooling's formatting |
+| 23    | `onto/clients`     | `d783c4bc2201` | 3       | pass 5 |
+| 24    | `onto/core`        | `98cf1feeb45f` | 1       | pass 5. Its folded `language.md`, `t3code-ontology.md`, script and explainer taken whole; then the train's commit: the ruled key sentence, the provider capabilities section the fold lacked, the moved `providers.onto` path, the explainer rebuilt |
 
 ## Decisions every lane adopts
 
@@ -44,67 +44,61 @@ In this order. A lane's commits are those after its fork point from the trunk.
 3. **The shared ontology lives in contracts.** `apps/server/src/ontology/t3code.onto` is now `packages/contracts/src/ontology/t3code.onto`. Import the lowered module as `@t3tools/contracts/ontology` from every package and app. **Edit the ontology at the new path**: a commit that changes the old path is ported by hand on the train. Inside the ontology, contract types come from `../index.ts`.
 4. **The old path is a re-export.** `apps/server/src/ontology/t3code.onto.vibe` is a hand-written one line, `export * from "@t3tools/contracts/ontology"`, the only tracked file with that suffix (`.gitignore` and `onto.config.json` `exclude` name it). The server's `use … from "../ontology/t3code.onto"` lines, `providers.onto`'s import, `audit.vibe` and the orchestrator all still resolve through it. `apps/server/src/ontology/t3code.onto.test.ts` stays in the server, because the trunk made it a test of the server's `audit.vibe`.
 5. **No app keeps a copy of the lowered ontology.** `apps/web/src/ontology/t3code.onto.vibe` is deleted; `offers.vibe` and `web.onto.test.ts` import `@t3tools/contracts/ontology`. The web test that compared the web's copy with the server's now asserts there is no copy.
-6. **Referring to another file's ontology: three forms arrived, `use` plus `uses` stay, `--with` goes.**
-   - Server: `use Project, Thread from "./x.onto"`, in the file, lowers to a type import. It is the only one written in the source and needs no option. It stays, and is how a file names another file's objects.
-   - Providers: `import * as T3 from "./x.onto.vibe"` with `translate … in T3`, given to the compiler as `LowerOptions.uses` (alias to `Description`). It stays for forms that must read the other ontology's lifecycles and actions, which a type import cannot give.
-   - Web: `LowerOptions.base`, the CLI's `--with <base.onto> [--with-module <module>]`, a fixed alias `Base` and a parsed `Ontology`. It is `uses` with one ontology and no name in the file. **Web lane: port `screen` to an import plus `uses`** (read `Description`, name the alias in the file); then `base`, `--with` and the `with` key are deleted.
-   - Until then both work: `analyze(source, uses = {}, base?)`, `lower(source, { uses, base })`. Calls of `analyze(source, base)` are now `analyze(source, {}, base)`; the web lane's five are changed here.
-7. **`onto.config.json` names what `onto compile --all` cannot find beside a file.** `with`: per file, `{ base, module }`, what `--with` says (the web's screens against the shared ontology). `uses`: per file, alias to `.onto` path, for an import whose `.onto` is not beside the lowered module (`providers.onto` reads `T3` through the server re-export). An import of `./x.onto.vibe` with `x.onto` beside it needs no entry. `runtime` lists `orchestrationV2Objects.onto` with `./ontoRuntime.ts`.
+6. **Referring to another file's ontology: `use` and `uses`. `--with` is removed** (lead's ruling 1; done by the web lane's `696b028a8b77`).
+   - `use Project, Thread from "./x.onto"`, in the file, lowers to a type import: how a file names another file's objects.
+   - `uses` (alias to `Description`, `LowerOptions.uses`): for forms that read the other ontology's lifecycles and actions (`translate … in T3`, a screen's `offers`). The alias is an import in the file; `onto.config.json` names its `.onto` when it is not beside the import or is a package export.
+   - `analyze(source, uses = {})`, `lower(source, { uses })`. There is no `base` argument, no `--with` option and no `with` key.
+7. **`onto.config.json`**: `uses`, per file, alias to `.onto` path (`providers.onto` and `web.onto` read `T3`); `runtime`, per file, the runtime module. An import of `./x.onto.vibe` with `x.onto` beside it needs no entry.
 8. **One routine lowers a source for the project**: `Project.lowerSource(project, file)` in `packages/onto/src/tooling/Project.vibe`, used by `onto compile --all`, `onto check --all` (through `inputsOf`) and `compiler/Pinned.test.vibe`, which now pins every source the project finds. The single-file CLI (`onto check <file>`) still discovers `uses` only beside the import: for `providers.onto` use `--all`.
 9. **Shared compiler lines.** `KINDS` in `compiler/Model.vibe` and the `HEADER` alternation in `compiler/Scan.vibe`: the train takes the union in arrival order; add your keyword at the end. The tooling lane reformatted `compiler/*.vibe`, `runtime/*.vibe` and `docs/language.md` (multi-line imports, aligned tables): a lane that edits a line there conflicts on every copy until it rebases onto the train.
 10. **Generated documents** (`docs/t3code-ontology.{json,md,svg}`, `docs/explainer.html`): on conflict the train keeps the destination's copy and regenerates what a command writes whole. `t3code-ontology.json` and `.svg` are regenerated here from the merged ontology (`onto describe`, `onto graph`). `t3code-ontology.md` and `explainer.html` hold hand-written text around generated tables and are stale (open, below).
 11. **Where the trunk and tooling both restyled a comment**, the trunk's text is kept (`compiler/Lower.vibe`, `compiler/Model.vibe`, `runtime/Onto.vibe`, `SKILL.md`, `docs/t3code-ontology.md`).
 
+12. **The core lane owns `docs/language.md` and `SKILL.md` as one reference.** Its rewrite (`a2af54ba8f0e`) was written without the sections other lanes had added since. The train kept the rewrite and put each lane's added text after the section it belongs to (the refusal's object, screens, JSON columns and documents, effect projections, provider capabilities, `as`/`at`/`through`). Core lane: fold those into the reference's one shape. Other lanes: add a section, do not restyle.
+13. **The key rule** (lead's ruling 3; `compiler/Check.vibe`). A singleton has no key; any other object has one or more. The missing-key message is the clients lane's: ``object X needs a key, and has none; or write `singleton`. Mark the property that identifies it: `key id: XId`.`` One check refuses a link to a composite key, the clients lane's (`link L ends at X, whose key is composite (a, b). …`); the persistence lane's duplicate is removed. `compiler/KeyRule.test.vibe` is the property test (seed 20261201, 300 runs: 0 to 4 keys, with and without `singleton`).
+14. **Formatting is run, not merged.** A formatting commit that meets a later change loses on those files, and the train runs the formatters on the merged head instead. Never commit generated files: `*.onto.vibe`, `*.onto.d.ts`, the `.d.ts` the declarations build writes beside each `.vibe`, `.d.vibe.ts` sidecars. The declarations build leaves about 1,100 untracked `.d.ts` files that `.gitignore` does not name: check `jj diff --summary` before every commit (two lanes committed them; the train strips them).
+15. **`audit.vibe` and its test stay in the server** (lead's ruling 2).
+
 ## Checks
 
-Run one at a time on `00e7934282b2` (the head before this file), after `onto compile --all` and the declarations build (`pnpm -r --no-bail --workspace-concurrency=1 exec node scripts/build-vibelang-declarations.mjs --package`). The tooling lane's [pipeline.md](pipeline.md) lists every check of the repository with its result on `onto/tooling` alone.
+Pass 4, one at a time, after `onto compile --all`. Head is the commit named in each row's last column.
 
-| Check                                | Command                                                                                                                                                                                                                                                                                                               | Result                                                                                                                           |
-| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Ontologies sound                     | `node packages/onto/bin/onto.mjs check --all`                                                                                                                                                                                                                                                                         | green: 20 sources                                                                                                                |
-| Ontologies formatted                 | `node packages/onto/bin/onto.mjs fmt --check --all`                                                                                                                                                                                                                                                                   | red, server: `apps/server/src/auth/auth.onto: not formatted`                                                                     |
-| In-place compile                     | `node packages/onto/bin/onto.mjs compile --all`                                                                                                                                                                                                                                                                       | green: 20 lowered                                                                                                                |
-| onto tests                           | `cd packages/onto && onto run -- vp test run`                                                                                                                                                                                                                                                                         | green: 16 files, 102 tests (trunk: 2 files, 18 tests)                                                                            |
-| contracts tests                      | `cd packages/contracts && onto run -- vp test run --config ../../vite.config.ts --dir .`                                                                                                                                                                                                                              | green: 30 files, 259 tests                                                                                                       |
-| client-runtime tests                 | `cd packages/client-runtime && onto run -- vp test run`                                                                                                                                                                                                                                                               | green: 143 files, 1458 tests                                                                                                     |
-| server tests, the lanes' directories | `cd apps/server && onto run -- vp test run src/ontology src/guest src/peer src/scheduledTasks src/persistence src/auth src/preview src/project src/provider/providers.onto.test.ts src/orchestration-v2/projections.onto.test.ts src/orchestration-v2/outbox.onto.test.ts` plus the ten files of `evidence/tests.txt` | 97 of 99 files, 836 tests pass, 18 skipped, 1 fails (below)                                                                      |
-| web ontology test                    | `cd apps/web && onto run -- vp test run --project unit src/ontology`                                                                                                                                                                                                                                                  | green: 1 file, 13 tests                                                                                                          |
-| desktop tests                        | `cd apps/desktop && onto run -- vp test run --passWithNoTests`                                                                                                                                                                                                                                                        | 110 of 112 files, 892 tests pass; `scripts/browser-secret-native.test.mjs` fails (needs libsecret, not in this container)        |
-| Type-check                           | `cd <package> && onto run -- vibelang --noEmit`                                                                                                                                                                                                                                                                       | exit 0: `packages/onto`, `packages/contracts`, `packages/client-runtime`, `apps/server`                                          |
-| Declarations                         | the command above                                                                                                                                                                                                                                                                                                     | 32 packages build. Errors only in `apps/mobile` (90), `evals` (17), `scripts` (7): trunk. `apps/web` and `apps/desktop` are at 0 |
-| Shared ontology at run time (pass 1) | `node --import vibelang/register` importing `@t3tools/contracts/ontology` and the old server path from `apps/server`                                                                                                                                                                                                  | green: the same module through both                                                                                              |
+| Check | Command | Result | On |
+| ----- | ------- | ------ | -- |
+| Ontologies sound | `node packages/onto/bin/onto.mjs check --all` | green: 21 sources | `ea80b80b` (every lane on) |
+| onto tests | `cd packages/onto && node bin/onto.mjs run -- vp test run` | green: 22 files, 145 tests (pass 3: 17 files, 104) | `ea80b80b` |
+| Type-check, every package | `node packages/onto/bin/onto.mjs compile --all && node scripts/build-vibelang-declarations.mjs` | exit 0, no error line in any package | `ea80b80b`; also on `a127196a` and `fa9d1f80` |
+| Server type-check | `cd apps/server && onto run -- vibelang --noEmit` | exit 0 | `a522181a` |
+| onto type-check | `cd packages/onto && onto run -- vibelang --noEmit` | exit 0 | `2bf0fb31` |
+| Providers' tests | `cd apps/server && onto run -- vp test run src/provider/providers.onto.test.ts src/orchestration-v2/testkit/ProviderLifecycleCensus.integration.test.ts src/ontology` | green: 3 files, 159 tests | `fa9d1f80` |
+| Persistence's tests | `cd apps/server && onto run -- vp test run src/persistence src/orchestration-v2/projections.onto.test.ts src/orchestration-v2/outbox.onto.test.ts src/orchestration-v2/ProjectionStore` | green: 31 files, 117 tests | `b36070a3` |
+| Web ontology tests | `cd apps/web && onto run -- vp test run --project unit src/ontology` | green: 2 files, 22 tests | `a522181a` |
+| Whole server suite | `cd apps/server && onto run -- vp test run` under `timeout 1500` | **did not finish in 25 minutes** (exit 124). Failures seen before the stop, in 4 files, listed under "server" and "providers" below | `a0b33da3` |
+| Ontologies formatted | `node packages/onto/bin/onto.mjs fmt --check --all` | red on `2bf0fb31`: five sources (`auth.onto`, `persistence.onto`, `desktop.onto`, `orchestrationV2Objects.onto`, `examples/job.onto`); tooling's `9f1974c62d52` formatted them, `persistence.onto` lost to a later change. Not re-run | |
 
-After pass 3, on the newest trunk: `apps/mobile`, `scripts` and `evals` type-check exit 0 (each was exit 2), and the declarations build has no error line in any package. Also: `onto check --all` green, 21 sources; onto tests green, 17 files, 104 tests; `apps/server` type-check exit 0. The other rows were not re-run after pass 3.
+Pass 5 (16 commits, rows 20 to 24) was checked only with `onto check --all` (21 sources sound) and the onto tests (22 files, 145 pass); its type-check was not run.
 
-Pass 1 results that pass 2 did not repeat (same trunk reds expected): every other package's type-check exited 0; the root `vp run -r typecheck` and `pnpm install`'s `prepare` stop at `scripts` and `evals`; `vp fmt --check`, `vibelang-format --check`, oxlint, ESLint and `vp run knip:check` were red, mostly on the trunk's files. The tooling, contracts, persistence, server and web lanes have each pushed style and lint commits since: not re-measured.
-
-Not run in this container: `vp run build:desktop`, the Electron, Playwright, mobile and release jobs of `.github/workflows/ci.yml`, the whole server suite, the web app's whole unit project (it stalled in pass 1 after 59 files; not retried since the web app compiles).
+Not run in pass 4 (the container's two hours ended in the server suite): the web unit project, mobile, `pnpm install` end to end on a clean clone (here: `pnpm install --no-frozen-lockfile --ignore-scripts`, then the declarations build by hand, both exit 0), `vp run build:desktop`, and `vp fmt --check`, `vibelang-format --check`, oxlint, ESLint and knip. The tooling lane's [pipeline.md](pipeline.md) has its own round-two numbers for the lint and format rows on its branch.
 
 ## Open reds, by owner
 
 ### Cross-lane (the train's)
 
-- **Composite keys against `singleton`** (persistence `05a6beb8e8` against clients `d8345af476`). Both rewrite the key rule in `compiler/Check.vibe`: clients allows no key on a `singleton` and keeps "needs exactly one key … or write `singleton`"; persistence allows two or more and says "needs a key, and has none". The merged rule is clear (a singleton has none, anything else has one or more), but each lane's tests assert its own message and clients' refuse two keys. The two lanes agree the sentence; persistence then rebases onto the train.
-- **The providers lane's new `providers.onto` does not check against the trunk's ontology.** `onto check --all`: `providers.onto:11: translate ProviderEvent: AdoptRun is run by provider, and no provider event causes it` (also `ReopenRun`, `ReportSubagentState`). The lane dropped those causes on the pass-1 train, whose trunk was five commits older (it lacks `09a3e7ca51` to `1c7a1366c0`). Adding them back makes the check pass and fails the lane's own `providers.onto.test.ts > says in one line what Codex sending a turn snapshot does`. Providers lane: rebase onto the train and decide which events cause the three.
-
-- **`--with` beside `uses`** (decision 6): open until the web lane ports `screen`.
-- **Two documents are stale** (decision 10): `docs/t3code-ontology.md` and `explainer.html` describe the trunk's ontology, not the merged one (ProviderTurn's lifecycle is in neither). The trunk lane owns their text.
-- **Fixed on the train**: the trunk declared `ReopenRuntimeRequest` (`by provider`) after the providers lane forked, and `translate ProviderEvent` refused it: `providers.onto:11: ReopenRuntimeRequest is run by provider, and no provider event causes it`. `"runtime_request.updated"` now causes it. Providers lane: keep that line when you rebase.
+- **Formatting on the merged head is not run yet** (decision 14). 14 files kept the train's text where tooling's three formatting commits met later changes: `apps/server/src/orchestration-v2/EffectOutbox.vibe`, `persistence/AuthPairingLinks.vibe`, `persistence/AuthSessions.vibe`, `persistence/persistence.onto`, `provider/ProviderEventMoves.vibe`, `provider/providers.onto.test.ts`, `apps/web/src/ontology/web.onto.test.ts`, `packages/onto/docs/language.md`, `packages/onto/src/cli/Main.vibe`, `compiler/Check.vibe`, `compiler/Lower.vibe`, `forms/web/Screen.vibe`, `forms/web/Screen.test.vibe`, `tooling/Project.vibe`. Next pass: `vp fmt`, `vibelang-format --write`, `onto fmt --all`, as one train commit.
+- **`tooling/Project.vibe` `inputsOf` reads a named alias twice**: the train's alias fix and the providers lane's loop do the same thing; the second is a no-op. Remove one.
+- **The explainer's prose counts** ("96 actions", "94 actions" in the evidence files it quotes) are the core lane's last round; the merged ontology has 108 actions, 14 objects, 18 links, 7 lifecycles, 41 events, 6 derived values, and the generated tables and the description say so.
+- **`docs/language.md`**: the core lane folded the additions (`98cf1feeb45f`); decision 12 holds for what arrives after it. Core lane: your `build-explainer.py` must read `packages/provider-core/src/server/providers.onto`, and your fold lacked provider capabilities and the ruled key sentence; both are on the train.
 
 ### server
 
-- `onto fmt --check --all`: `apps/server/src/auth/auth.onto: not formatted`.
-- `src/project/ProjectService.test.ts > returns the deleted project when a completed delete is retried`: `AssertionError`, the retried delete returns `repositoryIdentity` and `faviconPath` filled where the first returned `null`. No lane changed `ProjectService.vibe`; the test uses `workspaceRoot: "/work/delete-retry"` and this checkout is under `/work`, so it may be this container. Not run on the trunk alone.
-- `src/preview/ServerBrowserPage.test.ts`: needs Playwright's Chromium, not installed here.
+- Whole suite, before the stop: `src/project/ProjectService.test.ts > returns the deleted project when a completed delete is retried` (also red in pass 3; the checkout is under `/work` and the test uses `/work/delete-retry`); `src/cli/theme.test.ts > refuses to write when the settings file cannot be read` and `> restores the previous theme when a re-publish fails to set` (the container runs as root, which reads any file: likely this container); `src/storageCleanup.test.ts > compares the checked-out branch without a full status`. None was run on a lane alone.
+- `src/preview/ServerBrowserPage.test.ts`: 18 skipped, needs Playwright's Chromium.
 
-### clients
+### providers
 
-- `apps/mobile` has no `onto run` in `typecheck` or `test`.
+- `src/provider/CodexManagedRuntime.test.ts > managed Codex primary account shares home state without routing owned tokens through ambient CLI overrides` failed in the whole-suite run. The lane's `64f13204292e` moved `codexLaunchArgs` to Vibe just before; not confirmed as the cause.
+- Do not commit the `.d.ts` beside a moved module (`ProviderReleases.d.ts`, `codexLaunchArgs.d.ts`, `CodexDeveloperInstructions.d.ts` were stripped here).
 
-### tooling
+### core
 
-- Forked three trunk commits back: its reformatting of `SKILL.md` and `docs/t3code-ontology.md` and its comment restyling lost to the trunk's newer text here (decision 11). Rebase onto the train and re-run the formatters.
-
-### trunk (`vibe-ontology`)
-
-- None left from the no-throw work: with the web lane's and the clients lane's repairs and the evals and scripts part of tooling's, `apps/mobile`, `apps/web`, `scripts` and `evals` type-check (exit 0) and the declarations build reports no error in any package. The trunk alone still fails there.
+- `packages/onto/docs/build-explainer.py` read `apps/server/src/provider/providers.onto`; the providers lane moved it to `packages/provider-core/src/server/`. Fixed on the train; keep the new path.

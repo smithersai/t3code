@@ -1,0 +1,122 @@
+// What a provider can do: `capabilities Type [like Other]`, `can group flag, …`,
+// `cannot group flag, …` and `is group.key value` lower to `<Name>Capabilities`, an
+// object literal that satisfies Type, so a flag left out, misspelled or mistyped does
+// not compile. `like` starts from Other's object and changes only the groups named.
+
+import type { Diagnostic } from "../../compiler/Model.vibe"
+import type { Statement } from "../../compiler/Scan.vibe"
+import type { Capability, ProviderDeclaration } from "./Model.vibe"
+
+const NAME = "[A-Za-z_$][\\w$]*"
+const FLAGS = new RegExp(`^(can|cannot)[ \\t]+(${NAME})[ \\t]+(${NAME}(?:[ \\t]*,[ \\t]*${NAME})*)$`)
+const VALUE = new RegExp(`^is[ \\t]+(${NAME})\\.(${NAME})[ \\t]+("[^"]*"|-?[0-9]+(?:\\.[0-9]+)?|null|true|false)$`)
+const TYPE = new RegExp(`^capabilities[ \\t]+(${NAME}(?:\\.${NAME})*)(?:[ \\t]+like[ \\t]+(${NAME}))?$`)
+
+/** The keywords of the capability lines. */
+export const CAPABILITY_KEYS: ReadonlyArray<string> = ["capabilities", "can", "cannot", "is"]
+
+/** The type a provider's capabilities satisfy, and the provider whose capabilities they start from. */
+export interface CapabilityType {
+  readonly type: string
+  readonly like?: string
+}
+
+/** Parses one capability line into `into`; gives the capability type when the line names it. */
+export function parseCapability(
+  statement: Statement,
+  into: Array<Capability>,
+  diagnostics: Array<Diagnostic>,
+): CapabilityType | undefined {
+  const type = statement.text.match(TYPE)
+  if (type !== null) return { type: type[1] ?? "", ...(type[2] === undefined ? {} : { like: type[2] }) }
+  const flags = statement.text.match(FLAGS)
+  if (flags !== null) {
+    const value = flags[1] === "can" ? "true" : "false"
+    for (const flag of (flags[3] ?? "").split(",").map((part) => part.trim())) {
+      into.push({ group: flags[2] ?? "", key: flag, value, line: statement.line })
+    }
+    return undefined
+  }
+  const value = statement.text.match(VALUE)
+  if (value !== null) {
+    into.push({ group: value[1] ?? "", key: value[2] ?? "", value: value[3] ?? "null", line: statement.line })
+    return undefined
+  }
+  diagnostics.push({
+    line: statement.line,
+    message:
+      "A capability line is `capabilities Type`, `can group flag, flag`, `cannot group flag, flag` or `is group.key value` (a string, number, true, false or null).",
+  })
+  return undefined
+}
+
+/** A capability named twice, capability lines without the type they satisfy, or a `like` that names no earlier provider with capabilities. */
+export function checkCapabilities(
+  provider: ProviderDeclaration,
+  providers: ReadonlyArray<ProviderDeclaration>,
+  diagnostics: Array<Diagnostic>,
+): void {
+  if (provider.capabilityBase !== undefined) {
+    const base = providers.find((candidate) => candidate.name === provider.capabilityBase)
+    if (base === undefined || base.line > provider.line || base.capabilityType === undefined) {
+      const earlier = providers.filter((candidate) =>
+        candidate.line < provider.line && candidate.capabilityType !== undefined
+      ).map((candidate) => candidate.name)
+      diagnostics.push({
+        line: provider.line,
+        message:
+          `provider ${provider.name} has capabilities like ${provider.capabilityBase}, which is not a provider with capabilities declared before it. Earlier: ${
+            earlier.length === 0 ? "(none)" : earlier.join(", ")
+          }.`,
+      })
+    }
+  }
+  if (provider.capabilities.length > 0 && provider.capabilityType === undefined) {
+    diagnostics.push({
+      line: provider.line,
+      message:
+        `provider ${provider.name} says what it can do but not against which type. Add \`capabilities Type\`, the type its capabilities object satisfies.`,
+    })
+  }
+  const seen = new Map<string, number>()
+  for (const capability of provider.capabilities) {
+    const name = `${capability.group}.${capability.key}`
+    const first = seen.get(name)
+    if (first === undefined) seen.set(name, capability.line)
+    else {
+      diagnostics.push({
+        line: capability.line,
+        message: `provider ${provider.name} says ${name} twice (line ${first}). Name each capability once.`,
+      })
+    }
+  }
+}
+
+/**
+ * The capabilities object literal, groups and keys in the order the lines give them. With a `base`
+ * constant, the object starts from it and each group the lines name starts from that group of it.
+ */
+export function capabilitiesLiteral(capabilities: ReadonlyArray<Capability>, base?: string): string {
+  const groups = new Map<string, Array<string>>()
+  for (const capability of capabilities) {
+    const entries = groups.get(capability.group) ?? []
+    entries.push(`${capability.key}: ${capability.value}`)
+    groups.set(capability.group, entries)
+  }
+  const named = [...groups.entries()].map(([group, entries]) =>
+    `${group}: { ${[...(base === undefined ? [] : [`...${base}.${group}`]), ...entries].join(", ")} }`
+  )
+  return `{ ${[...(base === undefined ? [] : [`...${base}`]), ...named].join(", ")} }`
+}
+
+/** Lowers the capabilities to `<Name>Capabilities` on the provider's closing line. */
+export function emitCapabilities(provider: ProviderDeclaration, put: (line: number, code: string) => void): void {
+  if (provider.capabilityType === undefined) return
+  const base = provider.capabilityBase === undefined ? undefined : `${provider.capabilityBase}Capabilities`
+  put(
+    provider.endLine,
+    `export const ${provider.name}Capabilities = ${
+      capabilitiesLiteral(provider.capabilities, base)
+    } satisfies ${provider.capabilityType}`,
+  )
+}

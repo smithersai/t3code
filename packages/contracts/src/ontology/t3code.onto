@@ -9,6 +9,7 @@ import type {
   OrchestrationV2DomainEvent,
   OrchestrationV2CheckpointScope,
   OrchestrationV2ConversationMessage,
+  OrchestrationV2DelegatedCompletionCohort,
   OrchestrationV2ExecutionNode,
   OrchestrationV2ProviderSession,
   OrchestrationV2ProviderThread,
@@ -21,7 +22,9 @@ import type {
   Project as ProjectContract,
   CheckpointId,
   CheckpointScopeId,
+  ContextHandoffId,
   MessageId,
+  ModelSelection,
   NodeId,
   ProjectId,
   ProviderApprovalDecision,
@@ -81,8 +84,16 @@ object Thread backed by OrchestrationV2AppThread {
 object Run backed by OrchestrationV2Run is Started, InThread {
   key id: RunId
   threadId: ThreadId
+  providerInstanceId: ProviderInstanceId
+  modelSelection: ModelSelection
+  providerThreadId: ProviderThreadId | null
   userMessageId: MessageId
+  rootNodeId: NodeId | null
   activeAttemptId: RunAttemptId | null
+  contextHandoffId: ContextHandoffId | null
+  delegatedTaskId?: NodeId | undefined
+  workStartedAt?: DateTime.Utc | undefined
+  delegatedCompletion?: OrchestrationV2DelegatedCompletionCohort | undefined
   checkpointId: CheckpointId | null
   ordinal: number
   queuePosition?: number | null | undefined
@@ -909,6 +920,11 @@ lifecycle RunStatus of Run.status {
   stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by RecordSecretRequest
   stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by RecordLinkRequest
   stay preparing by ReportPreparedRunProgress
+  stay queued by HoldQueuedRun
+  stay queued by UnholdQueuedRun
+  stay queued by PositionQueuedRun
+  stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by RecordDelegatedCompletion
+  stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by AttachDelegatedTask
 }
 
 action DispatchMessage on Run {
@@ -973,17 +989,51 @@ action RecordLinkRequest on Run {
 
 action ReleaseQueuedRun on Run {
   by system
-  sets status
+  sets status, providerThreadId, ordinal, queuePosition, startedAt, contextHandoffId, workStartedAt
   emits "run.updated"
 }
 
 action CancelQueuedRun on Run {
-  by user
+  by user, system
   command "queued-run.cancel"
   input runId: RunId
   missing says `Run ${input.runId} is not queued.`
   invalid says `Run ${input.runId} is not queued.`
   sets status, completedAt, queuePosition
+  emits "run.updated"
+}
+
+// A queue stops moving after a stop or a failure: its runs are held until someone sends again.
+action HoldQueuedRun on Run {
+  by system
+  sets queueHeld
+  emits "run.updated"
+}
+
+action UnholdQueuedRun on Run {
+  by system
+  sets queueHeld
+  emits "run.updated"
+}
+
+// The server moves a queued run to another place in the line: to the front for a command, back when one is steered.
+action PositionQueuedRun on Run {
+  by system
+  sets queuePosition
+  emits "run.updated"
+}
+
+// The children of a run report back in cohorts. The run remembers which cohort is being delivered.
+action RecordDelegatedCompletion on Run {
+  by system
+  sets delegatedCompletion
+  emits "run.updated"
+}
+
+// The run of a child thread remembers the task of the parent that asked for it.
+action AttachDelegatedTask on Run {
+  by system
+  sets delegatedTaskId
   emits "run.updated"
 }
 
@@ -1061,7 +1111,7 @@ action CompleteRun on Run {
 
 action FailRun on Run {
   by provider, system
-  sets status, completedAt
+  sets status, completedAt, queuePosition
   emits "run.updated"
 }
 
@@ -1088,7 +1138,7 @@ action CancelRun on Run {
 // Steering with a restart: the same run starts a new attempt.
 action RestartRun on Run {
   by user, system
-  sets status, activeAttemptId
+  sets status, providerInstanceId, modelSelection, providerThreadId, userMessageId, rootNodeId, activeAttemptId, contextHandoffId
   emits "run.updated"
 }
 
@@ -1286,7 +1336,7 @@ action RestartProviderSession on ProviderSession {
 
 derive isLive on ProviderSession: boolean = it.status !== "stopped" && it.status !== "error"
 
-// --- provider turns: one turn of a provider thread, as the adapter reports it -------
+// Provider turns: one turn of a provider thread, as the adapter reports it.
 
 lifecycle ProviderTurnStatus of ProviderTurn.status {
   states pending, running, completed, interrupted, failed, cancelled
@@ -1294,6 +1344,7 @@ lifecycle ProviderTurnStatus of ProviderTurn.status {
   terminal completed, interrupted, failed, cancelled
   new -> pending by OpenProviderTurn when "the provider queued it"
   new -> running by OpenProviderTurn when "the provider started it at once"
+  new -> completed by OpenProviderTurn when "it finished before this session saw it (Codex, after a provider switch)"
   pending -> running by StartProviderTurn
   pending -> completed by CompleteProviderTurn when "it finished before it was seen running"
   running -> completed by CompleteProviderTurn when "it finished"

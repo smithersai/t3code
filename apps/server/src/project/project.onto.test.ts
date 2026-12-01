@@ -12,13 +12,18 @@ it.effect("project.onto.vibe is exactly what project.onto lowers to", () =>
     const fs = yield* FileSystem.FileSystem;
     const source = yield* fs.readFileString(`${import.meta.dirname}/project.onto`);
     const lowered = yield* lower(source);
-    assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/project.onto.vibe`));
+    assert.strictEqual(
+      lowered.code,
+      yield* fs.readFileString(`${import.meta.dirname}/project.onto.vibe`),
+    );
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it("a failed or cancelled clone may be retried; threads start only in a finished one", () => {
   const names = (state: string) =>
-    Onto.validActions(ProjectOntology.ontology, "ProjectClone", state, "user").map((action) => action.name);
+    Onto.validActions(ProjectOntology.ontology, "ProjectClone", state, "user").map(
+      (action) => action.name,
+    );
   assert.deepStrictEqual(names("running"), ["CancelProjectClone"]);
   assert.deepStrictEqual(names("failed"), ["RetryProjectClone"]);
   assert.deepStrictEqual(names("cancelled"), ["RetryProjectClone"]);
@@ -42,7 +47,8 @@ it.prop(
       cancelRefused,
     );
     assert.strictEqual(
-      ProjectOntology.decideCancelWorktreeSetup(setup, { cancellable: hasFiber })._tag === "Refused",
+      ProjectOntology.decideCancelWorktreeSetup(setup, { cancellable: hasFiber })._tag ===
+        "Refused",
       cancelRefused,
     );
     // ProjectCloneTracker.retry.
@@ -51,13 +57,17 @@ it.prop(
       !present || (phase !== "failed" && phase !== "cancelled"),
     );
     // ProjectCloneTracker.rejectCommandsDuringClone: no clone, or a finished one, lets threads start.
-    const expected = !present || phase === "done"
-      ? null
-      : phase === "running"
-      ? "The repository is still being cloned."
-      : "The repository was not cloned. Retry the clone first.";
+    const expected =
+      !present || phase === "done"
+        ? null
+        : phase === "running"
+          ? "The repository is still being cloned."
+          : "The repository was not cloned. Retry the clone first.";
     const working = ProjectOntology.decideWorkInClonedProject(clone, {});
-    assert.strictEqual(working._tag === "Allowed" || working.cause === "Missing" ? null : working.message, expected);
+    assert.strictEqual(
+      working._tag === "Allowed" || working.cause === "Missing" ? null : working.message,
+      expected,
+    );
   },
   { arbitrary: { runs: 200, seed: 20261201 } },
 );
@@ -65,8 +75,12 @@ it.prop(
 it("a clone fills one project and a worktree setup prepares one thread", () => {
   const clone = { projectId: "project-1", phase: "running" } as unknown as Clone;
   const setup = { threadId: "thread-1", phase: "running" } as unknown as Setup;
-  const projects = [{ id: "project-1" }] as unknown as Parameters<typeof ProjectOntology.projectOfProjectClone>[1];
-  const threads = [{ id: "thread-1" }] as unknown as Parameters<typeof ProjectOntology.threadOfWorktreeSetup>[1];
+  const projects = [{ id: "project-1" }] as unknown as Parameters<
+    typeof ProjectOntology.projectOfProjectClone
+  >[1];
+  const threads = [{ id: "thread-1" }] as unknown as Parameters<
+    typeof ProjectOntology.threadOfWorktreeSetup
+  >[1];
   assert.strictEqual(ProjectOntology.projectOfProjectClone(clone, projects)?.id, "project-1");
   assert.strictEqual(ProjectOntology.cloneOfProject([...projects][0]!, [clone]), clone);
   assert.strictEqual(ProjectOntology.worktreeSetupOfThread([...threads][0]!, [setup]), setup);

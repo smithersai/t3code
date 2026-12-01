@@ -48,8 +48,7 @@ import * as ProjectService from "../project/ProjectService.vibe"
 import { forkParked } from "../serverActivation.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

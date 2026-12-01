@@ -9,7 +9,7 @@ import * as TestConsole from "effect/testing/TestConsole";
 import { Command } from "effect/cli";
 import { vi } from "vite-plus/test";
 
-import type { ServicePreflightResult } from "../cloud/servicePreflight.ts";
+import type { ServicePreflightResult } from "../cloud/servicePreflight.vibe";
 
 const preflight = vi.hoisted(() =>
   vi.fn<
@@ -21,7 +21,7 @@ const preflight = vi.hoisted(() =>
   >(),
 );
 
-vi.mock("../cloud/servicePreflight.ts", () => ({ runServicePreflight: preflight }));
+vi.mock("../cloud/servicePreflight.vibe", () => ({ runServicePreflight: preflight }));
 
 import { servicePreflightCommand } from "./servicePreflight.vibe";
 

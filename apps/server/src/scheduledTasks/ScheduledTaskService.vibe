@@ -60,7 +60,7 @@ import {
   decodePendingRequest,
   dedupeError,
 } from "./webhookDedupe.vibe"
-import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookFilter.ts"
+import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookFilter.vibe"
 import { constantTimeEquals, verifyWebhookSignature } from "./webhookVerification.ts"
 
 module throwing {
@@ -70,11 +70,10 @@ module throwing {
 
   export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
     DateTime.makeUnsafe(input)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
-  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
     (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
       Schema.encodeSync(schema, options)(input, parseOptions)
 }
@@ -556,7 +555,9 @@ export const layer = Layer.effect(
         readonly secretChanged: boolean
       },
     ) =>
-      Effect.flatten(Effect.orDie(Effect.try({ try: () => sql<{ task_id: string }>`
+      Effect.flatten(Effect.orDie(Effect.try({
+        try: () =>
+          sql<{ task_id: string }>`
         INSERT INTO scheduled_tasks (
           task_id,
           title,
@@ -633,13 +634,15 @@ export const layer = Layer.effect(
           END
         RETURNING task_id
       `.pipe(
-        Effect.mapError((cause) => taskError("Could not save schedule task.", { taskId: task.id, cause })),
-        Effect.flatMap((rows) =>
-          rows.length > 0
-            ? Effect.void
-            : taskError("Schedule task not found.", { taskId: task.id })
-        ),
-      ), catch: (e) => e })))
+            Effect.mapError((cause) => taskError("Could not save schedule task.", { taskId: task.id, cause })),
+            Effect.flatMap((rows) =>
+              rows.length > 0
+                ? Effect.void
+                : taskError("Schedule task not found.", { taskId: task.id })
+            ),
+          ),
+        catch: (e) => e,
+      })))
 
     const deleteRow = (id: ScheduledTaskId) =>
       sql
@@ -946,9 +949,7 @@ export const layer = Layer.effect(
       const tasks = yield* listDueTasks(now).pipe(
         Effect.mapError((cause) => taskError("Could not list schedule tasks.", { cause })),
       )
-      const due = tasks.flatMap((task) =>
-        task.nextRunAt === null ? [] : [{ task, dueAt: makeUnsafe(task.nextRunAt) }]
-      )
+      const due = tasks.flatMap((task) => task.nextRunAt === null ? [] : [{ task, dueAt: makeUnsafe(task.nextRunAt) }])
       yield* Effect.forEach(
         due,
         ({ task, dueAt }) =>
@@ -1365,15 +1366,18 @@ export const layer = Layer.effect(
       }
     }
     const replaceDeliveryRequest = (deliveryId: string, request: WebhookTriggerRequest) => {
-  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
-      const logged = deliveryRequestBody(request)
-      return sql`UPDATE scheduled_task_webhook_deliveries SET
+      return Effect.flatten(Effect.orDie(Effect.try({
+        try: () => {
+          const logged = deliveryRequestBody(request)
+          return sql`UPDATE scheduled_task_webhook_deliveries SET
         method = ${request.method}, query = ${redactQuery(request.query)},
         headers_json = ${encodeHeadersJson(redactHeaders(request.headers))}, body = ${logged.body},
         body_bytes = ${request.body.byteLength}, body_truncated = ${logged.truncated ? 1 : 0}
         WHERE delivery_id = ${deliveryId}`.pipe(Effect.asVoid, Effect.mapError(dedupeError))
-    }, catch: (e) => e })))
-}
+        },
+        catch: (e) => e,
+      })))
+    }
 
     const recordDelivery = (input: {
       readonly id: string

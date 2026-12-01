@@ -28,7 +28,7 @@ import { openZipArchive } from "../zipArchive.vibe"
 import { makeSha256Hash, statFreeSpace } from platform
 import { makeAntigravityAcpRuntime } from "./acp/AntigravityAcpSupport.vibe"
 import { buildAntigravityAcpSpawnInput, prepareAntigravityProfile } from "./antigravityAuthSupport.vibe"
-import { resolveAntigravityReleaseAsset, type AntigravityReleaseAsset } from "./antigravityRelease.ts"
+import { resolveAntigravityReleaseAsset, type AntigravityReleaseAsset } from "./antigravityRelease.vibe"
 
 module platform {
   // @effect-diagnostics nodeBuiltinImport:off - Effect has no incremental digest or free-space query.

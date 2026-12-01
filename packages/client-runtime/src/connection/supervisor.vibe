@@ -43,8 +43,7 @@ module throwing {
   import * as Duration from "effect/Duration"
 
   export const durationToNanosUnsafe = (input: Duration.Input): bigint => Duration.toNanosUnsafe(input)
-  export const durationFromInputUnsafe = (input: Duration.Input): Duration.Duration =>
-    Duration.fromInputUnsafe(input)
+  export const durationFromInputUnsafe = (input: Duration.Input): Duration.Duration => Duration.fromInputUnsafe(input)
 }
 
 import { durationFromInputUnsafe, durationToNanosUnsafe } from throwing

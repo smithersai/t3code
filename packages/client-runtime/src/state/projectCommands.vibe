@@ -39,8 +39,7 @@ import { createFileMetadataAtoms } from "#vibelang/emitted/src/state/fileMetadat
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

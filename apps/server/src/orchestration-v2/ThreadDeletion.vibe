@@ -6,6 +6,8 @@ import type {
 import type * as DateTime from "effect/DateTime"
 import * as Effect from "effect/Effect"
 
+import { cancelledRun, declared } from "../ontology/decided.vibe"
+import * as Ontology from "../ontology/t3code.onto.vibe"
 import type { PendingOrchestrationEffectV2 } from "./EffectOutbox.vibe"
 import type * as IdAllocator from "@t3tools/provider-core/server/IdAllocator"
 
@@ -77,14 +79,14 @@ export const planThreadDeletion = effect (
       )
       const activeRunById = new Map(activeRuns.map((run) => [run.id, run]))
       for (const run of activeRuns) {
-        try emitEvent({
-          type: "run.updated",
-          threadId: command.threadId,
-          runId: run.id,
-          providerInstanceId: run.providerInstanceId,
-          occurredAt: now,
-          payload: { ...run, status: "cancelled", queuePosition: null, completedAt: now },
-        })
+        try emitEvent(
+          try cancelledRun(run, now, {
+            threadId: command.threadId,
+            runId: run.id,
+            providerInstanceId: run.providerInstanceId,
+            occurredAt: now,
+          }),
+        )
       }
       for (const attempt of projection.attempts) {
         const run = activeRunById.get(attempt.runId)
@@ -149,22 +151,25 @@ export const planThreadDeletion = effect (
         const tasks = current.subagents.filter(
           (task) => task.origin === "app_owned" && task.runId === parentRunId,
         )
-        try emitEvent({
-          type: "run.updated",
-          threadId: parentRun.threadId,
-          runId: parentRun.id,
-          ...(parentRun.rootNodeId === null ? {} : { nodeId: parentRun.rootNodeId }),
-          providerInstanceId: parentRun.providerInstanceId,
-          occurredAt: now,
-          payload: {
-            ...parentRun,
-            delegatedCompletion: {
-              disposition: "disposed",
-              nextGeneration: cohort?.nextGeneration ?? 1,
-              delivery: null,
+        try emitEvent(
+          Ontology.emitRecordDelegatedCompletion(
+            try declared(Ontology.decideRecordDelegatedCompletion(parentRun, {})),
+            {
+              delegatedCompletion: {
+                disposition: "disposed",
+                nextGeneration: cohort?.nextGeneration ?? 1,
+                delivery: null,
+              },
             },
-          },
-        })
+            {
+              threadId: parentRun.threadId,
+              runId: parentRun.id,
+              ...(parentRun.rootNodeId === null ? {} : { nodeId: parentRun.rootNodeId }),
+              providerInstanceId: parentRun.providerInstanceId,
+              occurredAt: now,
+            },
+          ),
+        )
         for (const task of tasks) {
           if (
             task.completionDelivery?.state === "acknowledged"

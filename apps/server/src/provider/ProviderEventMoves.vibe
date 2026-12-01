@@ -5,7 +5,7 @@
 
 import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter"
 import type * as T3 from "@t3tools/contracts/ontology"
-import * as Providers from "./providers.onto.vibe"
+import * as Providers from "@t3tools/provider-core/server/providers.onto"
 
 /** The last snapshot of each provider session and provider turn one adapter reported. */
 export interface ProviderMoveMemory {
@@ -26,12 +26,13 @@ export type ProviderEventMove =
 export type ProviderLifecycle = "ProviderSessionStatus" | "ProviderTurnStatus"
 
 /**
- * The lifecycles whose refusals are enforced: the refused snapshot is dropped,
- * and the object stays where it was. A lifecycle is listed here only when the
- * census of every replay fixture (ProviderLifecycleCensus) finds no refusal in it;
- * the others are observed, and their refusals are logged while the event flows on.
+ * Enforced lifecycles drop a snapshot they refuse; observed ones log it and let it flow.
+ * Listed only when ProviderLifecycleCensus finds no refusal; ProviderTurnStatus waits for
+ * the census to cover provider switching.
  */
-export const ENFORCED_PROVIDER_LIFECYCLES: ReadonlySet<ProviderLifecycle> = new Set<ProviderLifecycle>(["ProviderSessionStatus", "ProviderTurnStatus"])
+export const ENFORCED_PROVIDER_LIFECYCLES: ReadonlySet<ProviderLifecycle> = new Set<ProviderLifecycle>([
+  "ProviderSessionStatus",
+])
 
 /** The lifecycle a move belongs to. */
 export function lifecycleOf(move: ProviderEventMove): ProviderLifecycle {
@@ -47,7 +48,10 @@ export function isEnforcedRefusal(move: ProviderEventMove | undefined): boolean 
  * Decides the move a session or turn snapshot makes, and remembers the snapshot
  * unless an enforced lifecycle refuses it. Other events move nothing.
  */
-export function decideProviderEventMove(memory: ProviderMoveMemory, event: ProviderAdapterV2Event): ProviderEventMove | undefined {
+export function decideProviderEventMove(
+  memory: ProviderMoveMemory,
+  event: ProviderAdapterV2Event,
+): ProviderEventMove | undefined {
   if (event.type === "provider_session.updated") {
     const next = event.providerSession
     const decision = Providers.decideProviderSessionUpdated(memory.sessions.get(next.id), next)

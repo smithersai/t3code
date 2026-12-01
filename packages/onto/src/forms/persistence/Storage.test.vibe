@@ -222,14 +222,42 @@ it.effect("a JSON column is encoded, a derived column reads its path, an index k
   const lines = result.code.split("\n")
   try Effect.try(() => {
     const table = lines[10] ?? ""
-    assert.ok(table.includes("{\"property\":\"request\",\"column\":\"payload_json\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"json\":true}"))
-    assert.ok(table.includes("{\"property\":\"effectType\",\"column\":\"effect_type\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"from\":\"request.type\"}"))
-    assert.ok(table.includes("{\"name\":\"outbox_type\",\"unique\":false,\"columns\":[\"effect_type\",\"effect_id DESC\"],\"where\":\"note IS NOT NULL\"}"))
-    assert.ok(table.includes("{\"name\":\"outbox_body\",\"unique\":false,\"columns\":[\"json_extract(payload_json, '$.body')\"]}"))
+    assert.ok(
+      table.includes(
+        "{\"property\":\"request\",\"column\":\"payload_json\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"json\":true}",
+      ),
+    )
+    assert.ok(
+      table.includes(
+        "{\"property\":\"effectType\",\"column\":\"effect_type\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"from\":\"request.type\"}",
+      ),
+    )
+    assert.ok(
+      table.includes(
+        "{\"name\":\"outbox_type\",\"unique\":false,\"columns\":[\"effect_type\",\"effect_id DESC\"],\"where\":\"note IS NOT NULL\"}",
+      ),
+    )
+    assert.ok(
+      table.includes(
+        "{\"name\":\"outbox_body\",\"unique\":false,\"columns\":[\"json_extract(payload_json, '$.body')\"]}",
+      ),
+    )
     const sql = lines[17] ?? ""
-    assert.ok(sql.includes("export function encodeEffectfulRow(value: typeof Effectful.Encoded) { return Effect.map(Effect.all({ payload_json: Schema.encodeEffect(EffectfulJson)(value.request) }), (json) => ({ effect_id: value.effectId, payload_json: json.payload_json, effect_type: value.request.type, note: value.note ?? null })) }"))
-    assert.ok(sql.includes("ON CONFLICT (effect_id) DO UPDATE SET payload_json = excluded.payload_json, effect_type = excluded.effect_type, note = excluded.note"))
-    assert.ok(sql.includes("SELECT effect_id AS \"effectId\", payload_json AS \"request\", note AS \"note\" FROM outbox WHERE effect_id = ${key.effectId}"))
+    assert.ok(
+      sql.includes(
+        "export function encodeEffectfulRow(value: typeof Effectful.Encoded) { return Effect.map(Effect.all({ payload_json: encodeEffectfulJson(value.request) }), (json) => ({ effect_id: value.effectId, payload_json: json.payload_json, effect_type: value.request.type, note: value.note ?? null })) }",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "ON CONFLICT (effect_id) DO UPDATE SET payload_json = excluded.payload_json, effect_type = excluded.effect_type, note = excluded.note",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "SELECT effect_id AS \"effectId\", payload_json AS \"request\", note AS \"note\" FROM outbox WHERE effect_id = ${key.effectId}",
+      ),
+    )
   })
 })
 
@@ -258,11 +286,23 @@ it.effect("a document keeps the whole object; columns read its encoded form", ef
   const result = try lower(THREAD)
   const lines = result.code.split("\n")
   try Effect.try(() => {
-    assert.ok(lines[13]?.includes("{\"property\":\"\",\"column\":\"payload_json\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"document\":true}"))
+    assert.ok(
+      lines[13]?.includes(
+        "{\"property\":\"\",\"column\":\"payload_json\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"document\":true}",
+      ),
+    )
     const sql = lines[18] ?? ""
-    assert.ok(sql.includes("const ThreadDocument = Schema.fromJsonString(ThreadSchema)"))
-    assert.ok(sql.includes("Effect.flatMap(Schema.encodeEffect(ThreadSchema)(value), (encoded) => Effect.map(Effect.all({ payload_json: Schema.encodeEffect(ThreadJson)(encoded) }), (json) => ({ thread_id: encoded.id, archived: ((value) => typeof value === \"boolean\" ? Number(value) : value)(encoded.archived), owner_name: encoded.owner ?? null, payload_json: json.payload_json })))"))
-    assert.ok(sql.includes("INSERT INTO threads (thread_id, archived, owner_name, payload_json) VALUES (${row.thread_id}, ${row.archived}, ${row.owner_name}, ${row.payload_json}) ON CONFLICT (thread_id) DO UPDATE SET archived = excluded.archived, owner_name = excluded.owner_name, payload_json = excluded.payload_json"))
+    assert.ok(sql.includes("const decodeThreadDocument = Schema.decodeEffect(Schema.fromJsonString(ThreadSchema))"))
+    assert.ok(
+      sql.includes(
+        "Effect.flatMap(encodeThreadValue(value), (encoded) => Effect.map(Effect.all({ payload_json: encodeThreadJson(encoded) }), (json) => ({ thread_id: encoded.id, archived: ((value) => typeof value === \"boolean\" ? Number(value) : value)(encoded.archived), owner_name: encoded.owner ?? null, payload_json: json.payload_json })))",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "INSERT INTO threads (thread_id, archived, owner_name, payload_json) VALUES (${row.thread_id}, ${row.archived}, ${row.owner_name}, ${row.payload_json}) ON CONFLICT (thread_id) DO UPDATE SET archived = excluded.archived, owner_name = excluded.owner_name, payload_json = excluded.payload_json",
+      ),
+    )
     assert.ok(sql.includes("SELECT payload_json AS document FROM threads WHERE thread_id = ${key.id}"))
   })
 })
@@ -283,9 +323,12 @@ it("a document lets properties go without a column; derived columns are checked"
     ],
   )
   const columns = "  column id TEXT\n  column owner TEXT null\n  column body TEXT\n"
-  assert.deepStrictEqual(check(`${object}storage Doc in docs {\n${columns}  index by_x on id, x desc, (lower(body)) where body <> ''\n}\n`), [
-    "10: index by_x names `x`, which has no column in Doc. Columns: id, owner, body.",
-  ])
+  assert.deepStrictEqual(
+    check(`${object}storage Doc in docs {\n${columns}  index by_x on id, x desc, (lower(body)) where body <> ''\n}\n`),
+    [
+      "10: index by_x names `x`, which has no column in Doc. Columns: id, owner, body.",
+    ],
+  )
   assert.deepStrictEqual(check(`${object}storage Doc in docs {\n${columns}  index by_bad on id + 1\n}\n`), [
     "10: index by_bad has term `id + 1`. Write `<property> [asc|desc]` or `(<sql>)`.",
   ])
@@ -327,7 +370,9 @@ it.prop(
   },
   ({ terms }) => {
     const written = terms.map((term) =>
-      term.expression ? `(json_extract(${term.name},${term.spaces}'$.a, b'))` : `${term.name}${term.order === "" ? "" : `${term.spaces}${term.order}`}`
+      term.expression
+        ? `(json_extract(${term.name},${term.spaces}'$.a, b'))`
+        : `${term.name}${term.order === "" ? "" : `${term.spaces}${term.order}`}`
     )
     const parsed = topLevelParts(written.join(`,${terms[0]?.spaces ?? " "}`)).map(parseTerm)
     const expected: Array<IndexTerm | undefined> = terms.map((term): IndexTerm =>
@@ -341,18 +386,31 @@ it.prop(
 )
 
 it.effect("a given column takes its value from the caller, beside the document", effect () => {
-  const source = THREAD.replace("  column archived INTEGER\n", "  column archived INTEGER\n  column projectId TEXT given\n")
+  const source = THREAD.replace(
+    "  column archived INTEGER\n",
+    "  column archived INTEGER\n  column projectId TEXT given\n",
+  )
   const result = try lower(source)
   try Effect.try(() => {
-    assert.ok(result.code.includes("export function upsertThread(sql: SqlClient.SqlClient, value: Thread, given: { readonly projectId: string }) { return Effect.flatMap(encodeThreadRow(value, given)"))
+    assert.ok(
+      result.code.includes(
+        "export function upsertThread(sql: SqlClient.SqlClient, value: Thread, given: { readonly projectId: string }) { return Effect.flatMap(encodeThreadRow(value, given)",
+      ),
+    )
     assert.ok(result.code.includes("project_id: given.projectId"))
-    assert.ok(result.code.includes("{\"property\":\"projectId\",\"column\":\"project_id\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"given\":true}"))
+    assert.ok(
+      result.code.includes(
+        "{\"property\":\"projectId\",\"column\":\"project_id\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"given\":true}",
+      ),
+    )
   })
 })
 
 it("refuses a given column without a document", () => {
   assert.deepStrictEqual(
-    check(`${OBJECT}storage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n  column owner TEXT given\n}\n`),
+    check(
+      `${OBJECT}storage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n  column owner TEXT given\n}\n`,
+    ),
     ["8: column owner is `given`, which only a storage with a `document` takes."],
   )
 })
@@ -365,7 +423,9 @@ it("an optional property may be kept in a nullable column, never a NOT NULL one"
 it("a document's column may be nullable for a property that never is; a plain storage's may not", () => {
   const object = "object Seen {\n  key id: string\n  at: string\n}\n"
   assert.deepStrictEqual(
-    check(`${object}storage Seen in seen {\n  document payload_json by S\n  column id TEXT\n  column at TEXT null\n}\n`),
+    check(
+      `${object}storage Seen in seen {\n  document payload_json by S\n  column id TEXT\n  column at TEXT null\n}\n`,
+    ),
     [],
   )
   assert.deepStrictEqual(check(`${object}storage Seen in seen {\n  column id TEXT\n  column at TEXT null\n}\n`), [
@@ -374,11 +434,18 @@ it("a document's column may be nullable for a property that never is; a plain st
 })
 
 it.effect("a JSON column may name the schema it encodes and decodes with", effect () => {
-  const result = try lower(OUTBOX.replace("column request TEXT json as payload_json", "column request TEXT json by RequestSchema as payload_json"))
+  const result = try lower(
+    OUTBOX.replace(
+      "column request TEXT json as payload_json",
+      "column request TEXT json by RequestSchema as payload_json",
+    ),
+  )
   try Effect.try(() => {
-    assert.ok(result.code.includes("const Effectful_requestJson = Schema.fromJsonString(Schema.suspend(() => RequestSchema))"))
-    assert.ok(result.code.includes("payload_json: Schema.encodeEffect(Effectful_requestJson)(value.request)"))
-    assert.ok(result.code.includes("request: Schema.decodeUnknownEffect(Effectful_requestJson)(row.request)"))
+    assert.ok(
+      result.code.includes("const Effectful_requestJson = Schema.fromJsonString(Schema.suspend(() => RequestSchema))"),
+    )
+    assert.ok(result.code.includes("payload_json: encodeEffectful_requestJson(value.request)"))
+    assert.ok(result.code.includes("request: decodeEffectful_requestJson(row.request)"))
     assert.ok(result.code.includes("\"json\":\"RequestSchema\""))
   })
 })

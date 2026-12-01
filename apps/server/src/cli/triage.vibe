@@ -9,7 +9,7 @@ import { Command, Flag } from "effect/cli"
 import packageJson from "../../package.json" with { type: "json" }
 import * as ServerConfig from "../config.vibe"
 import { resolveBaseDir } from "../os-jank.vibe"
-import { buildTriageLaunchPrompt } from "../triage/triagePrompt.ts"
+import { buildTriageLaunchPrompt } from "../triage/triagePrompt.vibe"
 import { describeServerProcess, writeTriageSession } from "../triage/triageSession.vibe"
 import { baseDirFlag } from "./config.vibe"
 import { resolveCliCommand } from "./invocation.vibe"

@@ -7,7 +7,6 @@ import {
   OrchestrationV2DomainEvent,
   OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
-  OrchestrationV2RuntimeRequest,
   ProviderInstanceId,
   ProviderSessionId,
   ThreadId,
@@ -50,13 +49,13 @@ import * as CommandOutputHub from "./CommandOutputHub.vibe"
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator"
 import * as ProviderEventIngestor from "./ProviderEventIngestor.vibe"
 import * as ProviderEventMoves from "../provider/ProviderEventMoves.vibe"
+import * as ProviderReleases from "../provider/ProviderReleases.vibe"
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.vibe"
 import * as ProjectionStore from "./ProjectionStore.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -247,18 +246,6 @@ export interface ProviderSessionManagerV2LayerOptions {
   readonly idleTimeoutMs?: number
   readonly maxIdlePinMs?: number
   readonly configureMcp?: boolean
-}
-
-function releaseStatusFor(
-  reason: ProviderSessionReleaseReason,
-): OrchestrationV2ProviderSession["status"] {
-  return reason === "runtime_error" ? "error" : "stopped"
-}
-
-function releasedRuntimeRequestStatusFor(
-  reason: ProviderSessionReleaseReason,
-): OrchestrationV2RuntimeRequest["status"] {
-  return reason === "manual_shutdown" || reason === "server_shutdown" ? "cancelled" : "expired"
 }
 
 function sessionKey(providerSessionId: ProviderSessionId): string {
@@ -602,9 +589,16 @@ export const layerWithOptions = (
         readonly detail?: string
       }) {
         const now = yield* DateTime.now
+        const release = ProviderReleases.releaseSession(input.entry.runtime.providerSession, input.reason)
+        if (release.decision._tag === "Refused") {
+          yield* Effect.logDebug("orchestration-v2.provider-session.release-refused", {
+            providerSessionId: input.entry.runtime.providerSessionId,
+            ...release.decision,
+          })
+        }
         const payload: OrchestrationV2ProviderSession = {
           ...input.entry.runtime.providerSession,
-          status: releaseStatusFor(input.reason),
+          status: release.status,
           updatedAt: now,
           lastError: input.reason === "runtime_error"
             ? (input.detail ?? "Provider runtime failed.")
@@ -627,7 +621,6 @@ export const layerWithOptions = (
       }) {
         const providerSessionId = input.entry.runtime.providerSessionId
         const now = yield* DateTime.now
-        const status = releasedRuntimeRequestStatusFor(input.reason)
         const reason = input.reason === "runtime_error"
           ? "Provider session failed before this runtime request was resolved."
           : "Provider session was closed before this runtime request was resolved."
@@ -662,7 +655,7 @@ export const layerWithOptions = (
               occurredAt: now,
               payload: {
                 ...request,
-                status,
+                status: ProviderReleases.releaseRuntimeRequest(request, input.reason).status,
                 responseCapability: {
                   type: "not_resumable",
                   reason,
@@ -1926,78 +1919,80 @@ export const layerWithOptions = (
                 driver: entry.runtime.driver,
                 ...move,
               })
-            return logMove.pipe(Effect.andThen(observeActivity(
-              entry.runtime.providerSessionId,
-              event.type === "turn.terminal"
-                ? markIdle(
-                  entry.runtime.providerSessionId,
-                  event.providerThreadId,
-                  event.runOrdinal,
-                )
-                : touchActivity(entry.runtime.providerSessionId, { providerActivity: true }),
-            ).pipe(
-              Effect.andThen(
-                event.type === "provider_session.updated"
-                  ? persistProviderSessionUpdate(entry, event)
-                  : Effect.void,
-              ),
-              Effect.andThen(
-                Effect.gen(function*() {
-                  if (
-                    event.type === "provider_thread.updated"
-                    && event.providerThread.status === "error"
-                  ) {
-                    const threadId = event.providerThread.appThreadId
-                    yield* Ref.update(sessions, (sessions) => {
-                      const key = sessionKey(entry.runtime.providerSessionId)
-                      const latest = sessions.get(key)
-                      if (latest?.runtime !== entry.runtime || threadId === null) return sessions
-                      const loadedProviderThreadKeyByThread = new Map(
-                        latest.loadedProviderThreadKeyByThread,
-                      )
-                      loadedProviderThreadKeyByThread.delete(threadId)
-                      return new Map(sessions).set(key, {
-                        ...latest,
-                        loadedProviderThreadKeyByThread,
-                      })
-                    })
-                  }
-                  // Some providers can block before a run subscriber exists
-                  // (project trust, login, or session-switch hooks). Persist
-                  // their runless request artifacts directly so the normal T3
-                  // request UI can answer them and unblock session setup.
-                  const threadId = sessionScopedRuntimeRequestThreadId(event)
-                  if (threadId !== undefined) {
-                    yield* Effect.gen(function*() {
-                      const current = (yield* Ref.get(sessions)).get(
-                        sessionKey(entry.runtime.providerSessionId),
-                      )
-                      if (current?.runtime !== entry.runtime) return
-                      yield* providerEventIngestor
-                        .ingestNormalized({
-                          providerSessionId: entry.runtime.providerSessionId,
-                          providerInstanceId: entry.runtime.instanceId,
-                          threadId,
-                          event,
-                        })
-                        .pipe(
-                          Effect.mapError(
-                            (cause) =>
-                              new ProviderAdapter.ProviderAdapterEventStreamError({
-                                driver: entry.runtime.driver,
-                                providerSessionId: entry.runtime.providerSessionId,
-                                cause,
-                              }),
-                          ),
+            return logMove.pipe(Effect.andThen(
+              observeActivity(
+                entry.runtime.providerSessionId,
+                event.type === "turn.terminal"
+                  ? markIdle(
+                    entry.runtime.providerSessionId,
+                    event.providerThreadId,
+                    event.runOrdinal,
+                  )
+                  : touchActivity(entry.runtime.providerSessionId, { providerActivity: true }),
+              ).pipe(
+                Effect.andThen(
+                  event.type === "provider_session.updated"
+                    ? persistProviderSessionUpdate(entry, event)
+                    : Effect.void,
+                ),
+                Effect.andThen(
+                  Effect.gen(function*() {
+                    if (
+                      event.type === "provider_thread.updated"
+                      && event.providerThread.status === "error"
+                    ) {
+                      const threadId = event.providerThread.appThreadId
+                      yield* Ref.update(sessions, (sessions) => {
+                        const key = sessionKey(entry.runtime.providerSessionId)
+                        const latest = sessions.get(key)
+                        if (latest?.runtime !== entry.runtime || threadId === null) return sessions
+                        const loadedProviderThreadKeyByThread = new Map(
+                          latest.loadedProviderThreadKeyByThread,
                         )
-                    }).pipe(entry.requestEventPermit.withPermits(1))
-                    return
-                  }
-                  yield* publishToSubscribers(entry.eventSubscribers, { type: "event", event })
-                  yield* releaseLiveOutput
-                }),
+                        loadedProviderThreadKeyByThread.delete(threadId)
+                        return new Map(sessions).set(key, {
+                          ...latest,
+                          loadedProviderThreadKeyByThread,
+                        })
+                      })
+                    }
+                    // Some providers can block before a run subscriber exists
+                    // (project trust, login, or session-switch hooks). Persist
+                    // their runless request artifacts directly so the normal T3
+                    // request UI can answer them and unblock session setup.
+                    const threadId = sessionScopedRuntimeRequestThreadId(event)
+                    if (threadId !== undefined) {
+                      yield* Effect.gen(function*() {
+                        const current = (yield* Ref.get(sessions)).get(
+                          sessionKey(entry.runtime.providerSessionId),
+                        )
+                        if (current?.runtime !== entry.runtime) return
+                        yield* providerEventIngestor
+                          .ingestNormalized({
+                            providerSessionId: entry.runtime.providerSessionId,
+                            providerInstanceId: entry.runtime.instanceId,
+                            threadId,
+                            event,
+                          })
+                          .pipe(
+                            Effect.mapError(
+                              (cause) =>
+                                new ProviderAdapter.ProviderAdapterEventStreamError({
+                                  driver: entry.runtime.driver,
+                                  providerSessionId: entry.runtime.providerSessionId,
+                                  cause,
+                                }),
+                            ),
+                          )
+                      }).pipe(entry.requestEventPermit.withPermits(1))
+                      return
+                    }
+                    yield* publishToSubscribers(entry.eventSubscribers, { type: "event", event })
+                    yield* releaseLiveOutput
+                  }),
+                ),
               ),
-            )))
+            ))
           }),
           Effect.exit,
           Effect.flatMap((exit) =>

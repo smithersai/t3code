@@ -198,23 +198,25 @@ const seededRefusal = (
   cause: PairingOntology.RedeemSeededPairingGrantCause,
   current: Map<string, StoredBootstrapGrant>,
   credential: string,
-): readonly [ConsumeResult, Map<string, StoredBootstrapGrant>] =>
-  match (cause) {
-    when "Missing": [{ _tag: "error", reason: "not-found", error: new UnknownBootstrapCredentialError({}) }, current];
-    when "InvalidState": [{ _tag: "error", reason: "not-found", error: new UnknownBootstrapCredentialError({}) }, current];
-    when "Expired": [
-      { _tag: "error", reason: "expired", error: new ExpiredBootstrapCredentialError({}) },
-      withoutCredential(current, credential),
-    ];
-    when "ProofKeyMismatch": [
-      { _tag: "error", reason: "not-found", error: new BootstrapCredentialProofKeyMismatchError({}) },
-      current,
-    ];
-    when "ScopeNotGranted": [
-      { _tag: "error", reason: "scope-not-granted", error: new BootstrapCredentialScopeNotGrantedError({}) },
-      current,
-    ];
-  }
+): readonly [ConsumeResult, Map<string, StoredBootstrapGrant>] => match (cause) {
+  when "Missing": [{ _tag: "error", reason: "not-found", error: new UnknownBootstrapCredentialError({}) }, current];
+  when "InvalidState": [
+    { _tag: "error", reason: "not-found", error: new UnknownBootstrapCredentialError({}) },
+    current,
+  ];
+  when "Expired": [
+    { _tag: "error", reason: "expired", error: new ExpiredBootstrapCredentialError({}) },
+    withoutCredential(current, credential),
+  ];
+  when "ProofKeyMismatch": [
+    { _tag: "error", reason: "not-found", error: new BootstrapCredentialProofKeyMismatchError({}) },
+    current,
+  ];
+  when "ScopeNotGranted": [
+    { _tag: "error", reason: "scope-not-granted", error: new BootstrapCredentialScopeNotGrantedError({}) },
+    current,
+  ];
+}
 
 const withoutCredential = (current: Map<string, StoredBootstrapGrant>, credential: string) => {
   const next = new Map(current)

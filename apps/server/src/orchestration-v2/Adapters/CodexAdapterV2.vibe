@@ -1,3 +1,4 @@
+import * as Providers from "@t3tools/provider-core/server/providers.onto"
 import { makeProviderSession, encodeBase64 } from platform
 import * as DocumentText from "../../provider/DocumentText.vibe"
 import { revertCodexThread } from "../../provider/CodexThreadRevert.vibe"
@@ -10,10 +11,10 @@ import {
   accumulateCodexTurnTokenUsage,
   completeCodexTurnTokenUsage,
   type CodexTurnTokenUsageState,
-} from "../../provider/CodexTurnTokenUsage.ts"
+} from "../../provider/CodexTurnTokenUsage.vibe"
 import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot"
 import type { CodexEffectiveRuntime } from "../../provider/CodexManagedRuntime.vibe"
-import { classifyCodexManagedError } from "../../provider/CodexManagedErrors.ts"
+import { classifyCodexManagedError } from "../../provider/CodexManagedErrors.vibe"
 import {
   buildCodexInitializeParams,
   codexAppServerEnvironment,
@@ -48,7 +49,6 @@ import type {
   OrchestrationV2ExecutionNode,
   ModelSelection,
   OrchestrationV2PlanArtifact,
-  OrchestrationV2ProviderCapabilities,
   OrchestrationV2ProviderFailure,
   OrchestrationV2ProviderRetry,
   OrchestrationV2ProviderSession,
@@ -96,12 +96,12 @@ import { resolveAttachmentPath, resolveAttachmentPathById } from "../../attachme
 import { getCodexServiceTierOptionValue } from "../../codexModelOptions.ts"
 import { ServerConfig } from "../../config.vibe"
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion"
-import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.ts"
+import { buildCodexAdditionalContext } from "../../provider/CodexDeveloperInstructions.vibe"
 import { describeMcpElicitation, toMcpElicitationResponse } from "../../provider/CodexMcpElicitation.vibe"
 import { materializeCodexShadowHome, resolveCodexHomeLayout } from "../../provider/Drivers/CodexHomeLayout.vibe"
 import { boundProviderEventForLogging, shouldPersistProviderEvent } from "../../provider/EventNdjsonLogger.vibe"
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers"
-import { codexAppServerArgs, resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.ts"
+import { codexAppServerArgs, resolveCodexLaunchArgs } from "../../provider/codexLaunchArgs.vibe"
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment"
 import * as McpProviderSession from "@t3tools/provider-core/server/mcpSession"
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions"
@@ -144,9 +144,9 @@ module throwing {
 
   export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
     DateTime.makeUnsafe(input)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
-  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const decodeSync =
+    <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
     (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
       Schema.decodeSync(schema, options)(input, parseOptions)
 }
@@ -268,99 +268,7 @@ const CODEX_CLIENT_CAPABILITIES = {
   extensions: { [MCP_APP_EXTENSION_ID]: { mimeTypes: [MCP_APP_MIME_TYPE] } },
 } as const
 
-export const CodexProviderCapabilitiesV2 = {
-  sessions: {
-    supportsMultipleProviderThreadsPerSession: true,
-    supportsModelSwitchInSession: true,
-    supportsProviderSwitchingViaHandoff: true,
-    supportsRuntimeModeSwitchInSession: true,
-    pendingRequestsSurviveRestart: false,
-  },
-  threads: {
-    canCreateEmptyThread: true,
-    canReadThreadSnapshot: true,
-    canRollbackThread: true,
-    canForkThread: true,
-    canForkFromTurn: true,
-    canForkFromSubagentThread: true,
-    exposesNativeThreadId: true,
-  },
-  turns: {
-    exposesNativeTurnId: true,
-    emitsTurnStarted: true,
-    emitsTurnCompleted: true,
-    supportsInterrupt: true,
-    supportsActiveSteering: true,
-    supportsSteeringByInterruptRestart: true,
-    supportsQueuedMessages: true,
-    terminalStatusQuality: "strong",
-  },
-  streaming: {
-    streamsAssistantText: true,
-    streamsReasoning: true,
-    streamsToolOutput: true,
-    streamsPlanText: true,
-    emitsMessageCompleted: true,
-  },
-  tools: {
-    exposesToolItemIds: true,
-    emitsToolStarted: true,
-    emitsToolCompleted: true,
-    emitsToolOutput: true,
-    supportsMcpTools: true,
-    supportsDynamicToolCallbacks: true,
-  },
-  approvals: {
-    supportsCommandApproval: true,
-    supportsFileReadApproval: true,
-    supportsFileChangeApproval: true,
-    supportsApplyPatchApproval: true,
-    approvalsHaveNativeRequestIds: true,
-    approvalCallbacksAreLiveOnly: true,
-    approvalsCanOriginateFromSubagents: true,
-  },
-  planning: {
-    emitsPlanUpdated: true,
-    emitsTodoList: true,
-    emitsProposedPlan: true,
-    supportsStructuredQuestions: true,
-    planDeltasHaveItemIds: true,
-  },
-  subagents: {
-    supportsSubagents: true,
-    exposesSubagentThreadIds: true,
-    emitsSubagentLifecycle: true,
-    canWaitForSubagents: true,
-    canCloseSubagents: true,
-    canForkSubagentThread: true,
-  },
-  context: {
-    acceptsSystemContext: true,
-    acceptsDeveloperContext: true,
-    acceptsSyntheticUserContext: true,
-    canGenerateSummaries: true,
-    canConsumeHandoffSummaries: true,
-    supportsDeltaHandoff: true,
-    supportsFullThreadHandoff: true,
-    maxRecommendedHandoffChars: null,
-  },
-  checkpointing: {
-    appCanCheckpointFilesystem: true,
-    supportsNestedCheckpointScopes: true,
-    providerCanRollbackConversation: true,
-    providerRollbackReturnsSnapshot: true,
-    providerCanReadConversationSnapshot: true,
-  },
-  identity: {
-    nativeThreadIds: "strong",
-    nativeTurnIds: "strong",
-    nativeItemIds: "strong",
-    nativeRequestIds: "strong",
-  },
-  runtimePolicy: {
-    enforcement: "native",
-  },
-} satisfies OrchestrationV2ProviderCapabilities
+export const CodexProviderCapabilitiesV2 = Providers.CodexCapabilities
 
 function toProtocolError(
   detail: string,

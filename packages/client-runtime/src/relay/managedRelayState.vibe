@@ -16,8 +16,7 @@ import { relayProtectedErrorMessage } from "./errorPresentation.ts"
 import { parseAtomFamilyKey } from "../state/atomFamilyKey.ts"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

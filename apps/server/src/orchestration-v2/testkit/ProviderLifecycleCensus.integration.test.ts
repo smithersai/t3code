@@ -40,11 +40,9 @@ import {
 } from "./ProviderReplayFixtures.ts";
 import type { OrchestratorV2ProviderReplayHarness } from "./ProviderReplayHarness.ts";
 
-// Every replay fixture of every driver, run with a tap on each provider
-// session's adapter events. The tap asks the same decider the event pump asks
-// (ProviderEventMoves), from the same session the server attached, so it sees
-// the moves the pump sees. Every move a lifecycle refuses is written to the
-// evidence file; a lifecycle that is enforced must have none.
+// Replays every fixture of every driver with a tap that asks the event pump's own decider
+// (ProviderEventMoves) about each adapter event, and writes every refused move to the
+// evidence file. A lifecycle that is enforced must refuse none.
 
 const EVIDENCE = new URL(
   "../../../../../packages/onto/docs/evidence/provider-lifecycle-refusals.txt",
@@ -209,24 +207,29 @@ const CASES = ORCHESTRATOR_REPLAY_FIXTURES.flatMap((fixture) =>
 );
 
 describe("provider lifecycle census", () => {
-  it.effect.each(CASES)("replays %s/%s with every provider move decided", ([, , fixture, provider]) =>
-    runCounted({ fixtureName: fixture.name, buildInput: fixture.buildInput, driver: provider }),
+  it.effect.each(CASES)(
+    "replays %s/%s with every provider move decided",
+    ([, , fixture, provider]) =>
+      runCounted({ fixtureName: fixture.name, buildInput: fixture.buildInput, driver: provider }),
   );
 
-  it.effect("writes every refused move to the evidence, and an enforced lifecycle refuses none", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      assert.strictEqual(census.runs.length, CASES.length, "every replay ran before the census");
-      const text = formatCensus(census);
-      if (process.env.ONTO_WRITE_EVIDENCE === "1") yield* fs.writeFileString(EVIDENCE.pathname, text);
-      assert.strictEqual(text, yield* fs.readFileString(EVIDENCE.pathname));
-      for (const { refusal, run } of census.refusals) {
-        const lifecycle = lifecycleOf(refusal);
-        assert.isFalse(
-          ENFORCED_PROVIDER_LIFECYCLES.has(lifecycle),
-          `${run}: enforced ${lifecycle} refused ${refusal.from} -> ${refusal.to}`,
-        );
-      }
-    }).pipe(Effect.provide(NodeServices.layer)),
+  it.effect(
+    "writes every refused move to the evidence, and an enforced lifecycle refuses none",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        assert.strictEqual(census.runs.length, CASES.length, "every replay ran before the census");
+        const text = formatCensus(census);
+        if (process.env.ONTO_WRITE_EVIDENCE === "1")
+          yield* fs.writeFileString(EVIDENCE.pathname, text);
+        assert.strictEqual(text, yield* fs.readFileString(EVIDENCE.pathname));
+        for (const { refusal, run } of census.refusals) {
+          const lifecycle = lifecycleOf(refusal);
+          assert.isFalse(
+            ENFORCED_PROVIDER_LIFECYCLES.has(lifecycle),
+            `${run}: enforced ${lifecycle} refused ${refusal.from} -> ${refusal.to}`,
+          );
+        }
+      }).pipe(Effect.provide(NodeServices.layer)),
   );
 });
