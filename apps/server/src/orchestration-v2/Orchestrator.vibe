@@ -12053,14 +12053,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const delivery = cohort?.delivery
     const now = yield* DateTime.now
     const emitEvent = emit(events, command)
-    if (
-      parentRun === undefined
-      || cohort === undefined
-      || cohort.disposition !== "open"
-      || delivery == null
-      || delivery.messageId !== command.messageId
-      || delivery.generation !== ownership?.generation
-    ) {
+    const accept = Ontology.decideAcceptNotificationDelivery(parentRun, {
+      messageId: command.messageId,
+      generation: ownership?.generation,
+    })
+    // A refused delivery is stale: record a no-op. The other checks only narrow the types the decider allowed.
+    if (accept._tag === "Refused" || parentRun === undefined || cohort === undefined || delivery == null) {
       yield* emitEvent({
         type: "thread.metadata-updated",
         threadId: command.threadId,
