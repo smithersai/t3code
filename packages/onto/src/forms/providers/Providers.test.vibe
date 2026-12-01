@@ -24,6 +24,7 @@ lifecycle SessionStatus of Session.status {
   ready -> running by BeginWork
   running -> ready by FinishWork
   ready -> stopped by StopSession
+  stay ready by PinSession
 }
 
 action AttachSession on Session {
@@ -48,6 +49,11 @@ action FinishWork on Session {
 action StopSession on Session {
   by user, system
   sets status
+}
+
+action PinSession on Session {
+  by provider
+  command "session.pin"
 }
 `
 
@@ -94,11 +100,11 @@ it.effect("translate and provider lower on their own lines", () =>
     assert.include(lines[3], `type AdapterEvents_maps_every_event = Onto.Exact<AdapterEvent["type"], AdapterEventsType>`)
     assert.include(lines[4], `type AdapterEvents_SessionUpdated_carries_Session = Onto.Exact<Extract<AdapterEvent, { readonly type: "session.updated" }>["session"], Core.Session>`)
     assert.include(lines[5], `type AdapterEvents_NoteUpdated_carries_Note = Onto.Exact<Extract<AdapterEvent, { readonly type: "note.updated" }>["note"], Core.Note>`)
-    assert.include(lines[4], `export const decideSessionUpdatedActions: ReadonlyArray<Core.SessionStatusAction> = ["ReadySession", "BeginWork", "FinishWork"]`)
+    assert.include(lines[4], `export const decideSessionUpdatedActions: ReadonlyArray<Core.SessionStatusAction> = ["ReadySession", "BeginWork", "FinishWork", "PinSession"]`)
     assert.include(lines[4], `export function decideSessionUpdated(stored: Core.Session | undefined, next: Core.Session): Onto.EventMove<Core.SessionStatusAction, Core.SessionStatus>`)
     assert.include(lines[4], `stored === undefined ? "new" : stored.status, next.status)`)
     assert.include(lines[7], `"delta":{"does":"ignores","object":null,"field":null,"causes":[],"reason":"live output only"}`)
-    assert.include(lines[7], `"session.updated":{"does":"moves","object":"Session","field":"session","causes":["ReadySession","BeginWork","FinishWork"],"reason":null}`)
+    assert.include(lines[7], `"session.updated":{"does":"moves","object":"Session","field":"session","causes":["ReadySession","BeginWork","FinishWork","PinSession"],"reason":null}`)
     assert.include(lines[12], `const Alpha_sends: ReadonlyArray<AdapterEventsType> = ["session.updated", "delta"]`)
     assert.include(lines[13], `export const AlphaProvider: Onto.ProviderDeclaration<AdapterEventsType> = { name: "Alpha", driver: "alpha", speaks: "AdapterEvents", sends: Alpha_sends }`)
   }))
@@ -109,7 +115,7 @@ it("an ontology the file does not import is refused", () => {
   ])
 })
 
-it("a provider action no event causes is refused", () => {
+it("a provider action no event causes is refused, unless it arrives as a command", () => {
   const source = PROVIDERS.replace(`  "session.updated" moves Session with session\n`, `  "session.updated" records Session with session causes ReadySession\n`)
   assert.deepStrictEqual(messages(source), [
     "4: translate AdapterEvents: BeginWork is run by provider, and no provider event causes it. Add `\"event\" causes BeginWork`, a `moves Session` line, or take provider out of its `by`.",
@@ -121,7 +127,7 @@ it("an event may cause only provider actions that exist", () => {
   const source = PROVIDERS.replace(`  "note.updated" records Note with note\n`, `  "note.updated" records Note with note causes StopSession, Explode\n`)
   assert.deepStrictEqual(messages(source), [
     "6: translate AdapterEvents: \"note.updated\" causes StopSession, which is run by user, system. A provider event can cause only an action `by provider`.",
-    "6: translate AdapterEvents: \"note.updated\" causes `Explode`, which Core does not declare. Provider actions: ReadySession, BeginWork, FinishWork.",
+    "6: translate AdapterEvents: \"note.updated\" causes `Explode`, which Core does not declare. Provider actions: ReadySession, BeginWork, FinishWork, PinSession.",
   ])
 })
 

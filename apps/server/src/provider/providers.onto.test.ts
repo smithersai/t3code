@@ -37,6 +37,8 @@ it("says in one line what Codex sending a turn snapshot does", () => {
       "FailProviderTurn",
       "CancelProviderTurn",
       "BeginRun",
+      "AdoptRun",
+      "ReopenRun",
     ],
     reason: null,
   });
