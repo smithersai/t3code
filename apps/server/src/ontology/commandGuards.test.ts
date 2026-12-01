@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import type { OrchestrationV2Subagent } from "@t3tools/contracts";
-import { Schema } from "effect";
+import { DateTime, Schema } from "effect";
 
 import * as Ontology from "./t3code.onto.vibe";
 
@@ -349,6 +349,60 @@ it.prop(
       targetRunFound: fields.targetRun === "found",
     });
     return message(decision) === old;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
+const PRESENCE = ["active", "archived", "deleted"] as const;
+function thread(fields: {
+  readonly presence: (typeof PRESENCE)[number];
+  readonly settledOverride: "settled" | "unsettled" | null;
+  readonly updatedAt: number;
+}) {
+  const at = DateTime.makeUnsafe(1_000);
+  return {
+    id: "thread:t",
+    deletedAt: fields.presence === "deleted" ? at : null,
+    archivedAt: fields.presence === "archived" ? at : null,
+    settledOverride: fields.settledOverride,
+    updatedAt: DateTime.makeUnsafe(fields.updatedAt),
+  } as never;
+}
+
+// thread.auto-settle, before: a settle override or a change after the sweep's snapshot, then thread.settle's decider.
+it.prop(
+  "AutoSettleThread refuses where the old auto-settle guard and SettleThread refused, with the same message",
+  {
+    presence: Schema.Literals(PRESENCE),
+    settledOverride: Schema.Literals(["settled", "unsettled", null]),
+    updatedAt: Schema.Literals([1_000, 2_000, 3_000]),
+  },
+  (fields) => {
+    const it = thread(fields);
+    const input = { threadId: "thread:t" as never, snapshotAt: DateTime.makeUnsafe(2_000) };
+    const old =
+      fields.settledOverride !== null || fields.updatedAt > 2_000
+        ? "Thread thread:t changed before automatic settlement."
+        : message(Ontology.decideSettleThread(it, input));
+    const now =
+      message(Ontology.decideAutoSettleThread(it, input)) ??
+      message(Ontology.decideSettleThread(it, input));
+    return now === old;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
+// thread.delete, before: no guard. A deleted thread is deleted again (its deletedAt kept), so the decider allows every presence.
+it.prop(
+  "DeleteThread allows every thread the old delete handler accepted",
+  {
+    presence: Schema.Literals(PRESENCE),
+    settledOverride: Schema.Literals(["settled", "unsettled", null]),
+    updatedAt: Schema.Literals([1_000, 2_000]),
+  },
+  (fields) => {
+    const decision = Ontology.decideDeleteThread(thread(fields), {});
+    return decision._tag === "Allowed" && decision.targets.includes("deleted");
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
