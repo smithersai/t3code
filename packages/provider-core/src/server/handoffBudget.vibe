@@ -11,6 +11,13 @@ import type {
 
 import * as Config from "effect/Config"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export const DEFAULT_HANDOFF_TOKEN_CAP = 16_000
 const HANDOFF_BYTE_CAP = 64_000
 export const handoffTokenCapConfig = Config.Int("T3CODE_CONTEXT_HANDOFF_TOKEN_CAP").pipe(
@@ -112,7 +119,7 @@ export function handoffBudget(input: {
     usage?.autoCompactThreshold ?? Infinity,
   )
   const native = usage?.usedTokens ?? input.nativeContextEstimate
-  const current = new TextEncoder().encode(JSON.stringify(input.userText)).length
+  const current = new TextEncoder().encode(jsonStringify(input.userText)).length
     + attachmentTokenAllowance(input.attachments)
   return Math.max(
     0,
@@ -208,8 +215,8 @@ export function historyCost(
 ): number {
   return (
     Math.max(
-      new TextEncoder().encode(JSON.stringify(historyResponseItems(messages, context))).length,
-      new TextEncoder().encode(JSON.stringify(renderHistory(messages, context))).length,
+      new TextEncoder().encode(jsonStringify(historyResponseItems(messages, context))).length,
+      new TextEncoder().encode(jsonStringify(renderHistory(messages, context))).length,
     ) + 256
   )
 }
@@ -234,8 +241,8 @@ export function selectHistory(input: {
     const message = messages[index]
     if (message === undefined || selected.has(index)) return
     const cost = Math.max(
-      new TextEncoder().encode(JSON.stringify(historyResponseItems([message], "")[1])).length + 1,
-      new TextEncoder().encode(JSON.stringify(renderHistoricalMessage(message))).length + 4,
+      new TextEncoder().encode(jsonStringify(historyResponseItems([message], "")[1])).length + 1,
+      new TextEncoder().encode(jsonStringify(renderHistoricalMessage(message))).length + 4,
     )
     if (cost > remaining) return
     selected.add(index)
