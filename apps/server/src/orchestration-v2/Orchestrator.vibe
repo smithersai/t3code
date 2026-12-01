@@ -138,6 +138,7 @@ import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.vibe"
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests"
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure"
 import * as RunExecutionService from "./RunExecutionService.vibe"
+import * as Ontology from "../ontology/t3code.onto.vibe"
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.vibe"
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.vibe"
 import { isAutomaticCompletionRun, queuedRunsInDeliveryOrder } from "./QueuedRunOrder.ts"
@@ -2791,11 +2792,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }),
       ),
     )
-    if (thread.deletedAt !== null) {
+    const update = Ontology.decideUpdateThread(thread, command)
+    if (update._tag === "Refused") {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Thread ${command.threadId} is deleted.`,
+        cause: update.message,
       })
     }
     if (
@@ -2888,18 +2890,16 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         })
       }
     }
-    if (command.type === "thread.archive" && thread.archivedAt !== null) {
+    const presence = command.type === "thread.archive"
+      ? Ontology.decideArchiveThread(thread, command)
+      : command.type === "thread.unarchive"
+      ? Ontology.decideUnarchiveThread(thread, command)
+      : undefined
+    if (presence?._tag === "Refused") {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Thread ${command.threadId} is already archived.`,
-      })
-    }
-    if (command.type === "thread.unarchive" && thread.archivedAt === null) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `Thread ${command.threadId} is not archived.`,
+        cause: presence.message,
       })
     }
     if (
@@ -8310,42 +8310,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         .pipe(
           Effect.mapError(() => new OrchestratorProjectionError({ threadId: command.threadId })),
         )
-      const runtimeRequest = context.request
-      if (runtimeRequest === undefined) {
+      const respond = Ontology.decideRespondToRuntimeRequest(context.request, command)
+      if (respond._tag === "Refused") {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: `Runtime request ${command.requestId} was not found.`,
+          cause: respond.message,
         })
       }
-      if (runtimeRequest.status !== "pending") {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Runtime request ${command.requestId} is ${runtimeRequest.status}.`,
-        })
-      }
-      if (runtimeRequest.responseCapability.type === "not_resumable") {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: runtimeRequest.responseCapability.reason,
-        })
-      }
-      if (
-        command.feedback !== undefined
-        && (runtimeRequest.responseCapability.type !== "live"
-          || !runtimeRequest.responseCapability.supportsFeedback
-          || runtimeRequest.kind === "user_input"
-          || command.decision !== "decline"
-          || !command.feedback.trim())
-      ) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: "Feedback requires a live approval that supports it and a decline decision.",
-        })
-      }
+      const runtimeRequest = respond.object
       const providerSessionId = runtimeRequest.responseCapability.type === "live"
         ? runtimeRequest.responseCapability.providerSessionId
         : null
@@ -8720,18 +8693,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         .pipe(
           Effect.mapError(() => new OrchestratorProjectionError({ threadId: command.threadId })),
         )
-      if (request === undefined || request.status !== "pending") {
+      const dismiss = Ontology.decideDismissUserInput(request, {})
+      if (dismiss._tag === "Refused") {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,
-          cause: "This question has already been answered.",
-        })
-      }
-      if (request.kind !== "user_input" || request.responseCapability.type !== "message") {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: "This question needs an answer. Answer it or stop the turn.",
+          cause: dismiss.message,
         })
       }
       yield* dispatchRuntimeRequestRespond(
@@ -9054,14 +9021,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         { turnItemTypes: [], messageRoles: ["user"] },
       )
       .pipe(Effect.mapError(() => new OrchestratorProjectionError({ threadId: command.threadId })))
-    const queuedRun = projection.runs.find((candidate) => candidate.id === command.runId)
-    if (queuedRun === undefined || queuedRun.status !== "queued") {
+    const queued = Ontology.decideCancelQueuedRun(
+      projection.runs.find((candidate) => candidate.id === command.runId),
+      command,
+    )
+    if (queued._tag === "Refused") {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Run ${command.runId} is not queued.`,
+        cause: queued.message,
       })
     }
+    const queuedRun = queued.object
     const queuedMessage = projection.messages.find(
       (candidate) => candidate.id === queuedRun.userMessageId,
     )
@@ -9162,14 +9133,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         messageRoles: ["user"],
       })
       .pipe(Effect.mapError(() => new OrchestratorProjectionError({ threadId: command.threadId })))
-    const queuedRun = projection.runs.find((candidate) => candidate.id === command.runId)
-    if (queuedRun === undefined || queuedRun.status !== "queued") {
+    const queued = Ontology.decideEditQueuedRun(
+      projection.runs.find((candidate) => candidate.id === command.runId),
+      command,
+    )
+    if (queued._tag === "Refused") {
       return yield* new OrchestratorDispatchError({
         commandId: command.commandId,
         commandType: command.type,
-        cause: `Run ${command.runId} is not queued.`,
+        cause: queued.message,
       })
     }
+    const queuedRun = queued.object
     const queuedMessage = projection.messages.find(
       (candidate) => candidate.id === queuedRun.userMessageId,
     )
