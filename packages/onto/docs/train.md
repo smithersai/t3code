@@ -83,6 +83,16 @@ Pass 4, one at a time, after `onto compile --all`. Head is the commit named in e
 | Whole server suite | `cd apps/server && onto run -- vp test run` under `timeout 1500` | **did not finish in 25 minutes** (exit 124). Failures seen before the stop, in 4 files, listed under "server" and "providers" below | `a0b33da3` |
 | Ontologies formatted | `node packages/onto/bin/onto.mjs fmt --check --all` | red on `2bf0fb31`: five sources (`auth.onto`, `persistence.onto`, `desktop.onto`, `orchestrationV2Objects.onto`, `examples/job.onto`); tooling's `9f1974c62d52` formatted them, `persistence.onto` lost to a later change. Not re-run | |
 
+Pass 6, on `970d01e1` (rows 25 to 29 and the train's fixes), after rewriting every loader record:
+
+| Check | Command | Result |
+| ----- | ------- | ------ |
+| `pnpm install --frozen-lockfile`, clean clone | `npm pack` the four `vibelang*@0.0.15` tarballs into `.vibelang-toolchain/0.0.15-21ea99419129/tarballs/`, then `pnpm install --frozen-lockfile` | exit 0, 8 min 07 s (Node 24.22.2; engines asks 26.12.1) |
+| Loader records | `pnpm -r --workspace-concurrency=1 exec node "$PWD/scripts/build-vibelang-declarations.mjs" --record`, then `--check-record` | exit 0, both (red before `ff7d044a`: the server failed to type-check) |
+| onto tests | `cd packages/onto && onto run -- vp test run` | green: 23 files, 148 tests |
+| **Whole server suite** | `cd apps/server && timeout 2400 onto run -- vp test run --reporter=verbose` | **finished for the first time**: 445 files (440 passed, 5 failed); 5,333 tests passed, 5 failed, 24 skipped; 2,047 s. Failures under "server" and "providers" below |
+| Not run in pass 6 | web unit project, mobile, `build:desktop`, the three formatters, oxlint, ESLint, knip | the container's time went to the hang, the type-check break and the suite. Next pass, in that order |
+
 Pass 5 (16 commits, rows 20 to 24) was checked only with `onto check --all` (21 sources sound) and the onto tests (22 files, 145 pass); its type-check was not run.
 
 Not run in pass 4 (the container's two hours ended in the server suite): the web unit project, mobile, `pnpm install` end to end on a clean clone (here: `pnpm install --no-frozen-lockfile --ignore-scripts`, then the declarations build by hand, both exit 0), `vp run build:desktop`, and `vp fmt --check`, `vibelang-format --check`, oxlint, ESLint and knip. The tooling lane's [pipeline.md](pipeline.md) has its own round-two numbers for the lint and format rows on its branch.
@@ -100,6 +110,7 @@ Not run in pass 4 (the container's two hours ended in the server suite): the web
 
 ### server
 
+- Pass 6, whole suite (finished): the same four as below fail again: `ProjectService` delete retry, both `cli/theme.test.ts` cases, and `storageCleanup` "compares the checked-out branch without a full status" (`GitCommandError` in `StorageCleanup.branchChanged`). Nothing else in the server fails.
 - Whole suite, before the stop: `src/project/ProjectService.test.ts > returns the deleted project when a completed delete is retried` (also red in pass 3; the checkout is under `/work` and the test uses `/work/delete-retry`); `src/cli/theme.test.ts > refuses to write when the settings file cannot be read` and `> restores the previous theme when a re-publish fails to set` (the container runs as root, which reads any file: likely this container); `src/storageCleanup.test.ts > compares the checked-out branch without a full status`. None was run on a lane alone.
 - `src/preview/ServerBrowserPage.test.ts`: 18 skipped, needs Playwright's Chromium.
 
@@ -107,7 +118,8 @@ Not run in pass 4 (the container's two hours ended in the server suite): the web
 
 - **Answered: the `ProviderSwitch.integration.test.ts` hang** (core lane's `8ff0f64a6de9`, exit 124 after `"provider_turn.updated" cannot move ProviderTurn from new to completed`). Cause: this lane's `61c7442a03` (train id) enforced `ProviderTurnStatus`; the session manager drops a snapshot an enforced lifecycle refuses, so the completed turn Codex reports after a switch never reached the orchestrator and every switch case waited past its timeout, whose scope could not close. The lane's own `532db58064` (declares `new -> completed by OpenProviderTurn`, keeps the turn lifecycle observed) fixed it; core measured on `a522181a`, between the two. Reproduced here by putting both back (exit 124, same message). Held by `f585a9f20680`: `ProviderSessionManager.test.ts` "forwards a turn first reported completed" (fails in 10 s on the bug, instead of hanging) and two tests in `providers.onto.test.ts` (the declared move, and the seeded property that no turn snapshot is dropped). On `f585a9f2`: `vp test run src/orchestration-v2/ProviderSessionManager.test.ts src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts` 2 files, 88 passed; `ProviderSwitch` alone 42 passed in 123 s.
 
-- `src/provider/CodexManagedRuntime.test.ts > managed Codex primary account shares home state without routing owned tokens through ambient CLI overrides` failed in the whole-suite run. The lane's `64f13204292e` moved `codexLaunchArgs` to Vibe just before; not confirmed as the cause.
+- `src/provider/CodexManagedRuntime.test.ts > managed Codex primary account shares home state without routing owned tokens through ambient CLI overrides`: red again in pass 6. First lines: `expected { stdout: 'dummy-owned-access', … } to deeply equal { stdout: 'dummy-owned-access', stderr: '', code: 0 }`; the actual stderr is `vibelang/register: …/CodexManagedTokenProtocol.vibe:84:7 - warning EK4837: ProtocolError extends Schema.TaggedError; …`. The helper child compiles the moved Vibe module and prints its warnings. Write `ProtocolError` as a `schema error` declaration, or keep the helper's stderr free of loader notes.
+- Earlier note: it failed in the pass 4 whole-suite run. The lane's `64f13204292e` moved `codexLaunchArgs` to Vibe just before; not confirmed as the cause.
 - Do not commit the `.d.ts` beside a moved module (`ProviderReleases.d.ts`, `codexLaunchArgs.d.ts`, `CodexDeveloperInstructions.d.ts` were stripped here).
 
 ### core
