@@ -110,4 +110,9 @@ checkpoint.rollback: 10 files, 152 tests green; client-runtime src/ontology + co
 message.dispatch: 14 files, 465 tests green
 background-work.settle: 24 files, 1078 tests green
 commandGuards.test.ts: 19 properties, seed 20261201, 300 runs each. The auto-settle and delete properties fail on the ontology without their change (2 failed, 11 passed).
-# The whole server suite was not run in this round.
+$ pnpm -r --workspace-concurrency=1 exec node "$PWD/scripts/build-vibelang-declarations.mjs" --record, then --check-record
+exit 0, exit 0
+$ cd apps/server && timeout 2700 onto run -- vp test run        (on dea63601, the merge of onto/train bbb2c772)
+447 files: 445 passed, 2 failed; 5,369 tests passed, 2 failed, 24 skipped; 31 min 32 s
+failed: cli/theme.test.ts (2 cases; the container runs as root, which reads any file) and
+preview/ServerBrowserPage.test.ts (2 cases; Playwright's Chromium is not installed). Both are this container's, as in train.md.
