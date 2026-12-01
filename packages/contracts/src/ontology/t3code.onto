@@ -519,7 +519,6 @@ lifecycle ThreadPresence of Thread.presence {
   stay active, archived by FailCheckpointRollback
   stay active, archived, deleted by ForkThread
   stay active, archived, deleted by MergeBackThread
-  stay active, archived, deleted by RecordCreatedThread
   stay active, archived, deleted by SettleBackgroundWork
 }
 
@@ -852,11 +851,7 @@ action MergeBackThread on Thread {
   emits "context-transfer.updated", "context-transfer.created"
 }
 
-action RecordCreatedThread on Thread {
-  by provider
-  command "thread.created.record"
-  emits "turn-item.updated"
-}
+
 
 action SettleBackgroundWork on Thread {
   by system
@@ -925,6 +920,7 @@ lifecycle RunStatus of Run.status {
   stay preparing, starting, running, waiting by RequestRemoteDelegatedTask
   stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by AcceptNotificationDelivery
   stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by RecordSecretRequest
+  stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by RecordCreatedThread
   stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by RecordLinkRequest
   stay preparing by ReportPreparedRunProgress
   stay queued by HoldQueuedRun
@@ -998,6 +994,26 @@ action AcceptNotificationDelivery on Run {
   by system
   command "notification.delivery.accept"
   emits "subagent.updated", "run.updated", "thread.metadata-updated"
+}
+
+// A provider created a thread from a run: the parent run records it, from its root node, for a thread of the
+// same project. `parentNodeRunId` is the run of the named node; `targetRunFound` whether the target thread has
+// the named run.
+action RecordCreatedThread on Run {
+  by provider
+  command "thread.created.record"
+  input parentRunId: RunId
+  input parentNodeId: NodeId
+  input targetThreadId: ThreadId
+  input targetRunId: RunId | null
+  input parentNodeRunId: RunId | null | undefined
+  input sameProject: boolean
+  input targetRunFound: boolean
+  missing says `Parent node ${input.parentNodeId} is not the root of run ${input.parentRunId}.`
+  refuse NotRoot when input.parentNodeRunId !== input.parentRunId || it.rootNodeId !== input.parentNodeId says `Parent node ${input.parentNodeId} is not the root of run ${input.parentRunId}.`
+  refuse OtherProject when !input.sameProject says `Target thread ${input.targetThreadId} belongs to another project.`
+  refuse TargetRunElsewhere when input.targetRunId !== null && !input.targetRunFound says `Target run ${input.targetRunId} does not belong to thread ${input.targetThreadId}.`
+  emits "turn-item.updated"
 }
 
 action RecordSecretRequest on Run {
@@ -1236,6 +1252,7 @@ lifecycle SubagentStatus of Subagent.status {
   running -> failed by CompleteRemoteDelegatedTask when "the other machine reports it failed"
   running -> cancelled by CompleteRemoteDelegatedTask when "the other machine reports it cancelled"
   running -> interrupted by CompleteRemoteDelegatedTask when "the other machine reports it interrupted"
+  stay completed, failed, cancelled, interrupted by CompleteRemoteDelegatedTask
   idle -> running by ReportSubagentState when "the provider wakes it"
   idle -> pending by ReportSubagentState when "the provider queues it"
   pending -> idle by ReportSubagentState when "the provider puts it back"
@@ -1293,9 +1310,16 @@ action DisposeCompletionDelivery on Subagent {
   emits "subagent.updated", "run.updated", "message.updated"
 }
 
+// A remote task runs until the other machine reports. A report after its result, or after a stop here,
+// records only where the stop stands: the result stays the first one.
 action CompleteRemoteDelegatedTask on Subagent {
   by system
   command "delegated_task.remote.complete"
+  input taskId: NodeId
+  input parentThreadId: ThreadId
+  missing says `Delegated task ${input.taskId} is not a remote task of thread ${input.parentThreadId}.`
+  invalid says `Delegated task ${input.taskId} is not a remote task of thread ${input.parentThreadId}.`
+  refuse NotRemote when it.origin !== "app_owned" || it.remoteChild === undefined says `Delegated task ${input.taskId} is not a remote task of thread ${input.parentThreadId}.`
   sets status
   emits "subagent.updated", "run.updated", "message.updated", "node.updated", "turn-item.updated"
 }

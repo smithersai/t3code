@@ -7487,19 +7487,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
         ),
       )
-    const task = parentProjection.subagents.find(
-      (candidate) =>
-        candidate.id === command.taskId
-        && candidate.origin === "app_owned"
-        && candidate.remoteChild !== undefined,
-    )
-    if (task === undefined) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `Delegated task ${command.taskId} is not a remote task of thread ${command.parentThreadId}.`,
-      })
-    }
+    const task = (yield* allow(
+      command,
+      Ontology.decideCompleteRemoteDelegatedTask(
+        parentProjection.subagents.find((candidate) => candidate.id === command.taskId),
+        command,
+      ),
+    )).object
     if (
       command.stoppedThere === "stopped"
       && (command.stopCount ?? 0) !== (task.remoteChild?.stopCount ?? 0)
@@ -7826,41 +7820,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               }),
           ),
         )
-      const parentRun = parentProjection.runs.find(
-        (candidate) => candidate.id === command.parentRunId,
-      )
-      const parentNode = parentProjection.nodes.find(
-        (candidate) => candidate.id === command.parentNodeId,
-      )
-      if (
-        parentRun === undefined
-        || parentNode === undefined
-        || parentNode.runId !== command.parentRunId
-        || parentRun.rootNodeId !== command.parentNodeId
-      ) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Parent node ${command.parentNodeId} is not the root of run ${command.parentRunId}.`,
-        })
-      }
-      if (parentProjection.thread.projectId !== targetProjection.thread.projectId) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Target thread ${command.targetThreadId} belongs to another project.`,
-        })
-      }
-      if (
-        command.targetRunId !== null
-        && !targetProjection.runs.some((candidate) => candidate.id === command.targetRunId)
-      ) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Target run ${command.targetRunId} does not belong to thread ${command.targetThreadId}.`,
-        })
-      }
+      const parentRun = (yield* allow(
+        command,
+        Ontology.decideRecordCreatedThread(
+          parentProjection.runs.find((candidate) => candidate.id === command.parentRunId),
+          {
+            ...command,
+            parentNodeRunId: parentProjection.nodes.find(
+              (candidate) => candidate.id === command.parentNodeId,
+            )?.runId,
+            sameProject: parentProjection.thread.projectId === targetProjection.thread.projectId,
+            targetRunFound: targetProjection.runs.some((candidate) => candidate.id === command.targetRunId),
+          },
+        ),
+      )).object
 
       const now = yield* DateTime.now
       const parentProviderTurn = providerTurnForRun(parentProjection, parentRun)
