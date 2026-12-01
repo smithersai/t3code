@@ -7,6 +7,7 @@ import {
   type EnvironmentId,
   type ServerProvider,
 } from "@t3tools/contracts"
+import * as ServerUpdates from "@t3tools/client-runtime/ontology/serverUpdate"
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import * as Cause from "effect/Cause"
 import * as Exit from "effect/Exit"
@@ -78,7 +79,10 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
 
   const connected = environment?.isEnabled === true && environment.connectionState === "connected"
   const allowed = !AsyncResult.isFailure(sessionResult) && canMaintainEnvironment(session, connected)
-  const running = updateState.status === "running"
+  // The ontology refuses a second server update while one runs; every other action waits for it too.
+  const running = ServerUpdates.decideStartServerUpdate(updateState, {
+    targetVersion: release?.targetVersion ?? "",
+  })._tag === "Refused"
   const providerBusy = config?.providers.some(
     (provider) => provider.updateState?.status === "running" || provider.updateState?.status === "queued",
   ) ?? false
@@ -244,7 +248,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 <SettingsSection title="T3 Code">
                   <View className="gap-1 p-4">
                     <Text className="text-base text-foreground">Version {version}</Text>
-                    {running
+                    {ServerUpdates.isServerUpdateRunning(updateState)
                           ? (
                             <Text className="text-sm text-foreground-muted">
                         {updateState.stage === "resuming"
@@ -252,7 +256,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                                 : "Downloading update…"}
                       </Text>
                           )
-                          : updateState.status === "failed"
+                          : ServerUpdates.isServerUpdateFailed(updateState)
                           ? (
                             <Text selectable className="text-sm text-danger-foreground">
                         {updateState.message}
