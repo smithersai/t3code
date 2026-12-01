@@ -15,3 +15,10 @@ export const argv = (): ReadonlyArray<string> => process.argv.slice(2);
 export const exitCode = (code: number): void => {
   process.exitCode = code;
 };
+
+/**
+ * The directory the command was started in.
+ *
+ * @throws {never}
+ */
+export const cwd = (): string => process.cwd();

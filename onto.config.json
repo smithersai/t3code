@@ -1,0 +1,7 @@
+{
+  "include": ["apps", "packages"],
+  "exclude": ["packages/onto/docs/evidence/bad"],
+  "runtime": {
+    "packages/onto/examples/board.onto": "../src/runtime/Onto.vibe"
+  }
+}

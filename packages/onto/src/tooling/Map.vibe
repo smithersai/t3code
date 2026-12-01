@@ -1,0 +1,29 @@
+// Tools that read the lowered `x.onto.vibe` report against it. Lowering keeps
+// every line where it was, so a report about line N of the lowered file is a
+// report about line N of `x.onto`. This module rewrites such reports to name
+// the source. Lines past the source's end belong to the appended description
+// and are reported on the source's last line.
+
+/** Says how many lines a `.onto` source has, or `undefined` when it cannot be read. */
+export type LineCount = (path: string) => number | undefined
+
+const LOWERED = /([^\s:()'"`]+\.onto)\.vibe(?:(:)(\d+)|(\()(\d+))?/g
+
+/** Rewrites every `x.onto.vibe`, `x.onto.vibe:L` and `x.onto.vibe(L` in the text to name `x.onto`. */
+export function mapText(text: string, lineCount: LineCount): string {
+  return text.replace(LOWERED, (_whole: string, path: string, colon: string | undefined, colonLine: string | undefined, paren: string | undefined, parenLine: string | undefined) => {
+    const separator = colon ?? paren
+    const line = colonLine ?? parenLine
+    if (separator === undefined || line === undefined) return path
+    const last = lineCount(path)
+    const mapped = last === undefined ? Number(line) : Math.max(1, Math.min(Number(line), last))
+    return `${path}${separator}${mapped}`
+  })
+}
+
+/** The number of lines a tool counts in a source: a trailing newline does not start another line. */
+export function countLines(source: string): number {
+  if (source === "") return 1
+  const lines = source.split("\n").length
+  return source.endsWith("\n") ? lines - 1 : lines
+}
