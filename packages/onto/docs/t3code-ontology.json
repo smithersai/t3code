@@ -2954,6 +2954,12 @@
           "condition": "the provider started it at once"
         },
         {
+          "from": "new",
+          "to": "completed",
+          "action": "OpenProviderTurn",
+          "condition": "it finished before this session saw it (Codex, after a provider switch)"
+        },
+        {
           "from": "pending",
           "to": "running",
           "action": "StartProviderTurn",

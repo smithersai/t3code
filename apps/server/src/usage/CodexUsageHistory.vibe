@@ -45,9 +45,12 @@ const make = effect {
       effect {
         const resolved = new Map<CodexUsageHistoryRequest, UsageSpeed>()
         if (requests.length === 0) return resolved
-        const turnIdsJson = try Effect.orDie(Effect.try({ try: () => encodeTurnIds([
-          ...new Set(requests.map((request) => request.nativeTurnId)),
-        ]), catch: (e) => e }))
+        const turnIdsJson = try Effect.orDie(Effect.try({
+          try: () => encodeTurnIds([
+            ...new Set(requests.map((request) => request.nativeTurnId)),
+          ]),
+          catch: (e) => e,
+        }))
 
         // The first running event for this attempt precedes any steering changes
         // to the selection. A missing selection there must not fall through to a later event.

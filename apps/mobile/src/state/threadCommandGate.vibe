@@ -1,0 +1,31 @@
+// Mobile's gate on thread commands: the shared gate of packages/client-runtime over the
+// threads this app holds. Every thread command mobile submits runs through `gated`, so a
+// command the shared ontology refuses on the held object is refused before it is sent,
+// with the ontology's sentence, as the server's own refusal would be.
+
+import { createThreadCommandGate } from "@t3tools/client-runtime/ontology/gate"
+import type { EnvironmentThreadState } from "@t3tools/client-runtime/state/threads"
+import type { EnvironmentId, OrchestrationV2ThreadProjection, ThreadId } from "@t3tools/contracts"
+import * as Option from "effect/Option"
+import { AsyncResult } from "effect/reactivity"
+
+import { appAtomRegistry } from "./atom-registry.vibe"
+import { environmentThreadShells, environmentThreads, threadEnvironment } from "./threads.vibe"
+
+/** The projection of a thread a screen holds open, without opening one. */
+export function peekThreadProjection(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+): OrchestrationV2ThreadProjection | null {
+  const node = appAtomRegistry.getNodes().get(environmentThreads.stateAtom(environmentId, threadId))
+  if (node === undefined) return null
+  return node.valueOption()
+    |> Option.flatMap(%, (result) => AsyncResult.value(result))
+    |> Option.flatMap(%, (state) => (state as EnvironmentThreadState).data)
+    |> Option.getOrNull(%)
+}
+
+export const threadCommandGate = createThreadCommandGate(threadEnvironment, {
+  threadShell: (ref) => appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref))?.source ?? null,
+  threadProjection: peekThreadProjection,
+})

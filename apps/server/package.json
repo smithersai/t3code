@@ -21,7 +21,7 @@
     "build:exe": "node --import vibelang/register scripts/cli.vibe build-exe",
     "start": "node dist/bin.mjs",
     "typecheck": "onto run -- vibelang --noEmit",
-    "test": "onto run -- vp test run",
+    "test": "vp test run",
     "record:codex-replay": "bun scripts/record-codex-app-server-replay-fixture.ts",
     "record:claude-replay": "bun scripts/record-claude-agent-sdk-replay-fixture.ts",
     "record:cursor-replay": "node --import vibelang/register --env-file-if-exists=../../.env --experimental-strip-types scripts/record-cursor-agent-sdk-replay-fixture.vibe",

@@ -14,7 +14,7 @@ use Thread from "../ontology/t3code.onto"
 
 type LinkRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "link_request" }>
 
-// --- links to other environments ---------------------------------------------
+// Links to other environments.
 
 object PeerLink backed by PeerLinkContract {
   key environmentId: EnvironmentId
@@ -47,7 +47,7 @@ action UsePeerLink on PeerLink {
   refuse Expired when DateTime.isLessThanOrEqualTo(it.expiresAt, input.now) says `The link to ${it.label} expired. Link it again with a new pairing code from ${it.label}.`
 }
 
-// --- link requests: the card an agent opens to ask for a link -----------------
+// Link requests: the card an agent opens to ask for a link.
 
 object LinkRequest backed by LinkRequestItem {
   key id: TurnItemId

@@ -15,8 +15,7 @@ import { makeMuseEnvironment } from "./sdk.vibe"
 import * as MuseUsageHome from "./MuseUsageHome.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

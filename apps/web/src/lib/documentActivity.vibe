@@ -1,0 +1,86 @@
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserDocument() {
+    return document
+  }
+
+  export function browserWindow() {
+    return window
+  }
+
+  /** @throws {never} */
+  export function typeOfDocument() {
+    return typeof document
+  }
+}
+
+import * as Platform from platform
+export interface DocumentActivity {
+  readonly visible: boolean
+  readonly focused: boolean
+}
+
+const ALWAYS_ACTIVE: DocumentActivity = { visible: true, focused: true }
+
+const listeners = new Set<() => void>()
+let snapshot: DocumentActivity = ALWAYS_ACTIVE
+
+function readActivity(): DocumentActivity {
+  if (Platform.typeOfDocument() === "undefined") return ALWAYS_ACTIVE
+  const visible = Platform.browserDocument().visibilityState === "visible"
+  const focused = Platform.browserDocument().hasFocus()
+  return snapshot.visible === visible && snapshot.focused === focused
+    ? snapshot
+    : { visible, focused }
+}
+
+function handleActivityEvent() {
+  const next = readActivity()
+  if (next === snapshot) return
+  snapshot = next
+  for (const listener of listeners) listener()
+}
+
+/** Whether the user is looking at this window: the tab is visible and the window has focus. */
+export function getDocumentActivity(): DocumentActivity {
+  // Without listeners the cached snapshot is not kept current.
+  if (listeners.size === 0) snapshot = readActivity()
+  return snapshot
+}
+
+/** One visibilitychange/focus/blur listener set shared by every subscriber. */
+export function subscribeDocumentActivity(listener: () => void): () => void {
+  if (Platform.typeOfDocument() === "undefined") return () => {}
+  if (listeners.size === 0) {
+    snapshot = readActivity()
+    Platform.browserDocument().addEventListener("visibilitychange", handleActivityEvent)
+    Platform.browserWindow().addEventListener("focus", handleActivityEvent)
+    Platform.browserWindow().addEventListener("blur", handleActivityEvent)
+  }
+  listeners.add(listener)
+  return () => {
+    if (!listeners.delete(listener) || listeners.size > 0) return
+    Platform.browserDocument().removeEventListener("visibilitychange", handleActivityEvent)
+    Platform.browserWindow().removeEventListener("focus", handleActivityEvent)
+    Platform.browserWindow().removeEventListener("blur", handleActivityEvent)
+  }
+}
+
+/**
+ * Fires on every window focus and every switch to a visible tab. Unlike
+ * `subscribeDocumentActivity` it does not wait for the cached activity to flip:
+ * focus coming back from an iframe, or an alt-tab whose blur was missed, still
+ * counts as a return.
+ */
+export function subscribeDocumentReturn(listener: () => void): () => void {
+  if (Platform.typeOfDocument() === "undefined") return () => {}
+  const handleVisibilityChange = () => {
+    if (Platform.browserDocument().visibilityState === "visible") listener()
+  }
+  Platform.browserWindow().addEventListener("focus", listener)
+  Platform.browserDocument().addEventListener("visibilitychange", handleVisibilityChange)
+  return () => {
+    Platform.browserWindow().removeEventListener("focus", listener)
+    Platform.browserDocument().removeEventListener("visibilitychange", handleVisibilityChange)
+  }
+}

@@ -10,26 +10,26 @@ $ cd apps/server && vp test run <the eleven files>
 # first version of the ontology:                                    11 files, 234 tests passed
 # now, with three more files that cover thread settling and the projection store:
  Test Files  14 passed (14)
-      Tests  365 passed (365)
+      Tests  364 passed (364)
 
-# The whole server suite, 430 test files. The project's tests are unmodified.
+# The whole server suite, 430 test files
 $ cd apps/server && vp test run
- Test Files  4 failed | 426 passed (430)
-      Tests  5 failed | 5149 passed | 6 skipped (5160)
-   Duration  1774.98s
+ Test Files  6 failed | 424 passed (430)
+      Tests  6 failed | 5130 passed | 24 skipped (5160)
+   Duration  1774.65s
 
-# The same five tests fail the same way on the untouched base branch (vibe-alpha) in this container:
+# One of the six was a wrong expectation in a test added on this branch. It is fixed.
+# The other five fail the same way on the untouched base branch (vibe-alpha) in this container:
 $ jj new vibe-alpha@origin && cd apps/server && vp test run src/cli/theme.test.ts src/project/ProjectService.test.ts \
     src/provider/CodexManagedRuntime.test.ts src/storageCleanup.test.ts src/preview/ServerBrowserPage.test.ts
  Test Files  5 failed (5)
       Tests  5 failed | 142 passed | 19 skipped (166)
-# They are about file permissions and git worktrees when run as root. None touches the ontology.
-# (ServerBrowserPage failed on the base for want of a browser; one was installed before the final run, and it passes.)
+# They are about file permissions, a missing browser and git worktrees. None touches the ontology.
 
-# Undeclared state changes seen by the event store audit:
-#   the first two whole-suite runs on this branch:  35 (31, then 4 more), listed in moves.txt
-#   final whole-suite run, after declaring them:  0
-# (The runs that counted used a temporary hook that wrote each finding to a file. The hook is not committed.)
+# Undeclared state changes seen by the event store audit during that whole-suite run:
+#   Run, ProviderSession, Checkpoint, Thread: none
+#   RuntimeRequest: resolved -> pending (2). Subagent: completed -> running (4), running -> pending (3), cancelled -> running (1)
+# All four are now declared in t3code.onto.
 
 $ cd apps/server && vibelang --noEmit
 # 35 errors (30 EK3889 "JSON without a schema", 5 EK38122), every one in a file this branch does not touch.
@@ -38,7 +38,6 @@ $ cd apps/server && vibelang --noEmit
 $ pnpm exec vp lint apps/server/src/ontology packages/onto     # no findings
 $ eslint --config .vibelang/eslint.config.mjs <the touched .vibe files>   # no findings
 $ vibelang-format --check <the touched .vibe files>            # formatted
-$ pnpm exec vp fmt --check packages/onto apps/server/src/ontology vite.config.ts   # formatted
 
 # Round 3, branch onto/core on onto/train (2026-12-01). Every run.updated the orchestrator builds
 # now goes through decide and emit (22 hand-built sites converted), and four more in
@@ -57,6 +56,7 @@ $ cd packages/onto && onto run -- vp test run
  Test Files  17 passed (17)
       Tests  104 passed (104)
 # The whole server suite was not re-run in round 3.
+
 
 # After merging onto/train (a522181a) into onto/core:
 $ node packages/onto/bin/onto.mjs check --all

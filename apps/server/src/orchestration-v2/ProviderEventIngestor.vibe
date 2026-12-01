@@ -40,7 +40,7 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator"
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import { makeProviderFailureTurnItem } from "@t3tools/provider-core/server/failure"
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.vibe"
-import * as Providers from "../provider/providers.onto.vibe"
+import * as Providers from "@t3tools/provider-core/server/providers.onto"
 import { stripUnservedToolOutputImageBytes } from "./toolOutputImageBytes.ts"
 import { boundFileChangeForStorage } from "./WireProjection.ts"
 
@@ -542,8 +542,9 @@ export const layer: Layer.Layer<
     const normalizeSteps = (
       input: ProviderEventIngestInput,
     ): Providers.ProviderEventSteps<Normalized> => ({
-      createOrRetitleThread: (event) =>
-        Effect.gen(function*() {
+      createOrRetitleThread:
+        /* Runs for one provider event; the enclosing operation owns the span. */
+        Effect.fnUntraced(function*(event) {
           const offered = event.appThread
           const existing = yield* projections.getThread(offered.id).pipe(
             Effect.catchTags({
@@ -575,8 +576,9 @@ export const layer: Layer.Layer<
             }),
           ]
         }),
-      rollBackRewoundRuns: (event, draft) =>
-        Effect.gen(function*() {
+      rollBackRewoundRuns:
+        /* Runs for one provider event; the enclosing operation owns the span. */
+        Effect.fnUntraced(function*(event, draft) {
           const updated = yield* makeDomainEvent(input, draft)
           return event.retainedNativeTurnIds === undefined
             ? [updated]
@@ -589,8 +591,9 @@ export const layer: Layer.Layer<
               })),
             ]
         }),
-      dismissInputsOfEndedTurn: (event, draft) =>
-        Effect.gen(function*() {
+      dismissInputsOfEndedTurn:
+        /* Runs for one provider event; the enclosing operation owns the span. */
+        Effect.fnUntraced(function*(event, draft) {
           return [
             ...(["completed", "interrupted", "failed", "cancelled"].includes(event.providerTurn.status)
               ? yield* dismissNativeUserInputs(input, event.providerTurn.id, event.threadId)
@@ -600,13 +603,15 @@ export const layer: Layer.Layer<
         }),
       // Adapters send an unchanged node again with each text delta. Compare with the
       // stored node, not the last one sent, because the server also writes nodes.
-      unlessStored: (event, draft) =>
-        Effect.gen(function*() {
+      unlessStored:
+        /* Runs for one provider event; the enclosing operation owns the span. */
+        Effect.fnUntraced(function*(event, draft) {
           if (yield* projections.isNodeStored(event.node)) return []
           return [yield* makeDomainEvent(input, draft)]
         }),
-      boundForStorage: (_event, draft) =>
-        Effect.gen(function*() {
+      boundForStorage:
+        /* Runs for one provider event; the enclosing operation owns the span. */
+        Effect.fnUntraced(function*(_event, draft) {
           return [
             yield* makeDomainEvent(input, {
               ...draft,
@@ -614,8 +619,9 @@ export const layer: Layer.Layer<
             }),
           ]
         }),
-      planWithStepDurations: (event) =>
-        Effect.gen(function*() {
+      planWithStepDurations:
+        /* Runs for one provider event; the enclosing operation owns the span. */
+        Effect.fnUntraced(function*(event) {
           const occurredAt = yield* DateTime.now
           const plan = event.plan
           const previous = plan.kind === "todo_list"
@@ -639,8 +645,9 @@ export const layer: Layer.Layer<
             }),
           ]
         }),
-      terminalTurn: (event) =>
-        Effect.gen(function*() {
+      terminalTurn:
+        /* Runs for one provider event; the enclosing operation owns the span. */
+        Effect.fnUntraced(function*(event) {
           const dismissed = yield* dismissNativeUserInputs(input, event.providerTurnId)
           if (event.status !== "failed") {
             return dismissed

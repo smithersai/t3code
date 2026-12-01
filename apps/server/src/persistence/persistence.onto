@@ -4,6 +4,7 @@
 // SQL stays only for what a storage cannot state, and says why.
 
 import { AuthSessionId, CommandId, IsoDateTime, NonNegativeInt, ProjectId, ProviderInstanceId, RuntimeMode, ThreadId } from "@t3tools/contracts"
+import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import * as SqlClient from "effect/sql/SqlClient"
 
@@ -68,14 +69,14 @@ storage ProviderSessionRuntime in provider_session_runtime {
   index idx_provider_session_runtime_status on status
 }
 
-// A stored session, one row per issued credential, in its column form. The
-// repository writes and filters sessions with hand-written SQL that nests the
-// client columns and encodes DateTime values; this declaration fixes the table.
+// A stored session, one row per issued credential, in its column form, scopes
+// as JSON. AuthSessions.vibe creates sessions through the lowered insert; its
+// reads and conditional updates (revoke, touch) stay hand-written.
 
 object StoredAuthSession {
   key sessionId: AuthSessionId
   subject: string
-  scopes: string
+  scopes: ReadonlyArray<string>
   method: string
   clientLabel: string | null
   clientIpAddress: string | null
@@ -94,7 +95,7 @@ object StoredAuthSession {
 storage StoredAuthSession in auth_sessions {
   column sessionId TEXT
   column subject TEXT
-  column scopes TEXT
+  column scopes TEXT json
   column method TEXT
   column clientLabel TEXT null
   column clientIpAddress TEXT null
@@ -111,16 +112,15 @@ storage StoredAuthSession in auth_sessions {
   index idx_auth_sessions_active on revokedAt, expiresAt, issuedAt
 }
 
-// A pairing link: a one-time credential that pairs a new client. Its
-// repository's SQL consumes and revokes links conditionally, so it stays
-// hand-written; this declaration fixes the table, including that a credential
-// is unique.
+// A pairing link: a one-time credential that pairs a new client, scopes as
+// JSON. AuthPairingLinks.vibe creates links through the lowered insert; it
+// consumes and revokes them with conditional SQL, which stays hand-written.
 
 object StoredPairingLink {
   key id: string
   credential: string
   method: string
-  scopes: string
+  scopes: ReadonlyArray<string>
   subject: string
   label: string | null
   createdAt: string
@@ -134,7 +134,7 @@ storage StoredPairingLink in auth_pairing_links {
   column id TEXT
   column credential TEXT
   column method TEXT
-  column scopes TEXT
+  column scopes TEXT json
   column subject TEXT
   column label TEXT null
   column createdAt TEXT
@@ -191,47 +191,6 @@ storage StoredOrchestrationEvent in orchestration_events {
   index idx_orchestration_events_application_high_water on sequence where aggregate_kind = 'project' OR (application_event_version = 2 AND aggregate_kind = 'thread')
   index idx_orchestration_events_agent_stream_sequence on streamId, sequence where application_event_version = 2 AND aggregate_kind = 'thread'
   index orchestration_events_v2_created_threads_idx on streamId where application_event_version = 2 AND aggregate_kind = 'thread' AND event_type = 'thread.created'
-}
-
-// The effect outbox, in its column form. Its lifecycle is declared in
-// orchestration-v2/outbox.onto. EffectOutbox.vibe keeps its SQL by hand: it
-// claims with a per-thread ordering subquery and moves state conditionally.
-
-object StoredOrchestrationEffect {
-  key effectId: string
-  commandId: string
-  threadId: string
-  effectType: string
-  payloadJson: string
-  status: string
-  attemptCount: number
-  availableAt: string
-  leaseOwner: string | null
-  leaseExpiresAt: string | null
-  createdAt: string
-  updatedAt: string
-  completedAt: string | null
-  lastError: string | null
-}
-
-storage StoredOrchestrationEffect in orchestration_v2_effect_outbox {
-  column effectId TEXT
-  column commandId TEXT
-  column threadId TEXT
-  column effectType TEXT
-  column payloadJson TEXT
-  column status TEXT
-  column attemptCount INTEGER
-  column availableAt TEXT
-  column leaseOwner TEXT null
-  column leaseExpiresAt TEXT null
-  column createdAt TEXT
-  column updatedAt TEXT
-  column completedAt TEXT null
-  column lastError TEXT null
-  index orchestration_v2_effect_outbox_thread_status_idx on threadId, status, effectType
-  index orchestration_v2_effect_outbox_command_idx on commandId, effectId
-  index orchestration_v2_effect_outbox_claim_idx on status, availableAt, leaseExpiresAt, createdAt
 }
 
 // The remaining tables, one row object each: v2 command receipts and events,

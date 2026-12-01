@@ -1,10 +1,8 @@
 import { COMPOSER_CONTEXT_CLIPBOARD_MIME, ComposerContextClipboardFragment } from "@t3tools/contracts"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 }
 
 import { encodeUriComponent, jsonStringify } from throwing

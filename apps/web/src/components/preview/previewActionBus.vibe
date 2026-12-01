@@ -1,0 +1,43 @@
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserGlobals() {
+    return globalThis
+  }
+
+  export function browserWindow() {
+    return window
+  }
+
+  /** @throws {never} */
+  export function typeOfWindow() {
+    return typeof window
+  }
+}
+
+import * as Platform from platform
+export type PreviewAction =
+  | "toggle-panel"
+  | "refresh"
+  | "focus-url"
+  | "zoom-in"
+  | "zoom-out"
+  | "reset-zoom"
+
+const EVENT_NAME = "t3code:preview-action"
+
+export function dispatchPreviewAction(action: PreviewAction): void {
+  if (Platform.typeOfWindow() === "undefined") return
+  Platform.browserWindow().dispatchEvent(
+    new (Platform.browserGlobals().CustomEvent)<PreviewAction>(EVENT_NAME, { detail: action }),
+  )
+}
+
+export function subscribePreviewAction(listener: (action: PreviewAction) => void): () => void {
+  if (Platform.typeOfWindow() === "undefined") return () => {}
+  const handler = (event: Event) => {
+    const detail = (event as CustomEvent<PreviewAction>).detail
+    if (typeof detail === "string") listener(detail)
+  }
+  Platform.browserWindow().addEventListener(EVENT_NAME, handler)
+  return () => Platform.browserWindow().removeEventListener(EVENT_NAME, handler)
+}

@@ -35,9 +35,7 @@ import { ForgejoBranchStatusChecks, markRequiredForgejoChecks } from "./forgejoR
 import { definition } from "../shared/definition.ts"
 
 module throwing {
-
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 }
 
 import { encodeUriComponent } from throwing
@@ -324,7 +322,9 @@ export const make = effect {
         const branch = read(
           {
             ...input,
-            path: `${repoPath(input)}/branches/${try Effect.orDie(Effect.try({ try: () => pr.base.ref.split("/").map(encodeURIComponent).join("/"), catch: (e) => e }))}`,
+            path: `${repoPath(input)}/branches/${try Effect.orDie(
+              Effect.try({ try: () => pr.base.ref.split("/").map(encodeURIComponent).join("/"), catch: (e) => e }),
+            )}`,
           },
           ForgejoBranchStatusChecks,
         )
@@ -344,7 +344,9 @@ export const make = effect {
             page(
               {
                 ...input,
-                path: `${repoPath(input)}/statuses/${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(pr.head.sha), catch: (e) => e }))}?sort=recentupdate`,
+                path: `${repoPath(input)}/statuses/${try Effect.orDie(
+                  Effect.try({ try: () => encodeURIComponent(pr.head.sha), catch: (e) => e }),
+                )}?sort=recentupdate`,
               },
               ForgejoStatus,
             ),
@@ -574,17 +576,21 @@ export const make = effect {
         "ForgejoPullRequestProvider.getFileRevisions",
       ),
     getDiff: (input) =>
-      Effect.flatten(Effect.orDie(Effect.try({ try: () => request({
-        ...input,
-        path: input.commit
-          ? `${repoPath(input)}/git/commits/${encodeUriComponent(input.commit)}.diff`
-          : `${pullPath(input)}.diff`,
-      })
-      |> Effect.map(%, (result) => ({
-        patch: result.stdout,
-        truncated: result.stdoutTruncated,
-        nextCursor: null,
-      })), catch: (e) => e }))),
+      Effect.flatten(Effect.orDie(Effect.try({
+        try: () =>
+          request({
+            ...input,
+            path: input.commit
+              ? `${repoPath(input)}/git/commits/${encodeUriComponent(input.commit)}.diff`
+              : `${pullPath(input)}.diff`,
+          })
+          |> Effect.map(%, (result) => ({
+            patch: result.stdout,
+            truncated: result.stdoutTruncated,
+            nextCursor: null,
+          })),
+        catch: (e) => e,
+      }))),
     getDiffFileContents: effect (
       input,
     ): import("@t3tools/source-control-core/server/PullRequestProvider").ProviderDiffFileContents!PullRequestProviderError!never =>
@@ -595,9 +601,9 @@ export const make = effect {
             ? try read(
               {
                 ...input,
-                path: `${repoPath(input)}/git/commits/${
-                  try Effect.orDie(Effect.try({ try: () => encodeURIComponent(input.commit!), catch: (e) => e }))
-                }?files=false&verification=false`,
+                path: `${repoPath(input)}/git/commits/${try Effect.orDie(
+                  Effect.try({ try: () => encodeURIComponent(input.commit!), catch: (e) => e }),
+                )}?files=false&verification=false`,
               },
               ForgejoCommit,
             )
@@ -605,16 +611,20 @@ export const make = effect {
           const oldRef = commit ? commit.parents[0]?.sha : pr.merge_base || pr.base.sha
           const newRef = input.commit ?? pr.head.sha
           const content = (repository: string, ref: string, path: string) =>
-            Effect.flatten(Effect.orDie(Effect.try({ try: () => read(
-              {
-                ...input,
-                repository,
-                path: `${repoPath({ ...input, repository })}/contents/${
-                  path.split("/").map(encodeURIComponent).join("/")
-                }?ref=${encodeUriComponent(ref)}`,
-              },
-              Schema.Struct({ content: Schema.String, encoding: Schema.Literal("base64") }),
-            ) |> Effect.map(%, (file) => $Buffer_from(file.content, "base64").toString("utf8")), catch: (e) => e })))
+            Effect.flatten(Effect.orDie(Effect.try({
+              try: () =>
+                read(
+                  {
+                    ...input,
+                    repository,
+                    path: `${repoPath({ ...input, repository })}/contents/${
+                      path.split("/").map(encodeURIComponent).join("/")
+                    }?ref=${encodeUriComponent(ref)}`,
+                  },
+                  Schema.Struct({ content: Schema.String, encoding: Schema.Literal("base64") }),
+                ) |> Effect.map(%, (file) => $Buffer_from(file.content, "base64").toString("utf8")),
+              catch: (e) => e,
+            })))
           const [oldContents, newContents] = try Effect.all(
             [
               input.changeType === "new" || !oldRef
@@ -687,12 +697,15 @@ export const make = effect {
         body: { body: input.body },
       }),
     updateComment: (input) =>
-      Effect.flatten(Effect.orDie(Effect.try({ try: () => write({
-        ...input,
-        path: `${repoPath(input)}/issues/comments/${encodeUriComponent(input.commentId)}`,
-        method: "PATCH",
-        body: { body: input.body },
-      }), catch: (e) => e }))),
+      Effect.flatten(Effect.orDie(Effect.try({
+        try: () => write({
+          ...input,
+          path: `${repoPath(input)}/issues/comments/${encodeUriComponent(input.commentId)}`,
+          method: "PATCH",
+          body: { body: input.body },
+        }),
+        catch: (e) => e,
+      }))),
     submitReview: effect (input): void!PullRequestProviderError!never =>
       try withSpan(
         (effect (): void!PullRequestProviderError!never => {

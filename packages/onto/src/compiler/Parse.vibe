@@ -263,18 +263,29 @@ function refusal(statement: Statement, rest: string, diagnostics: Array<Diagnost
   }
 }
 
-function actors(statement: Statement, rest: string, diagnostics: Array<Diagnostic>, roles: ReadonlyArray<string>): ReadonlyArray<Actor> {
+function actors(
+  statement: Statement,
+  rest: string,
+  diagnostics: Array<Diagnostic>,
+  roles: ReadonlyArray<string>,
+): ReadonlyArray<Actor> {
   const known = [...ACTORS, ...roles]
   const out: Array<Actor> = []
   for (const name of names(rest)) {
     if (known.includes(name)) out.push(name)
-    else diagnostics.push({ line: statement.line, message: `\`${name}\` cannot run an action. Use ${known.join(", ")}.` })
+    else {
+      diagnostics.push({ line: statement.line, message: `\`${name}\` cannot run an action. Use ${known.join(", ")}.` })
+    }
   }
   return out
 }
 
 /** `roles` are the names of the file's `role` declarations, which may run actions besides the built-in actors. */
-export function parseAction(block: Block, diagnostics: Array<Diagnostic>, roles: ReadonlyArray<string> = []): ActionType {
+export function parseAction(
+  block: Block,
+  diagnostics: Array<Diagnostic>,
+  roles: ReadonlyArray<string> = [],
+): ActionType {
   const header = block.header.match(new RegExp(`^on[ \\t]+(${NAME})$`))
   if (header === null) diagnostics.push({ line: block.line, message: `Write \`action ${block.name} on Object {\`.` })
   const by: Array<Actor> = []

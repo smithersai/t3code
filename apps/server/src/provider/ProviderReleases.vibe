@@ -1,0 +1,48 @@
+// The status a released session and its pending requests are written with, as the
+// lifecycles decide it: Fail or Release the session, Cancel or Expire each request.
+// Observed, not enforced: where the lifecycle refuses, the status the server always
+// wrote is kept and the refusal is returned for the caller to log.
+
+import * as T3 from "@t3tools/contracts/ontology"
+
+/** Why a live provider session is released. */
+export type ReleaseReason = "idle_timeout" | "runtime_error" | "manual_shutdown" | "server_shutdown"
+
+/** The status a released session is written with, and the lifecycle's decision about it. */
+export interface SessionRelease {
+  readonly status: T3.ProviderSessionStatus
+  readonly decision:
+    | ReturnType<typeof T3.decideFailProviderSession>
+    | ReturnType<typeof T3.decideReleaseProviderSession>
+}
+
+/** The status a runtime request left pending by a released session is written with, and the decision about it. */
+export interface RequestRelease {
+  readonly status: T3.RuntimeRequestStatus
+  readonly decision:
+    | ReturnType<typeof T3.decideCancelRuntimeRequest>
+    | ReturnType<typeof T3.decideExpireRuntimeRequest>
+}
+
+/** Whether the reason is a shutdown someone asked for, which cancels what the session still waits on. */
+export function isRequestedShutdown(reason: ReleaseReason): boolean {
+  return reason === "manual_shutdown" || reason === "server_shutdown"
+}
+
+/** Decides the status a session released for `reason` is written with. */
+export function releaseSession(session: T3.ProviderSession, reason: ReleaseReason): SessionRelease {
+  const decision = reason === "runtime_error"
+    ? T3.decideFailProviderSession(session, {})
+    : T3.decideReleaseProviderSession(session, {})
+  const declared = decision._tag === "Allowed" ? decision.targets[0] : undefined
+  return { status: declared ?? (reason === "runtime_error" ? "error" : "stopped"), decision }
+}
+
+/** Decides the status a request the released session still held is written with. */
+export function releaseRuntimeRequest(request: T3.RuntimeRequest, reason: ReleaseReason): RequestRelease {
+  const decision = isRequestedShutdown(reason)
+    ? T3.decideCancelRuntimeRequest(request, {})
+    : T3.decideExpireRuntimeRequest(request, {})
+  const declared = decision._tag === "Allowed" ? decision.targets[0] : undefined
+  return { status: declared ?? (isRequestedShutdown(reason) ? "cancelled" : "expired"), decision }
+}

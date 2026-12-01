@@ -50,12 +50,17 @@ function duplicates(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
 function checkObject(object: ObjectType, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
   const keys = object.properties.filter((property) => property.key)
   if (object.singleton === true && keys.length > 0) {
-    diagnostics.push({ line: object.line, message: `object ${object.name} is a singleton, so it has no key. Remove \`key\` from ${keys.map((property) => property.name).join(", ")} or remove \`singleton\`.` })
+    diagnostics.push({
+      line: object.line,
+      message: `object ${object.name} is a singleton, so it has no key. Remove \`key\` from ${
+        keys.map((property) => property.name).join(", ")
+      } or remove \`singleton\`.`,
+    })
   } else if (object.singleton !== true && keys.length === 0) {
     diagnostics.push({
       line: object.line,
       message:
-        `object ${object.name} needs a key, and has none. Mark the property that identifies it: \`key id: ${object.name}Id\`, or write \`singleton\` when there is only one.`,
+        `object ${object.name} needs a key, and has none; or write \`singleton\`. Mark the property that identifies it: \`key id: ${object.name}Id\`.`,
     })
   }
   for (const name of object.shapes) {
@@ -94,10 +99,6 @@ function checkLink(link: LinkType, ontology: Ontology, diagnostics: Array<Diagno
       })
     }
   }
-  const target = ontology.objects.find((object) => object.name === link.to?.object)
-  if (target !== undefined && target.properties.filter((property) => property.key).length > 1) {
-    diagnostics.push({ line: link.to?.line ?? link.line, message: `link ${link.name} points at \`${target.name}\`, whose key is composite. A link points at an object with one key.` })
-  }
   const missing = [
     ...(link.from === undefined ? ["from"] : []),
     ...(link.to === undefined ? ["to"] : []),
@@ -126,7 +127,23 @@ function checkLink(link: LinkType, ontology: Ontology, diagnostics: Array<Diagno
     })
   }
   if (ontology.objects.some((object) => object.name === link.to?.object && object.singleton === true)) {
-    diagnostics.push({ line: link.to?.line ?? link.line, message: `link ${link.name} ends at ${link.to?.object ?? ""}, a singleton. There is one of it, so no property holds its key; read it directly instead of through a link.` })
+    diagnostics.push({
+      line: link.to?.line ?? link.line,
+      message: `link ${link.name} ends at ${
+        link.to?.object ?? ""
+      }, a singleton. There is one of it, so no property holds its key; read it directly instead of through a link.`,
+    })
+  }
+  const composite =
+    ontology.objects.find((object) => object.name === link.to?.object)?.properties.filter((property) => property.key)
+      ?? []
+  if (composite.length > 1) {
+    diagnostics.push({
+      line: link.to?.line ?? link.line,
+      message: `link ${link.name} ends at ${link.to?.object ?? ""}, whose key is composite (${
+        composite.map((property) => property.name).join(", ")
+      }). \`via\` holds a single key; link to an object with one key.`,
+    })
   }
   if (link.to !== undefined && link.to.cardinality !== "one") {
     diagnostics.push({

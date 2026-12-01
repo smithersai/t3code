@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 import * as SqlClient from "effect/sql/SqlClient"
+import { deleteStoredMcpAppModelContext } from "../persistence/persistence.onto.vibe"
 
 export const MCP_APP_MODEL_CONTEXT_MAX_BYTES = 16 * 1024
 
@@ -55,15 +56,13 @@ export const layer = Layer.effect(
       try withSpan(
         effect {
           if (input.text.trim() === "") {
-            sql`
-          DELETE FROM mcp_app_model_context
-          WHERE thread_id = ${input.threadId} AND item_id = ${input.itemId}
-        ` catch effect (e) => {
+            deleteStoredMcpAppModelContext(sql, { threadId: input.threadId, itemId: input.itemId }) catch effect (e) => {
               throw fail(e)
             }
             return
           }
           const updatedAt = DateTime.formatIso(try DateTime.now)
+          // Hand-written: a rewrite keeps the server and tool the context was first stored with.
           sql`
         INSERT INTO mcp_app_model_context (thread_id, item_id, server, tool, text, updated_at)
         VALUES (${input.threadId}, ${input.itemId}, ${input.server}, ${input.tool}, ${input.text}, ${updatedAt})

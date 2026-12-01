@@ -18,7 +18,7 @@ import { resolveSpawnCommand } from "@t3tools/shared/shell"
 import { resolveAttachmentPath } from "../attachmentStore.ts"
 import * as ServerConfig from "../config.vibe"
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion"
-import { codexExecLaunchArgs, resolveCodexLaunchArgs } from "../provider/codexLaunchArgs.ts"
+import { codexExecLaunchArgs, resolveCodexLaunchArgs } from "../provider/codexLaunchArgs.vibe"
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations"
 import { normalizeCliError, toJsonSchemaObject } from "@t3tools/provider-core/server/textGenerationUtils"
 import { codexModelFamily, getModelSelectionStringOptionValue } from "@t3tools/shared/model"
@@ -26,8 +26,7 @@ import { getCodexServiceTierOptionValue } from "../codexModelOptions.ts"
 import * as HostProcess from "@t3tools/shared/HostProcess"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

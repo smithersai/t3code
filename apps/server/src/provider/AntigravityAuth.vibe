@@ -372,7 +372,9 @@ export const makeAntigravityAuth = Effect.fn("makeAntigravityAuth")(function*<
               ...emptyState,
               phase: "starting",
               flowId,
-              expiresAt: DateTime.formatIso(try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe(expiresAtMillis), catch: (e) => e }))),
+              expiresAt: DateTime.formatIso(
+                try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe(expiresAtMillis), catch: (e) => e })),
+              ),
               message: usesBrowser ? "Starting Google sign-in." : "Checking credentials.",
             }
             const flow: AuthFlow = {

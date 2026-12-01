@@ -27,7 +27,10 @@ it.prop(
     const source = lifecycleOf(kebab(from), `t-${kebab(to)}`)
     const found = analyze(source)
     assert.deepStrictEqual(found.diagnostics, [])
-    assert.deepStrictEqual(found.ontology.lifecycles[0]?.transitions.map((move) => move.from), [kebab(from), `t-${kebab(to)}`])
+    assert.deepStrictEqual(found.ontology.lifecycles[0]?.transitions.map((move) => move.from), [
+      kebab(from),
+      `t-${kebab(to)}`,
+    ])
   },
   { arbitrary: { seed: 20261201, runs: 200 } },
 )

@@ -193,5 +193,5 @@ function CacheEnvironmentRow(props: {
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${toFixed(bytes / 1024, bytes < 10 * 1024 ? 1 : 0)} KB`
-  return `${toFixed((bytes / (1024 * 1024)), bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`
+  return `${toFixed(bytes / (1024 * 1024), bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`
 }

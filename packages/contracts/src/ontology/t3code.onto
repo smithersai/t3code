@@ -1336,7 +1336,7 @@ action RestartProviderSession on ProviderSession {
 
 derive isLive on ProviderSession: boolean = it.status !== "stopped" && it.status !== "error"
 
-// --- provider turns: one turn of a provider thread, as the adapter reports it -------
+// Provider turns: one turn of a provider thread, as the adapter reports it.
 
 lifecycle ProviderTurnStatus of ProviderTurn.status {
   states pending, running, completed, interrupted, failed, cancelled
@@ -1344,6 +1344,7 @@ lifecycle ProviderTurnStatus of ProviderTurn.status {
   terminal completed, interrupted, failed, cancelled
   new -> pending by OpenProviderTurn when "the provider queued it"
   new -> running by OpenProviderTurn when "the provider started it at once"
+  new -> completed by OpenProviderTurn when "it finished before this session saw it (Codex, after a provider switch)"
   pending -> running by StartProviderTurn
   pending -> completed by CompleteProviderTurn when "it finished before it was seen running"
   running -> completed by CompleteProviderTurn when "it finished"

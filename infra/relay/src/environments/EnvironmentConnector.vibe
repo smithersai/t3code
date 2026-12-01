@@ -475,7 +475,9 @@ const make = Effect.gen(function*() {
             scope: ["environment:status"],
           } satisfies RelayCloudEnvironmentHealthProofPayload
           const proof = signRelayJwt({
-            privateKey: try Effect.orDie(Effect.try({ try: () => Redacted.value(settings.cloudMintPrivateKey), catch: (e) => e })),
+            privateKey: try Effect.orDie(
+              Effect.try({ try: () => Redacted.value(settings.cloudMintPrivateKey), catch: (e) => e }),
+            ),
             typ: RELAY_HEALTH_REQUEST_TYP,
             payload,
           }) catch effect (cause) => {

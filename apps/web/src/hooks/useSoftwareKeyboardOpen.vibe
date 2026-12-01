@@ -1,0 +1,31 @@
+import { useSyncExternalStore } from "react"
+
+import { isElectron } from "../env"
+import { createSoftwareKeyboardStore } from "../lib/softwareKeyboard"
+
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserWindow() {
+    return window
+  }
+
+  /** @throws {never} */
+  export function typeOfWindow() {
+    return typeof window
+  }
+}
+
+import * as Platform from platform
+
+const store = createSoftwareKeyboardStore(
+  Platform.typeOfWindow() === "undefined" ? undefined : Platform.browserWindow(),
+  isElectron,
+)
+
+function getServerSnapshot() {
+  return false
+}
+
+export function useSoftwareKeyboardOpen() {
+  return useSyncExternalStore(store.subscribe, store.getSnapshot, getServerSnapshot)
+}

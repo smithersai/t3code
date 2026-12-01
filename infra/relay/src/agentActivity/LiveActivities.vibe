@@ -149,12 +149,12 @@ export const make = effect {
                     remoteStartedAt: relayLiveActivities.remoteStartedAt,
                   })
                   .from(relayLiveActivities)
-              .where(
-                (and(
+                  .where(
+                    and(
                       eq(relayLiveActivities.userId, input.userId),
                       eq(relayLiveActivities.deviceId, registration.deviceId),
-                    )),
-              ),
+                    ),
+                  ),
               catch: (e) => e,
             })))
             // Foreground token refresh must retain the original arming time or grace can swallow an owed end event.
@@ -173,9 +173,9 @@ export const make = effect {
                     endedAt: updatedAt,
                     updatedAt,
                   })
-              .where(
-                (eq(relayLiveActivities.activityPushToken, registration.activityPushToken)),
-              ),
+                  .where(
+                    eq(relayLiveActivities.activityPushToken, registration.activityPushToken),
+                  ),
               catch: (e) => e,
             })))
 
@@ -195,18 +195,18 @@ export const make = effect {
                     createdAt: updatedAt,
                     updatedAt,
                   })
-              .onConflictDoUpdate({
-                target: [relayLiveActivities.userId, relayLiveActivities.deviceId],
-                set: {
-                  activityPushToken: registration.activityPushToken,
-                  remoteStartQueuedAt: null,
-                  remoteStartedAt: armedAt,
-                  endedAt: null,
-                  lastAggregateJson: null,
-                  lastLiveActivityDeliveryAt: null,
-                  updatedAt,
-                },
-              }),
+                  .onConflictDoUpdate({
+                    target: [relayLiveActivities.userId, relayLiveActivities.deviceId],
+                    set: {
+                      activityPushToken: registration.activityPushToken,
+                      remoteStartQueuedAt: null,
+                      remoteStartedAt: armedAt,
+                      endedAt: null,
+                      lastAggregateJson: null,
+                      lastLiveActivityDeliveryAt: null,
+                      updatedAt,
+                    },
+                  }),
               catch: (e) => e,
             })))
           }) catch effect (cause) => {
@@ -252,9 +252,9 @@ export const make = effect {
                     eq(relayLiveActivities.deviceId, relayMobileDevices.deviceId),
                   ),
                 )
-            .where(
-              (eq(relayMobileDevices.userId, input.userId)),
-            ),
+                .where(
+                  eq(relayMobileDevices.userId, input.userId),
+                ),
             catch: (e) => e,
           })))
             |> Effect.flatMap(%, (rows) =>
@@ -296,19 +296,19 @@ export const make = effect {
                   device_id: relayLiveActivities.deviceId,
                 })
                 .from(relayLiveActivities)
-            .where(
-              (and(
+                .where(
+                  and(
                     isNotNull(relayLiveActivities.activityPushToken),
                     sql`coalesce(${relayLiveActivities.lastLiveActivityDeliveryAt}, ${relayLiveActivities.remoteStartedAt}, ${relayLiveActivities.updatedAt}) < ${input.deliveredBefore}`,
-                  )),
-            ),
+                  ),
+                ),
             catch: (e) => e,
           }))) catch effect (cause) => {
-              throw new LiveActivityIdleTargetListPersistenceError({
-                deliveredBefore: input.deliveredBefore,
-                cause,
-              })
-            }
+            throw new LiveActivityIdleTargetListPersistenceError({
+              deliveredBefore: input.deliveredBefore,
+              cause,
+            })
+          }
         })(),
         "relay.live_activities.list_idle_armed_targets",
       ),
@@ -342,30 +342,30 @@ export const make = effect {
                     createdAt: input.deliveredAt,
                     updatedAt: input.deliveredAt,
                   })
-              .onConflictDoUpdate({
-                target: [relayLiveActivities.userId, relayLiveActivities.deviceId],
-                set: {
-                  // Starts create new activity generations; only plain updates can reuse the previous update token.
-                  activityPushToken: input.kind === "live_activity_update"
-                    ? (sql`${relayLiveActivities.activityPushToken}`)
-                    : null,
-                  remoteStartedAt: input.kind === "live_activity_start"
-                    ? input.deliveredAt
-                    : (sql`coalesce(
+                  .onConflictDoUpdate({
+                    target: [relayLiveActivities.userId, relayLiveActivities.deviceId],
+                    set: {
+                      // Starts create new activity generations; only plain updates can reuse the previous update token.
+                      activityPushToken: input.kind === "live_activity_update"
+                        ? (sql`${relayLiveActivities.activityPushToken}`)
+                        : null,
+                      remoteStartedAt: input.kind === "live_activity_start"
+                        ? input.deliveredAt
+                        : (sql`coalesce(
                       ${relayLiveActivities.remoteStartedAt},
                       excluded.remote_started_at
                     )`),
-                  remoteStartQueuedAt: null,
-                  endedAt: input.kind === "live_activity_start"
-                    ? null
-                    : input.kind === "live_activity_end"
-                    ? input.deliveredAt
-                    : relayLiveActivities.endedAt,
-                  lastAggregateJson: aggregateJson,
-                  lastLiveActivityDeliveryAt: input.deliveredAt,
-                  updatedAt: input.deliveredAt,
-                },
-              }),
+                      remoteStartQueuedAt: null,
+                      endedAt: input.kind === "live_activity_start"
+                        ? null
+                        : input.kind === "live_activity_end"
+                        ? input.deliveredAt
+                        : relayLiveActivities.endedAt,
+                      lastAggregateJson: aggregateJson,
+                      lastLiveActivityDeliveryAt: input.deliveredAt,
+                      updatedAt: input.deliveredAt,
+                    },
+                  }),
               catch: (e) => e,
             })))
           }) catch effect (cause) => {
@@ -400,27 +400,27 @@ export const make = effect {
                   createdAt: input.queuedAt,
                   updatedAt: input.queuedAt,
                 })
-            .onConflictDoUpdate({
-              target: [relayLiveActivities.userId, relayLiveActivities.deviceId],
-              set: {
-                remoteStartQueuedAt: (sql`coalesce(
+                .onConflictDoUpdate({
+                  target: [relayLiveActivities.userId, relayLiveActivities.deviceId],
+                  set: {
+                    remoteStartQueuedAt: sql`coalesce(
               ${relayLiveActivities.remoteStartQueuedAt},
               excluded.remote_start_queued_at
-            )`),
-                endedAt: null,
-                updatedAt: input.queuedAt,
-              },
-            }),
+            )`,
+                    endedAt: null,
+                    updatedAt: input.queuedAt,
+                  },
+                }),
             catch: (e) => e,
           }))) catch effect (cause) => {
-              throw new LiveActivityDeliveryMarkPersistenceError({
-                operation: "mark-start-queued",
-                userId: input.userId,
-                deviceId: input.deviceId,
-                kind: null,
-                cause,
-              })
-            }
+            throw new LiveActivityDeliveryMarkPersistenceError({
+              operation: "mark-start-queued",
+              userId: input.userId,
+              deviceId: input.deviceId,
+              kind: null,
+              cause,
+            })
+          }
         })(),
         "relay.live_activities.mark_start_queued",
       ),
@@ -436,22 +436,22 @@ export const make = effect {
               db
                 .update(relayLiveActivities)
                 .set({ remoteStartQueuedAt: null })
-            .where(
-              (and(
+                .where(
+                  and(
                     eq(relayLiveActivities.userId, input.userId),
                     eq(relayLiveActivities.deviceId, input.deviceId),
-                  )),
-            ),
+                  ),
+                ),
             catch: (e) => e,
           }))) catch effect (cause) => {
-              throw new LiveActivityDeliveryMarkPersistenceError({
-                operation: "clear-start-queued",
-                userId: input.userId,
-                deviceId: input.deviceId,
-                kind: null,
-                cause,
-              })
-            }
+            throw new LiveActivityDeliveryMarkPersistenceError({
+              operation: "clear-start-queued",
+              userId: input.userId,
+              deviceId: input.deviceId,
+              kind: null,
+              cause,
+            })
+          }
         })(),
         "relay.live_activities.clear_start_queued",
       ),
@@ -473,12 +473,12 @@ export const make = effect {
                       pushToken: null,
                       updatedAt: input.invalidatedAt,
                     })
-                .where(
-                  (and(
+                    .where(
+                      and(
                         eq(relayMobileDevices.userId, input.userId),
                         eq(relayMobileDevices.deviceId, input.deviceId),
-                      )),
-                ),
+                      ),
+                    ),
                 catch: (e) => e,
               })))
               return
@@ -493,12 +493,12 @@ export const make = effect {
                       pushToStartToken: null,
                       updatedAt: input.invalidatedAt,
                     })
-                .where(
-                  (and(
+                    .where(
+                      and(
                         eq(relayMobileDevices.userId, input.userId),
                         eq(relayMobileDevices.deviceId, input.deviceId),
-                      )),
-                ),
+                      ),
+                    ),
                 catch: (e) => e,
               })))
               try (try Effect.orDie(Effect.try({
@@ -509,12 +509,12 @@ export const make = effect {
                       remoteStartQueuedAt: null,
                       updatedAt: input.invalidatedAt,
                     })
-                .where(
-                  (and(
+                    .where(
+                      and(
                         eq(relayLiveActivities.userId, input.userId),
                         eq(relayLiveActivities.deviceId, input.deviceId),
-                      )),
-                ),
+                      ),
+                    ),
                 catch: (e) => e,
               })))
               return
@@ -531,12 +531,12 @@ export const make = effect {
                     endedAt: input.invalidatedAt,
                     updatedAt: input.invalidatedAt,
                   })
-              .where(
-                (and(
+                  .where(
+                    and(
                       eq(relayLiveActivities.userId, input.userId),
                       eq(relayLiveActivities.deviceId, input.deviceId),
-                    )),
-              ),
+                    ),
+                  ),
               catch: (e) => e,
             })))
           }) catch effect (cause) => {

@@ -99,11 +99,9 @@ import * as ViewedFiles from "./pullRequestViewedFiles.vibe"
 import { toChangeBreakdown } from "./pullRequestChangeBreakdown.vibe"
 
 module throwing {
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { encodeUriComponent, jsonStringify } from throwing
@@ -1118,38 +1116,41 @@ export const make = Effect.gen(function*() {
       [...new Set(projects.map(({ host }) => host))],
       (host) =>
         Effect.flatMap(Clock.currentTimeMillis, (now): ResolvedViewer!! => {
-  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
-          const held = viewersByHost.get(host)
-          if (held !== undefined && now - held.at <= Duration.toMillis(VIEWER_CACHE_TTL)) {
-            return Effect.succeed(held.result)
-          }
-          const forHost = projects.filter((project) => project.host === host)
-          const api = forHost[0]!.api
-          // Include deduplicated checkouts too; one unreadable worktree must not mark the whole host signed out.
-          const roots = viewerRoots.get(host) ?? forHost.map(({ project }) => project.workspaceRoot)
-          const key = jsonStringify([host, api.kind, [...new Set(roots)].sort()])
-          if (options?.allowPaused === true) return Cache.get(viewerFlights, key)
-          // Check pauses outside the shared lookup so background reads cannot spawn repeated failing CLIs and extend the pause.
-          return rateLimits.check({ provider: api.kind, host }).pipe(
-            Effect.flatMap(() => Cache.get(viewerFlights, key)),
-            Effect.catch((error) =>
-              Effect.succeed<ResolvedViewer>({
-                host,
-                kind: api.kind,
-                viewer: null,
-                error: new PullRequestProviderError({
-                  provider: api.kind,
-                  operation: "getViewer",
-                  reason: "rate-limited",
-                  detail: error.detail,
-                  retryAt: error.retryAt,
-                  cause: error,
-                }),
-              })
-            ),
-          )
-        }, catch: (e) => e })))
-}),
+          return Effect.flatten(Effect.orDie(Effect.try({
+            try: () => {
+              const held = viewersByHost.get(host)
+              if (held !== undefined && now - held.at <= Duration.toMillis(VIEWER_CACHE_TTL)) {
+                return Effect.succeed(held.result)
+              }
+              const forHost = projects.filter((project) => project.host === host)
+              const api = forHost[0]!.api
+              // Include deduplicated checkouts too; one unreadable worktree must not mark the whole host signed out.
+              const roots = viewerRoots.get(host) ?? forHost.map(({ project }) => project.workspaceRoot)
+              const key = jsonStringify([host, api.kind, [...new Set(roots)].sort()])
+              if (options?.allowPaused === true) return Cache.get(viewerFlights, key)
+              // Check pauses outside the shared lookup so background reads cannot spawn repeated failing CLIs and extend the pause.
+              return rateLimits.check({ provider: api.kind, host }).pipe(
+                Effect.flatMap(() => Cache.get(viewerFlights, key)),
+                Effect.catch((error) =>
+                  Effect.succeed<ResolvedViewer>({
+                    host,
+                    kind: api.kind,
+                    viewer: null,
+                    error: new PullRequestProviderError({
+                      provider: api.kind,
+                      operation: "getViewer",
+                      reason: "rate-limited",
+                      detail: error.detail,
+                      retryAt: error.retryAt,
+                      cause: error,
+                    }),
+                  })
+                ),
+              )
+            },
+            catch: (e) => e,
+          })))
+        }),
       { concurrency: REPOSITORY_CONCURRENCY },
     )
 
@@ -2930,39 +2931,42 @@ export const make = Effect.gen(function*() {
     },
   )
   const list: PullRequestService["Service"]["list"] = (input) => {
-  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
-    const key = jsonStringify([
-      listingsEpoch,
-      input.state,
-      input.involvement ?? null,
-      input.filters === undefined
-        ? null
-        : [
-          input.filters.draft ?? null,
-          input.filters.review ?? null,
-          input.filters.checks ?? null,
-          input.filters.author ?? null,
-          input.filters.labels ?? null,
-          input.filters.excludedLabels ?? null,
-        ],
-      input.projectId ?? null,
-      input.projectIds === undefined ? null : [...input.projectIds].sort(),
-      input.host ?? null,
-      input.limit ?? null,
-      input.query ?? null,
-      input.cursors === undefined
-        ? null
-        : Object.entries(input.cursors).toSorted(([left], [right]) => left.localeCompare(right)),
-    ])
-    // A replacement reader can join a lookup still finishing its previous reader's cancellation.
-    return Cache.get(listCache, key).pipe(
-      Effect.catchCauseIf(
-        (cause) => Cause.hasInterruptsOnly(cause),
-        (_cause) => Cache.get(listCache, key),
-      ),
-    )
-  }, catch: (e) => e })))
-}
+    return Effect.flatten(Effect.orDie(Effect.try({
+      try: () => {
+        const key = jsonStringify([
+          listingsEpoch,
+          input.state,
+          input.involvement ?? null,
+          input.filters === undefined
+            ? null
+            : [
+              input.filters.draft ?? null,
+              input.filters.review ?? null,
+              input.filters.checks ?? null,
+              input.filters.author ?? null,
+              input.filters.labels ?? null,
+              input.filters.excludedLabels ?? null,
+            ],
+          input.projectId ?? null,
+          input.projectIds === undefined ? null : [...input.projectIds].sort(),
+          input.host ?? null,
+          input.limit ?? null,
+          input.query ?? null,
+          input.cursors === undefined
+            ? null
+            : Object.entries(input.cursors).toSorted(([left], [right]) => left.localeCompare(right)),
+        ])
+        // A replacement reader can join a lookup still finishing its previous reader's cancellation.
+        return Cache.get(listCache, key).pipe(
+          Effect.catchCauseIf(
+            (cause) => Cause.hasInterruptsOnly(cause),
+            (_cause) => Cache.get(listCache, key),
+          ),
+        )
+      },
+      catch: (e) => e,
+    })))
+  }
 
   const checksCache = yield* Cache.makeWith(
     (key: string) =>
@@ -3266,12 +3270,15 @@ export const make = Effect.gen(function*() {
             } as PullRequestDiffInput)).pipe(
               observeRead,
               Effect.tap(({ value, observedAt }) => {
-  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
-                // Keep the loader's epoch and read time if a refresh occurs during the provider read.
-                diffFiles.record(jsonStringify([reference, cursor, commit]), value, observedAt)
-                return Effect.void
-              }, catch: (e) => e })))
-}),
+                return Effect.flatten(Effect.orDie(Effect.try({
+                  try: () => {
+                    // Keep the loader's epoch and read time if a refresh occurs during the provider read.
+                    diffFiles.record(jsonStringify([reference, cursor, commit]), value, observedAt)
+                    return Effect.void
+                  },
+                  catch: (e) => e,
+                })))
+              }),
             ),
       ),
     {
@@ -3351,7 +3358,16 @@ export const make = Effect.gen(function*() {
   // Key canonical refs to match epochs bumped with the remote's spelling.
   const filesViewed: PullRequestService["Service"]["filesViewed"] = (input) =>
     canonicalRef(input).pipe(
-      Effect.flatMap((ref) => Effect.flatten(Effect.orDie(Effect.try({ try: () => Cache.get(filesViewedCache, jsonStringify([refCacheKey(ref), filesViewedEpoch(ref)])), catch: (e) => e })))),
+      Effect.flatMap((ref) =>
+        Effect.flatten(
+          Effect.orDie(
+            Effect.try({
+              try: () => Cache.get(filesViewedCache, jsonStringify([refCacheKey(ref), filesViewedEpoch(ref)])),
+              catch: (e) => e,
+            }),
+          ),
+        )
+      ),
     )
 
   const listStatsCache = yield* Cache.makeWith(

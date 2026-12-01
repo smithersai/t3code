@@ -3,8 +3,7 @@ import type { AuthClientMetadata, AuthClientSession, AuthPairingLink } from "@t3
 import type { IssuedBearerSession, IssuedPairingLink } from "./auth/EnvironmentAuth.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

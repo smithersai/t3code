@@ -3,8 +3,7 @@ import { type BackgroundScope, type EnvironmentId, WS_METHODS } from "@t3tools/c
 import * as Effect from "effect/Effect"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

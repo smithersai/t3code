@@ -44,3 +44,32 @@ $ cd packages/onto && vp test run
 
 $ cd apps/server && vibelang --noEmit
 exit 0, 35 errors (EK3889, EK38122) before and after, the same 35, none in a file this lane changed.
+
+## Round 2 (2026-12-01, on onto/train)
+
+Language: Refused carries an optional `object` (src/runtime/Onto.vibe, Refused.test.vibe);
+actions take `rpc "<method>"` and `requires "<area>:<verb>"` and lower `<Action>Requires` and a
+`rpcScopes` table (src/forms/scopes/).
+
+auth.onto: VerifyDevSessionToken, VerifySessionToken, VerifyWebSocketToken (by system). SessionStore's
+three verifiers call them; the revoked and expired errors read revokedAt and expiresAt from the
+refusal's object. 11 actions now; area total 34 actions; decider call sites 23 (was 20).
+rpc/requires: 11 actions, 10 methods, each equal to RPC_REQUIRED_SCOPES (auth/rpcScopes.onto.test.ts).
+
+$ cd apps/server && onto run -- vp test run src/auth
+before 13 files, 88 tests; after 14 files, 90 tests (sessionVerifiers.onto.test.ts: two properties,
+200 runs, seed 20261201, pinning each verifier to the hand-written order of checks).
+
+TypeScript moved to Vibe (import literals in tests only; one vi.mock path):
+triage/triagePrompt, telemetry/ProviderDimensions, telemetry/FeatureUsage,
+pullRequest/pullRequestReviewGuideNormalize, pullRequest/pullRequestSyncKey, scheduledTasks/webhookFilter,
+guest/guestView, assets/icns, cloud/servicePreflight, usage/usagePricing, project/gitCloneProgress.
+$ vp test run src/triage src/telemetry src/pullRequest src/scheduledTasks src/guest src/assets
+before and after: 30 files, 326 tests passed
+$ vp test run src/usage src/cloud src/cli
+before and after: 39 of 40 files, 357 passed, 2 failed (cli/theme.test.ts, both before and after:
+the container runs as root, so the unreadable settings file is readable)
+$ vp test run src/project/ProjectCloneTracker.test.ts src/sourceControl     after: 5 files, 39 tests
+
+$ cd packages/onto && onto run -- vp test run       19 files, 112 tests (train head before: 17, 104)
+$ cd apps/server && onto run -- vibelang --noEmit   exit 0; the same 35 errors (EK3889, EK38122)

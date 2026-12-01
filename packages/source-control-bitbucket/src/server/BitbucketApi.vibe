@@ -30,8 +30,7 @@ import * as BitbucketClient from "../shared/definition.vibe"
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit"
 
 module throwing {
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 }
 
 import { encodeUriComponent } from throwing
@@ -767,15 +766,19 @@ export const make = effect {
     )
 
   const getRepositoryFromLocator = (repository: BitbucketRepositoryLocator) =>
-    Effect.flatten(Effect.orDie(Effect.try({ try: () => executeJson(
-      "getRepository",
-      HttpClientRequest.get(
-        apiUrl(
-          `/repositories/${encodeUriComponent(repository.workspace)}/${encodeUriComponent(repository.repoSlug)}`,
+    Effect.flatten(Effect.orDie(Effect.try({
+      try: () =>
+        executeJson(
+          "getRepository",
+          HttpClientRequest.get(
+            apiUrl(
+              `/repositories/${encodeUriComponent(repository.workspace)}/${encodeUriComponent(repository.repoSlug)}`,
+            ),
+          ),
+          RawBitbucketRepositorySchema,
         ),
-      ),
-      RawBitbucketRepositorySchema,
-    ), catch: (e) => e })))
+      catch: (e) => e,
+    })))
 
   const getRepository = (input: {
     readonly cwd: string
@@ -784,33 +787,41 @@ export const make = effect {
   }) => resolveRepository(input) |> Effect.flatMap(%, getRepositoryFromLocator)
 
   const getBranchingModelFromLocator = (repository: BitbucketRepositoryLocator) =>
-    Effect.flatten(Effect.orDie(Effect.try({ try: () => executeJson(
-      "getBranchingModel",
-      HttpClientRequest.get(
-        apiUrl(
-          `/repositories/${encodeUriComponent(repository.workspace)}/${
-            encodeUriComponent(repository.repoSlug)
-          }/branching-model`,
+    Effect.flatten(Effect.orDie(Effect.try({
+      try: () =>
+        executeJson(
+          "getBranchingModel",
+          HttpClientRequest.get(
+            apiUrl(
+              `/repositories/${encodeUriComponent(repository.workspace)}/${
+                encodeUriComponent(repository.repoSlug)
+              }/branching-model`,
+            ),
+          ),
+          RawBitbucketBranchingModelSchema,
         ),
-      ),
-      RawBitbucketBranchingModelSchema,
-    ), catch: (e) => e })))
+      catch: (e) => e,
+    })))
 
   const getRawPullRequestFromRepository = (
     repository: BitbucketRepositoryLocator,
     reference: string,
   ) =>
-    Effect.flatten(Effect.orDie(Effect.try({ try: () => executeJson(
-      "getPullRequest",
-      HttpClientRequest.get(
-        apiUrl(
-          `/repositories/${encodeUriComponent(repository.workspace)}/${
-            encodeUriComponent(repository.repoSlug)
-          }/pullrequests/${encodeUriComponent(normalizeChangeRequestId(reference))}`,
+    Effect.flatten(Effect.orDie(Effect.try({
+      try: () =>
+        executeJson(
+          "getPullRequest",
+          HttpClientRequest.get(
+            apiUrl(
+              `/repositories/${encodeUriComponent(repository.workspace)}/${
+                encodeUriComponent(repository.repoSlug)
+              }/pullrequests/${encodeUriComponent(normalizeChangeRequestId(reference))}`,
+            ),
+          ),
+          BitbucketPullRequestSchema,
         ),
-      ),
-      BitbucketPullRequestSchema,
-    ), catch: (e) => e })))
+      catch: (e) => e,
+    })))
 
   const getRawPullRequest = (input: {
     readonly cwd: string
@@ -978,32 +989,35 @@ export const make = effect {
     listPullRequests: Effect.fn("BitbucketApi.listPullRequests")(function(input) {
       return resolveRepository(input)
         |> Effect.flatMap(%, (repository) => {
-  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
-          const states = toBitbucketStates(input.state)
-          const query: Record<string, string | ReadonlyArray<string>> = {
-            pagelen: String(Math.max(1, Math.min(input.limit ?? 20, 50))),
-            sort: "-updated_on",
-            q: bitbucketQueryString([
-              `source.branch.name = "${SourceControlProvider.sourceBranch(input).replaceAll("\"", "\\\"")}"`,
-              bitbucketStateFilter(states),
-            ]),
-            state: states,
-          }
+          return Effect.flatten(Effect.orDie(Effect.try({
+            try: () => {
+              const states = toBitbucketStates(input.state)
+              const query: Record<string, string | ReadonlyArray<string>> = {
+                pagelen: String(Math.max(1, Math.min(input.limit ?? 20, 50))),
+                sort: "-updated_on",
+                q: bitbucketQueryString([
+                  `source.branch.name = "${SourceControlProvider.sourceBranch(input).replaceAll("\"", "\\\"")}"`,
+                  bitbucketStateFilter(states),
+                ]),
+                state: states,
+              }
 
-          return executeJson(
-            "listPullRequests",
-            HttpClientRequest.get(
-              apiUrl(
-                `/repositories/${encodeUriComponent(repository.workspace)}/${
-                  encodeUriComponent(repository.repoSlug)
-                }/pullrequests`,
-              ),
-              { urlParams: query },
-            ),
-            BitbucketPullRequestListSchema,
-          )
-        }, catch: (e) => e })))
-})
+              return executeJson(
+                "listPullRequests",
+                HttpClientRequest.get(
+                  apiUrl(
+                    `/repositories/${encodeUriComponent(repository.workspace)}/${
+                      encodeUriComponent(repository.repoSlug)
+                    }/pullrequests`,
+                  ),
+                  { urlParams: query },
+                ),
+                BitbucketPullRequestListSchema,
+              )
+            },
+            catch: (e) => e,
+          })))
+        })
         |> Effect.map(%, (list) => list.values.map(normalizeBitbucketPullRequestRecord))
     }),
     getPullRequest: Effect.fn("BitbucketApi.getPullRequest")(function(input) {
@@ -1015,20 +1029,26 @@ export const make = effect {
     createRepository: Effect.fn("BitbucketApi.createRepository")(function(input) {
       return requireRepositoryLocator(input.repository)
         |> Effect.flatMap(%, (repository) =>
-          Effect.flatten(Effect.orDie(Effect.try({ try: () => executeJson(
-            "createRepository",
-            HttpClientRequest.post(
-              apiUrl(
-                `/repositories/${encodeUriComponent(repository.workspace)}/${encodeUriComponent(repository.repoSlug)}`,
+          Effect.flatten(Effect.orDie(Effect.try({
+            try: () =>
+              executeJson(
+                "createRepository",
+                HttpClientRequest.post(
+                  apiUrl(
+                    `/repositories/${encodeUriComponent(repository.workspace)}/${
+                      encodeUriComponent(repository.repoSlug)
+                    }`,
+                  ),
+                ).pipe(
+                  HttpClientRequest.bodyJsonUnsafe({
+                    scm: "git",
+                    is_private: input.visibility === "private",
+                  }),
+                ),
+                RawBitbucketRepositorySchema,
               ),
-            ).pipe(
-              HttpClientRequest.bodyJsonUnsafe({
-                scm: "git",
-                is_private: input.visibility === "private",
-              }),
-            ),
-            RawBitbucketRepositorySchema,
-          ), catch: (e) => e }))))
+            catch: (e) => e,
+          }))))
         |> Effect.map(%, normalizeRepositoryCloneUrls)
     }),
     createPullRequest: effect (
@@ -1071,9 +1091,11 @@ export const make = effect {
             "createPullRequest",
             HttpClientRequest.post(
               apiUrl(
-                `/repositories/${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(repository.workspace), catch: (e) => e }))}/${
-                  try Effect.orDie(Effect.try({ try: () => encodeURIComponent(repository.repoSlug), catch: (e) => e }))
-                }/pullrequests`,
+                `/repositories/${try Effect.orDie(
+                  Effect.try({ try: () => encodeURIComponent(repository.workspace), catch: (e) => e }),
+                )}/${try Effect.orDie(
+                  Effect.try({ try: () => encodeURIComponent(repository.repoSlug), catch: (e) => e }),
+                )}/pullrequests`,
               ),
             ).pipe(HttpClientRequest.bodyJsonUnsafe(body)),
             BitbucketPullRequestSchema,

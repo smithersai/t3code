@@ -122,7 +122,11 @@ const make = effect {
             throw new EnvironmentPublishSignatureExpired({
               environmentId: input.environmentId,
               threadId: input.threadId,
-              expiresAt: DateTime.formatIso(try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe(decoded.exp! * 1_000), catch: (e) => e }))),
+              expiresAt: DateTime.formatIso(
+                try Effect.orDie(
+                  Effect.try({ try: () => DateTime.makeUnsafe(decoded.exp! * 1_000), catch: (e) => e }),
+                ),
+              ),
             })
           }
           const proof = (verifyRelayJwt({

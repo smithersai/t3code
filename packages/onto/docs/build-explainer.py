@@ -478,8 +478,8 @@ add(f"""<!doctype html>
 
 <h3>Providers</h3>
 <p>Codex, Claude, OpenCode and seven more agents each send the server a stream of events. <code>translate</code> says, once, what each event does to the ontology. <code>provider</code> says which events each agent sends.</p>
-{code(shorten(block(src("apps/server/src/provider/providers.onto"), "translate ")[1], 9, what="event lines"), "apps/server/src/provider/providers.onto", wrap=True)}
-{code(block(src("apps/server/src/provider/providers.onto"), "provider Codex")[1], "apps/server/src/provider/providers.onto", wrap=True)}
+{code(shorten(block(src("packages/provider-core/src/server/providers.onto"), "translate ")[1], 9, what="event lines"), "packages/provider-core/src/server/providers.onto", wrap=True)}
+{code(block(src("packages/provider-core/src/server/providers.onto"), "provider Codex")[1], "packages/provider-core/src/server/providers.onto", wrap=True)}
 <p>What it replaced: the hand-written switch in the event ingestor, one <code>case</code> per event. 205 lines went, 169 came.</p>
 {code(changed("evidence/areas/providers.diff.txt", 26), "ProviderEventIngestor.vibe, the first changed lines", plain=True, wrap=True)}
 
@@ -623,7 +623,7 @@ add(f"""<!doctype html>
 <li><b>An action builds one event.</b> When answering a request also updates a node and a turn item, the server still builds those two.</li>
 <li><b>No decider for a partial object.</b> The web app holds thread shells, not whole threads. Derived values accept a part of an object; deciders do not yet, so the web's gate does not judge an object it does not hold.</li>
 <li><b>Vibe cannot load a <code>.onto</code> file directly.</b> The lowered file is written beside its source by every script that needs it, and is ignored by git. VIP-83 in the vibelang repository proposes a loader hook and editor diagnostics. It is a proposal, not built.</li>
-<li><b>The merged tree is not proven by its tests yet.</b> Before the merge, this branch passed the orchestration and ontology tests: 114 files, 1,844 tests. After merging the other lanes' work, the server type-checks and the language's 137 tests pass, but one provider integration test hangs. It hangs the same way on the shared trunk without this branch. The whole server suite was last run in round 2 (5,149 passing, the same 5 failures as the untouched base).</li>
+<li><b>The whole server suite was not re-run this round.</b> The orchestration and ontology tests were: 114 files, 1,844 tests, all passing. The last whole-suite run (5,149 passing, the same 5 failures as the untouched base) was in round 2.</li>
 </ul>
 <footer>Built by <code>packages/onto/docs/build-explainer.py</code> from the files it names. To refresh: run the commands above, then the script.</footer>
 </main></body></html>

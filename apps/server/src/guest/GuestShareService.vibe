@@ -56,8 +56,7 @@ import { guestShareView, guestThreadModel } from "./guestView.vibe"
 import { classifyGuestUploads, GUEST_UPLOAD_HEADER_BYTES, type GuestUpload } from "./guestAttachments.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -151,26 +150,24 @@ const inviteSignature = (shareId: string, key: Uint8Array) =>
 const inactive = new GuestShareAccessError({ reason: "inactive" })
 
 /** Why a link was not opened, as the owner is told it. A new share never exists yet, so AlreadyExists cannot happen. */
-const openRefusalReason = (cause: GuestOntology.OpenGuestShareCause): GuestShareCreateError["reason"] =>
-  match (cause) {
-    when "Disabled": "disabled";
-    when "ConnectUnavailable": "connect_unavailable";
-    when "AlreadyExists": "changed";
-  }
+const openRefusalReason = (cause: GuestOntology.OpenGuestShareCause): GuestShareCreateError["reason"] => match (cause) {
+  when "Disabled": "disabled";
+  when "ConnectUnavailable": "connect_unavailable";
+  when "AlreadyExists": "changed";
+}
 
 /** A guest is told only that the link is no longer open, unless the message itself was the problem. */
-const submitRefusalReason = (cause: GuestOntology.SubmitGuestMessageCause): GuestShareAccessError["reason"] =>
-  match (cause) {
-    when "StalePage": "stale_page";
-    when "Empty": "empty";
-    when "Missing": "inactive";
-    when "InvalidState": "inactive";
-    when "SharingOff": "inactive";
-    when "Replaced": "inactive";
-    when "ThreadClosed": "inactive";
-    when "Expired": "inactive";
-    when "HostMoved": "inactive";
-  }
+const submitRefusalReason = (cause: GuestOntology.SubmitGuestMessageCause): GuestShareAccessError["reason"] => match (cause) {
+  when "StalePage": "stale_page";
+  when "Empty": "empty";
+  when "Missing": "inactive";
+  when "InvalidState": "inactive";
+  when "SharingOff": "inactive";
+  when "Replaced": "inactive";
+  when "ThreadClosed": "inactive";
+  when "Expired": "inactive";
+  when "HostMoved": "inactive";
+}
 
 export class GuestShareService extends Context.Service<
   GuestShareService,

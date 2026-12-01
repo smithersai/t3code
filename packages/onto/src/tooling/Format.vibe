@@ -107,7 +107,9 @@ export function hold(source: string): Held {
   const blocks = scan(formed, [])
   const stand = [...lines]
   blocks.forEach((block, index) => {
-    for (let line = block.line; line <= block.endLine; line += 1) stand[line - 1] = line === block.line ? standIn(index) : PADDING
+    for (let line = block.line; line <= block.endLine; line += 1) {
+      stand[line - 1] = line === block.line ? standIn(index) : PADDING
+    }
   })
   const places = new Map(blocks.map((block, index) => [standIn(index), lines.slice(block.line - 1, block.endLine)]))
   const restore = (formatted: string) => {

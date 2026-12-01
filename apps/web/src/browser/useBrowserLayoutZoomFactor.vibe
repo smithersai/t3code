@@ -1,0 +1,24 @@
+import { useSyncExternalStore } from "react"
+
+import { resolveBrowserLayoutZoomFactor } from "./browserViewportLayout"
+
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserWindow() {
+    return window
+  }
+}
+
+import * as Platform from platform
+
+// App zoom changes the CSS viewport, so resize also signals zoom changes.
+const subscribeToWindowZoom = (onChange: () => void) => {
+  Platform.browserWindow().addEventListener("resize", onChange)
+  return () => Platform.browserWindow().removeEventListener("resize", onChange)
+}
+const readWindowZoomFactor = () => Platform.browserWindow().desktopBridge?.getWindowZoomFactor?.() ?? 1
+
+export function useBrowserLayoutZoomFactor(previewZoomFactor: number) {
+  const windowZoomFactor = useSyncExternalStore(subscribeToWindowZoom, readWindowZoomFactor)
+  return resolveBrowserLayoutZoomFactor(previewZoomFactor, windowZoomFactor)
+}

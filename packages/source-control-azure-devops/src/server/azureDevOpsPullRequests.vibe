@@ -7,8 +7,7 @@ import { PositiveInt, TrimmedNonEmptyString } from "@t3tools/contracts"
 import { decodeJsonResult } from "@t3tools/shared/schemaJson"
 
 module throwing {
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 }
 
 import { encodeUriComponent } from throwing

@@ -47,7 +47,8 @@ module throwing {
   import * as Schema from "effect/Schema"
   import type * as SchemaAST from "effect/SchemaAST"
 
-  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
     (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
       Schema.encodeSync(schema, options)(input, parseOptions)
 }
@@ -132,21 +133,27 @@ const writeFixtureFiles = effect (cwd: string) =>
       const path = try Path.Path
       try fs.writeFileString(
         path.join(cwd, "package.json"),
-        try Effect.orDie(Effect.try({ try: () => encodeUnknownJsonString({
-          name: "cursor-read-only-fixture",
-          private: true,
-          scripts: { typecheck: "tsc --noEmit" },
-        }), catch: (e) => e })),
+        try Effect.orDie(Effect.try({
+          try: () => encodeUnknownJsonString({
+            name: "cursor-read-only-fixture",
+            private: true,
+            scripts: { typecheck: "tsc --noEmit" },
+          }),
+          catch: (e) => e,
+        })),
       )
       try fs.writeFileString(
         path.join(cwd, "tsconfig.json"),
-        try Effect.orDie(Effect.try({ try: () => encodeUnknownJsonString({
-          compilerOptions: {
-            module: "ESNext",
-            strict: true,
-            target: "ES2022",
-          },
-        }), catch: (e) => e })),
+        try Effect.orDie(Effect.try({
+          try: () => encodeUnknownJsonString({
+            compilerOptions: {
+              module: "ESNext",
+              strict: true,
+              target: "ES2022",
+            },
+          }),
+          catch: (e) => e,
+        })),
       )
     },
     "writeFixtureFiles",

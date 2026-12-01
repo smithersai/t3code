@@ -34,14 +34,15 @@ module throwing {
   import * as Schema from "effect/Schema"
   import type * as SchemaAST from "effect/SchemaAST"
 
-  export const decodeUnknownSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+  export const decodeUnknownSync =
+    <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
     (input: unknown, parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
       Schema.decodeUnknownSync(schema, options)(input, parseOptions)
-  export const encodeUnknownSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+  export const encodeUnknownSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
     (input: unknown, parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
       Schema.encodeUnknownSync(schema, options)(input, parseOptions)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { decodeUnknownSync, encodeUnknownSync, jsonStringify } from throwing

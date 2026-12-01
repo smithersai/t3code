@@ -107,6 +107,13 @@ Outside a command (shutdown, recovery, deletion), use `apps/server/src/ontology/
 
 Changes to a run that do not move it have their own system actions: `HoldQueuedRun`, `UnholdQueuedRun`, `PositionQueuedRun`, `RecordDelegatedCompletion`, `AttachDelegatedTask`.
 
+`screen` (in `src/forms/web/`) says which objects one screen shows and which actions it offers. The web app's screens are `apps/web/src/ontology/web.onto`, which imports the shared ontology as `T3` (`uses` in `onto.config.json` says which `.onto` file that is):
+
+```sh
+$O check apps/web/src/ontology/web.onto --uses T3=$F
+$O compile --all     # writes web.onto.vibe (generated, ignored by git); onto.config.json names T3
+```
+
 Every event the server stores is also checked against the lifecycles (`apps/server/src/ontology/audit.vibe`, called from `EventStore.vibe`). A state change no lifecycle declares is logged as `ontology: undeclared move` with the declared choices. When you see that warning, the ontology is missing a move: add it, with a `when` that says why it happens.
 
 ## How to make a change
