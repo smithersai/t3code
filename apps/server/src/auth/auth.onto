@@ -11,7 +11,7 @@ import type { StoredBootstrapGrant } from "./PairingGrantStore.vibe"
 
 role client "a browser, app or agent that presents a pairing code to start a session"
 
-// --- pairing links: stored, one use each, revocable ---------------------------
+// Pairing links: stored, one use each, revocable.
 
 object PairingLink backed by AuthPairingLinkRecord {
   key id: string
@@ -54,7 +54,7 @@ action RevokePairingLink on PairingLink {
   sets revokedAt
 }
 
-// --- seeded grants: held in memory for startup and desktop pairing ------------
+// Seeded grants: held in memory for startup and desktop pairing.
 
 object SeededPairingGrant backed by StoredBootstrapGrant {
   key subject: string // the store keys grants by credential; the subject names the grant
@@ -89,7 +89,7 @@ action RedeemSeededPairingGrant on SeededPairingGrant {
   sets remainingUses
 }
 
-// --- sessions: what a redeemed pairing becomes --------------------------------
+// Sessions: what a redeemed pairing becomes.
 
 object AuthSession backed by AuthSessionRecord {
   key sessionId: AuthSessionId
