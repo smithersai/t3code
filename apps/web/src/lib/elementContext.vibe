@@ -1,42 +1,38 @@
-import type {
-  PickedElementPayload,
-  PickedElementStackFrame,
-  PreviewAnnotationPayload,
-} from "@t3tools/contracts";
+import type { PickedElementPayload, PickedElementStackFrame, PreviewAnnotationPayload } from "@t3tools/contracts"
 
-const ELEMENT_CONTEXT_HTML_PREVIEW_LIMIT = 4000;
-const ELEMENT_CONTEXT_STYLES_LIMIT = 4000;
+const ELEMENT_CONTEXT_HTML_PREVIEW_LIMIT = 4000
+const ELEMENT_CONTEXT_STYLES_LIMIT = 4000
 
 export interface ElementContextSelection {
-  pageUrl: string;
-  pageTitle: string | null;
-  tagName: string;
-  selector: string | null;
-  htmlPreview: string;
-  componentName: string | null;
-  source: PickedElementStackFrame | null;
-  styles: string;
+  pageUrl: string
+  pageTitle: string | null
+  tagName: string
+  selector: string | null
+  htmlPreview: string
+  componentName: string | null
+  source: PickedElementStackFrame | null
+  styles: string
 }
 
 function truncateString(value: string, limit: number): string {
-  if (value.length <= limit) return value;
-  return `${value.slice(0, Math.max(0, limit - 1))}…`;
+  if (value.length <= limit) return value
+  return `${value.slice(0, Math.max(0, limit - 1))}…`
 }
 
 function normalizeText(value: string): string {
-  return value.replace(/\r\n/g, "\n").replace(/^\n+|\n+$/g, "");
+  return value.replace(/\r\n/g, "\n").replace(/^\n+|\n+$/g, "")
 }
 
 /** Clamps string fields to keep large outerHTML payloads within localStorage limits. */
 export function normalizeElementContextSelection(
   raw: PickedElementPayload,
 ): ElementContextSelection | null {
-  const pageUrl = raw.pageUrl.trim();
-  const tagName = raw.tagName.trim().toLowerCase();
+  const pageUrl = raw.pageUrl.trim()
+  const tagName = raw.tagName.trim().toLowerCase()
   if (pageUrl.length === 0 || tagName.length === 0) {
-    return null;
+    return null
   }
-  const stackFrame = raw.source ?? raw.stack[0] ?? null;
+  const stackFrame = raw.source ?? raw.stack[0] ?? null
   return {
     pageUrl,
     pageTitle: raw.pageTitle?.trim() ?? null,
@@ -46,14 +42,14 @@ export function normalizeElementContextSelection(
     componentName: raw.componentName?.trim() || null,
     source: stackFrame
       ? {
-          functionName: stackFrame.functionName?.trim() || null,
-          fileName: stackFrame.fileName?.trim() || null,
-          lineNumber: stackFrame.lineNumber ?? null,
-          columnNumber: stackFrame.columnNumber ?? null,
-        }
+        functionName: stackFrame.functionName?.trim() || null,
+        fileName: stackFrame.fileName?.trim() || null,
+        lineNumber: stackFrame.lineNumber ?? null,
+        columnNumber: stackFrame.columnNumber ?? null,
+      }
       : null,
     styles: truncateString(normalizeText(raw.styles), ELEMENT_CONTEXT_STYLES_LIMIT),
-  };
+  }
 }
 
 export function elementContextToPreviewAnnotation(
@@ -78,5 +74,5 @@ export function elementContextToPreviewAnnotation(
     styleChanges: [],
     screenshot: null,
     createdAt: pickedAt,
-  };
+  }
 }

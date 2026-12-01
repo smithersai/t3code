@@ -1,33 +1,33 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
-import { createStore } from "zustand";
-import type { ThreadPanelPresentation } from "../../rightPanelLayout";
-import type { DetailsCardMeasurement } from "./ChatCanvasContext";
-import { resolveChatCanvasLayout, type ChatCanvasPreview } from "./chatCanvasLayout";
-import { resolveThreadDetailsCardLayout } from "./threadDetailsCardLayout";
+import type { ScopedThreadRef } from "@t3tools/contracts"
+import { createStore } from "zustand"
+import type { ThreadPanelPresentation } from "../../rightPanelLayout"
+import type { DetailsCardMeasurement } from "./ChatCanvasContext"
+import { resolveChatCanvasLayout, type ChatCanvasPreview } from "./chatCanvasLayout"
+import { resolveThreadDetailsCardLayout } from "./threadDetailsCardLayout"
 
 interface CanvasEdges {
-  readonly left: number;
-  readonly right: number;
-  readonly bottom: number;
+  readonly left: number
+  readonly right: number
+  readonly bottom: number
 }
 
 export interface ChatCanvasMeasurements {
-  readonly width: number;
-  readonly height: number;
-  readonly padding: number;
-  readonly maxChatWidth: number;
-  readonly minChatWidth: number;
-  readonly composerHeight: number;
-  readonly timelineGutter: number;
+  readonly width: number
+  readonly height: number
+  readonly padding: number
+  readonly maxChatWidth: number
+  readonly minChatWidth: number
+  readonly composerHeight: number
+  readonly timelineGutter: number
   /** The find bar's box in canvas coordinates while it is shown. */
-  readonly findBar: CanvasEdges | null;
+  readonly findBar: CanvasEdges | null
 }
 
 interface ChatCanvasStoreState {
-  readonly measurements: ChatCanvasMeasurements;
-  readonly detailsCardMeasurement: DetailsCardMeasurement | null;
-  readonly setMeasurements: (next: ChatCanvasMeasurements) => void;
-  readonly measureDetailsCard: (next: DetailsCardMeasurement) => void;
+  readonly measurements: ChatCanvasMeasurements
+  readonly detailsCardMeasurement: DetailsCardMeasurement | null
+  readonly setMeasurements: (next: ChatCanvasMeasurements) => void
+  readonly measureDetailsCard: (next: DetailsCardMeasurement) => void
 }
 
 const INITIAL_MEASUREMENTS: ChatCanvasMeasurements = {
@@ -39,21 +39,21 @@ const INITIAL_MEASUREMENTS: ChatCanvasMeasurements = {
   composerHeight: 0,
   timelineGutter: 0,
   findBar: null,
-};
+}
 
 const sameEdges = (a: CanvasEdges | null, b: CanvasEdges | null) =>
-  a === b ||
-  (a !== null && b !== null && a.left === b.left && a.right === b.right && a.bottom === b.bottom);
+  a === b
+  || (a !== null && b !== null && a.left === b.left && a.right === b.right && a.bottom === b.bottom)
 
 const sameMeasurements = (a: ChatCanvasMeasurements, b: ChatCanvasMeasurements) =>
-  a.width === b.width &&
-  a.height === b.height &&
-  a.padding === b.padding &&
-  a.maxChatWidth === b.maxChatWidth &&
-  a.minChatWidth === b.minChatWidth &&
-  a.composerHeight === b.composerHeight &&
-  a.timelineGutter === b.timelineGutter &&
-  sameEdges(a.findBar, b.findBar);
+  a.width === b.width
+  && a.height === b.height
+  && a.padding === b.padding
+  && a.maxChatWidth === b.maxChatWidth
+  && a.minChatWidth === b.minChatWidth
+  && a.composerHeight === b.composerHeight
+  && a.timelineGutter === b.timelineGutter
+  && sameEdges(a.findBar, b.findBar)
 
 /**
  * One store per chat view: the canvas measures into it, and the chat view's
@@ -67,17 +67,17 @@ export const createChatCanvasStore = () =>
       set((state) => (sameMeasurements(state.measurements, next) ? state : { measurements: next })),
     measureDetailsCard: (next) =>
       set((state) => {
-        const current = state.detailsCardMeasurement;
-        return current?.threadRef.environmentId === next.threadRef.environmentId &&
-          current.threadRef.threadId === next.threadRef.threadId &&
-          current.width === next.width &&
-          current.fullContentHeight === next.fullContentHeight
+        const current = state.detailsCardMeasurement
+        return current?.threadRef.environmentId === next.threadRef.environmentId
+            && current.threadRef.threadId === next.threadRef.threadId
+            && current.width === next.width
+            && current.fullContentHeight === next.fullContentHeight
           ? state
-          : { detailsCardMeasurement: next };
+          : { detailsCardMeasurement: next }
       }),
-  }));
+  }))
 
-export type ChatCanvasStore = ReturnType<typeof createChatCanvasStore>;
+export type ChatCanvasStore = ReturnType<typeof createChatCanvasStore>
 
 export function resolveChatCanvasModel({
   measurements,
@@ -86,17 +86,17 @@ export function resolveChatCanvasModel({
   preview,
   detailsCardInlineOpen,
 }: {
-  measurements: ChatCanvasMeasurements;
-  detailsCardMeasurement: DetailsCardMeasurement | null;
+  measurements: ChatCanvasMeasurements
+  detailsCardMeasurement: DetailsCardMeasurement | null
   /** The thread whose details card sits on the canvas; other threads' measurements are stale. */
-  threadRef: ScopedThreadRef | null;
-  preview: ChatCanvasPreview | null;
-  detailsCardInlineOpen: boolean;
+  threadRef: ScopedThreadRef | null
+  preview: ChatCanvasPreview | null
+  detailsCardInlineOpen: boolean
 }) {
-  const container = { width: measurements.width, height: measurements.height };
-  const { findBar } = measurements;
-  const detailsCardTopInset = findBar?.bottom ?? 0;
-  const lane = { padding: measurements.padding, minChatWidth: measurements.minChatWidth };
+  const container = { width: measurements.width, height: measurements.height }
+  const { findBar } = measurements
+  const detailsCardTopInset = findBar?.bottom ?? 0
+  const lane = { padding: measurements.padding, minChatWidth: measurements.minChatWidth }
   // The preview avoids where an open inline card would sit, whether or not a
   // preview overlap has pushed the card itself into popover mode.
   const preferredDetailsCard = resolveThreadDetailsCardLayout({
@@ -104,29 +104,26 @@ export function resolveChatCanvasModel({
     lane,
     frame: null,
     topInset: detailsCardTopInset,
-  });
+  })
   // The canvas outlives thread switches, so a measurement only counts for the
   // thread whose card is shown now.
-  const detailsCardMeasured =
-    threadRef !== null &&
-    detailsCardMeasurement !== null &&
-    detailsCardMeasurement.threadRef.environmentId === threadRef.environmentId &&
-    detailsCardMeasurement.threadRef.threadId === threadRef.threadId
-      ? detailsCardMeasurement
-      : null;
-  const detailsCard =
-    detailsCardInlineOpen &&
-    preferredDetailsCard &&
-    detailsCardMeasured?.width === preferredDetailsCard.width &&
-    detailsCardMeasured.fullContentHeight > 0
-      ? {
-          left: preferredDetailsCard.x,
-          right: preferredDetailsCard.x + preferredDetailsCard.width,
-          bottom:
-            preferredDetailsCard.y +
-            Math.min(detailsCardMeasured.fullContentHeight, preferredDetailsCard.height),
-        }
-      : null;
+  const detailsCardMeasured = threadRef !== null
+      && detailsCardMeasurement !== null
+      && detailsCardMeasurement.threadRef.environmentId === threadRef.environmentId
+      && detailsCardMeasurement.threadRef.threadId === threadRef.threadId
+    ? detailsCardMeasurement
+    : null
+  const detailsCard = detailsCardInlineOpen
+      && preferredDetailsCard
+      && detailsCardMeasured?.width === preferredDetailsCard.width
+      && detailsCardMeasured.fullContentHeight > 0
+    ? {
+      left: preferredDetailsCard.x,
+      right: preferredDetailsCard.x + preferredDetailsCard.width,
+      bottom: preferredDetailsCard.y
+        + Math.min(detailsCardMeasured.fullContentHeight, preferredDetailsCard.height),
+    }
+    : null
   const layout = resolveChatCanvasLayout({
     container,
     preview,
@@ -136,15 +133,15 @@ export function resolveChatCanvasModel({
     composerHeight: measurements.composerHeight,
     detailsCard,
     findBar,
-  });
+  })
   const detailsCardPlacement = resolveThreadDetailsCardLayout({
     container,
     lane,
     frame: layout.frame,
     overlapsDetailsCard: layout.overlapsDetailsCard,
     topInset: detailsCardTopInset,
-  });
-  const detailsCardMode: ThreadPanelPresentation = detailsCardPlacement ? "inline" : "popover";
+  })
+  const detailsCardMode: ThreadPanelPresentation = detailsCardPlacement ? "inline" : "popover"
   return {
     container,
     lane,
@@ -153,5 +150,5 @@ export function resolveChatCanvasModel({
     preferredDetailsCard,
     detailsCardPlacement,
     detailsCardMode,
-  };
+  }
 }
