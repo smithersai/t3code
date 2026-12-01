@@ -1611,6 +1611,9 @@ importers:
       '@types/three':
         specifier: 0.180.0
         version: 0.180.0
+      fast-check:
+        specifier: 4.10.2
+        version: 4.10.2
       vibelang:
         specifier: file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-0.0.15.tgz
         version: file:.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-0.0.15.tgz(@babel/core@7.29.7(supports-color@8.1.1))(@tsc-rs/typescript@0.8.0)(effect@4.1.1)(metro@0.87.1(bufferutil@4.1.0)(supports-color@8.1.1)(utf-8-validate@6.0.6))
