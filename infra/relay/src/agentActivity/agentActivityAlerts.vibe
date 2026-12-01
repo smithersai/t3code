@@ -4,6 +4,13 @@ import type {
   RelayAgentAwarenessPreferences,
 } from "@t3tools/contracts/relay"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export interface AgentActivityAlert {
   readonly title: string
   readonly body: string
@@ -25,7 +32,7 @@ type TransitionInput = {
 }
 
 function rowKey(row: RelayAgentActivityAggregateRow): string {
-  return JSON.stringify([row.environmentId, row.threadId])
+  return jsonStringify([row.environmentId, row.threadId])
 }
 
 export function rowPhasesChanged(

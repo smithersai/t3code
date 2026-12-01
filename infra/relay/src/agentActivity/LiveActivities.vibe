@@ -148,19 +148,15 @@ export const make = effect {
                     activityPushToken: relayLiveActivities.activityPushToken,
                     remoteStartedAt: relayLiveActivities.remoteStartedAt,
                   })
-                  .from(relayLiveActivities),
-              catch: (e) => e,
-            })))
+                  .from(relayLiveActivities)
               .where(
-                try Effect.orDie(Effect.try({
-                  try: () =>
-                    and(
+                (and(
                       eq(relayLiveActivities.userId, input.userId),
                       eq(relayLiveActivities.deviceId, registration.deviceId),
-                    ),
-                  catch: (e) => e,
-                })),
-              )
+                    )),
+              ),
+              catch: (e) => e,
+            })))
             // Foreground token refresh must retain the original arming time or grace can swallow an owed end event.
             const armedAt = (current?.activityPushToken === registration.activityPushToken
               ? current.remoteStartedAt
@@ -176,17 +172,12 @@ export const make = effect {
                     remoteStartedAt: null,
                     endedAt: updatedAt,
                     updatedAt,
-                  }),
+                  })
+              .where(
+                (eq(relayLiveActivities.activityPushToken, registration.activityPushToken)),
+              ),
               catch: (e) => e,
             })))
-              .where(
-                try Effect.orDie(
-                  Effect.try({
-                    try: () => eq(relayLiveActivities.activityPushToken, registration.activityPushToken),
-                    catch: (e) => e,
-                  }),
-                ),
-              )
 
             try (try Effect.orDie(Effect.try({
               try: () =>
@@ -203,9 +194,7 @@ export const make = effect {
                     lastLiveActivityDeliveryAt: null,
                     createdAt: updatedAt,
                     updatedAt,
-                  }),
-              catch: (e) => e,
-            })))
+                  })
               .onConflictDoUpdate({
                 target: [relayLiveActivities.userId, relayLiveActivities.deviceId],
                 set: {
@@ -217,7 +206,9 @@ export const make = effect {
                   lastLiveActivityDeliveryAt: null,
                   updatedAt,
                 },
-              })
+              }),
+              catch: (e) => e,
+            })))
           }) catch effect (cause) => {
             throw new LiveActivityRegistrationPersistenceError({
               userId: input.userId,
@@ -260,14 +251,12 @@ export const make = effect {
                     eq(relayLiveActivities.userId, relayMobileDevices.userId),
                     eq(relayLiveActivities.deviceId, relayMobileDevices.deviceId),
                   ),
-                ),
+                )
+            .where(
+              (eq(relayMobileDevices.userId, input.userId)),
+            ),
             catch: (e) => e,
           })))
-            .where(
-              try Effect.orDie(
-                Effect.try({ try: () => eq(relayMobileDevices.userId, input.userId), catch: (e) => e }),
-              ),
-            )
             |> Effect.flatMap(%, (rows) =>
               Effect.forEach(
                 rows,
@@ -306,19 +295,15 @@ export const make = effect {
                   user_id: relayLiveActivities.userId,
                   device_id: relayLiveActivities.deviceId,
                 })
-                .from(relayLiveActivities),
-            catch: (e) => e,
-          })))
+                .from(relayLiveActivities)
             .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
-                  and(
+              (and(
                     isNotNull(relayLiveActivities.activityPushToken),
                     sql`coalesce(${relayLiveActivities.lastLiveActivityDeliveryAt}, ${relayLiveActivities.remoteStartedAt}, ${relayLiveActivities.updatedAt}) < ${input.deliveredBefore}`,
-                  ),
-                catch: (e) => e,
-              })),
-            ) catch effect (cause) => {
+                  )),
+            ),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
               throw new LiveActivityIdleTargetListPersistenceError({
                 deliveredBefore: input.deliveredBefore,
                 cause,
@@ -356,27 +341,20 @@ export const make = effect {
                     lastLiveActivityDeliveryAt: input.deliveredAt,
                     createdAt: input.deliveredAt,
                     updatedAt: input.deliveredAt,
-                  }),
-              catch: (e) => e,
-            })))
+                  })
               .onConflictDoUpdate({
                 target: [relayLiveActivities.userId, relayLiveActivities.deviceId],
                 set: {
                   // Starts create new activity generations; only plain updates can reuse the previous update token.
                   activityPushToken: input.kind === "live_activity_update"
-                    ? try Effect.orDie(
-                      Effect.try({ try: () => sql`${relayLiveActivities.activityPushToken}`, catch: (e) => e }),
-                    )
+                    ? (sql`${relayLiveActivities.activityPushToken}`)
                     : null,
                   remoteStartedAt: input.kind === "live_activity_start"
                     ? input.deliveredAt
-                    : try Effect.orDie(Effect.try({
-                      try: () => sql`coalesce(
+                    : (sql`coalesce(
                       ${relayLiveActivities.remoteStartedAt},
                       excluded.remote_started_at
-                    )`,
-                      catch: (e) => e,
-                    })),
+                    )`),
                   remoteStartQueuedAt: null,
                   endedAt: input.kind === "live_activity_start"
                     ? null
@@ -387,7 +365,9 @@ export const make = effect {
                   lastLiveActivityDeliveryAt: input.deliveredAt,
                   updatedAt: input.deliveredAt,
                 },
-              })
+              }),
+              catch: (e) => e,
+            })))
           }) catch effect (cause) => {
             throw new LiveActivityDeliveryMarkPersistenceError({
               operation: "mark-delivery",
@@ -419,23 +399,20 @@ export const make = effect {
                   endedAt: null,
                   createdAt: input.queuedAt,
                   updatedAt: input.queuedAt,
-                }),
-            catch: (e) => e,
-          })))
+                })
             .onConflictDoUpdate({
               target: [relayLiveActivities.userId, relayLiveActivities.deviceId],
               set: {
-                remoteStartQueuedAt: try Effect.orDie(Effect.try({
-                  try: () => sql`coalesce(
+                remoteStartQueuedAt: (sql`coalesce(
               ${relayLiveActivities.remoteStartQueuedAt},
               excluded.remote_start_queued_at
-            )`,
-                  catch: (e) => e,
-                })),
+            )`),
                 endedAt: null,
                 updatedAt: input.queuedAt,
               },
-            }) catch effect (cause) => {
+            }),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
               throw new LiveActivityDeliveryMarkPersistenceError({
                 operation: "mark-start-queued",
                 userId: input.userId,
@@ -458,19 +435,15 @@ export const make = effect {
             try: () =>
               db
                 .update(relayLiveActivities)
-                .set({ remoteStartQueuedAt: null }),
-            catch: (e) => e,
-          })))
+                .set({ remoteStartQueuedAt: null })
             .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
-                  and(
+              (and(
                     eq(relayLiveActivities.userId, input.userId),
                     eq(relayLiveActivities.deviceId, input.deviceId),
-                  ),
-                catch: (e) => e,
-              })),
-            ) catch effect (cause) => {
+                  )),
+            ),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
               throw new LiveActivityDeliveryMarkPersistenceError({
                 operation: "clear-start-queued",
                 userId: input.userId,
@@ -499,19 +472,15 @@ export const make = effect {
                     .set({
                       pushToken: null,
                       updatedAt: input.invalidatedAt,
-                    }),
-                catch: (e) => e,
-              })))
+                    })
                 .where(
-                  try Effect.orDie(Effect.try({
-                    try: () =>
-                      and(
+                  (and(
                         eq(relayMobileDevices.userId, input.userId),
                         eq(relayMobileDevices.deviceId, input.deviceId),
-                      ),
-                    catch: (e) => e,
-                  })),
-                )
+                      )),
+                ),
+                catch: (e) => e,
+              })))
               return
             }
 
@@ -523,19 +492,15 @@ export const make = effect {
                     .set({
                       pushToStartToken: null,
                       updatedAt: input.invalidatedAt,
-                    }),
-                catch: (e) => e,
-              })))
+                    })
                 .where(
-                  try Effect.orDie(Effect.try({
-                    try: () =>
-                      and(
+                  (and(
                         eq(relayMobileDevices.userId, input.userId),
                         eq(relayMobileDevices.deviceId, input.deviceId),
-                      ),
-                    catch: (e) => e,
-                  })),
-                )
+                      )),
+                ),
+                catch: (e) => e,
+              })))
               try (try Effect.orDie(Effect.try({
                 try: () =>
                   db
@@ -543,19 +508,15 @@ export const make = effect {
                     .set({
                       remoteStartQueuedAt: null,
                       updatedAt: input.invalidatedAt,
-                    }),
-                catch: (e) => e,
-              })))
+                    })
                 .where(
-                  try Effect.orDie(Effect.try({
-                    try: () =>
-                      and(
+                  (and(
                         eq(relayLiveActivities.userId, input.userId),
                         eq(relayLiveActivities.deviceId, input.deviceId),
-                      ),
-                    catch: (e) => e,
-                  })),
-                )
+                      )),
+                ),
+                catch: (e) => e,
+              })))
               return
             }
 
@@ -569,19 +530,15 @@ export const make = effect {
                     remoteStartedAt: null,
                     endedAt: input.invalidatedAt,
                     updatedAt: input.invalidatedAt,
-                  }),
-              catch: (e) => e,
-            })))
+                  })
               .where(
-                try Effect.orDie(Effect.try({
-                  try: () =>
-                    and(
+                (and(
                       eq(relayLiveActivities.userId, input.userId),
                       eq(relayLiveActivities.deviceId, input.deviceId),
-                    ),
-                  catch: (e) => e,
-                })),
-              )
+                    )),
+              ),
+              catch: (e) => e,
+            })))
           }) catch effect (cause) => {
             throw new LiveActivityDeliveryMarkPersistenceError({
               operation: "invalidate-delivery-token",

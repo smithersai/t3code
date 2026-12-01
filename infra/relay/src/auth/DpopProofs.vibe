@@ -72,10 +72,10 @@ const make = effect {
                 expiresAt: DateTime.formatIso(input.expiresAt),
                 createdAt,
               })
-              .onConflictDoNothing(),
+              .onConflictDoNothing()
+          .returning({ jti: relayDpopProofs.jti }),
           catch: (e) => e,
-        })))
-          .returning({ jti: relayDpopProofs.jti }) catch effect (cause) => {
+        }))) catch effect (cause) => {
             throw new DpopProofReplayPersistenceError({
               operation: "consume",
               thumbprint: input.thumbprint,
@@ -126,7 +126,7 @@ const make = effect {
           iat: result.iat,
           // The time check floors the clock to seconds, so the proof passes until the
           // end of second `iat + DPOP_MAX_CLOCK_SKEW_SECONDS`.
-          expiresAt: DateTime.makeUnsafe((result.iat + DPOP_MAX_CLOCK_SKEW_SECONDS + 1) * 1_000),
+          expiresAt: try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe((result.iat + DPOP_MAX_CLOCK_SKEW_SECONDS + 1) * 1_000), catch: (e) => e })),
         })
         if (!consumed) {
           try Effect.logWarning("relay dpop proof replay rejected", {
@@ -153,10 +153,10 @@ const make = effect {
     ;(try Effect.orDie(Effect.try({
       try: () =>
         db
-          .delete(relayDpopProofs),
+          .delete(relayDpopProofs)
+      .where((lt(relayDpopProofs.expiresAt, now))),
       catch: (e) => e,
-    })))
-      .where(try Effect.orDie(Effect.try({ try: () => lt(relayDpopProofs.expiresAt, now), catch: (e) => e }))) catch effect (cause) => {
+    }))) catch effect (cause) => {
           throw new DpopProofReplayPersistenceError({
             operation: "prune-expired",
             expiresBefore: now,

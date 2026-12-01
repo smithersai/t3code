@@ -29,6 +29,19 @@ import * as HookInbox from "./HookInbox.vibe"
 import { sendUpstream, TUNNEL_OFFLINE_STATUS } from "./upstream.vibe"
 import { digestSha256, isWebRequest } from platform
 
+module throwing {
+  import { HttpServerResponse } from "effect/http"
+  import * as Redacted from "effect/Redacted"
+
+  export const jsonUnsafe = (
+    body: unknown,
+    options?: HttpServerResponse.Options.WithContentType | undefined,
+  ): HttpServerResponse.HttpServerResponse => HttpServerResponse.jsonUnsafe(body, options)
+  export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
+}
+
+import { jsonUnsafe, redactedValue } from throwing
+
 module platform {
   /** @throws {never} */
   export function digestSha256(data: BufferSource): Promise<ArrayBuffer> {
@@ -125,7 +138,7 @@ export class HookForwarder extends Context.Service<
 class HookBodyTooLarge extends Schema.TaggedError<HookBodyTooLarge>()("HookBodyTooLarge", {}) {}
 
 const errorResponse = (status: number, error: string, headers?: Record<string, string>) =>
-  HttpServerResponse.jsonUnsafe({ error }, { status, ...(headers ? { headers } : {}) })
+  jsonUnsafe({ error }, { status, ...(headers ? { headers } : {}) })
 
 const hookNotFound = () => errorResponse(404, "hook_not_found")
 
@@ -240,7 +253,7 @@ const make = Effect.gen(function*() {
     }) {
       const now = Math.floor((yield* Clock.currentTimeMillis) / 1_000)
       return yield* signRelayJwt({
-        privateKey: Redacted.value(settings.cloudMintPrivateKey),
+        privateKey: redactedValue(settings.cloudMintPrivateKey),
         typ: RELAY_HOOK_DELIVERY_TYP,
         payload: {
           iss: normalizeRelayIssuer(settings.relayIssuer),
@@ -374,7 +387,7 @@ const make = Effect.gen(function*() {
         return errorResponse(503, "inbox_full")
       }
       yield* outcome("held")
-      return HttpServerResponse.jsonUnsafe({ queued: true }, { status: 202 })
+      return jsonUnsafe({ queued: true }, { status: 202 })
     })
 
     const upstream = yield* sendUpstream(endpoint.httpBaseUrl, hook).pipe(

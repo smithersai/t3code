@@ -165,19 +165,15 @@ export const make = Effect.gen(function*() {
           ;(try Effect.orDie(Effect.try({
             try: () =>
               db
-                .delete(relayLiveActivities),
-            catch: (e) => e,
-          })))
+                .delete(relayLiveActivities)
             .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
-                  and(
+              (and(
                     eq(relayLiveActivities.userId, input.userId),
                     eq(relayLiveActivities.deviceId, input.deviceId),
-                  ),
-                catch: (e) => e,
-              })),
-            ) catch effect (cause) => {
+                  )),
+            ),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
               throw new DeviceUnregistrationPersistenceError({
                 userId: input.userId,
                 deviceId: input.deviceId,
@@ -188,19 +184,15 @@ export const make = Effect.gen(function*() {
           ;(try Effect.orDie(Effect.try({
             try: () =>
               db
-                .delete(relayMobileDevices),
-            catch: (e) => e,
-          })))
+                .delete(relayMobileDevices)
             .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
-                  and(
+              (and(
                     eq(relayMobileDevices.userId, input.userId),
                     eq(relayMobileDevices.deviceId, input.deviceId),
-                  ),
-                catch: (e) => e,
-              })),
-            ) catch effect (cause) => {
+                  )),
+            ),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
               throw new DeviceUnregistrationPersistenceError({
                 userId: input.userId,
                 deviceId: input.deviceId,
@@ -229,15 +221,12 @@ export const make = Effect.gen(function*() {
                   preferences: relayMobileDevices.preferencesJson,
                   updatedAt: relayMobileDevices.updatedAt,
                 })
-                .from(relayMobileDevices),
-            catch: (e) => e,
-          })))
+                .from(relayMobileDevices)
             .where(
-              try Effect.orDie(Effect.try({
-                try: () => eq(relayMobileDevices.userId, input.userId),
-                catch: (e) => e,
-              })),
-            ) catch effect (cause) => {
+              (eq(relayMobileDevices.userId, input.userId)),
+            ),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
               throw new DeviceListPersistenceError({ userId: input.userId, cause })
             }
           return rows.map((row) => ({
