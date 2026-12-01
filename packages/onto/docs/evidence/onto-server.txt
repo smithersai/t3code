@@ -1,0 +1,35 @@
+# onto/server: the server areas outside orchestration on the ontology (2026-12-01)
+
+Toolchain: vibelang*@0.0.15 from npm in .vibelang-toolchain/0.0.15-21ea99419129/tarballs,
+`pnpm install --no-frozen-lockfile --filter t3... --filter @t3tools/onto... --filter . --filter ./scripts`
+(the root prepare step fails in evals/, which this lane does not touch).
+
+## Area files (onto check)
+
+guest/guest.onto                   1 object, 0 links, 1 lifecycle, 4 actions, 1 derived, role guest
+scheduledTasks/scheduledTasks.onto 1 object, 2 links, 1 lifecycle, 4 actions, 1 derived, role webhook
+peer/peer.onto                     2 objects, 1 link, 2 lifecycles, 5 actions, 1 derived
+auth/auth.onto                     2 objects, 0 links, 2 lifecycles, 5 actions, 2 derived, role client
+project/project.onto               2 objects, 2 links, 2 lifecycles, 8 actions
+preview/preview.onto               1 object, 0 links, 1 lifecycle, 2 actions, 1 derived
+total                              9 objects, 5 links, 9 lifecycles, 28 actions, 6 derived, 3 roles, 3 uses
+decider call sites in hand-written code: 19
+
+## Tests
+
+$ cd apps/server && vp test run src/guest src/scheduledTasks src/peer src/auth src/ontology src/project src/preview
+# before (vibe-ontology@origin)
+ Test Files  2 failed | 50 passed (52)
+      Tests  1 failed | 500 passed | 18 skipped (519)
+# after (onto/server)
+ Test Files  2 failed | 56 passed (58)
+      Tests  1 failed | 527 passed | 18 skipped (546)
+# The same failures before and after, neither in code this lane changed:
+#   src/preview/ServerBrowserPage.test.ts: Playwright's Chromium is not installed in the container
+#   src/project/ProjectService.test.ts > returns the deleted project when a completed delete is retried
+
+$ cd packages/onto && vp test run
+ Tests  36 passed (36)   # role and use forms add 10
+
+$ cd apps/server && vibelang --noEmit
+exit 0, 35 errors (EK3889, EK38122) before and after, the same 35, none in a file this lane changed.
