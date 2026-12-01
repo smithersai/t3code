@@ -25,7 +25,8 @@ action Resume on Task {
 }
 `
 
-const check = (source: string) => analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+const check = (source: string) =>
+  analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
 
 it("refuses two actions on one object that run the same command", () => {
   assert.deepStrictEqual(check(SOURCE), [
@@ -34,6 +35,22 @@ it("refuses two actions on one object that run the same command", () => {
 })
 
 it("accepts distinct commands, and an action without a command", () => {
-  assert.deepStrictEqual(check(SOURCE.replace("action Resume on Task {\n  by user\n  command \"task.setEnabled\"", "action Resume on Task {\n  by user\n  command \"task.resume\"")), [])
-  assert.deepStrictEqual(check(SOURCE.replace("action Resume on Task {\n  by user\n  command \"task.setEnabled\"", "action Resume on Task {\n  by user")), [])
+  assert.deepStrictEqual(
+    check(
+      SOURCE.replace(
+        "action Resume on Task {\n  by user\n  command \"task.setEnabled\"",
+        "action Resume on Task {\n  by user\n  command \"task.resume\"",
+      ),
+    ),
+    [],
+  )
+  assert.deepStrictEqual(
+    check(
+      SOURCE.replace(
+        "action Resume on Task {\n  by user\n  command \"task.setEnabled\"",
+        "action Resume on Task {\n  by user",
+      ),
+    ),
+    [],
+  )
 })
