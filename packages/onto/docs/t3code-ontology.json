@@ -190,7 +190,6 @@
         "FailCheckpointRollback",
         "ForkThread",
         "MergeBackThread",
-        "RecordCreatedThread",
         "SettleBackgroundWork"
       ],
       "derived": [
@@ -330,6 +329,7 @@
         "RequestDelegatedTask",
         "RequestRemoteDelegatedTask",
         "AcceptNotificationDelivery",
+        "RecordCreatedThread",
         "RecordSecretRequest",
         "RecordLinkRequest",
         "ReleaseQueuedRun",
@@ -338,6 +338,9 @@
         "UnholdQueuedRun",
         "PositionQueuedRun",
         "RecordDelegatedCompletion",
+        "ForkFromRun",
+        "MergeBackFromRun",
+        "AttachCheckpointToStoppedRun",
         "AttachDelegatedTask",
         "EditQueuedRun",
         "ReportPreparedRunProgress",
@@ -1696,24 +1699,6 @@
         {
           "from": "active",
           "to": "active",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "deleted",
-          "to": "deleted",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
           "action": "SettleBackgroundWork",
           "condition": null
         },
@@ -2233,6 +2218,66 @@
         {
           "from": "preparing",
           "to": "preparing",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "queued",
+          "to": "queued",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "starting",
+          "to": "starting",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "running",
+          "to": "running",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "waiting",
+          "to": "waiting",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "completed",
+          "to": "completed",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "interrupted",
+          "to": "interrupted",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "failed",
+          "to": "failed",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "cancelled",
+          "to": "cancelled",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "rolled_back",
+          "to": "rolled_back",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "preparing",
+          "to": "preparing",
           "action": "RecordLinkRequest",
           "condition": null
         },
@@ -2432,6 +2477,60 @@
           "from": "rolled_back",
           "to": "rolled_back",
           "action": "AttachDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "completed",
+          "to": "completed",
+          "action": "ForkFromRun",
+          "condition": null
+        },
+        {
+          "from": "waiting",
+          "to": "waiting",
+          "action": "ForkFromRun",
+          "condition": null
+        },
+        {
+          "from": "failed",
+          "to": "failed",
+          "action": "ForkFromRun",
+          "condition": null
+        },
+        {
+          "from": "interrupted",
+          "to": "interrupted",
+          "action": "ForkFromRun",
+          "condition": null
+        },
+        {
+          "from": "cancelled",
+          "to": "cancelled",
+          "action": "ForkFromRun",
+          "condition": null
+        },
+        {
+          "from": "completed",
+          "to": "completed",
+          "action": "MergeBackFromRun",
+          "condition": null
+        },
+        {
+          "from": "waiting",
+          "to": "waiting",
+          "action": "MergeBackFromRun",
+          "condition": null
+        },
+        {
+          "from": "interrupted",
+          "to": "interrupted",
+          "action": "AttachCheckpointToStoppedRun",
+          "condition": null
+        },
+        {
+          "from": "cancelled",
+          "to": "cancelled",
+          "action": "AttachCheckpointToStoppedRun",
           "condition": null
         }
       ]
@@ -2696,6 +2795,30 @@
           "to": "interrupted",
           "action": "CompleteRemoteDelegatedTask",
           "condition": "the other machine reports it interrupted"
+        },
+        {
+          "from": "completed",
+          "to": "completed",
+          "action": "CompleteRemoteDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "failed",
+          "to": "failed",
+          "action": "CompleteRemoteDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "cancelled",
+          "to": "cancelled",
+          "action": "CompleteRemoteDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "interrupted",
+          "to": "interrupted",
+          "action": "CompleteRemoteDelegatedTask",
+          "condition": null
         },
         {
           "from": "idle",
@@ -3291,14 +3414,32 @@
       ],
       "command": "runtime-request.delivery.fail",
       "creates": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "requestId",
+          "type": "RuntimeRequestId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "threadDeletedAt",
+          "type": "DateTime.Utc | null",
+          "optional": false,
+          "key": false
+        }
+      ],
       "validIn": [
         "pending",
         "resolved",
         "expired",
         "cancelled"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "ThreadDeleted",
+          "when": "input.threadDeletedAt !== null"
+        }
+      ],
       "sets": [],
       "emits": [
         "turn-item.updated"
@@ -4397,27 +4538,6 @@
       "builds": null
     },
     {
-      "name": "RecordCreatedThread",
-      "object": "Thread",
-      "actors": [
-        "provider"
-      ],
-      "command": "thread.created.record",
-      "creates": false,
-      "inputs": [],
-      "validIn": [
-        "active",
-        "archived",
-        "deleted"
-      ],
-      "refusals": [],
-      "sets": [],
-      "emits": [
-        "turn-item.updated"
-      ],
-      "builds": null
-    },
-    {
       "name": "SettleBackgroundWork",
       "object": "Thread",
       "actors": [
@@ -4539,14 +4659,48 @@
       ],
       "command": "delegated_task.request",
       "creates": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "parentRunId",
+          "type": "RunId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "parentNodeId",
+          "type": "NodeId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "stopping",
+          "type": "boolean",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "parentNodeRunId",
+          "type": "RunId | null | undefined",
+          "optional": false,
+          "key": false
+        }
+      ],
       "validIn": [
         "preparing",
         "starting",
         "running",
         "waiting"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "Stopping",
+          "when": "input.stopping"
+        },
+        {
+          "cause": "NodeNotInRun",
+          "when": "input.parentNodeRunId !== it.id || it.rootNodeId === null"
+        }
+      ],
       "sets": [],
       "emits": [
         "thread.created",
@@ -4565,14 +4719,36 @@
       ],
       "command": "delegated_task.remote.request",
       "creates": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "parentRunId",
+          "type": "RunId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "stopping",
+          "type": "boolean",
+          "optional": false,
+          "key": false
+        }
+      ],
       "validIn": [
         "preparing",
         "starting",
         "running",
         "waiting"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "NoRootNode",
+          "when": "it.rootNodeId === null"
+        },
+        {
+          "cause": "Stopping",
+          "when": "input.stopping"
+        }
+      ],
       "sets": [],
       "emits": [
         "node.updated",
@@ -4610,6 +4786,90 @@
         "thread.metadata-updated"
       ],
       "builds": "emitAcceptNotificationDelivery"
+    },
+    {
+      "name": "RecordCreatedThread",
+      "object": "Run",
+      "actors": [
+        "provider"
+      ],
+      "command": "thread.created.record",
+      "creates": false,
+      "inputs": [
+        {
+          "name": "parentRunId",
+          "type": "RunId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "parentNodeId",
+          "type": "NodeId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "targetThreadId",
+          "type": "ThreadId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "targetRunId",
+          "type": "RunId | null",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "parentNodeRunId",
+          "type": "RunId | null | undefined",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "sameProject",
+          "type": "boolean",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "targetRunFound",
+          "type": "boolean",
+          "optional": false,
+          "key": false
+        }
+      ],
+      "validIn": [
+        "preparing",
+        "queued",
+        "starting",
+        "running",
+        "waiting",
+        "completed",
+        "interrupted",
+        "failed",
+        "cancelled",
+        "rolled_back"
+      ],
+      "refusals": [
+        {
+          "cause": "NotRoot",
+          "when": "input.parentNodeRunId !== input.parentRunId || it.rootNodeId !== input.parentNodeId"
+        },
+        {
+          "cause": "OtherProject",
+          "when": "!input.sameProject"
+        },
+        {
+          "cause": "TargetRunElsewhere",
+          "when": "input.targetRunId !== null && !input.targetRunFound"
+        }
+      ],
+      "sets": [],
+      "emits": [
+        "turn-item.updated"
+      ],
+      "builds": null
     },
     {
       "name": "RecordSecretRequest",
@@ -4842,6 +5102,119 @@
         "run.updated"
       ],
       "builds": "emitRecordDelegatedCompletion"
+    },
+    {
+      "name": "ForkFromRun",
+      "object": "Run",
+      "actors": [
+        "system"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [
+        {
+          "name": "sourcePointType",
+          "type": "string",
+          "optional": false,
+          "key": false
+        }
+      ],
+      "validIn": [
+        "completed",
+        "waiting",
+        "failed",
+        "interrupted",
+        "cancelled"
+      ],
+      "refusals": [],
+      "sets": [],
+      "emits": [
+        "context-transfer.created"
+      ],
+      "builds": null
+    },
+    {
+      "name": "MergeBackFromRun",
+      "object": "Run",
+      "actors": [
+        "system"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [
+        {
+          "name": "sourcePointType",
+          "type": "string",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "sourceThreadId",
+          "type": "ThreadId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "targetThreadId",
+          "type": "ThreadId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "forkOfTarget",
+          "type": "boolean",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "hasForkTransfer",
+          "type": "boolean",
+          "optional": false,
+          "key": false
+        }
+      ],
+      "validIn": [
+        "completed",
+        "waiting"
+      ],
+      "refusals": [
+        {
+          "cause": "NotAFork",
+          "when": "!input.forkOfTarget"
+        },
+        {
+          "cause": "NoForkTransfer",
+          "when": "!input.hasForkTransfer"
+        }
+      ],
+      "sets": [],
+      "emits": [
+        "context-transfer.updated",
+        "context-transfer.created"
+      ],
+      "builds": null
+    },
+    {
+      "name": "AttachCheckpointToStoppedRun",
+      "object": "Run",
+      "actors": [
+        "system"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "interrupted",
+        "cancelled"
+      ],
+      "refusals": [],
+      "sets": [
+        "checkpointId"
+      ],
+      "emits": [
+        "run.updated"
+      ],
+      "builds": "emitAttachCheckpointToStoppedRun"
     },
     {
       "name": "AttachDelegatedTask",
@@ -5319,7 +5692,26 @@
       ],
       "command": "delegated_task.wake-policy",
       "creates": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "taskId",
+          "type": "NodeId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "parentThreadId",
+          "type": "ThreadId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "completionWake",
+          "type": "OrchestrationV2Subagent[\"completionWake\"]",
+          "optional": false,
+          "key": false
+        }
+      ],
       "validIn": [
         "idle",
         "pending",
@@ -5330,7 +5722,16 @@
         "cancelled",
         "interrupted"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "NotAppOwned",
+          "when": "it.origin !== \"app_owned\""
+        },
+        {
+          "cause": "Unchanged",
+          "when": "it.completionWake === input.completionWake"
+        }
+      ],
       "sets": [],
       "emits": [
         "subagent.updated",
@@ -5348,7 +5749,20 @@
       ],
       "command": "delegated_task.completion-delivery.acknowledge",
       "creates": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "taskId",
+          "type": "NodeId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "parentThreadId",
+          "type": "ThreadId",
+          "optional": false,
+          "key": false
+        }
+      ],
       "validIn": [
         "idle",
         "pending",
@@ -5359,7 +5773,12 @@
         "cancelled",
         "interrupted"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "NotAppOwned",
+          "when": "it.origin !== \"app_owned\""
+        }
+      ],
       "sets": [],
       "emits": [
         "subagent.updated",
@@ -5377,7 +5796,20 @@
       ],
       "command": "delegated_task.completion-delivery.dispose",
       "creates": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "taskId",
+          "type": "NodeId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "parentThreadId",
+          "type": "ThreadId",
+          "optional": false,
+          "key": false
+        }
+      ],
       "validIn": [
         "idle",
         "pending",
@@ -5388,7 +5820,12 @@
         "cancelled",
         "interrupted"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "NotAppOwned",
+          "when": "it.origin !== \"app_owned\""
+        }
+      ],
       "sets": [],
       "emits": [
         "subagent.updated",
@@ -5405,11 +5842,33 @@
       ],
       "command": "delegated_task.remote.complete",
       "creates": false,
-      "inputs": [],
-      "validIn": [
-        "running"
+      "inputs": [
+        {
+          "name": "taskId",
+          "type": "NodeId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "parentThreadId",
+          "type": "ThreadId",
+          "optional": false,
+          "key": false
+        }
       ],
-      "refusals": [],
+      "validIn": [
+        "running",
+        "completed",
+        "failed",
+        "cancelled",
+        "interrupted"
+      ],
+      "refusals": [
+        {
+          "cause": "NotRemote",
+          "when": "it.origin !== \"app_owned\" || it.remoteChild === undefined"
+        }
+      ],
       "sets": [
         "status"
       ],
@@ -5457,14 +5916,32 @@
       ],
       "command": "delegated_task.remote.stop",
       "creates": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "taskId",
+          "type": "NodeId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "parentThreadId",
+          "type": "ThreadId",
+          "optional": false,
+          "key": false
+        }
+      ],
       "validIn": [
         "completed",
         "failed",
         "cancelled",
         "interrupted"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "NotFinishedRemote",
+          "when": "it.origin !== \"app_owned\" || it.remoteChild === undefined || it.result === null"
+        }
+      ],
       "sets": [],
       "emits": [
         "subagent.updated"
@@ -5605,7 +6082,20 @@
       ],
       "command": "provider-session.detach",
       "creates": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "providerSessionId",
+          "type": "ProviderSessionId",
+          "optional": true,
+          "key": false
+        },
+        {
+          "name": "threadId",
+          "type": "ThreadId",
+          "optional": true,
+          "key": false
+        }
+      ],
       "validIn": [
         "starting",
         "ready",
