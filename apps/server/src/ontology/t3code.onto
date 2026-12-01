@@ -1276,6 +1276,60 @@ action RestartProviderSession on ProviderSession {
 
 derive isLive on ProviderSession: boolean = it.status !== "stopped" && it.status !== "error"
 
+// --- provider turns: one turn of a provider thread, as the adapter reports it -------
+
+lifecycle ProviderTurnStatus of ProviderTurn.status {
+  states pending, running, completed, interrupted, failed, cancelled
+  initial pending, running
+  terminal completed, interrupted, failed, cancelled
+  new -> pending by OpenProviderTurn when "the provider queued it"
+  new -> running by OpenProviderTurn when "the provider started it at once"
+  pending -> running by StartProviderTurn
+  pending -> completed by CompleteProviderTurn when "it finished before it was seen running"
+  running -> completed by CompleteProviderTurn when "it finished"
+  pending -> interrupted by InterruptProviderTurn when "stopped before it ran"
+  running -> interrupted by InterruptProviderTurn when "stopped while running"
+  pending -> failed by FailProviderTurn when "it never ran"
+  running -> failed by FailProviderTurn when "it failed while running"
+  pending -> cancelled by CancelProviderTurn when "cancelled before it ran"
+  running -> cancelled by CancelProviderTurn when "cancelled while running"
+}
+
+action OpenProviderTurn on ProviderTurn {
+  by provider, system
+  emits "provider-turn.updated"
+}
+
+action StartProviderTurn on ProviderTurn {
+  by provider
+  sets status, startedAt
+  emits "provider-turn.updated"
+}
+
+action CompleteProviderTurn on ProviderTurn {
+  by provider
+  sets status, completedAt
+  emits "provider-turn.updated"
+}
+
+action InterruptProviderTurn on ProviderTurn {
+  by provider, system
+  sets status, completedAt
+  emits "provider-turn.updated"
+}
+
+action FailProviderTurn on ProviderTurn {
+  by provider
+  sets status, completedAt
+  emits "provider-turn.updated"
+}
+
+action CancelProviderTurn on ProviderTurn {
+  by provider, system
+  sets status, completedAt
+  emits "provider-turn.updated"
+}
+
 // Checkpoints: saved workspace files a thread can go back to.
 
 lifecycle CheckpointStatus of Checkpoint.status {
