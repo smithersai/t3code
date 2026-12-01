@@ -2,7 +2,7 @@
 
 `onto/train` is the trunk (`vibe-ontology`) plus every area branch, in one linear history, conflicts resolved and checks run. Area lanes rebase onto it. This file is its state: what was copied, what every lane must adopt, what was checked, and what is red.
 
-Last pass: 4 (round 2), 2026-12-01. Toolchain: npm `vibelang*@0.0.15` tarballs in `.vibelang-toolchain/0.0.15-21ea99419129/tarballs/` (`npm pack vibelang@0.0.15 vibelang-runtime@0.0.15 vibelang-vite@0.0.15 vibelang-unplugin@0.0.15`), Node 24.22.2, pnpm 12.14.0, 4 vCPU Linux x64.
+Last pass: 6 (round 3), 2026-12-01. Toolchain: npm `vibelang*@0.0.15` tarballs in `.vibelang-toolchain/0.0.15-21ea99419129/tarballs/` (`npm pack vibelang@0.0.15 vibelang-runtime@0.0.15 vibelang-vite@0.0.15 vibelang-unplugin@0.0.15`), Node 24.22.2, pnpm 12.14.0, 4 vCPU Linux x64.
 
 **The train is append-only from `9ce1c7d48535` on** (lead's ruling, 07:40 UTC). It is the trunk; `vibe-ontology` is retired at `c284ec8e3312`, which is on the train. Nothing below that commit was rewritten in pass 4 and nothing will be: merge `onto/train@origin` into your branch, never rebase onto it. The train copies your non-merge commits it does not hold yet, by description and diff.
 
@@ -36,6 +36,9 @@ Pass 4, in the order the commits sit on the train after `9ce1c7d48535`. Earlier 
 | 22    | `onto/providers`   | `377b40707d9d` | 4       | pass 5. `forms/providers/Providers.test.vibe`: the lane's text over tooling's formatting |
 | 23    | `onto/clients`     | `d783c4bc2201` | 3       | pass 5 |
 | 24    | `onto/core`        | `98cf1feeb45f` | 1       | pass 5. Its folded `language.md`, `t3code-ontology.md`, script and explainer taken whole; then the train's commit: the ruled key sentence, the provider capabilities section the fold lacked, the moved `providers.onto` path, the explainer rebuilt |
+| 25    | `onto/core`        | `8ff0f64a6de9` | 1       | pass 6. Its record of a hang on the train is answered below (ProviderSwitch) |
+| 26    | `onto/clients`     | `7dc5784f4f31` | 3       | pass 6. Clean |
+| 27    | `onto/tooling`     | `ef24bd9617e9` | 3       | pass 6. Clean. Its merge `1fc1a41eee0d` ("run the formatters on the merged head") is a merge, not copied: the train runs the formatters itself (decision 14) |
 
 ## Decisions every lane adopts
 
@@ -58,6 +61,8 @@ Pass 4, in the order the commits sit on the train after `9ce1c7d48535`. Earlier 
 13. **The key rule** (lead's ruling 3; `compiler/Check.vibe`). A singleton has no key; any other object has one or more. The missing-key message is the clients lane's: ``object X needs a key, and has none; or write `singleton`. Mark the property that identifies it: `key id: XId`.`` One check refuses a link to a composite key, the clients lane's (`link L ends at X, whose key is composite (a, b). …`); the persistence lane's duplicate is removed. `compiler/KeyRule.test.vibe` is the property test (seed 20261201, 300 runs: 0 to 4 keys, with and without `singleton`).
 14. **Formatting is run, not merged.** A formatting commit that meets a later change loses on those files, and the train runs the formatters on the merged head instead. Never commit generated files: `*.onto.vibe`, `*.onto.d.ts`, the `.d.ts` the declarations build writes beside each `.vibe`, `.d.vibe.ts` sidecars. The declarations build leaves about 1,100 untracked `.d.ts` files that `.gitignore` does not name: check `jj diff --summary` before every commit (two lanes committed them; the train strips them).
 15. **`audit.vibe` and its test stay in the server** (lead's ruling 2).
+16. **The `.d.ts` beside a `.vibe` is ignored** (lead's round-3 ruling; `4b4f8b53b340`). `.gitignore` ignores `*.d.ts` under `apps/`, `packages/`, `infra/`, `evals/`, `scripts/` and `oxlint-plugin-t3code/`, and names the nine hand-written declarations (no `.vibe` beside them) as exceptions. A new hand-written `.d.ts` there needs its own `!` line. `audit.d.ts` and `ProviderEventMoves.d.ts`, committed by the providers lane, are untracked. `scripts/generated-declarations-ignored.node-test.mjs` holds the rule (fast-check, seed 20261201, 300 runs, plus every `.d.ts` on disk with a `.vibe` beside it).
+17. **Provider lifecycles are observed, never enforced, until a replay-wide refusal count is zero** (lead's round-3 ruling). `ProviderTurnStatus` stays observed: the census does not cover provider switching. Providers lane: before you enforce it, extend `ProviderLifecycleCensus` to the switching cases; `providers.onto.test.ts` "every provider turn snapshot flows on" will then need your change with it.
 
 ## Checks
 
@@ -95,6 +100,8 @@ Not run in pass 4 (the container's two hours ended in the server suite): the web
 - `src/preview/ServerBrowserPage.test.ts`: 18 skipped, needs Playwright's Chromium.
 
 ### providers
+
+- **Answered: the `ProviderSwitch.integration.test.ts` hang** (core lane's `8ff0f64a6de9`, exit 124 after `"provider_turn.updated" cannot move ProviderTurn from new to completed`). Cause: this lane's `61c7442a03` (train id) enforced `ProviderTurnStatus`; the session manager drops a snapshot an enforced lifecycle refuses, so the completed turn Codex reports after a switch never reached the orchestrator and every switch case waited past its timeout, whose scope could not close. The lane's own `532db58064` (declares `new -> completed by OpenProviderTurn`, keeps the turn lifecycle observed) fixed it; core measured on `a522181a`, between the two. Reproduced here by putting both back (exit 124, same message). Held by `f585a9f20680`: `ProviderSessionManager.test.ts` "forwards a turn first reported completed" (fails in 10 s on the bug, instead of hanging) and two tests in `providers.onto.test.ts` (the declared move, and the seeded property that no turn snapshot is dropped). On `f585a9f2`: `vp test run src/orchestration-v2/ProviderSessionManager.test.ts src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts` 2 files, 88 passed; `ProviderSwitch` alone 42 passed in 123 s.
 
 - `src/provider/CodexManagedRuntime.test.ts > managed Codex primary account shares home state without routing owned tokens through ambient CLI overrides` failed in the whole-suite run. The lane's `64f13204292e` moved `codexLaunchArgs` to Vibe just before; not confirmed as the cause.
 - Do not commit the `.d.ts` beside a moved module (`ProviderReleases.d.ts`, `codexLaunchArgs.d.ts`, `CodexDeveloperInstructions.d.ts` were stripped here).
