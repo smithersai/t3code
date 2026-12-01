@@ -17,6 +17,8 @@ import * as Fiber from "effect/Fiber"
 import * as Layer from "effect/Layer"
 import * as Stream from "effect/Stream"
 
+import * as ProjectOntology from "./project.onto.vibe"
+
 export service WorktreeSetupTracker: {
   readonly begin: (input: {
     readonly threadId: ThreadId;
@@ -282,10 +284,14 @@ export const make = effect {
       (effect (): boolean!never!never => {
         const current = try Ref.get(setups)
         const tracked = current.get(threadId)
-        if (!tracked || tracked.snapshot.phase !== "running" || !tracked.fiber) {
-          return false
-        }
-        try Fiber.interrupt(tracked.fiber)
+        const cancelling = ProjectOntology.decideCancelWorktreeSetup(tracked?.snapshot, {
+          cancellable: (tracked?.fiber ?? null) !== null,
+        })
+        if (cancelling._tag === "Refused") return false
+        const fiber = tracked?.fiber ?? null
+        // Narrows the type only: CancelWorktreeSetup refused a missing fiber above.
+        if (fiber === null) return false
+        try Fiber.interrupt(fiber)
         return true
       })(),
       "WorktreeSetupTracker.cancel",
