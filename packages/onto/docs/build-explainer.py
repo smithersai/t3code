@@ -352,7 +352,7 @@ add(f"""<!doctype html>
 {code(c1[0], "the change, and what the compilers said", wrap=True)}
 
 <h3>2. Add a state to a run</h3>
-<p><b>Before:</b> add the word to the contract, then read 96 lines of <code>Orchestrator.vibe</code> that compare a run's status to a string, and decide for each whether it needs the new state. The compiler stayed silent.</p>
+<p><b>Before:</b> add the word to the contract, then read the 96 lines of <code>Orchestrator.vibe</code> that name a run status as a string, and decide for each whether it needs the new one. The compiler stayed silent.</p>
 <p><b>Now:</b> add the word to one line. The ontology compiler will not accept a state nothing reaches.</p>
 {code(c2[0], "first try", wrap=True)}
 <p>Add the moves in and out. It will not accept a move by an action that does not exist, and it lists the ones that do.</p>
