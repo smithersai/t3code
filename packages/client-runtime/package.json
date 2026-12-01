@@ -560,6 +560,10 @@
         "default": "./.vibelang/js/src/webhookAddress.js"
       }
     },
+    "./ontology/actions": {
+      "types": "./src/ontology/actions.vibe",
+      "default": "./src/ontology/actions.vibe"
+    },
     "./queued-run-edit": {
       "types": "./src/queuedRunEdit.vibe",
       "default": "./src/queuedRunEdit.vibe"
@@ -1127,6 +1131,7 @@
   "dependencies": {
     "@pierre/diffs": "catalog:",
     "@t3tools/contracts": "workspace:*",
+    "@t3tools/onto": "workspace:*",
     "@t3tools/provider-acp-registry": "workspace:*",
     "@t3tools/provider-core": "workspace:*",
     "@t3tools/provider-cursor": "workspace:*",
