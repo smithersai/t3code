@@ -21,11 +21,17 @@ function access(subject: string, column: Column): string {
   return `((value) => typeof value === "boolean" ? Number(value) : value)(${read})`
 }
 
+/** The JSON schema constant a column encodes with: its own when it says `by`, else the storage's. */
+function jsonOf(name: string, column: Column): string {
+  return column.jsonSchema === undefined ? `${name}Json` : `${name}_${column.property}Json`
+}
+
 function jsonEntry(subject: string, name: string, column: Column): string {
   const read = `${subject}.${(column.from ?? [column.property]).join(".")}`
+  const json = jsonOf(name, column)
   return column.nullable
-    ? `${column.column}: (${read} ?? null) === null ? Effect.succeed(null) : Schema.encodeEffect(${name}Json)(${read})`
-    : `${column.column}: Schema.encodeEffect(${name}Json)(${read})`
+    ? `${column.column}: (${read} ?? null) === null ? Effect.succeed(null) : Schema.encodeEffect(${json})(${read})`
+    : `${column.column}: Schema.encodeEffect(${json})(${read})`
 }
 
 const TS_TYPES = { TEXT: "string", INTEGER: "number", REAL: "number", NUMERIC: "number", BLOB: "Uint8Array" } as const
@@ -65,8 +71,8 @@ function finder(storage: Storage, name: string, keyType: string, where: string):
   const select = kept.map((column) => `${column.column} AS ${quote(column.property)}`).join(", ")
   const decode = kept.filter((column) => column.json).map((column) =>
     column.nullable
-      ? `${column.property}: row.${column.property} === null ? Effect.succeed(null) : Schema.decodeUnknownEffect(${name}Json)(row.${column.property})`
-      : `${column.property}: Schema.decodeUnknownEffect(${name}Json)(row.${column.property})`
+      ? `${column.property}: row.${column.property} === null ? Effect.succeed(null) : Schema.decodeUnknownEffect(${jsonOf(name, column)})(row.${column.property})`
+      : `${column.property}: Schema.decodeUnknownEffect(${jsonOf(name, column)})(row.${column.property})`
   )
   return `export function find${name}(sql: SqlClient.SqlClient, key: ${keyType}) { return Effect.flatMap(sql<Record<string, unknown>>\`SELECT ${select} FROM ${storage.table} WHERE ${where}\`, (rows) => Effect.forEach(rows, (row) => Effect.map(Effect.all({ ${
     decode.join(", ")
@@ -100,6 +106,10 @@ export function encodedSqlFunctions(storage: Storage, object: ObjectType, key: R
     `export function ${verb}${name}(sql: SqlClient.SqlClient, value: ${valueType}${given}) { return Effect.flatMap(${encode}, (row) => sql\`${insert}${tail}\`) }`
   return [
     `const ${name}Json = Schema.fromJsonString(Schema.Unknown)`,
+    // Suspended, so a schema from a module that imports this one is read when first used, not at load.
+    ...storage.columns.filter((column) => column.jsonSchema !== undefined).map((column) =>
+      `const ${name}_${column.property}Json = Schema.fromJsonString(Schema.suspend(() => ${column.jsonSchema}))`
+    ),
     ...(document === undefined ? [] : [`const ${name}Document = Schema.fromJsonString(${document.schema})`]),
     `export type ${keyType} = Pick<${valueType}, ${key.map(quote).join(" | ")}>`,
     encoder(storage, object, valueType),

@@ -105,7 +105,7 @@ it("refuses an unknown object, SQL type, key, index and statement", () => {
     ),
     [
       "6: column id has SQL type `VARCHAR`. SQL types: TEXT, INTEGER, REAL, BLOB, NUMERIC.",
-      "10: `partition by id` is not a storage statement. Statements: `column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [json] [from <path> | given] [as <column>]`, `document <column> by <Schema>`, `primary key <property>, …`, `[unique] index <name> on <term>, … [where <sql>]`, `unique <property>, …`, `without rowid`.",
+      "10: `partition by id` is not a storage statement. Statements: `column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [json [by <Schema>]] [from <path> | given] [as <column>]`, `document <column> by <Schema>`, `primary key <property>, …`, `[unique] index <name> on <term>, … [where <sql>]`, `unique <property>, …`, `without rowid`.",
     ],
   )
   assert.deepStrictEqual(
@@ -371,4 +371,14 @@ it("a document's column may be nullable for a property that never is; a plain st
   assert.deepStrictEqual(check(`${object}storage Seen in seen {\n  column id TEXT\n  column at TEXT null\n}\n`), [
     "7: column at is `null`, but Seen.at is `string`, which holds no null. Remove `null` or add `| null` to the property.",
   ])
+})
+
+it.effect("a JSON column may name the schema it encodes and decodes with", effect () => {
+  const result = try lower(OUTBOX.replace("column request TEXT json as payload_json", "column request TEXT json by RequestSchema as payload_json"))
+  try Effect.try(() => {
+    assert.ok(result.code.includes("const Effectful_requestJson = Schema.fromJsonString(Schema.suspend(() => RequestSchema))"))
+    assert.ok(result.code.includes("payload_json: Schema.encodeEffect(Effectful_requestJson)(value.request)"))
+    assert.ok(result.code.includes("request: Schema.decodeUnknownEffect(Effectful_requestJson)(row.request)"))
+    assert.ok(result.code.includes("\"json\":\"RequestSchema\""))
+  })
 })
