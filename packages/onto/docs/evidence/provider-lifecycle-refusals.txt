@@ -1,0 +1,21 @@
+Provider lifecycle refusals across every replay fixture.
+Written by apps/server/src/orchestration-v2/testkit/ProviderLifecycleCensus.integration.test.ts
+(ONTO_WRITE_EVIDENCE=1 rewrites it; without it the test fails when the replays differ from this file).
+
+runs: 141
+ProviderSessionStatus: 2 refused, observed
+ProviderTurnStatus: 0 refused, observed
+
+# refused moves: lifecycle, event, from -> to, count, runs
+ProviderSessionStatus provider_session.updated ready -> stopped  x2  thread_rollback_after_stop/pi, turn_interrupt_mid_tool/pi
+    "provider_session.updated" cannot move ProviderSession from ready to stopped. From ready a provider may: BeginProviderWork (to running), FailProviderSession (to error).
+
+# declared moves taken: event, action, count
+provider_session.updated BeginProviderWork  x57
+provider_session.updated ContinueProviderWork  x11
+provider_session.updated FinishProviderWork  x57
+provider_session.updated PauseProviderWork  x11
+provider_turn.updated CompleteProviderTurn  x215
+provider_turn.updated FailProviderTurn  x4
+provider_turn.updated InterruptProviderTurn  x23
+provider_turn.updated OpenProviderTurn  x242
