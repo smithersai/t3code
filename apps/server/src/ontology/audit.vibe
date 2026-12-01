@@ -39,8 +39,19 @@ function report(
   }
 }
 
+/** How many objects of each kind an audit remembers. The oldest is forgotten first, and a forgotten object is not judged. */
+export const AUDIT_LIMIT = 2000
+
+function remember<Value>(seen: Map<string, Value>, id: string, value: Value, limit: number): void {
+  seen.delete(id)
+  seen.set(id, value)
+  if (seen.size <= limit) return
+  const oldest = seen.keys().next()
+  if (oldest.done !== true) seen.delete(oldest.value)
+}
+
 /** One audit per event store: it remembers the last state it saw of each object. An object it has not seen is not judged. */
-export function makeAudit(): Audit {
+export function makeAudit(limit: number = AUDIT_LIMIT): Audit {
   const runs = new Map<string, Ontology.Run>()
   const sessions = new Map<string, Ontology.ProviderSession>()
   const requests = new Map<string, Ontology.RuntimeRequest>()
@@ -62,7 +73,7 @@ export function makeAudit(): Audit {
             Ontology.RunStatusStep(event.type === "run.created" ? undefined : before, event.payload.status),
           )
         }
-        runs.set(event.payload.id, event.payload)
+        remember(runs, event.payload.id, event.payload, limit)
         return
       }
       case "provider-session.attached":
@@ -77,7 +88,7 @@ export function makeAudit(): Audit {
             Ontology.ProviderSessionStatusStep(before, event.payload.status),
           )
         }
-        sessions.set(event.payload.id, event.payload)
+        remember(sessions, event.payload.id, event.payload, limit)
         return
       }
       case "runtime-request.updated": {
@@ -91,7 +102,7 @@ export function makeAudit(): Audit {
             Ontology.RuntimeRequestStatusStep(before, event.payload.status),
           )
         }
-        requests.set(event.payload.id, event.payload)
+        remember(requests, event.payload.id, event.payload, limit)
         return
       }
       case "checkpoint.captured": {
@@ -105,7 +116,7 @@ export function makeAudit(): Audit {
             Ontology.CheckpointStatusStep(before, event.payload.status),
           )
         }
-        checkpoints.set(event.payload.id, event.payload)
+        remember(checkpoints, event.payload.id, event.payload, limit)
         return
       }
       case "subagent.updated": {
@@ -119,7 +130,7 @@ export function makeAudit(): Audit {
             Ontology.SubagentStatusStep(before, event.payload.status),
           )
         }
-        subagents.set(event.payload.id, event.payload)
+        remember(subagents, event.payload.id, event.payload, limit)
         return
       }
       case "thread.created":
@@ -132,7 +143,7 @@ export function makeAudit(): Audit {
         if (before !== undefined && Ontology.presence(before) !== to) {
           report(out, "Thread", event.payload.id, event.type, Ontology.ThreadPresenceStep(before, to))
         }
-        threads.set(event.payload.id, event.payload)
+        remember(threads, event.payload.id, event.payload, limit)
         return
       }
       default:
