@@ -75,6 +75,12 @@ module platform {
 
 import * as Platform from platform
 
+module throwing {
+  export const jsonParse = (text: string): unknown => JSON.parse(text)
+}
+
+import { jsonParse } from throwing
+
 const DATABASE_NAME = "t3code:connection-runtime"
 const DATABASE_VERSION = 4
 const CATALOG_STORE_NAME = "catalog"
@@ -533,7 +539,7 @@ export function makeBrowserPullRequestRoutingPermissions(
   const read = (key: string): StoredPullRequestRoutingPermission | null => {
     try {
       const raw = browser.localStorage.getItem(key)
-      const value: unknown = raw === null ? null : JSON.parse(raw)
+      const value: unknown = raw === null ? null : jsonParse(raw)
       return isStoredPullRequestRoutingPermission(value)
           && key === `${PULL_REQUEST_ROUTING_KEY_PREFIX}${value.environmentId}`
         ? value

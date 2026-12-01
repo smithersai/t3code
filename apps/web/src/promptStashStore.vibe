@@ -7,6 +7,14 @@ import { create } from "zustand"
 import { PersistedComposerFileAttachment, PersistedComposerImageAttachment } from "./composerDraftStore"
 import { createMemoryStorage, type StateStorage } from "./lib/storage"
 
+module throwing {
+  export const jsonParse = (text: string): unknown => JSON.parse(text)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonParse, jsonStringify } from throwing
+
 module platform {
   /** @throws {never} */
   export function readTypeOfLocalStorage() {
@@ -111,7 +119,7 @@ function persistEntries(entries: ReadonlyArray<PromptStashEntry>): {
   try {
     baseStashStorage.setItem(
       PROMPT_STASH_STORAGE_KEY,
-      JSON.stringify({
+      jsonStringify({
         version: PROMPT_STASH_STORAGE_VERSION,
         state: { entries },
       }),
@@ -127,7 +135,7 @@ function readPersistedEntries(): ReadonlyArray<PromptStashEntry> | null {
   try {
     const raw = baseStashStorage.getItem(PROMPT_STASH_STORAGE_KEY)
     if (typeof raw !== "string" || raw.length === 0) return null
-    const parsed: unknown = JSON.parse(raw)
+    const parsed: unknown = jsonParse(raw)
     const state = (parsed as { state?: unknown } | null)?.state
     if (!state) return null
     return clearOrphanedPendingImages(decodePersistedPromptStashState(state).entries)

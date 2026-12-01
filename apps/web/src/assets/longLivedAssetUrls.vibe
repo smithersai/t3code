@@ -32,7 +32,7 @@ export function makeLongLivedAssetUrlFamily(
 ) {
   const now = options.now ?? Date.now
   const family = Atom.family((key: string) => {
-    const [environmentId, resource] = decodeAssetUrlKey($invoke(JSON, () => key))
+    const [environmentId, resource] = decodeKey(decodeAssetUrlKey, $invoke(JSON, () => key))
     const query = createUrl({ environmentId, input: { resource } })
     return Atom.transform(
       query,
@@ -96,8 +96,9 @@ import { invoke as $invoke } from $call$ts
 
 
 module throwing {
+  export const decodeKey = <Key>(decode: (input: unknown) => Key, input: unknown): Key => decode(input)
   export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
     JSON.stringify(...args)
 }
 
-import { jsonStringify } from throwing
+import { decodeKey, jsonStringify } from throwing

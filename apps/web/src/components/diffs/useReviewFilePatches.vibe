@@ -229,7 +229,7 @@ const reviewPatchesAtom = Atom.family((key: string) => {
     ReadonlyArray<readonly [number, ReviewPatchTarget]>,
   ]
   const parsed = entries.map(
-    ([index, target]) => [index, parsedPatchAtom(JSON.stringify([theme, target]))] as const,
+    ([index, target]) => [index, parsedPatchAtom(jsonStringify([theme, target]))] as const,
   )
   return Atom.make((get) => new Map(parsed.map(([index, atom]) => [index, get(atom)])))
 })

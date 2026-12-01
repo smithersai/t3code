@@ -8,11 +8,12 @@ import { Button } from "../ui/button"
 import { SettingsRow, SettingsSection } from "./settingsLayout"
 
 module throwing {
+  export const toFixed = (value: number, digits?: number): string => value.toFixed(digits)
   export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
     JSON.stringify(...args)
 }
 
-import { jsonStringify } from throwing
+import { jsonStringify, toFixed } from throwing
 
 const DismissedEnvironmentIds = Schema.Array(Schema.String)
 
@@ -46,7 +47,7 @@ export function DatabaseStorageNotice({
       {visible.map(({ environmentId, status }) => (
         <SettingsRow
           key={environmentId}
-          title={`${(status.reclaimableBytes / 1024 ** 3).toFixed(1)} GiB on ${
+          title={`${toFixed(status.reclaimableBytes / 1024 ** 3, 1)} GiB on ${
             environments.find((environment) => environment.environmentId === environmentId)
               ?.label ?? environmentId
           }`}
