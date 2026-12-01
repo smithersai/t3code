@@ -41,11 +41,27 @@ const sharedTmp = shared ? mkdtempSync("/tmp/loader-shared-") : undefined;
 for (let i = 0; i < Number(count); i++) {
   const tmp = sharedTmp ?? mkdtempSync("/tmp/loader-child-");
   const started = performance.now();
-  const run = spawnSync(process.execPath, ["--import", "vibelang/register", "--input-type=module", "-e", "const m = await import(\"./src/main.vibe\"); console.log(m.total)"], {
-    cwd: root, encoding: "utf8", env: { ...process.env, TMPDIR: tmp, VIBELANG_REGISTER_DEBUG: "1" },
-  });
-  const debug = (run.stderr.match(/(from its loader record|from the cache|compiled \S+ in [^(]*\([^)]*\))/) ?? ["?"])[0];
-  console.log(`child ${i}: exit ${run.status}, ${((performance.now() - started) / 1000).toFixed(1)} s, stdout ${run.stdout.trim()}; ${debug}`);
+  const run = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      "vibelang/register",
+      "--input-type=module",
+      "-e",
+      'const m = await import("./src/main.vibe"); console.log(m.total)',
+    ],
+    {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, TMPDIR: tmp, VIBELANG_REGISTER_DEBUG: "1" },
+    },
+  );
+  const debug = (run.stderr.match(
+    /(from its loader record|from the cache|compiled \S+ in [^(]*\([^)]*\))/,
+  ) ?? ["?"])[0];
+  console.log(
+    `child ${i}: exit ${run.status}, ${((performance.now() - started) / 1000).toFixed(1)} s, stdout ${run.stdout.trim()}; ${debug}`,
+  );
 }
 ```
 
@@ -58,31 +74,51 @@ import { mkdtempSync } from "node:fs";
 const [root, count = "3"] = process.argv.slice(2);
 const tmp = mkdtempSync("/tmp/loader-par-");
 const started = performance.now();
-await Promise.all(Array.from({ length: Number(count) }, (_, i) => new Promise((done) => {
-  const child = spawn(process.execPath, ["--import", "vibelang/register", "--input-type=module", "-e",
-    "const m = await import(\"./src/main.vibe\"); console.log(m.total)"],
-    { cwd: root, env: { ...process.env, TMPDIR: tmp, VIBELANG_REGISTER_DEBUG: "1" } });
-  let out = "", err = "";
-  child.stdout.on("data", (d) => (out += d)); child.stderr.on("data", (d) => (err += d));
-  child.on("close", (status) => {
-    const how = (err.match(/(from its loader record|from the cache|compiled \S+ in [^(]*\([^)]*\))/) ?? ["?"])[0];
-    console.log(`child ${i}: exit ${status}, ${((performance.now() - started) / 1000).toFixed(1)} s, stdout ${out.trim()}; ${how}`);
-    done();
-  });
-})));
+await Promise.all(
+  Array.from(
+    { length: Number(count) },
+    (_, i) =>
+      new Promise((done) => {
+        const child = spawn(
+          process.execPath,
+          [
+            "--import",
+            "vibelang/register",
+            "--input-type=module",
+            "-e",
+            'const m = await import("./src/main.vibe"); console.log(m.total)',
+          ],
+          { cwd: root, env: { ...process.env, TMPDIR: tmp, VIBELANG_REGISTER_DEBUG: "1" } },
+        );
+        let out = "",
+          err = "";
+        child.stdout.on("data", (d) => (out += d));
+        child.stderr.on("data", (d) => (err += d));
+        child.on("close", (status) => {
+          const how = (err.match(
+            /(from its loader record|from the cache|compiled \S+ in [^(]*\([^)]*\))/,
+          ) ?? ["?"])[0];
+          console.log(
+            `child ${i}: exit ${status}, ${((performance.now() - started) / 1000).toFixed(1)} s, stdout ${out.trim()}; ${how}`,
+          );
+          done();
+        });
+      }),
+  ),
+);
 ```
 
 ## Results
 
 Record written in 1.5 s, 401 modules.
 
-| Case | Children | Each child |
-| --- | --- | --- |
-| A. Record fresh, own `TMPDIR` each, one after another | 3 | 0.7 to 0.9 s, `from its loader record` |
-| B. `src/m7.vibe` edited after the record, own `TMPDIR` each, one after another | 3 | 2.1 to 2.2 s, `compiled … in 1536ms (no entry; record: …/src/m7.vibe changed)`, **every child** |
-| C. Same tree, one shared `TMPDIR`, one after another | 3 | first 2.1 s `compiled …`; then 0.7 and 0.6 s `from the cache` |
-| D. Same tree, one shared `TMPDIR`, **4 at once** | 4 | 5.3 to 5.5 s, all four `compiled … in 4518 to 4704ms (no entry; record: …m7.vibe changed)` |
-| E. m7 restored (record fresh), 4 at once | 4 | 0.9 to 1.1 s, `from its loader record` |
+| Case                                                                           | Children | Each child                                                                                      |
+| ------------------------------------------------------------------------------ | -------- | ----------------------------------------------------------------------------------------------- |
+| A. Record fresh, own `TMPDIR` each, one after another                          | 3        | 0.7 to 0.9 s, `from its loader record`                                                          |
+| B. `src/m7.vibe` edited after the record, own `TMPDIR` each, one after another | 3        | 2.1 to 2.2 s, `compiled … in 1536ms (no entry; record: …/src/m7.vibe changed)`, **every child** |
+| C. Same tree, one shared `TMPDIR`, one after another                           | 3        | first 2.1 s `compiled …`; then 0.7 and 0.6 s `from the cache`                                   |
+| D. Same tree, one shared `TMPDIR`, **4 at once**                               | 4        | 5.3 to 5.5 s, all four `compiled … in 4518 to 4704ms (no entry; record: …m7.vibe changed)`      |
+| E. m7 restored (record fresh), 4 at once                                       | 4        | 0.9 to 1.1 s, `from its loader record`                                                          |
 
 `checkLoaderRecord` after the edit: `{"miss":"/tmp/loader-repro/src/m7.vibe changed"}`.
 

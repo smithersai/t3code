@@ -851,8 +851,6 @@ action MergeBackThread on Thread {
   emits "context-transfer.updated", "context-transfer.created"
 }
 
-
-
 action SettleBackgroundWork on Thread {
   by system
   command "thread.background-work.settle"

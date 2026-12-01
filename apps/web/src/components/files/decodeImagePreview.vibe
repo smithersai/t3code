@@ -1,43 +1,43 @@
 // The browser globals this module reaches, kept in one place (VIP-40). The decoder is a module
 // worker that Vite bundles through ?worker (worker.format "es"), as DiffWorkerPoolProvider does.
 module platform {
-  import ImageDecodeWorker from "./imageDecode.worker.ts?worker";
+  import ImageDecodeWorker from "./imageDecode.worker.ts?worker"
 
   export function imageDecodeWorker() {
-    return new ImageDecodeWorker();
+    return new ImageDecodeWorker()
   }
   export function browserGlobals() {
-    return globalThis;
+    return globalThis
   }
 }
 
-import * as Platform from platform;
-import { readBinaryPreview } from "./readBinaryPreview";
+import * as Platform from platform
+import { readBinaryPreview } from "./readBinaryPreview"
 
 export async function decodeImagePreview(src: string, heif: boolean, signal: AbortSignal) {
-  const worker = Platform.imageDecodeWorker();
-  const globals = Platform.browserGlobals();
-  const controller = new AbortController();
+  const worker = Platform.imageDecodeWorker()
+  const globals = Platform.browserGlobals()
+  const controller = new AbortController()
   try {
     return await new Promise<Blob>((resolve, reject) => {
-      const fail = (message: string) => reject(new Error(message));
-      const abort = () => fail("Image decoding cancelled.");
-      signal.addEventListener("abort", abort, { signal: controller.signal });
-      if (signal.aborted) return abort();
-      const timer = globals.setTimeout(() => fail("This image took too long to decode."), 30_000);
-      controller.signal.addEventListener("abort", () => globals.clearTimeout(timer), { once: true });
-      worker.addEventListener("error", () => fail("Could not load the image decoder."));
+      const fail = (message: string) => reject(new Error(message))
+      const abort = () => fail("Image decoding cancelled.")
+      signal.addEventListener("abort", abort, { signal: controller.signal })
+      if (signal.aborted) return abort()
+      const timer = globals.setTimeout(() => fail("This image took too long to decode."), 30_000)
+      controller.signal.addEventListener("abort", () => globals.clearTimeout(timer), { once: true })
+      worker.addEventListener("error", () => fail("Could not load the image decoder."))
       worker.addEventListener("message", (event: MessageEvent<{ blob?: Blob; error?: string }>) => {
-        if (event.data.blob) resolve(event.data.blob);
-        else fail(event.data.error ?? "Could not decode this image.");
-      });
+        if (event.data.blob) resolve(event.data.blob)
+        else fail(event.data.error ?? "Could not decode this image.")
+      })
       void readBinaryPreview(src, controller.signal).then(
         (bytes) => worker.postMessage({ bytes, heif }, [bytes]),
         reject,
-      );
-    });
+      )
+    })
   } finally {
-    controller.abort();
-    worker.terminate();
+    controller.abort()
+    worker.terminate()
   }
 }
