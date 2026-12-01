@@ -215,7 +215,7 @@ it("reports syntax problems with the line and the valid choices", () => {
   const found = check(`${BASE}action Close on Ticket {\n  by admin\n  colour "blue"\n}\n`)
   assert.deepStrictEqual(found, [
     "6: `admin` cannot run an action. Use user, provider, system.",
-    "7: An action has no `colour`. Use by, command, input, missing, invalid, refuse, sets or emits.",
+    "7: An action has no `colour`. Use by, command, input, given, missing, invalid, refuse, sets or emits.",
   ])
 })
 
