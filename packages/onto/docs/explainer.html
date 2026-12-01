@@ -658,7 +658,8 @@ apps/server/src/orchestration-v2/Orchestrator.vibe:4789:9 - error TS2345: Argume
   <span class="k">input</span>.stopped
     ? <span class="t">Effect</span>.map(
       declared(<span class="t">Ontology</span>.decideAttachCheckpointToStoppedRun(<span class="k">input</span>.run, {})),
-      (attach) =&gt; <span class="t">Ontology</span>.emitAttachCheckpointToStoppedRun(attach, { checkpointId: <span class="k">input</span>.checkpointId }, <span class="k">input</span>.envelope),
+      (attach) =&gt;
+        <span class="t">Ontology</span>.emitAttachCheckpointToStoppedRun(attach, { checkpointId: <span class="k">input</span>.checkpointId }, <span class="k">input</span>.envelope),
     )
     : <span class="t">Effect</span>.map(
       declared(<span class="t">Ontology</span>.decideCompleteRun(<span class="k">input</span>.run, {})),

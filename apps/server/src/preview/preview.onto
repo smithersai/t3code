@@ -1,8 +1,6 @@
-// Preview tabs: who steers a tab. A desktop tab follows its webview; a tab the
-// server runs in headless Chromium is steered only by the server's own
-// automation. Written in onto (packages/onto); the lowered module is
-// preview.onto.vibe. PreviewManager calls the deciders; it keeps the doing:
-// the session map, revisions and events.
+// Preview tabs: who steers a tab. A desktop tab follows its webview; a tab the server runs
+// in headless Chromium is steered only by the server's own automation. PreviewManager calls
+// the deciders and keeps the doing: the session map, revisions and events.
 import type { PreviewSessionSnapshot, PreviewTabId } from "@t3tools/contracts"
 
 object PreviewSession backed by PreviewSessionSnapshot {

@@ -472,6 +472,34 @@ it.layer(layerTest)("ProjectService", (it) => {
     }),
   );
 
+  it.effect("returns the same deleted project when enrichment lands after the delete", () =>
+    Effect.gen(function* () {
+      const service = yield* ProjectService.ProjectService;
+      const enrichment = yield* ProjectEnrichmentService.ProjectEnrichmentService;
+      const completions = yield* EnrichmentCompletions;
+      const projectId = ProjectId.make("project:delete-late-enrichment");
+      yield* service.create({
+        commandId: CommandId.make("command:delete-late-enrichment:create"),
+        projectId,
+        title: "Delete late enrichment",
+        workspaceRoot: "/work/delete-late-enrichment",
+      });
+      // Creating requests both enrichments; let them land before the delete.
+      yield* Queue.take(completions);
+      yield* Queue.take(completions);
+      const input = {
+        commandId: CommandId.make("command:delete-late-enrichment:delete"),
+        projectId,
+      };
+      const deleted = yield* service.delete(input);
+      // Work queued before the delete's invalidation lands after it.
+      yield* enrichment.request(deleted.workspaceRoot);
+      yield* Queue.take(completions);
+      yield* Queue.take(completions);
+      assert.deepEqual(yield* service.delete(input), deleted);
+    }),
+  );
+
   it.effect("treats a deleted project as missing for updates and new deletes", () =>
     Effect.gen(function* () {
       const service = yield* ProjectService.ProjectService;

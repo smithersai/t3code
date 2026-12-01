@@ -9,6 +9,8 @@ import * as SqlitePersistence from "../persistence/Sqlite.vibe";
 import * as Projections from "./projections.onto.vibe";
 
 const decodeMessage = Schema.decodeUnknownEffect(OrchestrationV2ConversationMessageJson);
+const encodeMessage = Schema.encodeEffect(OrchestrationV2ConversationMessageJson);
+const encodeMessages = Schema.encodeEffect(Schema.Array(OrchestrationV2ConversationMessageJson));
 
 it("the projection rows handle exactly the event types the thread projection folds", () => {
   assert.deepStrictEqual(
@@ -37,7 +39,7 @@ layer(Layer.fresh(SqlitePersistence.layerMemory))((it) => {
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
         yield* sql`DELETE FROM orchestration_v2_projection_messages`;
-        let message = yield* decodeMessage({
+        const first = yield* decodeMessage({
           id: "message-1",
           threadId: "thread-1",
           runId: withRun ? "run-1" : null,
@@ -51,15 +53,16 @@ layer(Layer.fresh(SqlitePersistence.layerMemory))((it) => {
           createdAt: iso(created),
           updatedAt: iso(created),
         });
+        // Each rewrite appends a dot and flips streaming; the last one written is what is stored.
+        const rewritten = (rewrite: number) => ({
+          ...first,
+          text: `${first.text}${".".repeat(rewrite)}`,
+          streaming: rewrite % 2 === 0 ? first.streaming : !first.streaming,
+        });
         for (let rewrite = 0; rewrite < rewrites; rewrite += 1) {
-          yield* Projections.upsertProjectedMessage(sql, message);
-          message = { ...message, text: `${message.text}.`, streaming: !message.streaming };
+          yield* Projections.upsertProjectedMessage(sql, rewritten(rewrite));
         }
-        const stored = {
-          ...message,
-          text: message.text.slice(0, -1),
-          streaming: !message.streaming,
-        };
+        const stored = rewritten(rewrites - 1);
         const rows = yield* sql<{
           readonly thread_id: string;
           readonly run_id: string | null;
@@ -79,10 +82,7 @@ layer(Layer.fresh(SqlitePersistence.layerMemory))((it) => {
           },
         ]);
         const found = yield* Projections.findProjectedMessage(sql, { id: stored.id });
-        assert.deepStrictEqual(
-          yield* Schema.encodeEffect(Schema.Array(OrchestrationV2ConversationMessageJson))(found),
-          [yield* Schema.encodeEffect(OrchestrationV2ConversationMessageJson)(stored)],
-        );
+        assert.deepStrictEqual(yield* encodeMessages(found), [yield* encodeMessage(stored)]);
       }),
     { arbitrary: { seed: 20261201, runs: 200 } },
   );

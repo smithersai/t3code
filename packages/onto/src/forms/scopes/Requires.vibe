@@ -1,11 +1,7 @@
-// Who may call an action over RPC. Two action lines:
-//
-//   rpc "projects.clone.start"      the WebSocket method that runs the action
-//   requires "source-control:write" the scope a session must hold to call it
-//
-// Each `requires` lowers to `<Action>Requires`, and the file's `rpc` lines
-// lower to one table, `rpcScopes`, from method to scope, which the server's
-// RPC authorization reads instead of writing the scope again.
+// Who may call an action over RPC: an action's `rpc "<method>"` and `requires "<scope>"`
+// lines. Each `requires` lowers to `<Action>Requires`, and the file's `rpc` lines to one
+// table, `rpcScopes`, from method to scope, which the server's RPC authorization reads
+// instead of writing the scope again.
 
 import type { ActionType, Diagnostic, Ontology } from "../../compiler/Model.vibe"
 import { quote } from "../../compiler/Text.vibe"

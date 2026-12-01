@@ -44,6 +44,7 @@ import * as DateTime from "effect/DateTime";
 import {
   storageCleanupActivityAt,
   storageCleanupPullRequestMerged,
+  storageCleanupRepositoryMissing,
   storageCleanupThreadIdle,
 } from "./storageCleanup.vibe";
 import * as Crypto from "@t3tools/shared/Crypto";
@@ -103,6 +104,22 @@ function shell(overrides: Partial<OrchestrationV2ThreadShell> = {}): Orchestrati
     ...overrides,
   };
 }
+
+describe("V2 storage cleanup missing repository", () => {
+  it.each([
+    "fatal: not a git repository: /missing-git-directory",
+    "fatal: gitfile does not point to a valid repository: /worktrees/feature/.git",
+    "fatal: invalid gitfile format: /worktrees/feature/.git",
+  ])("reads %j as a missing repository", (stderr) => {
+    expect(storageCleanupRepositoryMissing(stderr)).toBe(true);
+  });
+
+  it("does not read other git failures as a missing repository", () => {
+    expect(storageCleanupRepositoryMissing("fatal: Unable to create '.git/index.lock'")).toBe(
+      false,
+    );
+  });
+});
 
 describe("V2 storage cleanup eligibility", () => {
   const candidate = () => shell({ branch: "feature", worktreePath: "/worktrees/feature" });

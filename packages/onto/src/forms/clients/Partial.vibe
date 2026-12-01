@@ -1,10 +1,7 @@
-// A client often holds part of an object: the web keeps thread shells, not
-// whole threads. An action's rules read only a few properties (the state its
-// lifecycle tracks, and whatever `invalid` and `refuse` lines read through
-// `it.<property>`), so each action also lowers to `<Action>Reads`, a `Pick` of
-// those properties, and `decide<Action>Partial`, the same decider over that
-// `Pick`. A shell that carries the properties can ask; one that lacks one does
-// not compile, and the message names the property.
+// A client often holds part of an object (the web keeps thread shells), so each action
+// also lowers to `<Action>Reads`, a `Pick` of the properties its rules read, and
+// `decide<Action>Partial`, the same decider over that `Pick`. A shell that lacks one of
+// them does not compile, and the message names the property.
 
 import type { ActionType, Lifecycle, Ontology } from "../../compiler/Model.vibe"
 import { NEW } from "../../compiler/Model.vibe"

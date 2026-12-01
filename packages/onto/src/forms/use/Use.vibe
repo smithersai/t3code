@@ -1,16 +1,7 @@
-// The `use` form: objects declared in another `.onto` file, named so this
-// file can link to them without declaring them again.
-//
-//   use Project, Thread from "../ontology/t3code.onto"
-//
-// lowers, on its own line, to
-//
-//   import type { Project, Thread } from "../ontology/t3code.onto.vibe"
-//
-// A used object may be the `to` end of a link; its key is `id` unless the
-// line says otherwise (`use Account(accountId) from "./accounts.onto"`). The
-// Vibe compiler checks the link's comparison against the real types, so a
-// wrong key or a wrong name fails on the `.onto` line.
+// The `use` form (`use Project, Thread from "./x.onto"`) names objects declared in another
+// file and lowers to a type import of its `.onto.vibe`. A used object may end a link; its
+// key is `id` unless the line names it (`use Account(accountId) from …`), and the Vibe
+// compiler checks the link's comparison, so a wrong key or name fails on the `.onto` line.
 
 import type { Block } from "../../compiler/Scan.vibe"
 import type { Diagnostic, Ontology } from "../../compiler/Model.vibe"

@@ -19,7 +19,8 @@ export const nativeOverrides = (overrides) =>
       Object.entries(override.rules ?? {}).filter(([name]) => name.startsWith("t3code/")),
     );
     if (Object.keys(rules).length === 0) return [];
-    const excluded = override.excludedFiles ?? override.ignores;
+    // vite.config.ts writes Oxlint's `excludeFiles`; the other two keys are older spellings.
+    const excluded = override.excludeFiles ?? override.excludedFiles ?? override.ignores;
     return [{
       files: nativePatterns(override.files ?? ["**/*"]).map((pattern) => [pattern, "**/*.{vibe,vibex}"]),
       ...(excluded ? { ignores: nativePatterns(excluded) } : {}),

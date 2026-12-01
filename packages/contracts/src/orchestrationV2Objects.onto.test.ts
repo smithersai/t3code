@@ -791,30 +791,88 @@ const PAIRS = {
   ],
 } as const;
 
-const bytes = (schema: Schema.Top, value: unknown): string =>
-  JSON.stringify(Schema.encodeUnknownSync(Schema.toCodecJson(schema) as never)(value));
+// The literal schemas the lowered module declares beside its wire types.
+const LITERALS = {
+  OrchestrationV2Actor: [OldOrchestrationV2Actor, Lowered.OrchestrationV2Actor],
+  OrchestrationV2CreationSource: [
+    OldOrchestrationV2CreationSource,
+    Lowered.OrchestrationV2CreationSource,
+  ],
+  OrchestrationV2ThreadHistoryOrigin: [
+    OldOrchestrationV2ThreadHistoryOrigin,
+    Lowered.OrchestrationV2ThreadHistoryOrigin,
+  ],
+  OrchestrationV2ContextTransferType: [
+    OldOrchestrationV2ContextTransferType,
+    Lowered.OrchestrationV2ContextTransferType,
+  ],
+  OrchestrationV2RunStatus: [OldOrchestrationV2RunStatus, Lowered.OrchestrationV2RunStatus],
+  OrchestrationV2IdleCompaction: [
+    OldOrchestrationV2IdleCompaction,
+    Lowered.OrchestrationV2IdleCompaction,
+  ],
+  OrchestrationV2TurnItemStatus: [
+    OldOrchestrationV2TurnItemStatus,
+    Lowered.OrchestrationV2TurnItemStatus,
+  ],
+  OrchestrationV2ProviderFailureClass: [
+    OldOrchestrationV2ProviderFailureClass,
+    Lowered.OrchestrationV2ProviderFailureClass,
+  ],
+  OrchestrationV2ProviderThreadDisposition: [
+    OldOrchestrationV2ProviderThreadDisposition,
+    Lowered.OrchestrationV2ProviderThreadDisposition,
+  ],
+  OrchestrationV2UserMessageInputIntent: [
+    OldOrchestrationV2UserMessageInputIntent,
+    Lowered.OrchestrationV2UserMessageInputIntent,
+  ],
+  OrchestrationV2SecretRequestStatus: [
+    OldOrchestrationV2SecretRequestStatus,
+    Lowered.OrchestrationV2SecretRequestStatus,
+  ],
+  OrchestrationV2LinkRequestStatus: [
+    OldOrchestrationV2LinkRequestStatus,
+    Lowered.OrchestrationV2LinkRequestStatus,
+  ],
+} as const;
 
-for (const [name, [old, lowered]] of Object.entries(PAIRS)) {
+const ALL: Record<string, readonly [Schema.Top, Schema.Top]> = { ...PAIRS, ...LITERALS };
+
+const codec = (schema: Schema.Top) => {
+  const json = Schema.toCodecJson(schema) as never;
+  return { encode: Schema.encodeUnknownSync(json), decode: Schema.decodeUnknownSync(json) };
+};
+
+const CODECS = new Map(
+  Object.entries(ALL).map(([name, [old, lowered]]) => [
+    name,
+    { old: codec(old), lowered: codec(lowered) },
+  ]),
+);
+
+for (const [name, [old]] of Object.entries(ALL)) {
+  const codecs = CODECS.get(name)!;
   it.prop(
     `${name}: the lowered schema writes and reads the bytes the hand-written one did`,
     [old as Schema.Schema<unknown>],
     ([value]) => {
-      const wire = bytes(old, value);
-      assert.strictEqual(bytes(lowered, value), wire);
-      const read = Schema.decodeUnknownSync(Schema.toCodecJson(lowered) as never)(JSON.parse(wire));
-      assert.deepStrictEqual(
-        read,
-        Schema.decodeUnknownSync(Schema.toCodecJson(old) as never)(JSON.parse(wire)),
-      );
-      assert.strictEqual(bytes(old, read), wire);
+      const wire = JSON.stringify(codecs.old.encode(value));
+      assert.strictEqual(JSON.stringify(codecs.lowered.encode(value)), wire);
+      const read = codecs.lowered.decode(JSON.parse(wire));
+      assert.deepStrictEqual(read, codecs.old.decode(JSON.parse(wire)));
+      assert.strictEqual(JSON.stringify(codecs.old.encode(read)), wire);
     },
     { arbitrary: { seed: 20261201, runs: 250 } },
   );
-
-  it(`${name}: the lowered schema has the shape the hand-written one had`, () => {
-    assert.deepStrictEqual(Schema.toJsonSchemaDocument(lowered), Schema.toJsonSchemaDocument(old));
-  });
 }
+
+it.each(Object.entries(ALL))(
+  "%s: the lowered schema has the shape the hand-written one had",
+  (_name, [old, lowered]) => {
+    assert.deepStrictEqual(Schema.toJsonSchemaDocument(lowered), Schema.toJsonSchemaDocument(old));
+  },
+);
 
 it("the package exports the lowered schemas under their old names", () => {
   const exported: Record<string, unknown> = Contracts;
