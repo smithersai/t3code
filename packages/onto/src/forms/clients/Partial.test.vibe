@@ -1,0 +1,75 @@
+import { assert, it } from "@effect/vitest"
+import { lower } from "../../compiler/Lower.vibe"
+
+const SOURCE = `object Ticket {
+  key id: string
+  title: string
+  owner: string | null
+  archivedAt: string | null
+  closedAt: string | null
+}
+
+derive presence on Ticket: "open" | "archived" = it.archivedAt !== null ? "archived" : "open"
+
+lifecycle TicketPresence of Ticket.presence {
+  states open, archived
+  initial open
+  new -> open by OpenTicket
+  open -> archived by ArchiveTicket
+  stay open by AssignTicket
+}
+
+action OpenTicket on Ticket {
+  by user
+}
+
+action ArchiveTicket on Ticket {
+  by user
+  input id: string
+  invalid says \`Ticket \${input.id} is already archived.\`
+  sets archivedAt
+}
+
+action AssignTicket on Ticket {
+  by user
+  input owner: string
+  refuse Taken when it.owner !== null says "Someone owns it already; ask them to hand it over."
+  refuse Same when it.owner === input.owner says \`It is \${it.title}'s owner already.\`
+}
+`
+
+it.effect("lowers each action to a Pick of the properties its rules read and a decider over it", effect () => {
+  const code = (try lower(SOURCE)).code
+  try Effect.try(() => {
+    // The derived state reads archivedAt; the message reads only the input.
+    assert.ok(code.includes("export type ArchiveTicketReads = Pick<Ticket, \"archivedAt\">"))
+    // Each refusal adds what it reads. The word "it" inside a quoted message is not a read.
+    assert.ok(code.includes("export type AssignTicketReads = Pick<Ticket, \"archivedAt\" | \"owner\" | \"title\">"))
+    assert.ok(
+      code.includes(
+        "export function decideArchiveTicketPartial(it: ArchiveTicketReads | undefined, input: ArchiveTicketInput): Onto.Decision<\"ArchiveTicket\", ArchiveTicketReads, TicketPresence, TicketPresence, ArchiveTicketCause>",
+      ),
+    )
+    // The refusal helpers take the Pick, so the whole object and a shell both fit.
+    assert.ok(code.includes("function AssignTicket_refuse_Taken(it: AssignTicketReads, input: AssignTicketInput)"))
+    // A partial decider builds no event: a client holding part of an object cannot build its payload.
+    const partial = code.split("export function decideAssignTicketPartial")[1]?.split("; export ")[0] ?? ""
+    assert.ok(partial.length > 0)
+    assert.ok(!partial.includes("builds:"))
+    // An action that creates its object has nothing to read and no partial decider.
+    assert.ok(!code.includes("OpenTicketReads"))
+    assert.ok(!code.includes("decideOpenTicketPartial"))
+  })
+})
+
+it.effect("puts every partial decider on the action's closing line, beside the full one", effect () => {
+  const lines = (try lower(SOURCE)).code.split("\n")
+  try Effect.try(() => {
+    for (const name of ["ArchiveTicket", "AssignTicket"]) {
+      const at = lines.findIndex((line) => line.includes(`export function decide${name}Partial(`))
+      assert.ok(at > 0)
+      assert.ok(lines[at]?.includes(`export function decide${name}(`))
+      assert.strictEqual(SOURCE.split("\n")[at], "}")
+    }
+  })
+})
