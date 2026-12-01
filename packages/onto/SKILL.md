@@ -37,7 +37,7 @@ shape InThread {
 }
 
 object Run backed by OrchestrationV2Run is InThread {
-  key id: RunId                      // exactly one key
+  key id: RunId                      // a key, several (composite) or `singleton`
   threadId: ThreadId                 // name: Type, checked against the backing type
   status: "queued" | "running" | "completed"
   note?: string | undefined          // optional property

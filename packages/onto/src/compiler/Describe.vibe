@@ -23,7 +23,7 @@ function describeObject(object: ObjectType, ontology: Ontology): ObjectDescripti
   const lifecycle = ontology.lifecycles.find((candidate) => candidate.object === object.name)
   return {
     name: object.name,
-    key: object.properties.find((property) => property.key)?.name ?? "",
+    key: object.properties.filter((property) => property.key).map((property) => property.name).join(", "),
     ...(object.singleton === true ? { singleton: true } : {}),
     backing: object.backing ?? null,
     shapes: object.shapes,

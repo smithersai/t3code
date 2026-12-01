@@ -63,7 +63,7 @@ All examples are from `apps/server/src/ontology/t3code.onto` and its lowered `t3
 
 ### object
 
-An object type: a thing with identity. Exactly one property is the `key`.
+An object type: a thing with identity. At least one property is a `key`; two or more make a composite key, which the description lists as `"userId, scope"` and which no link may end at, since `via` holds a single key. An object with no key is refused ("needs a key, and has none; or write `singleton`").
 
 ```onto
 object RuntimeRequest backed by OrchestrationV2RuntimeRequest {
@@ -705,7 +705,7 @@ Every error is `file:line: message`, and the message names the valid choices. Al
 | An event a projection handles twice | ``projection P already handles "a" on line 2. An event updates a read model one way.`` |
 | Two claims on one transition with nothing to tell them apart | ``lifecycle S: Close (line 8) and Resolve both claim `open -> closed` with nothing to tell them apart. Give each a different `when "condition"`.``                     |
 
-Also refused: two actions on one object that run the same `command` (the command decider would pick only the first); an object without exactly one key (or a singleton with one); a link that ends at a singleton; a variant with no `case`, a duplicate case, a key inside a case, or a field named like its discriminant; a lifecycle of the discriminant of a variant whose states are not exactly its cases; a duplicate name; a link whose `via` property the `from` object lacks; a link that ends at `many`; a lifecycle of an undeclared object or property; a move out of a terminal state; an action on an undeclared object; an action with no `by`; an action used by two lifecycles; an action that both creates and changes; a `derive` on an undeclared object; an object that `is` a shape without having its properties; an unknown statement in any form (the message lists the valid ones).
+Also refused: two actions on one object that run the same `command` (the command decider would pick only the first); an object without a key that is not a `singleton` (or a singleton with one); a link that ends at an object with a composite key; a link that ends at a singleton; a variant with no `case`, a duplicate case, a key inside a case, or a field named like its discriminant; a lifecycle of the discriminant of a variant whose states are not exactly its cases; a duplicate name; a link whose `via` property the `from` object lacks; a link that ends at `many`; a lifecycle of an undeclared object or property; a move out of a terminal state; an action on an undeclared object; an action with no `by`; an action used by two lifecycles; an action that both creates and changes; a `derive` on an undeclared object; an object that `is` a shape without having its properties; an unknown statement in any form (the message lists the valid ones).
 
 Type errors inside `Type` and `Expression` text come from `vibe`, with the `.onto` line number, because lowered code keeps its line.
 
