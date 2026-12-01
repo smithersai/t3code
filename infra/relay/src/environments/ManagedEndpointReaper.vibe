@@ -6,6 +6,7 @@ import * as RelayConfiguration from "../Config.vibe"
 import { MANAGED_ENDPOINT_ZONE_OWNER_STAGE, managedEndpointTunnelNamePrefix } from "../deploymentConfig.vibe"
 import * as ManagedEndpointAllocations from "./ManagedEndpointAllocations.vibe"
 import * as ManagedEndpointProvider from "./ManagedEndpointProvider.vibe"
+import * as Relay from "./relay.onto.vibe"
 
 export const MANAGED_ENDPOINT_GRACE_PERIOD_MINUTES = 5
 // Never-connected tunnels may still be pairing; allow an hour.
@@ -63,21 +64,8 @@ function isExpiredManagedTunnel(input: {
   }
 } {
   const { tunnel, status, prefix, cutoff } = input
-  if (
-    typeof tunnel.id !== "string"
-    || typeof tunnel.name !== "string"
-    || tunnel.status !== status
-    || !tunnel.name.startsWith(prefix)
-    || !/^[a-f0-9]{16}$/u.test(tunnel.name.slice(prefix.length))
-  ) {
-    return false
-  }
-  const inactiveAt = status === "down" ? tunnel.connsInactiveAt : tunnel.createdAt
-  if (typeof inactiveAt !== "string") {
-    return false
-  }
-  const timestamp = DateTime.make(inactiveAt)
-  return Option.isSome(timestamp) && timestamp.value.epochMilliseconds <= cutoff.epochMilliseconds
+  return Relay.decideReapManagedTunnel(tunnel, { status, prefix, cutoffMillis: cutoff.epochMilliseconds })._tag
+    === "Allowed"
 }
 
 function inactiveDaysAt(
@@ -85,11 +73,9 @@ function inactiveDaysAt(
   status: "down" | "inactive",
   now: DateTime.Utc,
 ): number | null {
-  const since = status === "down" ? tunnel.connsInactiveAt : tunnel.createdAt
-  if (typeof since !== "string") return null
-  const timestamp = DateTime.make(since)
-  if (Option.isNone(timestamp)) return null
-  return (now.epochMilliseconds - timestamp.value.epochMilliseconds) / 86_400_000
+  // The tunnel was listed by this status, so its own status is the same one.
+  const since = Relay.epochMillisOf(Relay.idleSince({ ...tunnel, status }))
+  return since === null ? null : (now.epochMilliseconds - since) / 86_400_000
 }
 
 function rotatedPages(input: {

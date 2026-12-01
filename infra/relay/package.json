@@ -8,8 +8,8 @@
     "push:android:watch": "node --import vibelang/register scripts/android-push-watch.ts",
     "tunnels:census": "node --import vibelang/register scripts/tunnel-census.vibe",
     "destroy": "alchemy destroy",
-    "test": "vp test run --config ../../vite.config.ts --dir .",
-    "typecheck": "vibelang --noEmit"
+    "test": "node ../../packages/onto/bin/onto.mjs run -- vp test run --config ../../vite.config.ts --dir .",
+    "typecheck": "node ../../packages/onto/bin/onto.mjs run -- vibelang --noEmit"
   },
   "dependencies": {
     "@alchemy.run/axiom": "catalog:",
@@ -24,6 +24,7 @@
     "@noble/hashes": "catalog:",
     "@t3tools/client-runtime": "workspace:*",
     "@t3tools/contracts": "workspace:*",
+    "@t3tools/onto": "workspace:*",
     "@t3tools/shared": "workspace:*",
     "alchemy": "catalog:",
     "drizzle-orm": "1.0.0-rc.5-ab785fc",
