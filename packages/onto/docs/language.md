@@ -300,6 +300,57 @@ export function RunStatusStep(it: Run | undefined, to: RunStatus): Onto.Step<Run
 
 It answers "which action moves this object to that state". The result is `Declared` with the action, or `Undeclared` with a message that names the declared moves: `Run has no declared move from completed to running. From completed: rolled_back by RollBackRun.`
 
+### screen
+
+One screen of an app: which objects it shows and which actions it offers. The form lives in `src/forms/web/` and is how an interface is tied to the ontology. A screen is usually written in its own file and compiled against the ontology it refers to: `onto compile web.onto --with t3code.onto`.
+
+```
+screen      := "screen" Name "{" screen-line* "}"
+screen-line := "route" string
+             | "shows" Name ("," Name)*
+             | "offers" Name ("," Name)*
+             | "omits" Name string
+```
+
+```onto
+screen QueuedRuns {
+  shows Run
+  offers StartQueuedRun, EditQueuedRun, CancelQueuedRun
+}
+```
+
+lowers, on the lines it occupied, to
+
+```vibe
+export type QueuedRunsObject = "Run"; export type QueuedRunsAction = "StartQueuedRun" | "EditQueuedRun" | "CancelQueuedRun"
+type QueuedRuns_shows_Run = Base.Run
+type QueuedRuns_offers_StartQueuedRun = typeof Base.decideStartQueuedRun; type QueuedRuns_offers_EditQueuedRun = typeof Base.decideEditQueuedRun; type QueuedRuns_offers_CancelQueuedRun = typeof Base.decideCancelQueuedRun
+export const QueuedRuns = { name: "QueuedRuns", route: null, shows: ["Run"], offers: ["StartQueuedRun", "EditQueuedRun", "CancelQueuedRun"], decide: { StartQueuedRun: Base.decideStartQueuedRun, EditQueuedRun: Base.decideEditQueuedRun, CancelQueuedRun: Base.decideCancelQueuedRun } } as const
+```
+
+`Base` is the lowered module of the `--with` ontology, imported after the last line (`--with-module` names it; the default is `./<base.onto>.vibe`). An object or action declared in the same file is referred to directly. After the description the module also exports `screens`, the same facts as plain JSON.
+
+A component asks its screen, never the object's state:
+
+```ts
+import { offer } from "@t3tools/onto/web"
+const cancel = offer(Web.QueuedRuns.decide.CancelQueuedRun(run, { runId: run.id }))
+<Button disabled={!cancel.enabled} title={cancel.reason ?? "Remove from queue"} />
+```
+
+`offer` turns a decision into `{ enabled, reason, cause }`: `reason` is the ontology's refusal message.
+
+The compiler refuses, with the line and the valid choices:
+
+| Rule | Example message |
+| --- | --- |
+| A screen that offers an undeclared action | ``screen Board offers `ClosTicket`, which is not a declared action. Actions a user may run: OpenTicket, CloseTicket.`` |
+| A user action that no screen offers | ``action RenameTicket may be run by a user, and no screen offers it. Add `offers RenameTicket` to a screen that shows Ticket, or `omits RenameTicket "why"`.`` |
+| An offer of an action only the provider or system may run | ``screen Board offers `AuditTicket`, which only system may run. A screen offers what a user may do.`` |
+| An offer on an object the screen does not show | ``screen Board offers CloseTicket, which acts on Ticket, and does not show Ticket. Add `shows Ticket`.`` |
+
+Also refused: a screen that shows nothing or shows an undeclared object; a name listed twice in one screen; a screen named like another declaration; an action both offered and omitted; `omits` without a reason or of something a user may not run. `omits Action "why"` is the one way to leave a user action out of an app, and it puts the reason in the source.
+
 ### role
 
 A kind of actor beyond the built-in `user`, `provider` and `system`: a guest a thread's owner invited, a linked peer environment. One line, a lowercase name and one sentence that says who it is. An action names the roles that may run it with `by`, beside the built-in actors.
@@ -633,7 +684,7 @@ which is one declaration instead of two, and the brand's name comes from the dec
 
 - A declaration body is line-based: one statement per line, and the body ends at the first line that is only `}`.
 - A link holds one key. Model many-to-many as an object with two links.
-- One ontology per file. A file links to another file's objects with `use`, and `translate` reads the ontology it names with `in`; lifecycles and actions stay with the file that declares the object.
+- One ontology per file. Three forms refer across files: `use` links to another file's objects, `translate` reads the ontology it names with `in`, and `screen` reads the one given by `--with`. Lifecycles and actions stay with the file that declares the object.
 - `api` records the surface and its typed method names. It does not lower to an RPC group, and its `takes` and `returns` types are recorded, not checked.
 - A wire field is one line, so a struct too long for one line belongs in its own `wire`.
 - Vibe has no loader hook for project file types, so the lowered `.onto.vibe` file is written next to the source. It is generated on demand and never committed; other modules import `./x.onto.vibe`. VIP-83 (`docs/design/vips/0083-project-file-types.md` on vibelang `alpha/t3-ontology`) proposes the hook.
