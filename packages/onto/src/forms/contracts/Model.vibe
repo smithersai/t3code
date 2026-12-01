@@ -1,0 +1,84 @@
+// What the contract forms declare: wire types with schema detail (`wire`),
+// the tagged members of a wire union such as an event or a command
+// (`message`), and the surface clients may call (`api`).
+
+export interface WireField {
+  readonly name: string
+  readonly type: string
+  readonly optional: boolean
+  readonly line: number
+}
+
+/** A struct that crosses the wire. Each field lowers to the schema its type and detail name. */
+export interface WireType {
+  readonly name: string
+  readonly line: number
+  readonly endLine: number
+  readonly fields: ReadonlyArray<WireField>
+}
+
+/** One member of a tagged wire union: the `type` values it covers, and its payload or its own fields. */
+export interface MessageType {
+  readonly name: string
+  readonly line: number
+  readonly endLine: number
+  readonly union: string
+  readonly base?: string
+  readonly types: ReadonlyArray<string>
+  readonly carries?: string
+  readonly fields: ReadonlyArray<WireField>
+  readonly about?: string
+}
+
+export const CHANNELS = ["websocket", "http", "ipc"] as const
+export type Channel = (typeof CHANNELS)[number]
+
+export const EXPOSURES = ["call", "read", "stream"] as const
+export type Exposure = (typeof EXPOSURES)[number]
+
+/** One thing an api exposes: a call that runs actions, a read of an object, or a stream of a message union. */
+export interface ApiEntry {
+  readonly kind: Exposure
+  readonly method: string
+  readonly line: number
+  readonly runs: ReadonlyArray<string>
+  readonly of?: string
+  readonly takes?: string
+  readonly returns?: string
+}
+
+export interface ApiType {
+  readonly name: string
+  readonly line: number
+  readonly endLine: number
+  readonly channel: string
+  readonly audience: ReadonlyArray<string>
+  readonly entries: ReadonlyArray<ApiEntry>
+}
+
+export interface ContractForms {
+  readonly wires: ReadonlyArray<WireType>
+  readonly messages: ReadonlyArray<MessageType>
+  readonly apis: ReadonlyArray<ApiType>
+}
+
+export interface ApiDescription {
+  readonly name: string
+  readonly channel: string
+  readonly audience: ReadonlyArray<string>
+  readonly entries: ReadonlyArray<{
+    readonly kind: Exposure
+    readonly method: string
+    readonly runs: ReadonlyArray<string>
+    readonly of: string | null
+    readonly takes: string | null
+    readonly returns: string | null
+  }>
+}
+
+/** What the contract forms add to an ontology's description. Each list is absent when the file declares none. */
+export interface ContractDescription {
+  readonly wires?: ReadonlyArray<{ readonly name: string; readonly fields: ReadonlyArray<{ readonly name: string; readonly type: string; readonly optional: boolean }> }>
+  readonly messages?: ReadonlyArray<{ readonly name: string; readonly union: string; readonly types: ReadonlyArray<string>; readonly carries: string | null; readonly fields: ReadonlyArray<string>; readonly about: string | null }>
+  readonly apis?: ReadonlyArray<ApiDescription>
+}

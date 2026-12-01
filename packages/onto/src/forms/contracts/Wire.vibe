@@ -1,0 +1,103 @@
+// The wire-type grammar of the contract forms: a property's type, plus its
+// schema detail after `::`, lowered to the Effect Schema expression that
+// encodes and decodes it. Anything the grammar does not know is taken as the
+// name (or expression) of an existing schema and passed through.
+
+import type { Diagnostic } from "../../compiler/Model.vibe"
+import { quote } from "../../compiler/Text.vibe"
+
+const PRIMITIVES: { readonly [name: string]: string } = {
+  string: "Schema.String",
+  number: "Schema.Number",
+  boolean: "Schema.Boolean",
+  unknown: "Schema.Unknown",
+  "DateTime.Utc": "Schema.DateTimeUtc",
+}
+
+const OPEN = "([{<"
+const CLOSE = ")]}>"
+
+/** Splits `text` at every `separator` that is outside brackets and strings. */
+export function splitTop(text: string, separator: string): ReadonlyArray<string> {
+  const parts: Array<string> = []
+  let depth = 0
+  let quoted = ""
+  let start = 0
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index] ?? ""
+    if (quoted !== "") {
+      if (character === "\\") index += 1
+      else if (character === quoted) quoted = ""
+    } else if (character === "\"" || character === "'" || character === "`") quoted = character
+    else if (OPEN.includes(character)) depth += 1
+    else if (CLOSE.includes(character)) depth = Math.max(0, depth - 1)
+    else if (depth === 0 && text.startsWith(separator, index)) {
+      parts.push(text.slice(start, index))
+      start = index + separator.length
+      index = start - 1
+    }
+  }
+  parts.push(text.slice(start))
+  return parts.map((part) => part.trim())
+}
+
+function isLiteral(text: string): boolean {
+  return /^"(?:[^"\\]|\\.)*"$/.test(text) || /^-?\d+(?:\.\d+)?$/.test(text) || text === "true" || text === "false"
+}
+
+function structSchema(body: string): string {
+  const fields = splitTop(body, ",").filter((part) => part !== "").map((part) => {
+    const found = part.match(/^([A-Za-z_$][\w$]*)(\?)?[ \t]*:[ \t]*(.+)$/)
+    if (found === null) return part
+    const schema = typeSchema(found[3] ?? "")
+    return `${found[1]}: ${found[2] === undefined ? schema : `Schema.optional(${schema})`}`
+  })
+  return `Schema.Struct({ ${fields.join(", ")} })`
+}
+
+/** The schema expression for one wire type. */
+export function typeSchema(type: string): string {
+  const text = type.trim()
+  const members = splitTop(text, "|").filter((part) => part !== "")
+  if (members.length > 1) {
+    const rest = members.filter((member) => member !== "null" && member !== "undefined")
+    const literals = rest.filter(isLiteral)
+    const others = rest.filter((member) => !isLiteral(member)).map(typeSchema)
+    const literal = literals.length === 0 ? [] : [literals.length === 1 ? `Schema.Literal(${literals[0]})` : `Schema.Literals([${literals.join(", ")}])`]
+    const parts = [...others, ...literal]
+    let schema = parts.length === 1 ? parts[0] ?? "Schema.Never" : `Schema.Union([${parts.join(", ")}])`
+    if (members.includes("null")) schema = `Schema.NullOr(${schema})`
+    if (members.includes("undefined")) schema = `Schema.UndefinedOr(${schema})`
+    return schema
+  }
+  if (text.endsWith("[]")) return `Schema.Array(${typeSchema(text.slice(0, -2))})`
+  if (text.startsWith("{") && text.endsWith("}")) return structSchema(text.slice(1, -1))
+  if (text === "null") return "Schema.Null"
+  if (isLiteral(text)) return `Schema.Literal(${text})`
+  return PRIMITIVES[text] ?? text
+}
+
+export const DETAILS = ["int", "min <n>", "max <n>", "nonEmpty", "minLength <n>", "maxLength <n>", "pattern /<regex>/", "brand \"<Name>\""] as const
+
+function detailSchema(detail: string, line: number, diagnostics: Array<Diagnostic>): string {
+  const [word = "", ...rest] = detail.split(/[ \t]+/)
+  const argument = rest.join(" ").trim()
+  const number = /^-?\d+(?:\.\d+)?$/.test(argument)
+  if (word === "int" && argument === "") return ".check(Schema.isInt())"
+  if (word === "nonEmpty" && argument === "") return ".check(Schema.isMinLength(1))"
+  if (word === "min" && number) return `.check(Schema.isGreaterThanOrEqualTo(${argument}))`
+  if (word === "max" && number) return `.check(Schema.isLessThanOrEqualTo(${argument}))`
+  if (word === "minLength" && number) return `.check(Schema.isMinLength(${argument}))`
+  if (word === "maxLength" && number) return `.check(Schema.isMaxLength(${argument}))`
+  if (word === "pattern" && /^\/.+\/[a-z]*$/.test(argument)) return `.check(Schema.isPattern(${argument}))`
+  if (word === "brand" && /^"[^"]+"$/.test(argument)) return `.pipe(Schema.brand(${quote(argument.slice(1, -1))}))`
+  diagnostics.push({ line, message: `\`${detail}\` is not a schema detail. Use ${DETAILS.join(", ")}, separated by commas.` })
+  return ""
+}
+
+/** The schema expression for `Type :: detail, detail`. Details apply in the order written. */
+export function wireSchema(text: string, line: number, diagnostics: Array<Diagnostic>): string {
+  const [type = "", ...details] = splitTop(text, "::")
+  const all = details.flatMap((detail) => splitTop(detail, ",")).filter((detail) => detail !== "")
+  return typeSchema(type) + all.map((detail) => detailSchema(detail, line, diagnostics)).join("")
+}

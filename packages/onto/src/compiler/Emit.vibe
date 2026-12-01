@@ -3,6 +3,7 @@
 // N of the `.onto` file: a wrong property type, a condition that does not
 // type-check, a state the contract does not have.
 
+import { emitContracts } from "../forms/contracts/Contracts.vibe"
 import type {
   ActionType,
   Derived,
@@ -351,5 +352,6 @@ export function emit(ontology: Ontology): Lines {
   for (const action of ontology.actions) emitAction(action, ontology, lines)
   for (const derived of ontology.derived) emitDerived(derived, lines)
   for (const event of ontology.events) emitEvent(event, lines)
+  emitContracts(ontology, lines)
   return lines
 }

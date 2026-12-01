@@ -2,6 +2,8 @@
 // (parsed forms), what went wrong (diagnostics), and the machine-readable
 // description of the whole ontology that people, agents and UIs read.
 
+import type { ContractDescription, ContractForms } from "../forms/contracts/Model.vibe"
+
 /** One problem in a `.onto` file. `line` is the 1-based line of the `.onto` source. */
 export interface Diagnostic {
   readonly line: number
@@ -12,7 +14,7 @@ export error OntoErrors {
   diagnostics: ReadonlyArray<Diagnostic>
 }
 
-export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event"] as const
+export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event", "wire", "message", "api"] as const
 export type Kind = (typeof KINDS)[number]
 
 export const ACTORS = ["user", "provider", "system"] as const
@@ -140,6 +142,7 @@ export interface Ontology {
   readonly actions: ReadonlyArray<ActionType>
   readonly derived: ReadonlyArray<Derived>
   readonly events: ReadonlyArray<EventType>
+  readonly contracts?: ContractForms
 }
 
 /** The event an action's `emit<Action>` builds: the first one it emits that carries the action's own object. */
@@ -226,7 +229,7 @@ export interface DerivedDescription {
   readonly expression: string
 }
 
-export interface Description {
+export interface Description extends ContractDescription {
   readonly objects: ReadonlyArray<ObjectDescription>
   readonly shapes: ReadonlyArray<{ readonly name: string; readonly properties: ReadonlyArray<PropertyDescription> }>
   readonly links: ReadonlyArray<LinkDescription>

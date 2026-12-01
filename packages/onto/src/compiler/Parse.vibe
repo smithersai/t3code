@@ -22,6 +22,7 @@ import type {
 } from "./Model.vibe"
 import { ACTORS, CARDINALITIES } from "./Model.vibe"
 import type { Block, Statement } from "./Scan.vibe"
+import { parseContracts } from "../forms/contracts/Contracts.vibe"
 
 const NAME = "[A-Za-z_$][\\w$]*"
 const PROPERTY = new RegExp(`^(key[ \\t]+)?(${NAME})(\\?)?[ \\t]*:[ \\t]*(.+)$`)
@@ -360,5 +361,6 @@ export function parse(blocks: ReadonlyArray<Block>, diagnostics: Array<Diagnosti
     actions: pick("action").map((block) => parseAction(block, diagnostics)),
     derived: pick("derive").map((block) => parseDerived(block, diagnostics)),
     events: pick("event").map((block) => parseEvent(block, diagnostics)),
+    contracts: parseContracts(blocks, diagnostics),
   }
 }
