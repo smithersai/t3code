@@ -326,6 +326,22 @@ it.effect("answers a runtime request once and rejects every other response with 
         decision: "accept",
         cause: "The question for this request was not found.",
       },
+      // An approval the provider no longer holds live (only a question is ever kept as a message).
+      // The ontology does not refuse it: accepting fails later for want of a question, declining closes it.
+      {
+        id: "approval-message-accept",
+        request: { responseCapability: message },
+        command: "respond",
+        decision: "accept",
+        cause: "The question for this request was not found.",
+      },
+      {
+        id: "approval-message-decline",
+        request: { responseCapability: message },
+        command: "respond",
+        decision: "decline",
+        resolved: { decision: "decline", delivered: false },
+      },
       { id: "dismiss-missing", command: "dismiss", cause: answered },
       {
         id: "dismiss-resolved",
