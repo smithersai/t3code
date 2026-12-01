@@ -19,6 +19,20 @@ import { FetchHttpClient, HttpClient, HttpClientRequest, HttpClientResponse } fr
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import * as Layer from "effect/Layer"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const dateTimeMakeUnsafe = <A extends DateTime.DateTime.Input>(
+    input: A,
+  ): DateTime.DateTime.PreserveZone<A> => DateTime.makeUnsafe(input)
+  export const encodeUriComponent = (value: string | number | boolean): string =>
+    encodeURIComponent(value)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { dateTimeMakeUnsafe, encodeUriComponent, jsonStringify } from throwing
+
 module host {
   import * as Effect from "effect/Effect"
 
@@ -521,7 +535,11 @@ const readBuildMs = (directory: string) =>
   )
 const writeBuildMs = (directory: string, buildMs: number) =>
   FileSystem.FileSystem.pipe(
-    Effect.flatMap((fs) => fs.writeFileString(sidecar(directory), JSON.stringify({ buildMs }))),
+    Effect.flatMap((fs) =>
+      Effect.try(() => jsonStringify({ buildMs })).pipe(
+        Effect.flatMap((text) => fs.writeFileString(sidecar(directory), text)),
+      )
+    ),
     Effect.ignore,
   )
 
@@ -594,7 +612,7 @@ const upload = Effect.fn("nativeClient.upload")(function*(
       Effect.flatMap(decodeUpload),
     )
   if ("exists" in created) return
-  const uploadUrl = `${remote.url}/${key}/uploads/${encodeURIComponent(created.uploadId)}`
+  const uploadUrl = `${remote.url}/${key}/uploads/${encodeUriComponent(created.uploadId)}`
   yield* Console.error(`Uploading native client ${key} to the shared cache...`)
   yield* Effect.gen(function*() {
     const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-native-upload-" })
@@ -1012,7 +1030,7 @@ const installIntoSession = Effect.fn("nativeClient.installIntoSession")(function
       return local
     })
   if (metro) {
-    const url = encodeURIComponent(metro)
+    const url = encodeUriComponent(metro)
     yield* command(
       node,
       [
@@ -1204,7 +1222,7 @@ const main = Command.make(
     const logs = path.join(cache, "logs")
     yield* fs.makeDirectory(logs, { recursive: true })
     yield* prune(logs, "")
-    const stamp = DateTime.formatIso(DateTime.makeUnsafe(started)).replaceAll(":", "-")
+    const stamp = DateTime.formatIso(dateTimeMakeUnsafe(started)).replaceAll(":", "-")
     const log = path.join(logs, `${stamp}-${platform}.log`)
     const result = yield* ensureClient(operations).pipe(
       Effect.provideService(BuildLog, environment.T3_NATIVE_CLIENT_VERBOSE === "1" ? null : log),

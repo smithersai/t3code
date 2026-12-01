@@ -46,7 +46,7 @@ import { explicitBareRepositoryEnv, gitConfigEnv } from "./VcsProcess.vibe"
 import { readProcessEnv, readProcessId } from platform
 import { removeLinkedWorktree } from "./worktreeRemoval.vibe"
 import { resolveWorktreesDirectory } from "../worktreesDirectory.vibe"
-import { parseRemoteNames, parseRemoteNamesInGitOrder, parseRemoteRefWithRemoteNames } from "../git/remoteRefs.ts"
+import { parseRemoteNames, parseRemoteNamesInGitOrder, parseRemoteRefWithRemoteNames } from "../git/remoteRefs.vibe"
 import * as ServerConfig from "../config.vibe"
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts"
 

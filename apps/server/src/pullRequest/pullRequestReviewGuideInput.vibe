@@ -1,30 +1,29 @@
-import type { PullRequestActivity, PullRequestDetail } from "@t3tools/contracts";
-import type { ReviewGuideGenerationInput } from "@t3tools/provider-core/server/textGeneration";
+import type { PullRequestActivity, PullRequestDetail } from "@t3tools/contracts"
+import type { ReviewGuideGenerationInput } from "@t3tools/provider-core/server/textGeneration"
 
-const SETTLED_REMARK_CHARS = 200;
+const SETTLED_REMARK_CHARS = 200
 
 function oneLine(text: string): string {
   const flat = text
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/\s+/g, " ")
-    .trim();
-  return flat.length > SETTLED_REMARK_CHARS ? `${flat.slice(0, SETTLED_REMARK_CHARS)}…` : flat;
+    .trim()
+  return flat.length > SETTLED_REMARK_CHARS ? `${flat.slice(0, SETTLED_REMARK_CHARS)}…` : flat
 }
 
 function settledReviewSummary(activity: PullRequestActivity): string {
   return activity.reviewThreads
     .filter((thread) => thread.isResolved || thread.isOutdated)
     .flatMap((thread) => {
-      const opener = thread.comments[0];
-      if (opener === undefined) return [];
-      const who = opener.author?.login ?? "ghost";
-      const state = thread.isResolved ? "resolved" : "outdated";
-      return [`- ${thread.path} (${state}, ${who}): ${oneLine(opener.body)}`];
+      const opener = thread.comments[0]
+      if (opener === undefined) return []
+      const who = opener.author?.login ?? "ghost"
+      const state = thread.isResolved ? "resolved" : "outdated"
+      return [`- ${thread.path} (${state}, ${who}): ${oneLine(opener.body)}`]
     })
-    .join("\n");
+    .join("\n")
 }
 
-/** @throws {never} */
 export function reviewGuideInputFromPullRequest(
   detail: PullRequestDetail,
   activity: PullRequestActivity,
@@ -37,5 +36,5 @@ export function reviewGuideInputFromPullRequest(
     baseBranch: detail.baseBranch,
     baseCommit,
     settledReview: settledReviewSummary(activity),
-  };
+  }
 }

@@ -2,26 +2,40 @@
 
 `onto/train` is the trunk (`vibe-ontology`) plus every area branch, in one linear history, conflicts resolved and checks run. Area lanes rebase onto it. This file is its state: what was copied, what every lane must adopt, what was checked, and what is red.
 
-Last pass: 2, 2026-12-01. Toolchain: npm `vibelang*@0.0.15` tarballs in `.vibelang-toolchain/0.0.15-21ea99419129/tarballs/`, Node 24.22.2, pnpm 12.14.0, 4 vCPU Linux x64.
+Last pass: 3, 2026-12-01. Toolchain: npm `vibelang*@0.0.15` tarballs in `.vibelang-toolchain/0.0.15-21ea99419129/tarballs/`, Node 24.22.2, pnpm 12.14.0, 4 vCPU Linux x64.
 
 **Pass 2 rebuilt the train.** The trunk moved from `66575e8dd800` to `1c7a1366c0a0` and six lanes rewrote their history onto it, so every earlier copy was dropped and copied afresh. Commit ids of pass 1 (`…7086b993a4bf`) are gone from the branch: rebase onto the new head, not onto an old id.
+
+**Pass 3 appended, and left four lanes behind.** It copied what applied to the pass-2 train: the clients lane's 7 new commits and the server lane's 4. It rebased the train onto the trunk's newest commit (`2aeb8e09e3db`), so every train commit id changed again. It did not copy the new work of tooling, contracts, providers or persistence, which rebased onto the pass-1 train (`7086b993a4bf`) after pass 2 had replaced it. See "Not on the train" below; those lanes must rebase onto the current head.
 
 ## Copied up to
 
 In this order. A lane's commits are those after its fork point from the trunk.
 
-| Order | Branch                      | Copied up to   | Commits | Notes                                                       |
-| ----- | --------------------------- | -------------- | ------- | ----------------------------------------------------------- |
-| 0     | `vibe-ontology`             | `1c7a1366c0a0` | trunk   |                                                             |
-| 1     | `onto/tooling`              | `ef66a123f40d` | 12      | forked at `f967f39346`, three commits behind the trunk      |
-| 2     | `onto/contracts`            | `bb9e634a6b1a` | 8       |                                                             |
-| 3     | `onto/providers`            | `ff69160cf900` | 6       |                                                             |
-| 4     | `onto/persistence`          | `2a954c7c997d` | 13      |                                                             |
-| 5     | `onto/server`               | `6f7288acd8fe` | 14      |                                                             |
-| 6     | `onto/web`                  | `5bb3b19d5d67` | 9       |                                                             |
-| 7     | `onto/clients`, first part  | `793322f21645` | 7       | the commits it had before it rebased onto the train         |
-| 8     | the train's own two commits |                | 2       | the trunk and providers fix, then the ontology move (below) |
-| 9     | `onto/clients`, second part | `7023f6e21925` | 11      | written on the train, so they come after the move           |
+| Order | Branch                      | Copied up to   | Commits | Notes                                                                                                                           |
+| ----- | --------------------------- | -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| 0     | `vibe-ontology`             | `2aeb8e09e3db` | trunk   | pass 3 rebased the train onto it; only `docs/t3code-ontology.json` conflicted and was regenerated                               |
+| 1     | `onto/tooling`              | `ef66a123f40d` | 12      | forked at `f967f39346`, three commits behind the trunk                                                                          |
+| 2     | `onto/contracts`            | `bb9e634a6b1a` | 8       |                                                                                                                                 |
+| 3     | `onto/providers`            | `ff69160cf900` | 6       |                                                                                                                                 |
+| 4     | `onto/persistence`          | `2a954c7c997d` | 13      |                                                                                                                                 |
+| 5     | `onto/server`               | `6f7288acd8fe` | 14      |                                                                                                                                 |
+| 10    | `onto/clients`, third part  | `8eb25ed98b7b` | 7       | pass 3                                                                                                                          |
+| 11    | the train's alias fix       |                | 1       | pass 3                                                                                                                          |
+| 12    | `onto/server`, new commits  | `fa53f8cd756a` | 4       | pass 3: the four after `ef979c3784`; its first 14 were rewritten on the newest trunk and are on the train in their earlier form |
+| 6     | `onto/web`                  | `5bb3b19d5d67` | 9       |                                                                                                                                 |
+| 7     | `onto/clients`, first part  | `793322f21645` | 7       | the commits it had before it rebased onto the train                                                                             |
+| 8     | the train's own two commits |                | 2       | the trunk and providers fix, then the ontology move (below)                                                                     |
+| 9     | `onto/clients`, second part | `7023f6e21925` | 11      | written on the train, so they come after the move                                                                               |
+
+### Not on the train
+
+| Branch             | Tip            | What is missing                                                                                                                     | Why                                                                                                                                                                                                                                                     |
+| ------------------ | -------------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onto/providers`   | `37992dbdd277` | 4 new commits after `d186bc77e4`                                                                                                    | tried and dropped: red below. They also carry 1,115 generated `.d.ts` files (`9f46c2661b`), which must not be committed                                                                                                                                 |
+| `onto/persistence` | `1321df32a4e2` | 3 new commits after `74bf343e41`                                                                                                    | tried and dropped: composite keys against the clients lane's `singleton`, red below                                                                                                                                                                     |
+| `onto/tooling`     | `84086b40a6e3` | the web and mobile parts of `8165f74a57` (no-throw repairs) and `84086b40a6` (style); the other three are its earlier commits again | the evals and scripts parts of `8165f74a57` are on the train. Its web and mobile parts conflict in 19 files with the repairs the web lane (`e628083b87`) and the clients lane (`be4e1bfd41`) made to the same lines, which are on the train and compile |
+| `onto/contracts`   | `b0e40daad684` | nothing new: its two commits after the pass-1 train are the two already here                                                        |                                                                                                                                                                                                                                                         |
 
 ## Decisions every lane adopts
 
@@ -60,6 +74,8 @@ Run one at a time on `00e7934282b2` (the head before this file), after `onto com
 | Declarations                         | the command above                                                                                                                                                                                                                                                                                                     | 32 packages build. Errors only in `apps/mobile` (90), `evals` (17), `scripts` (7): trunk. `apps/web` and `apps/desktop` are at 0 |
 | Shared ontology at run time (pass 1) | `node --import vibelang/register` importing `@t3tools/contracts/ontology` and the old server path from `apps/server`                                                                                                                                                                                                  | green: the same module through both                                                                                              |
 
+After pass 3, on the newest trunk: `apps/mobile`, `scripts` and `evals` type-check exit 0 (each was exit 2), and the declarations build has no error line in any package. Also: `onto check --all` green, 21 sources; onto tests green, 17 files, 104 tests; `apps/server` type-check exit 0. The other rows were not re-run after pass 3.
+
 Pass 1 results that pass 2 did not repeat (same trunk reds expected): every other package's type-check exited 0; the root `vp run -r typecheck` and `pnpm install`'s `prepare` stop at `scripts` and `evals`; `vp fmt --check`, `vibelang-format --check`, oxlint, ESLint and `vp run knip:check` were red, mostly on the trunk's files. The tooling, contracts, persistence, server and web lanes have each pushed style and lint commits since: not re-measured.
 
 Not run in this container: `vp run build:desktop`, the Electron, Playwright, mobile and release jobs of `.github/workflows/ci.yml`, the whole server suite, the web app's whole unit project (it stalled in pass 1 after 59 files; not retried since the web app compiles).
@@ -67,6 +83,9 @@ Not run in this container: `vp run build:desktop`, the Electron, Playwright, mob
 ## Open reds, by owner
 
 ### Cross-lane (the train's)
+
+- **Composite keys against `singleton`** (persistence `05a6beb8e8` against clients `d8345af476`). Both rewrite the key rule in `compiler/Check.vibe`: clients allows no key on a `singleton` and keeps "needs exactly one key … or write `singleton`"; persistence allows two or more and says "needs a key, and has none". The merged rule is clear (a singleton has none, anything else has one or more), but each lane's tests assert its own message and clients' refuse two keys. The two lanes agree the sentence; persistence then rebases onto the train.
+- **The providers lane's new `providers.onto` does not check against the trunk's ontology.** `onto check --all`: `providers.onto:11: translate ProviderEvent: AdoptRun is run by provider, and no provider event causes it` (also `ReopenRun`, `ReportSubagentState`). The lane dropped those causes on the pass-1 train, whose trunk was five commits older (it lacks `09a3e7ca51` to `1c7a1366c0`). Adding them back makes the check pass and fails the lane's own `providers.onto.test.ts > says in one line what Codex sending a turn snapshot does`. Providers lane: rebase onto the train and decide which events cause the three.
 
 - **`--with` beside `uses`** (decision 6): open until the web lane ports `screen`.
 - **Two documents are stale** (decision 10): `docs/t3code-ontology.md` and `explainer.html` describe the trunk's ontology, not the merged one (ProviderTurn's lifecycle is in neither). The trunk lane owns their text.
@@ -88,4 +107,4 @@ Not run in this container: `vp run build:desktop`, the Electron, Playwright, mob
 
 ### trunk (`vibe-ontology`)
 
-- The no-throw repairs are not finished in `apps/mobile` (90), `scripts` (7) and `evals` (17), so `pnpm install`'s `prepare`, the root `typecheck` and the declarations build fail there.
+- None left from the no-throw work: with the web lane's and the clients lane's repairs and the evals and scripts part of tooling's, `apps/mobile`, `apps/web`, `scripts` and `evals` type-check (exit 0) and the declarations build reports no error in any package. The trunk alone still fails there.

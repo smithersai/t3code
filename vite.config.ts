@@ -161,6 +161,8 @@ export default defineConfig({
   fmt: {
     ignorePatterns: [
       "**/.vibelang/**",
+      // Built by packages/onto/docs/build-explainer.py; its code blocks must keep their spacing.
+      "packages/onto/docs/explainer.html",
       "**/*.d.vibe.ts",
       "**/*.d.vibex.ts",
       "**/*.vibe.*.d.ts",
