@@ -35,6 +35,7 @@ import {
   upsertProviderTurn,
   withLocalVisibleTurnItems,
 } from "./ProjectionStore.vibe"
+import type { KeptProjectionWrites } from "./ProjectionStore.vibe"
 
 // One thread's projection. Replay, the live orchestrator and SQL recovery all fold events through it.
 projection ThreadProjection of OrchestrationV2ThreadProjection from OrchestrationV2DomainEvent {
@@ -563,4 +564,34 @@ storage ProviderSessionBinding in orchestration_v2_projection_provider_session_b
   column providerSessionId TEXT
   column threadId TEXT
   index orchestration_v2_projection_provider_session_bindings_thread_idx on threadId
+}
+
+// How each domain event changes the projection tables. A case that only writes
+// a projected object runs the SQL lowered from its storage above; the cases
+// ProjectionStore.vibe keeps (KeptProjectionWrites) merge with what is stored.
+// Every event but a thread's own then moves the thread's updatedAt.
+projection ProjectionRows effect (sql: SqlClient.SqlClient, kept: KeptProjectionWrites) from OrchestrationV2DomainEvent {
+  touch = kept.touchThread(event)
+  untouched "thread.pull-request-link-updated", "thread.created", "thread.archived", "thread.unarchived", "thread.deleted", "thread.settled", "thread.unsettled", "thread.snoozed", "thread.unsnoozed", "thread.auto-settle-set", "thread.pinned", "thread.unpinned", "thread.pin-reordered", "thread.active-reordered", "thread.visited", "thread.marked-unread", "thread.metadata-updated", "thread.pull-request-synced", "thread.runtime-mode-updated", "thread.interaction-mode-updated", "thread.model-selection-updated", "thread.provider-switched", "thread.guest-share-updated"
+  on "thread.pull-request-link-updated" = kept.linkPullRequest(event)
+  on "thread.created", "thread.archived", "thread.unarchived", "thread.deleted", "thread.settled", "thread.unsettled", "thread.snoozed", "thread.unsnoozed", "thread.auto-settle-set", "thread.pinned", "thread.unpinned", "thread.pin-reordered", "thread.active-reordered", "thread.visited", "thread.marked-unread", "thread.metadata-updated", "thread.pull-request-synced", "thread.runtime-mode-updated", "thread.interaction-mode-updated", "thread.model-selection-updated", "thread.provider-switched", "thread.guest-share-updated" = upsertProjectedThread(sql, event.payload)
+  on "run.created", "run.updated" = kept.upsertRun(event)
+  on "run.background-work-cancelled" = kept.cancelBackgroundWork(event)
+  on "run-attempt.created", "run-attempt.updated" = upsertProjectedRunAttempt(sql, event.payload, { threadId: event.threadId })
+  on "node.updated" = upsertProjectedNode(sql, event.payload)
+  on "subagent.updated" = kept.upsertSubagent(event)
+  on "provider-session.attached" = Effect.andThen(upsertProjectedProviderSession(sql, event.payload, { threadId: event.threadId }), insertProviderSessionBindingIfAbsent(sql, { providerSessionId: event.payload.id, threadId: event.threadId }))
+  on "provider-session.updated" = upsertProjectedProviderSession(sql, event.payload, { threadId: event.threadId })
+  on "provider-session.detached" = deleteProviderSessionBinding(sql, { providerSessionId: event.payload.providerSessionId, threadId: event.threadId })
+  on "provider-thread.updated" = kept.upsertProviderThread(event)
+  on "provider-turn.updated" = kept.upsertProviderTurn(event)
+  on "runtime-request.updated" = upsertProjectedRuntimeRequest(sql, event.payload, { threadId: event.threadId })
+  on "message.updated" = upsertProjectedMessage(sql, event.payload)
+  on "turn-item.updated" = upsertProjectedTurnItem(sql, event.payload)
+  on "plan.updated" = upsertProjectedPlan(sql, event.payload)
+  on "checkpoint-scope.created" = upsertProjectedCheckpointScope(sql, event.payload)
+  on "checkpoint.captured" = upsertProjectedCheckpoint(sql, event.payload)
+  on "checkpoint.rollback-requested" = Effect.void
+  on "context-handoff.updated" = upsertProjectedContextHandoff(sql, event.payload)
+  on "context-transfer.created", "context-transfer.updated" = upsertProjectedContextTransfer(sql, event.payload)
 }
