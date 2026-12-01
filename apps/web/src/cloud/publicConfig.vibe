@@ -1,7 +1,27 @@
-import {
-  clerkFrontendApiHostnameFromPublishableKey,
-  relayClerkTokenOptions,
-} from "@t3tools/shared/relayAuth";
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserWindow() {
+    return typeof window === "undefined" ? undefined : window;
+  }
+}
+
+// resolveRelayClerkTokenOptions throws on purpose when the JWT template is missing, and its
+// callers reject with it, so it is a module block (VIP-40).
+module throwing {
+  import { relayClerkTokenOptions } from "@t3tools/shared/relayAuth";
+  import { CloudPublicConfigMissingError, resolveCloudPublicConfig } from "./publicConfig.vibe";
+
+  export function resolveRelayClerkTokenOptions() {
+    const { clerkJwtTemplate } = resolveCloudPublicConfig();
+    if (!clerkJwtTemplate) {
+      throw new CloudPublicConfigMissingError({ key: "T3CODE_CLERK_JWT_TEMPLATE" });
+    }
+    return relayClerkTokenOptions(clerkJwtTemplate);
+  }
+}
+
+import * as Platform from platform;
+import { clerkFrontendApiHostnameFromPublishableKey } from "@t3tools/shared/relayAuth";
 import { normalizeSecureRelayUrl } from "@t3tools/shared/relayUrl";
 import * as Schema from "effect/Schema";
 
@@ -63,10 +83,7 @@ export function resolveCloudPublicConfig(): CloudPublicConfig {
 
 export function resolveRelayTracingConfig() {
   // The relay exporter is created during module initialization, so this must be synchronous.
-  if (
-    typeof window !== "undefined" &&
-    window.desktopBridge?.getRelayTelemetryEnabled?.() === false
-  ) {
+  if (Platform.browserWindow()?.desktopBridge?.getRelayTelemetryEnabled?.() === false) {
     return null;
   }
   const { relayTracing } = resolveCloudPublicConfig();
@@ -86,9 +103,10 @@ export function hasCloudPublicConfig(): boolean {
   }
 
   // Electron has its own auth runtime; development keys also support private browser origins.
+  const browserWindow = Platform.browserWindow();
   if (
-    typeof window === "undefined" ||
-    window.desktopBridge !== undefined ||
+    browserWindow === undefined ||
+    browserWindow.desktopBridge !== undefined ||
     !config.clerkPublishableKey.startsWith("pk_live_")
   ) {
     return true;
@@ -100,7 +118,7 @@ export function hasCloudPublicConfig(): boolean {
       /^clerk\./u,
       "",
     );
-    const { hostname, protocol, port } = window.location;
+    const { hostname, protocol, port } = browserWindow.location;
     return (
       protocol === "https:" &&
       port === "" &&
@@ -111,10 +129,4 @@ export function hasCloudPublicConfig(): boolean {
   }
 }
 
-export function resolveRelayClerkTokenOptions() {
-  const { clerkJwtTemplate } = resolveCloudPublicConfig();
-  if (!clerkJwtTemplate) {
-    throw new CloudPublicConfigMissingError({ key: "T3CODE_CLERK_JWT_TEMPLATE" });
-  }
-  return relayClerkTokenOptions(clerkJwtTemplate);
-}
+export { resolveRelayClerkTokenOptions } from throwing;

@@ -1,12 +1,16 @@
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserWindow() {
+    return typeof window === "undefined" ? undefined : window;
+  }
+}
+
+import * as Platform from platform;
 import type { DesktopAppBranding } from "@t3tools/contracts";
 import { formatAppDisplayName } from "./branding.logic";
 
 function readInjectedDesktopAppBranding(): DesktopAppBranding | null {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  return window.desktopBridge?.getAppBranding?.() ?? null;
+  return Platform.browserWindow()?.desktopBridge?.getAppBranding?.() ?? null;
 }
 
 const injectedDesktopAppBranding = readInjectedDesktopAppBranding();

@@ -28,7 +28,7 @@ import {
   provisionDesktopSshEnvironment,
   secondaryRegistrationsToRetainAfterTopologyRead,
 } from "./platform.vibe";
-import { APP_VERSION } from "../branding.ts";
+import { APP_VERSION } from "../branding.vibe";
 
 const TARGET: DesktopSshEnvironmentTarget = {
   alias: "devbox",
