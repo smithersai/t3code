@@ -120,9 +120,9 @@ module throwing {
 
   export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
     DateTime.makeUnsafe(input)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
-  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
     (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
       Schema.encodeSync(schema, options)(input, parseOptions)
 }
@@ -1871,21 +1871,19 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
 
     const kept: KeptProjectionWrites = {
       // A link update is applied as the pull-request sync it amounts to.
-      linkPullRequest: (event) =>
-        Effect.gen(function*() {
-              const thread = yield* getThread(event.threadId)
-              yield* apply({
-                ...event,
-                type: "thread.pull-request-synced",
-                payload: applyThreadPullRequestLinkUpdate(thread, event.payload),
-              })
-        }),
+      linkPullRequest: Effect.fnUntraced(function*(event) {
+        const thread = yield* getThread(event.threadId)
+        yield* apply({
+          ...event,
+          type: "thread.pull-request-synced",
+          payload: applyThreadPullRequestLinkUpdate(thread, event.payload),
+        })
+      }),
       // Keeps the delegated completion and cancelled background work a run update does not carry.
-      upsertRun: (event) =>
-        Effect.gen(function*() {
-              const payloadJson = yield* encodeRunPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
+      upsertRun: Effect.fnUntraced(function*(event) {
+        const payloadJson = yield* encodeRunPayload(event.payload)
+        const payload = yield* parseEncodedPayload(payloadJson)
+        yield* sql`
               INSERT INTO orchestration_v2_projection_runs (
                 run_id,
                 thread_id,
@@ -1927,15 +1925,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                   )
                 }
             `
-        }),
+      }),
       // Only this field changes, so a concurrent lifecycle write is never regressed.
-      cancelBackgroundWork: (event) =>
-        Effect.gen(function*() {
-              // Only this field changes, so a concurrent lifecycle write is never regressed.
-              const workJson = yield* encodeRestartCancelledBackgroundWork(
-                event.payload.restartCancelledBackgroundWork,
-              )
-              yield* sql`
+      cancelBackgroundWork: Effect.fnUntraced(function*(event) {
+        // Only this field changes, so a concurrent lifecycle write is never regressed.
+        const workJson = yield* encodeRestartCancelledBackgroundWork(
+          event.payload.restartCancelledBackgroundWork,
+        )
+        yield* sql`
               UPDATE orchestration_v2_projection_runs
               SET payload_json = json_set(
                 payload_json,
@@ -1944,13 +1941,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               )
               WHERE run_id = ${event.payload.runId} AND thread_id = ${event.threadId}
             `
-        }),
+      }),
       // Keeps a recorded completion delivery the update does not carry.
-      upsertSubagent: (event) =>
-        Effect.gen(function*() {
-              const payloadJson = yield* encodeSubagentPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
+      upsertSubagent: Effect.fnUntraced(function*(event) {
+        const payloadJson = yield* encodeSubagentPayload(event.payload)
+        const payload = yield* parseEncodedPayload(payloadJson)
+        yield* sql`
               INSERT INTO orchestration_v2_projection_subagents (
                 subagent_id,
                 thread_id,
@@ -2014,13 +2010,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                   ELSE excluded.payload_json
                 END
             `
-        }),
+      }),
       // Also points the app thread at its newest provider thread.
-      upsertProviderThread: (event) =>
-        Effect.gen(function*() {
-              const payloadJson = yield* encodeProviderThreadPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
+      upsertProviderThread: Effect.fnUntraced(function*(event) {
+        const payloadJson = yield* encodeProviderThreadPayload(event.payload)
+        const payload = yield* parseEncodedPayload(payloadJson)
+        yield* sql`
               INSERT INTO orchestration_v2_projection_provider_threads (
                 provider_thread_id,
                 thread_id,
@@ -2063,26 +2058,26 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 updated_at = excluded.updated_at,
                 payload_json = excluded.payload_json
             `
-              if (
-                event.payload.appThreadId !== null
-                && !isQueuedProviderThreadPlaceholder(event.payload)
-              ) {
-                const threadRows = yield* sql<PayloadRow>`
+        if (
+          event.payload.appThreadId !== null
+          && !isQueuedProviderThreadPlaceholder(event.payload)
+        ) {
+          const threadRows = yield* sql<PayloadRow>`
                 SELECT payload_json
                 FROM orchestration_v2_projection_threads
                 WHERE thread_id = ${event.payload.appThreadId}
                 LIMIT 1
               `
-                const threadRow = threadRows[0]
-                if (threadRow !== undefined) {
-                  const thread = yield* decodeThreadPayload(threadRow.payload_json)
-                  const updatedThread = {
-                    ...thread,
-                    activeProviderThreadId: event.payload.id,
-                    updatedAt: event.payload.updatedAt,
-                  }
-                  const updatedThreadPayloadJson = yield* encodeThreadPayload(updatedThread)
-                  yield* sql`
+          const threadRow = threadRows[0]
+          if (threadRow !== undefined) {
+            const thread = yield* decodeThreadPayload(threadRow.payload_json)
+            const updatedThread = {
+              ...thread,
+              activeProviderThreadId: event.payload.id,
+              updatedAt: event.payload.updatedAt,
+            }
+            const updatedThreadPayloadJson = yield* encodeThreadPayload(updatedThread)
+            yield* sql`
                   UPDATE orchestration_v2_projection_threads
                   SET
                     active_provider_thread_id = ${event.payload.id},
@@ -2090,30 +2085,29 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                     payload_json = ${updatedThreadPayloadJson}
                   WHERE thread_id = ${event.payload.appThreadId}
                 `
-                }
-              }
-        }),
+          }
+        }
+      }),
       // Merges a turn without token usage into the stored one.
-      upsertProviderTurn: (event) =>
-        Effect.gen(function*() {
-              const existingRows = event.payload.tokenUsage === undefined
-                ? yield* sql<PayloadRow>`
+      upsertProviderTurn: Effect.fnUntraced(function*(event) {
+        const existingRows = event.payload.tokenUsage === undefined
+          ? yield* sql<PayloadRow>`
                     SELECT payload_json
                     FROM orchestration_v2_projection_provider_turns
                     WHERE provider_turn_id = ${event.payload.id}
                     LIMIT 1
                   `
-                : []
-              const existing = existingRows[0]
-              const providerTurn = existing === undefined
-                ? event.payload
-                : upsertProviderTurn(
-                  [yield* decodeProviderTurnPayload(existing.payload_json)],
-                  event.payload,
-                )[0]!
-              const payloadJson = yield* encodeProviderTurnPayload(providerTurn)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
+          : []
+        const existing = existingRows[0]
+        const providerTurn = existing === undefined
+          ? event.payload
+          : upsertProviderTurn(
+            [yield* decodeProviderTurnPayload(existing.payload_json)],
+            event.payload,
+          )[0]!
+        const payloadJson = yield* encodeProviderTurnPayload(providerTurn)
+        const payload = yield* parseEncodedPayload(payloadJson)
+        yield* sql`
               INSERT INTO orchestration_v2_projection_provider_turns (
                 provider_turn_id,
                 thread_id,
@@ -2150,19 +2144,18 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 completed_at = excluded.completed_at,
                 payload_json = excluded.payload_json
             `
-        }),
+      }),
       // Moves the thread's updatedAt, in its column and inside its JSON.
-      touchThread: (event) =>
-        Effect.gen(function*() {
-            const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt)
-            yield* sql`
+      touchThread: Effect.fnUntraced(function*(event) {
+        const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt)
+        yield* sql`
             UPDATE orchestration_v2_projection_threads
             SET
               updated_at = ${updatedAt},
               payload_json = json_set(payload_json, '$.updatedAt', ${updatedAt})
             WHERE thread_id = ${event.threadId}
           `
-        }),
+      }),
     }
 
     const apply: ProjectionStoreV2Shape["apply"] =
