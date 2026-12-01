@@ -358,7 +358,9 @@
       ],
       "derived": [
         "isBlocking",
-        "isQueued"
+        "isQueued",
+        "isStopped",
+        "isSettingUp"
       ]
     },
     {
@@ -840,7 +842,9 @@
         "RecaptureCheckpoint",
         "SupersedeCheckpoint"
       ],
-      "derived": []
+      "derived": [
+        "hasDiff"
+      ]
     },
     {
       "name": "Subagent",
@@ -2021,6 +2025,18 @@
           "to": "rolled_back",
           "action": "RollBackRun",
           "condition": "the thread goes back to before a stopped run"
+        },
+        {
+          "from": "failed",
+          "to": "rolled_back",
+          "action": "RollBackRun",
+          "condition": "the thread goes back to before a failed run"
+        },
+        {
+          "from": "cancelled",
+          "to": "rolled_back",
+          "action": "RollBackRun",
+          "condition": "the thread goes back to before a cancelled run"
         },
         {
           "from": "queued",
@@ -4603,7 +4619,20 @@
       ],
       "command": "secret_request.record",
       "creates": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "runId",
+          "type": "RunId",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "nodeId",
+          "type": "NodeId",
+          "optional": false,
+          "key": false
+        }
+      ],
       "validIn": [
         "preparing",
         "queued",
@@ -4616,7 +4645,12 @@
         "cancelled",
         "rolled_back"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "NotRoot",
+          "when": "it.rootNodeId !== input.nodeId"
+        }
+      ],
       "sets": [],
       "emits": [
         "turn-item.updated"
@@ -4631,7 +4665,14 @@
       ],
       "command": "link_request.record",
       "creates": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "runId",
+          "type": "RunId",
+          "optional": false,
+          "key": false
+        }
+      ],
       "validIn": [
         "preparing",
         "queued",
@@ -5226,11 +5267,14 @@
       "inputs": [],
       "validIn": [
         "completed",
-        "interrupted"
+        "interrupted",
+        "failed",
+        "cancelled"
       ],
       "refusals": [],
       "sets": [
-        "status"
+        "status",
+        "completedAt"
       ],
       "emits": [
         "run.updated"
@@ -5935,10 +5979,28 @@
       "expression": "it.status === \"queued\""
     },
     {
+      "name": "isStopped",
+      "object": "Run",
+      "type": "boolean",
+      "expression": "it.status === \"interrupted\" || it.status === \"cancelled\""
+    },
+    {
+      "name": "isSettingUp",
+      "object": "Run",
+      "type": "boolean",
+      "expression": "it.status === \"preparing\" || it.status === \"starting\""
+    },
+    {
       "name": "isLive",
       "object": "ProviderSession",
       "type": "boolean",
       "expression": "it.status !== \"stopped\" && it.status !== \"error\""
+    },
+    {
+      "name": "hasDiff",
+      "object": "Checkpoint",
+      "type": "boolean",
+      "expression": "it.status === \"ready\""
     }
   ],
   "events": [

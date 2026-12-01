@@ -39,6 +39,8 @@ Pass 4, in the order the commits sit on the train after `9ce1c7d48535`. Earlier 
 | 25    | `onto/core`        | `8ff0f64a6de9` | 1       | pass 6. Its record of a hang on the train is answered below (ProviderSwitch) |
 | 26    | `onto/clients`     | `7dc5784f4f31` | 3       | pass 6. Clean |
 | 27    | `onto/tooling`     | `ef24bd9617e9` | 3       | pass 6. Clean. Its merge `1fc1a41eee0d` ("run the formatters on the merged head") is a merge, not copied: the train runs the formatters itself (decision 14) |
+| 28    | `onto/core`        | `c1cb5856d522` | 2       | pass 6. Clean |
+| 29    | `onto/web`         | `dfba375de7cc` | 3       | pass 6. Clean |
 
 ## Decisions every lane adopts
 
