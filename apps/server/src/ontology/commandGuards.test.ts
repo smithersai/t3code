@@ -228,3 +228,31 @@ it.prop(
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
+
+// delegated_task.wake-policy and .completion-delivery.*, before: an app-owned task with the id, then (for
+// the wake policy) a policy that changes.
+it.prop(
+  "the delegated task deciders refuse where the old app-owned guards refused, with their messages",
+  {
+    present: Schema.Boolean,
+    status: Schema.Literals(SUBAGENT_STATES),
+    origin: Schema.Literals(["app_owned", "provider_native"]),
+    wake: Schema.Literals(["always", "settled_only"]),
+    asked: Schema.Literals(["always", "settled_only"]),
+  },
+  ({ present, status, origin, wake, asked }) => {
+    const task = present ? ({ id: ids.taskId, status, origin, completionWake: wake } as never) : undefined;
+    const notOwned = !present || origin !== "app_owned";
+    const owned = "Delegated task node:task is not an app-owned task of thread thread:parent.";
+    const oldWake = notOwned
+      ? owned
+      : wake === asked
+      ? `Delegated task node:task already wakes the parent with completionWake ${asked}.`
+      : undefined;
+    const input = { ...ids, completionWake: asked as never };
+    return message(Ontology.decideSetDelegatedTaskWakePolicy(task, input)) === oldWake
+      && message(Ontology.decideAcknowledgeCompletionDelivery(task, ids)) === (notOwned ? owned : undefined)
+      && message(Ontology.decideDisposeCompletionDelivery(task, ids)) === (notOwned ? owned : undefined);
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
