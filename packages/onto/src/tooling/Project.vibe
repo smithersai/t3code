@@ -1,8 +1,7 @@
 // The onto project: every `.onto` source under a root, compiled in place. A
-// lowered `x.onto.vibe` is written beside each `x.onto`; it is generated,
-// ignored by git, and rewritten only when its text changes, so watchers and
-// caches see a change only when there is one. `onto.config.json` at the root
-// says where to look.
+// lowered `x.onto.vibe` is written beside each `x.onto`, ignored by git, and
+// rewritten only when its text changes, so watchers and caches see a change
+// only when there is one. `onto.config.json` at the root says where to look.
 
 import { analyze, formatDiagnostics, lower } from "../compiler/Lower.vibe"
 import { format } from "./Format.vibe"
@@ -118,11 +117,9 @@ export effect function select(project: Project, files: ReadonlyArray<string>) {
 }
 
 /**
- * Replaces a file's text in one step. The type-check, a test run, knip and a
- * watcher may each lower the same source at the same moment, and a tool may
- * be reading the lowered file meanwhile: the text is written to a file of its
- * own and renamed over the target, so a reader sees the old text or the new
- * text, never a part of either.
+ * Replaces a file's text in one step, by writing a scratch file and renaming
+ * it over the target. Several tools may lower the same source at the same
+ * moment while another reads the lowered file: it sees the old text or the new.
  */
 export effect function replaceFile(file: string, text: string) {
   const fs = try FileSystem.FileSystem
