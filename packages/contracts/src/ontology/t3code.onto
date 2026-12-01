@@ -1157,6 +1157,9 @@ action RollBackRun on Run {
 
 derive isBlocking on Run: boolean = it.status === "preparing" || it.status === "starting" || it.status === "running" || it.status === "waiting"
 derive isQueued on Run: boolean = it.status === "queued"
+// How a client shows a run: stopped by someone, or still setting up before the provider works.
+derive isStopped on Run: boolean = it.status === "interrupted" || it.status === "cancelled"
+derive isSettingUp on Run: boolean = it.status === "preparing" || it.status === "starting"
 
 // Subagents: work a run hands to a child.
 
@@ -1403,6 +1406,9 @@ lifecycle CheckpointStatus of Checkpoint.status {
   stale -> ready by RecaptureCheckpoint when "the same point is captured again"
   missing -> error by RecaptureCheckpoint when "the capture was tried again and failed"
 }
+
+// A checkpoint whose files were captured: its diff can be shown and the thread rolled back to it.
+derive hasDiff on Checkpoint: boolean = it.status === "ready"
 
 action CaptureCheckpoint on Checkpoint {
   by system
