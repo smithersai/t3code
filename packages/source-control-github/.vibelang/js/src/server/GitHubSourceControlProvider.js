@@ -829,7 +829,9 @@ export const make = Effect.gen(function* () {
                     operation: "createRepository",
                     method: "POST",
                     allowReserve: true,
-                    path: isViewer || owner === null ? "user/repos" : `orgs/${yield* Effect.orDie(Effect.try({ try: () => encodeURIComponent(owner), catch: (e) => e }))}/repos`,
+                    path: isViewer || owner === null
+                        ? "user/repos"
+                        : `orgs/${yield* Effect.orDie(Effect.try({ try: () => encodeURIComponent(owner), catch: (e) => e }))}/repos`,
                     body: { name, private: input.visibility === "private" },
                 }, `No organization named ${owner ?? "that"} that this account can create repositories in.`);
                 const decoded = decodeRawRepository(response.body);
