@@ -7,7 +7,7 @@ import { describe } from "../compiler/Describe.vibe"
 import { analyze, formatDiagnostics, lower } from "../compiler/Lower.vibe"
 import type { Description } from "../compiler/Model.vibe"
 import type { Base } from "../forms/web/Screen.vibe"
-import { format } from "./Format.vibe"
+import { hold } from "./Format.vibe"
 
 export interface Config {
   /** Directories, relative to the root, that are searched for `.onto` files. */
@@ -285,14 +285,30 @@ export effect function check(project: Project, sources: ReadonlyArray<string>) {
   return errors
 }
 
-/** Formats the sources. With `write` false nothing is written; the result names the files that would change. */
-export effect function formatFiles(project: Project, sources: ReadonlyArray<string>, write: boolean) {
+export error FormatError {
+  message: string
+}
+
+/** Formats Vibe text that belongs to the file at the path, as `vibelang-format` does. */
+export type FormatVibe = (text: string, path: string) => string!FormatError
+
+/**
+ * Formats the sources: their forms, and their Vibe lines with `vibe`. With
+ * `write` false nothing is written; the result names the files that would change.
+ */
+export effect function formatFiles(
+  project: Project,
+  sources: ReadonlyArray<string>,
+  write: boolean,
+  vibe: FormatVibe = (text) => succeed(text),
+) {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
   const changed: Array<string> = []
   for (const file of sources) {
     const source = try fs.readFileString(file)
-    const formatted = format(source)
+    const held = hold(source)
+    const formatted = held.restore(try vibe(held.text, file + LOWERED_SUFFIX))
     if (formatted === source) continue
     changed.push(path.relative(project.root, file))
     if (write) try fs.writeFileString(file, formatted)
