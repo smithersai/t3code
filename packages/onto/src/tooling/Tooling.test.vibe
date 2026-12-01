@@ -2,8 +2,10 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it, layer } from "@effect/vitest"
 import fc from "fast-check"
 import { lower } from "../compiler/Lower.vibe"
-import { collapse, format } from "./Format.vibe"
-import { countLines, lineCountIn, mapText } from "./Map.vibe"
+import { formatSource } from "vibelang/format"
+import { scan } from "../compiler/Scan.vibe"
+import { collapse, format, formatWith, hold } from "./Format.vibe"
+import { countLines, lineCountIn, linePairsIn, mapColumn, mapText } from "./Map.vibe"
 import * as Project from "./Project.vibe"
 
 const RUNS = { seed: 20261201, numRuns: 300 }
@@ -84,9 +86,11 @@ it.effect("a report about a lowered file names the .onto file and a line the sou
         fc.integer({ min: 1, max: 2000 }),
         fc.constantFrom(":", "("),
         (path, line, column, last, separator) => {
-          const tail = separator === ":" ? `:${column} - error EK0401: a call may throw` : `,${column}): error TS2322`
-          const mapped = mapText(`before ${path}.vibe${separator}${line}${tail}`, () => last)
-          assert.strictEqual(mapped, `before ${path}${separator}${Math.min(line, last)}${tail}`)
+          const tail = (at: number) =>
+            separator === ":" ? `:${at} - error EK0401: a call may throw` : `,${at}): error TS2322`
+          const mapped = mapText(`before ${path}.vibe${separator}${line}${tail(column)}`, () => last)
+          // A line the source does not have is the appended description: the report moves to the last line's start.
+          assert.strictEqual(mapped, `before ${path}${separator}${Math.min(line, last)}${tail(line > last ? 1 : column)}`)
           assert.strictEqual(mapText(mapped, () => last), mapped)
           assert.strictEqual(
             mapText(`see ${path}.vibe and ${path}.d.vibe.ts`, () => last),
@@ -309,5 +313,98 @@ layer(NodeServices.layer)("on a file system", (it) => {
         assert.deepStrictEqual(clean, [])
       })
     })
+  })
+})
+
+const copied = fc.stringMatching(/^[a-z][a-z.=! ]{2,40}[a-z]$/)
+const written = fc.stringMatching(/^[A-Z0-9#(){};,]{0,30}$/)
+
+it.effect("a column in text the lowering copied is the column of that text in the source", effect () => {
+  try Effect.try(() =>
+    fc.assert(
+      fc.property(copied, written, written, padding, (expression, before, after, lead) => {
+        const pair = { source: `${lead}WHEN ${expression}`, lowered: `${before}(${expression})${after}` }
+        const start = pair.source.length - expression.length
+        for (let offset = 0; offset < expression.length; offset += 1) {
+          assert.strictEqual(mapColumn(pair, before.length + 2 + offset), start + offset + 1)
+        }
+        for (let column = 1; column <= before.length; column += 1) {
+          assert.strictEqual(mapColumn(pair, column), lead.length + 1)
+        }
+        assert.strictEqual(mapColumn({ source: pair.source, lowered: pair.source }, 7), 7)
+        assert.strictEqual(mapColumn(pair, pair.lowered.length + 9), lead.length + 1)
+      }),
+      RUNS,
+    )
+  )
+})
+
+it.effect("a type error in a guard is reported at the guard's column in the .onto file", effect () => {
+  const source = CANONICAL.replace("when it.title ===", "when it.noSuchProperty === 1 || it.title ===")
+  const lowered = (try lower(source)).code
+  const texts = new Map([["/repo/src/board.onto", { source: source.split("\n"), lowered: lowered.split("\n") }]])
+  const line = source.split("\n").findIndex((text) => text.includes("noSuchProperty")) + 1
+  const loweredColumn = (lowered.split("\n")[line - 1] ?? "").indexOf("noSuchProperty") + 1
+  const sourceColumn = (source.split("\n")[line - 1] ?? "").indexOf("noSuchProperty") + 1
+  try Effect.try(() => {
+    assert.notStrictEqual(loweredColumn, sourceColumn)
+    const counts = lineCountIn(new Map([["/repo/src/board.onto", countLines(source)]]))
+    assert.strictEqual(
+      mapText(`src/board.onto.vibe(${line},${loweredColumn}): error TS2339`, counts, linePairsIn(texts)),
+      `src/board.onto(${line},${sourceColumn}): error TS2339`,
+    )
+    assert.strictEqual(
+      mapText(`src/board.onto.vibe:${line}:${loweredColumn} - error TS2339`, counts, linePairsIn(texts)),
+      `src/board.onto:${line}:${sourceColumn} - error TS2339`,
+    )
+    assert.strictEqual(
+      mapText(`src/board.onto.vibe:9999:40 - error TS2304`, counts, linePairsIn(texts)),
+      `src/board.onto:${countLines(source)}:1 - error TS2304`,
+    )
+  })
+})
+
+/** A stand-in for the Vibe formatter: one space between words, a semicolon after each declaration. */
+function tidy(text: string): string {
+  return text.split("\n").map((line) => {
+    const one = line.trim().split(/\s+/).join(" ")
+    const declares = one.startsWith("const ") || one.startsWith("export const ")
+    return declares && !one.endsWith(";") ? `${one};` : one
+  }).join("\n")
+}
+
+it.effect("formatting a whole source formats its Vibe lines and keeps every form where it was", effect () => {
+  try Effect.try(() => {
+    const inForm = new Set(scan(CANONICAL, []).flatMap((block) =>
+      Array.from({ length: block.endLine - block.line + 1 }, (_, offset) => block.line + offset)
+    ))
+    const expected = CANONICAL.split("\n").map((line, index) => (inForm.has(index + 1) ? line : tidy(line))).join("\n")
+    fc.assert(
+      fc.property(disturbed, (source) => {
+        const formatted = formatWith(source, tidy)
+        assert.strictEqual(formatted, expected)
+        assert.strictEqual(formatWith(formatted, tidy), formatted)
+        assert.strictEqual(formatWith(source, (text) => text), format(source))
+        // A formatter that loses a form's stand-in must not lose the form.
+        assert.strictEqual(formatWith(source, (text) => text.split("__onto_form_1__").join("lost")), format(source))
+      }),
+      RUNS,
+    )
+  })
+})
+
+it.effect("onto fmt formats the Vibe lines of a source with the Vibe formatter", effect () => {
+  const held = hold(CANONICAL)
+  const formatted = held.restore(try Effect.try(() => formatSource(held.text, "board.onto.vibe")))
+  const again = hold(formatted)
+  const twice = again.restore(try Effect.try(() => formatSource(again.text, "board.onto.vibe")))
+  const lowered = try lower(formatted)
+  const expected = try lower(CANONICAL)
+  try Effect.try(() => {
+    assert.include(formatted, "export const answer = 42\n")
+    assert.notInclude(formatted, "answer   =")
+    assert.include(formatted, "  refuse Untitled when it.title === \"  \" says \"Give the  ticket a title.\"\n")
+    assert.deepStrictEqual(lowered.description, expected.description)
+    assert.strictEqual(twice, formatted)
   })
 })
