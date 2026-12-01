@@ -20,7 +20,7 @@ DESC = json.loads((DOCS / "t3code-ontology.json").read_text())
 
 KEYWORDS = (
     "object|shape|link|lifecycle|action|derive|event|carries|in|backed by|is|key|from|to|via|forward|reverse|states|initial|terminal|"
-    "stay|by|when|says|refuse|missing|invalid|input|sets|emits|command|on|of|new|export|type|function|const|return|"
+    "stay|by|when|says|refuse|missing|invalid|input|given|sets|emits|command|on|of|new|export|type|function|const|return|"
     "if|match|import|interface|schema|readonly|undefined|null|as"
 )
 TOKEN = re.compile(
@@ -515,7 +515,7 @@ add(f"""<!doctype html>
 <h3>What runs on the ontology, and what does not</h3>
 <table>
 <tr><th>Area</th><th>Runs on the ontology</th><th>Does not yet</th></tr>
-<tr><td>Server commands</td><td>All 67 commands are declared. 60 are decided by a decider; each one moved in round 4 keeps its old guard in a property test that the decider must match. {EMIT_SITES} run events in the orchestrator and the run events of six services are built by <code>emit</code> or by <code>movedRun</code>, which asks the lifecycle which action makes a computed move.</td><td>7 commands are still guarded by hand: <code>message.dispatch</code>, <code>checkpoint.rollback</code>, <code>thread.delete</code>, <code>thread.auto-settle</code>, <code>thread.background-work.settle</code>, <code>notification.delivery.accept</code>, <code>prepared-run.progress</code>. {len(HAND_RUN_EVENTS)} run event is still written by hand: {", ".join(sorted(set(HAND_RUN_EVENTS)))}.</td></tr>
+<tr><td>Server commands</td><td>All 67 commands are declared, and all 67 ask their decider before they change anything. Each one moved in rounds 4 and 5 keeps its old guard in a property test that the decider must match. {sum(1 for a in DESC["actions"] if a.get("given"))} actions take facts the server supplies (<code>given</code>). {EMIT_SITES} run events in the orchestrator and the run events of six services are built by <code>emit</code> or by <code>movedRun</code>, which asks the lifecycle which action makes a computed move.</td><td>Four checks inside handlers are still by hand: two stale continuations of <code>message.dispatch</code> that record a no-op, the "new turn since Stop" check of <code>thread.background-work.settle</code>, which runs after part of the work, and the provider thread, capability, workspace and provider turn checks of <code>checkpoint.rollback</code>. {len(HAND_RUN_EVENTS)} run event is still written by hand: {", ".join(sorted(set(HAND_RUN_EVENTS)))}.</td></tr>
 <tr><td>Server areas</td><td>7 files: auth, guest, peer, project, preview, scheduled tasks, outbox. {sum(PER_SOURCE[s]["object"] for s in AREA_FILES)} objects, {sum(PER_SOURCE[s]["lifecycle"] for s in AREA_FILES)} lifecycles, {sum(PER_SOURCE[s]["action"] for s in AREA_FILES)} actions.</td><td>The other directories of <code>apps/server/src</code> have no ontology file.</td></tr>
 <tr><td>Providers</td><td>{TOTAL['provider']} providers and 12 event kinds are declared. The ingestor normalizes every provider event through the lowered <code>translateProviderEvent</code>. The session and turn lifecycles are enforced.</td><td>The run moves an event causes are named (<code>causes</code>) and checked at the event store, not decided. The adapters themselves are unchanged.</td></tr>
 <tr><td>Storage</td><td>{TOTAL['storage']} tables are declared and checked against the migrations: 25 in <code>persistence.onto</code> and the 18 projection tables. {TOTAL['projection']} projections fold events into read models. 3 modules run the lowered SQL or projection (command receipts, provider session runtime, the projection store).</td><td>The other repositories in <code>persistence/</code> still hold hand-written SQL beside their declared table. Queries a <code>storage</code> cannot state (filtered lists, partial updates) stay hand-written.</td></tr>
@@ -550,6 +550,13 @@ add(f"""<!doctype html>
 
 <h3>action: the only way anything changes</h3>
 <p>You saw <code>RespondToRuntimeRequest</code>, <code>PinThread</code> and <code>CancelQueuedRun</code> above. Every action names who may run it: <code>user</code>, <code>provider</code> or <code>system</code>. The lifecycle says in which states it is valid. It lowers to a decider, and, when it emits an event that carries its object, to the function that builds that event.</p>
+
+<h3>given: a fact the server supplies</h3>
+<p>Some rules need a fact the ontology cannot compute. A pull request watch is matched to its link by host, repository and number, using the source-control package's key helpers. The shared contracts package must not import those. So the action names the fact, and its type, with <code>given</code>. The server finds the fact and hands it over. The rule itself, and its message, stay in the ontology.</p>
+{code(block(ONTO, "action SyncThreadPullRequestWatch")[1], f"t3code.onto, line {block(ONTO, 'action SyncThreadPullRequestWatch')[0] + 1}", wrap=True)}
+<p>The server's side is a lookup and one call. If it forgets the fact, the call does not compile: the fact is part of the decider's input type.</p>
+{code(around(ORCH, "const watchStartedAt = threadPullRequestsOf", 2, 5)[1], "apps/server/src/orchestration-v2/Orchestrator.vibe")}
+<p>{sum(1 for a in DESC["actions"] if a.get("given"))} actions take a given fact today. The JSON description lists them apart from the command's inputs, so an agent knows which facts it must find before it can ask.</p>
 
 <h3>derive: a value you compute instead of storing</h3>
 <p>A thread has no "state" field. It has two timestamps. The ontology derives one state from them, and the thread's lifecycle is built on that.</p>
@@ -617,7 +624,7 @@ add(f"""<!doctype html>
 
 <h2>What is not done</h2>
 <ul>
-<li><b>7 of the 67 commands are still guarded by hand.</b> All 67 are declared, with who may send them and the states they are valid in. 60 go through a decider. The seven left are the long handlers: sending a message, rolling back to a checkpoint, deleting a thread, settling one automatically, settling background work, accepting a notification and reporting workspace preparation.</li>
+<li><b>Every command asks its decider, but four checks inside handlers are still by hand.</b> Sending a message still skips two kinds of stale automatic continuation by hand. Settling background work checks for a turn started since the Stop after it has settled the stopped run, so that check cannot move ahead of the work. Rolling back still checks the provider thread, the provider's capabilities, the workspace and the provider turn in the handler; those are other objects, read from services.</li>
 <li><b>{len(HAND_RUN_EVENTS)} run event is still written by hand</b>, in {", ".join(sorted(set(HAND_RUN_EVENTS)))}: the terminal event after a provider turn. Its tests build runs with no status, which the lifecycle refuses to read, so moving it needs those tests changed first. It is still checked at the event store.</li>
 <li><b>Moves a provider reports are checked, not refused.</b> When a provider says a run finished, the server stores it. A move the lifecycle does not declare is logged.</li>
 <li><b>An action builds one event.</b> When answering a request also updates a node and a turn item, the server still builds those two.</li>

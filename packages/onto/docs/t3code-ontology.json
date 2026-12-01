@@ -1349,6 +1349,12 @@
           "condition": "the thread was archived"
         },
         {
+          "from": "deleted",
+          "to": "deleted",
+          "action": "DeleteThread",
+          "condition": null
+        },
+        {
           "from": "active",
           "to": "active",
           "action": "SettleThread",
@@ -3536,7 +3542,8 @@
       "inputs": [],
       "validIn": [
         "active",
-        "archived"
+        "archived",
+        "deleted"
       ],
       "refusals": [],
       "sets": [
@@ -4116,13 +4123,38 @@
           "type": "ThreadId",
           "optional": false,
           "key": false
+        },
+        {
+          "name": "startedAt",
+          "type": "string",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "wake",
+          "type": "object | undefined",
+          "optional": true,
+          "key": false
+        }
+      ],
+      "given": [
+        {
+          "name": "watchStartedAt",
+          "type": "string | undefined",
+          "optional": false,
+          "key": false
         }
       ],
       "validIn": [
         "active",
         "archived"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "WatchEnded",
+          "when": "given.watchStartedAt !== input.startedAt || (input.wake !== undefined && (it.archivedAt !== null || it.settledOverride === \"settled\" || it.settledAt !== null || isProviderNativeSubagentThread(it)))"
+        }
+      ],
       "sets": [],
       "emits": [
         "thread.pull-request-link-updated"
@@ -4407,12 +4439,23 @@
           "type": "ThreadId",
           "optional": false,
           "key": false
+        },
+        {
+          "name": "snapshotAt",
+          "type": "DateTime.Utc",
+          "optional": false,
+          "key": false
         }
       ],
       "validIn": [
         "active"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "ChangedSinceSnapshot",
+          "when": "it.settledOverride !== null || DateTime.toEpochMillis(it.updatedAt) > DateTime.toEpochMillis(input.snapshotAt)"
+        }
+      ],
       "sets": [],
       "emits": [
         "thread.settled"
@@ -4546,12 +4589,35 @@
       "command": "thread.background-work.settle",
       "creates": false,
       "inputs": [],
+      "given": [
+        {
+          "name": "subagent",
+          "type": "{ readonly origin: string | undefined; readonly status: string | undefined; readonly startedAfterStop: boolean } | undefined",
+          "optional": true,
+          "key": false
+        },
+        {
+          "name": "stoppedRun",
+          "type": "{ readonly status: string; readonly onStoppedAttempt: boolean } | undefined",
+          "optional": true,
+          "key": false
+        }
+      ],
       "validIn": [
         "active",
         "archived",
         "deleted"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "StaleSubagent",
+          "when": "given.subagent !== undefined && (given.subagent.origin !== \"provider_native\" || ![\"pending\", \"running\", \"waiting\"].includes(given.subagent.status ?? \"\") || given.subagent.startedAfterStop)"
+        },
+        {
+          "cause": "NoStoppedRun",
+          "when": "given.subagent === undefined && (given.stoppedRun === undefined || ([\"preparing\", \"starting\", \"running\"].includes(given.stoppedRun.status) && !given.stoppedRun.onStoppedAttempt))"
+        }
+      ],
       "sets": [],
       "emits": [
         "provider-turn.updated",
@@ -4572,11 +4638,41 @@
       ],
       "command": "message.dispatch",
       "creates": true,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "dispatchMode",
+          "type": "{ readonly type: string }",
+          "optional": false,
+          "key": false
+        }
+      ],
+      "given": [
+        {
+          "name": "nativeSubagentThread",
+          "type": "boolean",
+          "optional": false,
+          "key": false
+        },
+        {
+          "name": "resumeFrom",
+          "type": "{ readonly status: string | undefined; readonly usageLimited: boolean; readonly latest: boolean; readonly threadOpen: boolean; readonly pendingRequest: boolean } | undefined",
+          "optional": true,
+          "key": false
+        }
+      ],
       "validIn": [
         "new"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "ReadOnlyThread",
+          "when": "given.nativeSubagentThread"
+        },
+        {
+          "cause": "CannotResume",
+          "when": "given.resumeFrom !== undefined && (input.dispatchMode.type !== \"start_immediately\" || !(given.resumeFrom.status === \"interrupted\" || (given.resumeFrom.status === \"failed\" && given.resumeFrom.usageLimited)) || !given.resumeFrom.latest || !given.resumeFrom.threadOpen || given.resumeFrom.pendingRequest)"
+        }
+      ],
       "sets": [],
       "emits": [
         "run.created",
@@ -4765,7 +4861,22 @@
       ],
       "command": "notification.delivery.accept",
       "creates": false,
-      "inputs": [],
+      "inputs": [
+        {
+          "name": "messageId",
+          "type": "MessageId",
+          "optional": false,
+          "key": false
+        }
+      ],
+      "given": [
+        {
+          "name": "generation",
+          "type": "number | undefined",
+          "optional": false,
+          "key": false
+        }
+      ],
       "validIn": [
         "preparing",
         "queued",
@@ -4778,7 +4889,12 @@
         "cancelled",
         "rolled_back"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "NotTheOpenDelivery",
+          "when": "it.delegatedCompletion === undefined || it.delegatedCompletion.disposition !== \"open\" || it.delegatedCompletion.delivery == null || it.delegatedCompletion.delivery.messageId !== input.messageId || it.delegatedCompletion.delivery.generation !== given.generation"
+        }
+      ],
       "sets": [],
       "emits": [
         "subagent.updated",
@@ -5289,10 +5405,23 @@
           "key": false
         }
       ],
+      "given": [
+        {
+          "name": "preparationRecorded",
+          "type": "boolean",
+          "optional": false,
+          "key": false
+        }
+      ],
       "validIn": [
         "preparing"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "PreparationNotRecorded",
+          "when": "!given.preparationRecorded"
+        }
+      ],
       "sets": [],
       "emits": [
         "turn-item.updated"
@@ -6379,12 +6508,35 @@
           "type": "CheckpointId",
           "optional": false,
           "key": false
+        },
+        {
+          "name": "scopeId",
+          "type": "CheckpointScopeId | undefined",
+          "optional": true,
+          "key": false
+        }
+      ],
+      "given": [
+        {
+          "name": "scopeRecorded",
+          "type": "boolean | undefined",
+          "optional": true,
+          "key": false
         }
       ],
       "validIn": [
         "ready"
       ],
-      "refusals": [],
+      "refusals": [
+        {
+          "cause": "ScopeMissing",
+          "when": "given.scopeRecorded === false"
+        },
+        {
+          "cause": "OtherScope",
+          "when": "input.scopeId !== undefined && it.scopeId !== input.scopeId"
+        }
+      ],
       "sets": [],
       "emits": [
         "thread.metadata-updated",

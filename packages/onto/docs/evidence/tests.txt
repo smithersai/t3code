@@ -91,3 +91,23 @@ remote complete, created record: 4 files, 37 tests green
 run events: src/ontology + CheckpointCaptureService + ProviderTurnStartService, 60 tests green
 RunExecutionService.test.ts with movedRun: red (fixtures hold runs with no status); that site was reverted and stays by hand.
 # The whole server suite was not run in this round.
+
+# Round 5 (2026-12-01, onto/core on 41b778f0, which holds onto/train 25da2095; fresh container):
+$ pnpm install --frozen-lockfile
+exit 0, 7 min 03 s
+$ node packages/onto/bin/onto.mjs check --all
+onto: 21 sources, all sound.   (after every commit below)
+$ cd packages/onto && onto run -- vp test run
+24 files, 152 tests green   (the train: 23 files, 148; + Given.test.vibe)
+$ cd apps/server && onto run -- vibelang --noEmit
+exit 0   (after every commit below; web and client-runtime also exit 0 after checkpoint.rollback)
+$ cd apps/server && onto run -- vp test run <the files that cover each handler>
+auto-settle, delete: 6 files, 162 tests green
+pull-request-watch.sync: 7 files, 161 tests green
+prepared-run.progress: 5 files, 131 tests green
+notification.delivery.accept: 17 files, 293 tests green
+checkpoint.rollback: 10 files, 152 tests green; client-runtime src/ontology + commands 5 files, 36; web src/ontology 3 files, 26
+message.dispatch: 14 files, 465 tests green
+background-work.settle: 24 files, 1078 tests green
+commandGuards.test.ts: 19 properties, seed 20261201, 300 runs each. The auto-settle and delete properties fail on the ontology without their change (2 failed, 11 passed).
+# The whole server suite was not run in this round.
