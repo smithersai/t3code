@@ -138,17 +138,26 @@ export const OrchestrationV2DelegatedFrom = Schema.Struct({
 });
 export type OrchestrationV2DelegatedFrom = typeof OrchestrationV2DelegatedFrom.Type;
 
-export const OrchestrationV2NativeRefStrength = Schema.Literals(["strong", "weak", "none"]);
-export type OrchestrationV2NativeRefStrength = typeof OrchestrationV2NativeRefStrength.Type;
+import {
+  OrchestrationV2NativeRefStrength,
+  OrchestrationV2ProviderRef,
+  OrchestrationV2CheckpointScope,
+  OrchestrationV2ProviderSessionDetached,
+  OrchestrationV2RuntimeRequest,
+  OrchestrationV2CheckpointFileSummary,
+  OrchestrationV2Checkpoint,
+} from "./orchestrationV2Objects.onto.vibe";
 
-export const OrchestrationV2ProviderRef = Schema.Struct({
-  driver: ProviderDriverKind,
-  nativeId: Schema.NullOr(TrimmedNonEmptyString),
-  strength: OrchestrationV2NativeRefStrength,
-  fingerprint: Schema.optional(TrimmedNonEmptyString),
-  ordinal: Schema.optional(NonNegativeInt),
-});
-export type OrchestrationV2ProviderRef = typeof OrchestrationV2ProviderRef.Type;
+// Declared in orchestrationV2Objects.onto; this module only passes them on.
+export {
+  OrchestrationV2NativeRefStrength,
+  OrchestrationV2ProviderRef,
+  OrchestrationV2CheckpointScope,
+  OrchestrationV2ProviderSessionDetached,
+  OrchestrationV2RuntimeRequest,
+  OrchestrationV2CheckpointFileSummary,
+  OrchestrationV2Checkpoint,
+};
 
 export const OrchestrationV2AppThreadLineage = Schema.Struct({
   parentThreadId: Schema.NullOr(ThreadId),
@@ -899,21 +908,6 @@ export function isOrchestrationV2WorkActive(
   return status === "pending" || status === "running" || status === "waiting";
 }
 
-export const OrchestrationV2CheckpointScope = Schema.Struct({
-  id: CheckpointScopeId,
-  threadId: ThreadId,
-  runId: Schema.NullOr(RunId),
-  nodeId: NodeId,
-  parentScopeId: Schema.NullOr(CheckpointScopeId),
-  providerThreadId: Schema.NullOr(ProviderThreadId),
-  kind: Schema.Literals(["root_run", "subagent", "tool", "provider_thread", "manual"]),
-  ordinalWithinParent: NonNegativeInt,
-  advancesAppRunCount: Schema.Boolean,
-  cwd: TrimmedNonEmptyString,
-  createdAt: Schema.DateTimeUtc,
-});
-export type OrchestrationV2CheckpointScope = typeof OrchestrationV2CheckpointScope.Type;
-
 export const OrchestrationV2ProviderSession = Schema.Struct({
   id: ProviderSessionId,
   driver: ProviderDriverKind,
@@ -927,14 +921,6 @@ export const OrchestrationV2ProviderSession = Schema.Struct({
   lastError: Schema.NullOr(Schema.String),
 });
 export type OrchestrationV2ProviderSession = typeof OrchestrationV2ProviderSession.Type;
-
-export const OrchestrationV2ProviderSessionDetached = Schema.Struct({
-  providerSessionId: ProviderSessionId,
-  detachedAt: Schema.DateTimeUtc,
-  reason: Schema.optional(Schema.String),
-});
-export type OrchestrationV2ProviderSessionDetached =
-  typeof OrchestrationV2ProviderSessionDetached.Type;
 
 function encodedKind(member: Schema.Top): string {
   const encoded = SchemaAST.toEncoded(member.ast);
@@ -1173,33 +1159,6 @@ export function latestProviderTurnForAttempt<
   return latest;
 }
 
-export const OrchestrationV2RuntimeRequest = Schema.Struct({
-  id: RuntimeRequestId,
-  nodeId: NodeId,
-  providerTurnId: Schema.NullOr(ProviderTurnId),
-  nativeRequestRef: Schema.NullOr(OrchestrationV2ProviderRef),
-  kind: Schema.Union([
-    ProviderRequestKind,
-    Schema.Literals(["dynamic_tool_call", "user_input", "auth_refresh"]),
-  ]),
-  status: Schema.Literals(["pending", "resolved", "expired", "cancelled"]),
-  responseCapability: Schema.Union([
-    Schema.Struct({
-      type: Schema.Literal("live"),
-      providerSessionId: ProviderSessionId,
-      supportsFeedback: Schema.optional(Schema.Boolean),
-    }),
-    Schema.Struct({ type: Schema.Literal("message") }),
-    Schema.Struct({ type: Schema.Literal("not_resumable"), reason: Schema.String }),
-  ]),
-  createdAt: Schema.DateTimeUtc,
-  resolvedAt: Schema.NullOr(Schema.DateTimeUtc),
-  decision: Schema.optional(ProviderApprovalDecision),
-  feedback: Schema.optional(Schema.String),
-  answers: Schema.optional(ProviderUserInputAnswers),
-});
-export type OrchestrationV2RuntimeRequest = typeof OrchestrationV2RuntimeRequest.Type;
-
 const SubagentNotificationSource = Schema.Struct({
   kind: Schema.Literal("subagent"),
   childThreadId: Schema.optional(ThreadId),
@@ -1339,30 +1298,6 @@ export const OrchestrationV2PlanArtifact = Schema.Union([
   }),
 ]);
 export type OrchestrationV2PlanArtifact = typeof OrchestrationV2PlanArtifact.Type;
-
-export const OrchestrationV2CheckpointFileSummary = Schema.Struct({
-  path: TrimmedNonEmptyString,
-  kind: TrimmedNonEmptyString,
-  additions: NonNegativeInt,
-  deletions: NonNegativeInt,
-});
-export type OrchestrationV2CheckpointFileSummary = typeof OrchestrationV2CheckpointFileSummary.Type;
-
-export const OrchestrationV2Checkpoint = Schema.Struct({
-  id: CheckpointId,
-  threadId: ThreadId,
-  scopeId: CheckpointScopeId,
-  runId: Schema.NullOr(RunId),
-  nodeId: NodeId,
-  parentCheckpointId: Schema.NullOr(CheckpointId),
-  ordinalWithinScope: NonNegativeInt,
-  appRunOrdinal: Schema.NullOr(PositiveInt),
-  ref: CheckpointRef,
-  status: Schema.Literals(["ready", "missing", "error", "stale"]),
-  files: Schema.Array(OrchestrationV2CheckpointFileSummary),
-  capturedAt: Schema.DateTimeUtc,
-});
-export type OrchestrationV2Checkpoint = typeof OrchestrationV2Checkpoint.Type;
 
 export const OrchestrationV2CheckpointRollbackRequest = Schema.Struct({
   scopeId: CheckpointScopeId,

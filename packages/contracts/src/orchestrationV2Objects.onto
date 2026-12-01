@@ -1,0 +1,91 @@
+// The orchestration objects whose wire schema is declared here, in onto
+// (packages/onto), and nowhere else. orchestrationV2Objects.onto.vibe is the
+// lowered module: never edit it; change this file and run `onto compile`.
+// orchestrationV2.ts re-exports every name, so importers do not change.
+import * as Schema from "effect/Schema"
+
+import {
+  CheckpointId,
+  CheckpointRef,
+  CheckpointScopeId,
+  NodeId,
+  NonNegativeInt,
+  PositiveInt,
+  ProviderSessionId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.vibe"
+import { ProviderDriverKind } from "./providerInstance.vibe"
+import { ProviderApprovalDecision, ProviderRequestKind, ProviderUserInputAnswers } from "./providerPolicy.vibe"
+
+export const OrchestrationV2NativeRefStrength = Schema.Literals(["strong", "weak", "none"])
+export type OrchestrationV2NativeRefStrength = typeof OrchestrationV2NativeRefStrength.Type
+
+wire OrchestrationV2ProviderRef {
+  driver: ProviderDriverKind
+  nativeId: TrimmedNonEmptyString | null
+  strength: OrchestrationV2NativeRefStrength
+  fingerprint?: TrimmedNonEmptyString
+  ordinal?: NonNegativeInt
+}
+
+wire OrchestrationV2CheckpointScope {
+  id: CheckpointScopeId
+  threadId: ThreadId
+  runId: RunId | null
+  nodeId: NodeId
+  parentScopeId: CheckpointScopeId | null
+  providerThreadId: ProviderThreadId | null
+  kind: "root_run" | "subagent" | "tool" | "provider_thread" | "manual"
+  ordinalWithinParent: NonNegativeInt
+  advancesAppRunCount: boolean
+  cwd: TrimmedNonEmptyString
+  createdAt: DateTime.Utc
+}
+
+wire OrchestrationV2ProviderSessionDetached {
+  providerSessionId: ProviderSessionId
+  detachedAt: DateTime.Utc
+  reason?: string
+}
+
+wire OrchestrationV2RuntimeRequest {
+  id: RuntimeRequestId
+  nodeId: NodeId
+  providerTurnId: ProviderTurnId | null
+  nativeRequestRef: OrchestrationV2ProviderRef | null
+  kind: ProviderRequestKind | "dynamic_tool_call" | "user_input" | "auth_refresh"
+  status: "pending" | "resolved" | "expired" | "cancelled"
+  responseCapability: { type: "live", providerSessionId: ProviderSessionId, supportsFeedback?: boolean } | { type: "message" } | { type: "not_resumable", reason: string }
+  createdAt: DateTime.Utc
+  resolvedAt: DateTime.Utc | null
+  decision?: ProviderApprovalDecision
+  feedback?: string
+  answers?: ProviderUserInputAnswers
+}
+
+wire OrchestrationV2CheckpointFileSummary {
+  path: TrimmedNonEmptyString
+  kind: TrimmedNonEmptyString
+  additions: NonNegativeInt
+  deletions: NonNegativeInt
+}
+
+wire OrchestrationV2Checkpoint {
+  id: CheckpointId
+  threadId: ThreadId
+  scopeId: CheckpointScopeId
+  runId: RunId | null
+  nodeId: NodeId
+  parentCheckpointId: CheckpointId | null
+  ordinalWithinScope: NonNegativeInt
+  appRunOrdinal: PositiveInt | null
+  ref: CheckpointRef
+  status: "ready" | "missing" | "error" | "stale"
+  files: OrchestrationV2CheckpointFileSummary[]
+  capturedAt: DateTime.Utc
+}
