@@ -54,6 +54,7 @@ import {
 import type { RpcSession } from "../rpc/session.vibe"
 import { followStreamInEnvironment } from "./runtime.vibe"
 import { parseAtomFamilyKey } from "./atomFamilyKey.ts"
+import * as ServerUpdates from "../ontology/serverUpdate.onto.vibe"
 import {
   applyServerConfigProjection,
   reuseUnchanged,
@@ -70,30 +71,16 @@ import { jsonStringify } from throwing
 
 export type { ServerConfigProjection } from "./serverConfigProjection.vibe"
 
-export type ServerUpdateStage = "downloading" | "installing" | "resuming"
-
-export type ServerUpdateState =
-  | { readonly status: "idle" }
-  | {
-    readonly status: "running"
-    readonly stage: ServerUpdateStage
-    readonly fromVersion: string
-    readonly targetVersion: string
-  }
-  | {
-    readonly status: "failed"
-    readonly stage: ServerUpdateStage
-    readonly fromVersion: string
-    readonly targetVersion: string
-    readonly message: string
-  }
+// The update's states, their fields and their moves are declared in ontology/serverUpdate.onto.
+export type ServerUpdateStage = ServerUpdates.ServerUpdateStage
+export type ServerUpdateState = ServerUpdates.ServerUpdate
 
 export interface ServerUpdateTarget {
   readonly environmentId: EnvironmentId
   readonly input: EnvironmentRpcInput<typeof WS_METHODS.serverUpdateServer>
 }
 
-const IDLE_SERVER_UPDATE_STATE: ServerUpdateState = { status: "idle" }
+const IDLE_SERVER_UPDATE_STATE: ServerUpdateState = ServerUpdates.makeServerUpdateIdle()
 const EMPTY_SERVER_UPDATE_STATE_ATOM = Atom.make<ServerUpdateState>(IDLE_SERVER_UPDATE_STATE).pipe(
   Atom.withLabel("environment-data:server:update-state:empty"),
 )
@@ -279,9 +266,8 @@ export function serverUpdateStateForProgressEvent(
   fromVersion: string,
   targetVersion: string,
   event: ServerSelfUpdateProgressEvent,
-): Extract<ServerUpdateState, { status: "running" }> {
-  return {
-    status: "running",
+): ServerUpdates.ServerUpdateRunning {
+  return ServerUpdates.makeServerUpdateRunning({
     stage: event.type !== "complete"
       ? event.stage
       : event.result.method === "desktop-app" && event.result.desktopUpdateToken !== undefined
@@ -289,19 +275,16 @@ export function serverUpdateStateForProgressEvent(
       : "resuming",
     fromVersion,
     targetVersion,
-  }
+  })
 }
 
 export function serverUpdateStateForServerVersion(
   state: ServerUpdateState,
   serverVersion: string | null,
 ): ServerUpdateState {
-  return state.status === "idle"
-      || state.status === "running"
-      || serverVersion === null
-      || state.fromVersion === serverVersion
-    ? state
-    : IDLE_SERVER_UPDATE_STATE
+  return ServerUpdates.decideForgetServerUpdateFailure(state, { serverVersion })._tag === "Allowed"
+    ? IDLE_SERVER_UPDATE_STATE
+    : state
 }
 
 export function serverUpdateFailureMessage(error: unknown): string {
@@ -828,12 +811,11 @@ export function createServerEnvironmentAtoms<R, E>(
         ?? targetVersion
       let currentStage: ServerUpdateStage = "downloading"
       let desktopCommitLostTransport = false
-      atomRegistry.set(stateAtom, {
-        status: "running",
+      atomRegistry.set(stateAtom, ServerUpdates.makeServerUpdateRunning({
         stage: currentStage,
         fromVersion,
         targetVersion,
-      })
+      }))
 
       return Effect.gen(function*() {
         const environmentRegistry = yield* EnvironmentRegistry.EnvironmentRegistry
@@ -860,12 +842,11 @@ export function createServerEnvironmentAtoms<R, E>(
           Effect.gen(function*() {
             const currentConfig = atomRegistry.get(configValueAtom(target.environmentId))
             fromVersion = currentConfig?.environment.serverVersion ?? targetVersion
-            atomRegistry.set(stateAtom, {
-              status: "running",
+            atomRegistry.set(stateAtom, ServerUpdates.makeServerUpdateRunning({
               stage: currentStage,
               fromVersion,
               targetVersion,
-            })
+            }))
 
             const supportsProgress = currentConfig?.environment.capabilities.serverSelfUpdateProgress === true
             const updateResult: ServerSelfUpdateResult = supportsProgress
@@ -947,12 +928,11 @@ export function createServerEnvironmentAtoms<R, E>(
             targetVersion = updateResult.targetVersion
 
             currentStage = "resuming"
-            atomRegistry.set(stateAtom, {
-              status: "running",
+            atomRegistry.set(stateAtom, ServerUpdates.makeServerUpdateRunning({
               stage: currentStage,
               fromVersion,
               targetVersion,
-            })
+            }))
             return updateResult
           }),
         )
@@ -1023,13 +1003,12 @@ export function createServerEnvironmentAtoms<R, E>(
               atomRegistry.set(stateAtom, IDLE_SERVER_UPDATE_STATE)
               return
             }
-            atomRegistry.set(stateAtom, {
-              status: "failed",
+            atomRegistry.set(stateAtom, ServerUpdates.makeServerUpdateFailed({
               stage: currentStage,
               fromVersion,
               targetVersion,
               message: serverUpdateFailureMessage(Cause.squash(exit.cause)),
-            })
+            }))
           })
         ),
       )
