@@ -33,8 +33,7 @@ import { makeQuitShortcutHandler } from "./QuitHold.ts"
 import { copyContextMenuImage } from "./ContextMenuImage.ts"
 
 module throwing {
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 }
 
 import { encodeUriComponent } from throwing

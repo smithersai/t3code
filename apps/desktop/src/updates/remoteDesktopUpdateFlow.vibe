@@ -7,10 +7,10 @@ export type RemoteDesktopUpdateStep =
   | { readonly action: "install" }
   | { readonly action: "wait" }
   | {
-      readonly action: "done"
-      readonly outcome: DesktopUpdateRemoteOutcome
-      readonly reason?: string
-    }
+    readonly action: "done"
+    readonly outcome: DesktopUpdateRemoteOutcome
+    readonly reason?: string
+  }
 
 /** Bound retries with counts: background poller races can repeat an already-handled status once. */
 export interface RemoteDesktopUpdateAttempts {
@@ -40,8 +40,8 @@ export function nextRemoteDesktopUpdateStep(
   }
   // Reinstalling a failed version disrupts threads without updating; retries require the local user.
   if (
-    state.notAppliedVersion !== undefined &&
-    (state.downloadedVersion ?? state.availableVersion) === state.notAppliedVersion
+    state.notAppliedVersion !== undefined
+    && (state.downloadedVersion ?? state.availableVersion) === state.notAppliedVersion
   ) {
     return {
       action: "done",
