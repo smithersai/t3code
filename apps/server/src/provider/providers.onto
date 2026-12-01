@@ -12,9 +12,9 @@ translate ProviderEvent of ProviderAdapterV2Event in T3 {
   "app_thread.created" records Thread with appThread causes CreateThread
   "provider_session.updated" moves ProviderSession with providerSession
   "provider_thread.updated" records ProviderThread with providerThread
-  "provider_turn.updated" moves ProviderTurn with providerTurn causes BeginRun
+  "provider_turn.updated" moves ProviderTurn with providerTurn causes BeginRun, AdoptRun, ReopenRun
   "node.updated" records ExecutionNode with node
-  "subagent.updated" records Subagent with subagent
+  "subagent.updated" moves Subagent with subagent
   "message.updated" records Message with message
   "turn_item.updated" records TurnItem with turnItem
   "runtime_request.updated" records RuntimeRequest with runtimeRequest causes OpenRuntimeRequest, AwaitRun, ResumeRun
