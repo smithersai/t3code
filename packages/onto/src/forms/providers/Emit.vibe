@@ -1,9 +1,7 @@
-// What the provider forms lower to, on the lines they occupy.
-//
-// `translate` lowers to a closed union of the mapped event names checked against
-// the adapter's event union (an unmapped or misspelled event does not compile),
-// one decider per `moves` line, and a table of what each event does.
-// `provider` lowers to a constant whose `sends` is typed by that union.
+// Lowers the provider forms on the lines they occupy: `translate` to a closed
+// union of event names checked against the adapter's union, a decider per
+// `moves` line and a table of what each event does; `provider` to a constant
+// whose `sends` is typed by that union.
 
 import type { Description } from "../../compiler/Model.vibe"
 import { quote, toJson, type Json } from "../../compiler/Text.vibe"
