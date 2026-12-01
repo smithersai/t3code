@@ -52,6 +52,7 @@ export function withTerminalOutputWindow(
     },
     send: (clientId, response, transferables) =>
       Effect.suspend(() => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
         const send = protocol.send(clientId, response, transferables)
         if (response._tag === "Exit") {
           windows.delete(`${clientId}:${response.requestId}`)
@@ -72,7 +73,8 @@ export function withTerminalOutputWindow(
           }
         }
         return send
-      }),
+      }, catch: (e) => e })))
+}),
   }
 }
 

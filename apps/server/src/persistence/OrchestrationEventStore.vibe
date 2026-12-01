@@ -362,7 +362,7 @@ const makeEventStore = Effect.gen(function*() {
   })
 
   const appendProjectEvent: OrchestrationEventStore["Service"]["appendProjectEvent"] = (event) =>
-    appendProjectEventRow({
+    Effect.flatten(Effect.orDie(Effect.try({ try: () => appendProjectEventRow({
       eventId: event.eventId,
       streamId: event.aggregateId,
       type: event.type,
@@ -383,7 +383,7 @@ const makeEventStore = Effect.gen(function*() {
           "OrchestrationEventStore.appendProjectEvent:decode",
         ),
       ),
-    )
+    ), catch: (e) => e })))
 
   const readApplicationRows = (input: {
     readonly afterSequence: number

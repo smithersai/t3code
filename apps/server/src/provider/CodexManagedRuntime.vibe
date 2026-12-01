@@ -36,7 +36,7 @@ const managedCodexLaunchArgs = (command: string, args: ReadonlyArray<string>) =>
     "features.multi_agent=false",
     "features.multi_agent_v2=false",
   ]
-    .map((value) => `-c ${JSON.stringify(value)}`)
+    .map((value) => `-c ${jsonStringify(value)}`)
     .join(" ")
 
 export const makeCodexManagedRuntime = effect (

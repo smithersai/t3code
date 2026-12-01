@@ -751,14 +751,14 @@ export const makeCodexChatGptAuth = Effect.fn("makeCodexChatGptAuth")(function*(
   // ID tokens survive renewal but change on sign-in. Bind active children to the
   // launch profile without putting an identity token or subject in their argv.
   const profileKey = (record: CodexChatGptCredentials) =>
-    crypto
+    Effect.flatten(Effect.orDie(Effect.try({ try: () => crypto
       .digest(
         "SHA-256",
         new TextEncoder().encode(
           jsonStringify([record.clientId, record.subject, record.idToken ?? null]),
         ),
       )
-      .pipe(Effect.map(Hex.encode), Effect.orDie)
+      .pipe(Effect.map(Hex.encode), Effect.orDie), catch: (e) => e })))
   const access = lock.withPermit(
     withSessionLock(
       Effect.uninterruptible(

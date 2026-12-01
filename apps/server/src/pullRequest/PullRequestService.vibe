@@ -99,11 +99,14 @@ import * as ViewedFiles from "./pullRequestViewedFiles.vibe"
 import { toChangeBreakdown } from "./pullRequestChangeBreakdown.ts"
 
 module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+
   export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
     JSON.stringify(...args)
 }
 
-import { jsonStringify } from throwing
+import { encodeUriComponent, jsonStringify } from throwing
 
 module cacheKeys {
   /**
@@ -1115,6 +1118,7 @@ export const make = Effect.gen(function*() {
       [...new Set(projects.map(({ host }) => host))],
       (host) =>
         Effect.flatMap(Clock.currentTimeMillis, (now): ResolvedViewer!! => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
           const held = viewersByHost.get(host)
           if (held !== undefined && now - held.at <= Duration.toMillis(VIEWER_CACHE_TTL)) {
             return Effect.succeed(held.result)
@@ -1144,7 +1148,8 @@ export const make = Effect.gen(function*() {
               })
             ),
           )
-        }),
+        }, catch: (e) => e })))
+}),
       { concurrency: REPOSITORY_CONCURRENCY },
     )
 
@@ -2826,7 +2831,7 @@ export const make = Effect.gen(function*() {
       input.expectedAccountId ?? "",
       input[credentialNamespace] ?? "",
     ]
-      .map(encodeURIComponent)
+      .map(encodeUriComponent)
       .join(":")
     const lookup = yield* Effect.cached(read)
     const encodedRead = lookup.pipe(
@@ -2925,6 +2930,7 @@ export const make = Effect.gen(function*() {
     },
   )
   const list: PullRequestService["Service"]["list"] = (input) => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
     const key = jsonStringify([
       listingsEpoch,
       input.state,
@@ -2955,7 +2961,8 @@ export const make = Effect.gen(function*() {
         (_cause) => Cache.get(listCache, key),
       ),
     )
-  }
+  }, catch: (e) => e })))
+}
 
   const checksCache = yield* Cache.makeWith(
     (key: string) =>
@@ -3259,10 +3266,12 @@ export const make = Effect.gen(function*() {
             } as PullRequestDiffInput)).pipe(
               observeRead,
               Effect.tap(({ value, observedAt }) => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
                 // Keep the loader's epoch and read time if a refresh occurs during the provider read.
                 diffFiles.record(jsonStringify([reference, cursor, commit]), value, observedAt)
                 return Effect.void
-              }),
+              }, catch: (e) => e })))
+}),
             ),
       ),
     {
@@ -3342,7 +3351,7 @@ export const make = Effect.gen(function*() {
   // Key canonical refs to match epochs bumped with the remote's spelling.
   const filesViewed: PullRequestService["Service"]["filesViewed"] = (input) =>
     canonicalRef(input).pipe(
-      Effect.flatMap((ref) => Cache.get(filesViewedCache, jsonStringify([refCacheKey(ref), filesViewedEpoch(ref)]))),
+      Effect.flatMap((ref) => Effect.flatten(Effect.orDie(Effect.try({ try: () => Cache.get(filesViewedCache, jsonStringify([refCacheKey(ref), filesViewedEpoch(ref)])), catch: (e) => e })))),
     )
 
   const listStatsCache = yield* Cache.makeWith(

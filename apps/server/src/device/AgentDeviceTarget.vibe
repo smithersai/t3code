@@ -41,11 +41,11 @@ export const agentDeviceConfigPath = (
   path: Path.Path,
   deviceId?: string,
 ) =>
-  key(deviceId === undefined ? hostId : jsonStringify([hostId, deviceId]))
-  |> Effect.map(%, (hash) => path.join(stateDir, "device", "hosts", `${hash}.json`))
+  Effect.flatten(Effect.orDie(Effect.try({ try: () => key(deviceId === undefined ? hostId : jsonStringify([hostId, deviceId]))
+  |> Effect.map(%, (hash) => path.join(stateDir, "device", "hosts", `${hash}.json`)), catch: (e) => e })))
 
 export const agentDeviceSession = (threadId: string, hostId: string, deviceId: string) =>
-  key(jsonStringify([threadId, hostId, deviceId])) |> Effect.map(%, (hash) => `t3-${hash}`)
+  Effect.flatten(Effect.orDie(Effect.try({ try: () => key(jsonStringify([threadId, hostId, deviceId])) |> Effect.map(%, (hash) => `t3-${hash}`), catch: (e) => e })))
 
 export const writeAgentDeviceConfig = effect (
   file: string,

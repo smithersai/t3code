@@ -252,6 +252,7 @@ function finalizeRunProcess<R>(
   effect: Effect.Effect<ProcessRunOutput, ProcessRunError, R | Scope.Scope>,
   input: ProcessRunInput,
 ): Effect.Effect<ProcessRunOutput, ProcessRunError, Exclude<R, Scope.Scope>> {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
   const timeout = durationFromInputUnsafe(input.timeout ?? DEFAULT_TIMEOUT)
   const timeoutBehavior = input.timeoutBehavior ?? "error"
 
@@ -287,6 +288,7 @@ function finalizeRunProcess<R>(
       )
     }),
   )
+}, catch: (e) => e })))
 }
 
 const commandName = (command: string) => command.replace(/^.*[\\/]/, "")

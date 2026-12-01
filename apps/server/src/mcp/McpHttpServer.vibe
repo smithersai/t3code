@@ -532,6 +532,7 @@ const registerPreviewSnapshot = Effect.fn("McpHttpServer.registerPreviewSnapshot
     annotations: tool.annotations,
     handle: (payload) =>
       Effect.withFiber((fiber) => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
         const invocation = contextGetUnsafe(
           fiber.context,
           McpInvocationContext.McpInvocationContext,
@@ -614,7 +615,8 @@ const registerPreviewSnapshot = Effect.fn("McpHttpServer.registerPreviewSnapshot
             onSuccess: Effect.succeed,
           }),
         )
-      }),
+      }, catch: (e) => e })))
+}),
   })
 })
 
@@ -707,6 +709,7 @@ const registerImageTool = Effect.fn("McpHttpServer.registerImageTool")(function*
     annotations: tool.annotations,
     handle: (payload) =>
       Effect.withFiber((fiber) => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
         const invocation = contextGetUnsafe(
           fiber.context,
           McpInvocationContext.McpInvocationContext,
@@ -748,7 +751,8 @@ const registerImageTool = Effect.fn("McpHttpServer.registerImageTool")(function*
             },
           }),
         )
-      }),
+      }, catch: (e) => e })))
+}),
   })
 })
 

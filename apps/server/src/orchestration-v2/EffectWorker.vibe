@@ -112,6 +112,7 @@ export const layerExecutor: Layer.Layer<
     const settings = yield* ServerSettings.ServerSettingsService
     return OrchestrationEffectExecutorV2.of({
       execute: Effect.fn("OrchestrationEffectExecutorV2.execute")(function(effect, options) {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
         const willRetry = options?.willRetry ?? false
         switch (effect.request.type) {
           case "provider-runtime.continue": {
@@ -571,7 +572,8 @@ export const layerExecutor: Layer.Layer<
                 ),
               )
         }
-      }),
+      }, catch: (e) => e })))
+}),
     })
   }),
 )

@@ -218,7 +218,7 @@ export const make = Effect.gen(function*() {
   const insertSessionRow = (ignoreExisting: boolean) =>
     SqlSchema.void({
       Request: CreateAuthSessionInput,
-      execute: (input) => sql`
+      execute: (input) => Effect.flatten(Effect.orDie(Effect.try({ try: () => sql`
         INSERT INTO auth_sessions (
           session_id,
           subject,
@@ -250,7 +250,7 @@ export const make = Effect.gen(function*() {
           NULL
         )
         ${ignoreExisting ? sql`ON CONFLICT(session_id) DO NOTHING` : sql``}
-      `,
+      `, catch: (e) => e }))),
     })
   const createSessionRow = insertSessionRow(false)
   const createSessionRowIfAbsent = insertSessionRow(true)

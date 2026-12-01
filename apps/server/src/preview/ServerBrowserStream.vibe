@@ -116,11 +116,13 @@ const makeHandler = Effect.fnUntraced(function*(browser: ServerBrowser.ServerBro
           Effect.catchTags({
             ServerBrowserTabNotFoundError: () => Effect.succeed({ _tag: "gone" as const }),
             ServerBrowserLaunchError: (error) => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
               const setup = hostSetup(error.cause)
               return setup === undefined
                 ? Effect.fail(error)
                 : Effect.succeed({ _tag: "hostSetup" as const, reason: encodeHostSetup(setup) })
-            },
+            }, catch: (e) => e })))
+},
           }),
         )
       const incoming = NodeHttpServerRequest.toIncomingMessage(request)
@@ -168,6 +170,7 @@ const makeHandler = Effect.fnUntraced(function*(browser: ServerBrowser.ServerBro
       }
       const sendOutput = Queue.take(viewer.output).pipe(
         Effect.flatMap((output) => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
           switch (output._tag) {
             case "frame": {
               if (inFlight === null) return sendFrame(output)
@@ -195,7 +198,8 @@ const makeHandler = Effect.fnUntraced(function*(browser: ServerBrowser.ServerBro
                 .write(new Socket.CloseEvent(1012, "reconnect"))
                 .pipe(Effect.andThen(Effect.interrupt))
           }
-        }),
+        }, catch: (e) => e })))
+}),
       )
       // Incoming messages share the session span; frame acknowledgements are frequent.
       const receive = Effect.fnUntraced(function*(chunk: Uint8Array | string) {

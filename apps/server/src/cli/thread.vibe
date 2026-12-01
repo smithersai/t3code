@@ -146,7 +146,7 @@ const reportThreadErrors = <A, E, R>(effect: A!E!R) =>
 
 const decodeFailureText = Schema.decodeUnknownOption(Schema.fromJsonString(OrchestratorMcpFailure))
 const encodeJson = encodeSync(Schema.fromJsonString(Schema.Unknown))
-const printJson = (value: unknown) => Console.log(encodeJson(value))
+const printJson = (value: unknown) => Effect.flatten(Effect.orDie(Effect.try({ try: () => Console.log(encodeJson(value)), catch: (e) => e })))
 
 const ToolResult = Schema.Struct({
   isError: Schema.optional(Schema.Boolean),

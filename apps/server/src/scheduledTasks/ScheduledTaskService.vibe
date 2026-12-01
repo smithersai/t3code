@@ -555,7 +555,7 @@ export const layer = Layer.effect(
         readonly secretChanged: boolean
       },
     ) =>
-      sql<{ task_id: string }>`
+      Effect.flatten(Effect.orDie(Effect.try({ try: () => sql<{ task_id: string }>`
         INSERT INTO scheduled_tasks (
           task_id,
           title,
@@ -638,7 +638,7 @@ export const layer = Layer.effect(
             ? Effect.void
             : taskError("Schedule task not found.", { taskId: task.id })
         ),
-      )
+      ), catch: (e) => e })))
 
     const deleteRow = (id: ScheduledTaskId) =>
       sql
@@ -1368,13 +1368,15 @@ export const layer = Layer.effect(
       }
     }
     const replaceDeliveryRequest = (deliveryId: string, request: WebhookTriggerRequest) => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
       const logged = deliveryRequestBody(request)
       return sql`UPDATE scheduled_task_webhook_deliveries SET
         method = ${request.method}, query = ${redactQuery(request.query)},
         headers_json = ${encodeHeadersJson(redactHeaders(request.headers))}, body = ${logged.body},
         body_bytes = ${request.body.byteLength}, body_truncated = ${logged.truncated ? 1 : 0}
         WHERE delivery_id = ${deliveryId}`.pipe(Effect.asVoid, Effect.mapError(dedupeError))
-    }
+    }, catch: (e) => e })))
+}
 
     const recordDelivery = (input: {
       readonly id: string
