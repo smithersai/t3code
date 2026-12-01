@@ -256,3 +256,61 @@ it.prop(
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
+
+// delegated_task.remote.complete, before: an app-owned task with a remote child. Remote tasks start running
+// and end in a finished state, so the lifecycle's states add no refusal there.
+it.prop(
+  "CompleteRemoteDelegatedTask refuses where the old remote completion guard refused, with its message",
+  {
+    present: Schema.Boolean,
+    status: Schema.Literals(["running", "completed", "failed", "cancelled", "interrupted"]),
+    origin: Schema.Literals(["app_owned", "provider_native"]),
+    remote: Schema.Boolean,
+  },
+  ({ present, ...fields }) => {
+    const task = present ? subagent({ ...fields, result: null }) : undefined;
+    const old = !present || fields.origin !== "app_owned" || !fields.remote
+      ? "Delegated task node:task is not a remote task of thread thread:parent."
+      : undefined;
+    return message(Ontology.decideCompleteRemoteDelegatedTask(task, ids)) === old;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
+// thread.created.record, before: the parent run and its root node, then the target's project, then the
+// target run.
+it.prop(
+  "RecordCreatedThread refuses where the old record guard refused, with its message",
+  {
+    present: Schema.Boolean,
+    status: Schema.Literals(RUN_STATES),
+    root: Schema.Literals(["node:root", "node:other", "none"]),
+    node: Schema.Literals(["in-run", "other-run", "missing"]),
+    sameProject: Schema.Boolean,
+    targetRun: Schema.Literals(["none", "found", "elsewhere"]),
+  },
+  (fields) => {
+    const run = fields.present
+      ? ({ id: "run:parent", status: fields.status, rootNodeId: fields.root === "none" ? null : fields.root } as never)
+      : undefined;
+    const parentNodeRunId = fields.node === "in-run" ? "run:parent" : fields.node === "other-run" ? "run:other" : undefined;
+    const old = !fields.present || fields.node !== "in-run" || fields.root !== "node:root"
+      ? "Parent node node:root is not the root of run run:parent."
+      : !fields.sameProject
+      ? "Target thread thread:child belongs to another project."
+      : fields.targetRun === "elsewhere"
+      ? "Target run run:child does not belong to thread thread:child."
+      : undefined;
+    const decision = Ontology.decideRecordCreatedThread(run, {
+      parentRunId: "run:parent" as never,
+      parentNodeId: "node:root" as never,
+      targetThreadId: "thread:child" as never,
+      targetRunId: fields.targetRun === "none" ? null : ("run:child" as never),
+      parentNodeRunId: parentNodeRunId as never,
+      sameProject: fields.sameProject,
+      targetRunFound: fields.targetRun === "found",
+    });
+    return message(decision) === old;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
