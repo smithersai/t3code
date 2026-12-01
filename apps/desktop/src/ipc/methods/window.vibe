@@ -43,7 +43,7 @@ import {
   extractDistroFromUncPath,
   resolveWslPickFolderDefaultPath,
   wslUncPathToLinuxPath,
-} from "../../wsl/wslPathParsing.ts"
+} from "../../wsl/wslPaths.vibe"
 
 schema ContextMenuPosition {
   readonly x: number
