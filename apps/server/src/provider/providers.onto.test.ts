@@ -5,7 +5,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
-import * as T3 from "../ontology/t3code.onto.vibe";
+import * as T3 from "@t3tools/contracts/ontology";
 import { decideProviderEventMove, providerMoveMemory } from "./ProviderEventMoves.vibe";
 import * as Providers from "./providers.onto.vibe";
 
