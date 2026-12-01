@@ -7,6 +7,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as fc from "fast-check";
 
+import type { FileRouteTypes } from "../routeTree.gen";
 import { pendingRequestOffers, queuedRunOffers } from "./offers.vibe";
 import * as Web from "./web.onto.vibe";
 
@@ -74,6 +75,14 @@ describe("the web ontology", () => {
       [],
     );
     assert.strictEqual(Web.screens.length, 10);
+  });
+
+  it("every screen is at a route the router has", () => {
+    // The annotation is the check: a route the router does not have, or a screen without one,
+    // stops this file compiling.
+    const routes: ReadonlyArray<FileRouteTypes["fullPaths"]> = Web.screens.map((screen) => screen.route);
+    assert.strictEqual(routes.length, Web.screens.length);
+    assert.deepStrictEqual([...new Set(routes)].sort(), ["/", "/$environmentId/$threadId", "/guest", "/settings/archived"]);
   });
 
   it.effect("a screen that offers an action the ontology does not declare does not compile", () =>
