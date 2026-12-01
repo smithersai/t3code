@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
 import * as Path from "effect/Path"
 import * as DesktopEnvironment from "../app/DesktopEnvironment.vibe"
-import { DEFAULT_LINUX_PASSWORD_STORE, normalizeLinuxPasswordStorePreference } from "../linuxSecretStorage.ts"
+import { DEFAULT_LINUX_PASSWORD_STORE, normalizeLinuxPasswordStorePreference } from "../linuxPasswordStore.vibe"
 import { resolveDefaultDesktopUpdateChannel } from "../updates/desktopUpdateChannels.vibe"
 import { isValidDistroName } from "../wsl/wslPaths.vibe"
 
@@ -24,7 +24,7 @@ module platform {
   import * as FileSystem from "effect/FileSystem"
   import * as Path from "effect/Path"
   import * as Schema from "effect/Schema"
-  import { type LinuxPasswordStorePreference } from "../linuxSecretStorage.ts"
+  import { type LinuxPasswordStorePreference } from "../linuxPasswordStore.vibe"
 
   export interface DesktopSettings {
     readonly localEnvironmentEnabled: boolean
