@@ -71,6 +71,13 @@ function explainAction(action: ActionDescription, description: Description): str
       }.`,
     )
   }
+  if (action.given !== undefined && action.given.length > 0) {
+    lines.push(
+      `The caller supplies: ${
+        sentenceList(action.given.map((fact) => `${fact.name}${fact.optional ? "?" : ""}: ${fact.type}`))
+      }.`,
+    )
+  }
   for (const refusal of action.refusals) lines.push(`It is refused with ${refusal.cause} when ${refusal.when}.`)
   if (action.sets.length > 0) lines.push(`It sets ${sentenceList(action.sets)}.`)
   if (action.emits.length > 0) lines.push(`It emits ${sentenceList(action.emits)}.`)

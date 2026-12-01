@@ -46,6 +46,7 @@ function describeAction(action: ActionType, ontology: Ontology): ActionDescripti
     command: action.command ?? null,
     creates: validIn.length > 0 && validIn.every((state) => state === NEW),
     inputs: action.inputs.map(describeProperty),
+    ...(action.givens === undefined ? {} : { given: action.givens.map(describeProperty) }),
     validIn,
     refusals: action.refusals.map((refusal) => ({ cause: refusal.cause, when: refusal.when })),
     sets: action.sets.map((change) => change.property),

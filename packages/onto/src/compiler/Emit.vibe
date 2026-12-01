@@ -221,6 +221,11 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
   put(lines, action.line, `export type ${name}Cause = ${union(causes)}`)
   if (!creates) put(lines, action.line, `export type ${name}Reads = ${readsType(action, lifecycle, ontology)}`)
   for (const input of action.inputs) put(lines, input.line, `type ${name}_input_${input.name} = { ${field(input)} }`)
+  const givens = action.givens ?? []
+  for (const given of givens) put(lines, given.line, `type ${name}_given_${given.name} = { ${field(given)} }`)
+  // A rule that reads `given.<fact>` reads it from the input, which carries the supplied facts.
+  const bind = (...texts: ReadonlyArray<string>) =>
+    texts.some((text) => /\bgiven\./.test(text)) ? `const given: ${name}Given = input; ` : ""
   if (action.sets.length > 0) {
     put(
       lines,
@@ -232,14 +237,18 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
     put(
       lines,
       action.missing.line,
-      `function ${name}_missing(input: ${name}Input): string { return ${action.missing.expression} }`,
+      `function ${name}_missing(input: ${name}Input): string { ${
+        bind(action.missing.expression)
+      }return ${action.missing.expression} }`,
     )
   }
   if (action.invalid !== undefined) {
     put(
       lines,
       action.invalid.line,
-      `function ${name}_invalid(it: ${name}Reads, input: ${name}Input): string { return ${action.invalid.expression} }`,
+      `function ${name}_invalid(it: ${name}Reads, input: ${name}Input): string { ${
+        bind(action.invalid.expression)
+      }return ${action.invalid.expression} }`,
     )
   }
   for (const refusal of action.refusals) {
@@ -248,14 +257,16 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
       refusal.line,
       `function ${name}_refuse_${refusal.cause}(it: ${subject}, input: ${name}Input): Onto.Refused<${quote(name)}, ${
         quote(refusal.cause)
-      }> | undefined { return (${refusal.when}) ? Onto.refused(${quote(name)}, ${
+      }> | undefined { ${bind(refusal.when, refusal.says)}return (${refusal.when}) ? Onto.refused(${quote(name)}, ${
         quote(refusal.cause)
       }, ${refusal.says}) : undefined }`,
     )
   }
-  const inputType = action.inputs.length === 0
-    ? "{}"
-    : action.inputs.map((input) => `${name}_input_${input.name}`).join(" & ")
+  const parts = [
+    ...action.inputs.map((input) => `${name}_input_${input.name}`),
+    ...givens.map((given) => `${name}_given_${given.name}`),
+  ]
+  const inputType = parts.length === 0 ? "{}" : parts.join(" & ")
   const missing = action.missing === undefined ? quote(`${object} was not found.`) : `${name}_missing(input)`
   const invalid = action.invalid === undefined
     ? `\`${name} is not valid while ${object} is \${from}. Valid in: ${validIn.join(", ")}.\``
@@ -277,6 +288,13 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
   const allowed = `Onto.allowed({ action: ${quote(name)}, object: it, from, targets, sets: [${
     action.sets.map((change) => quote(change.property)).join(", ")
   }], emits: [${action.emits.map(quote).join(", ")}]${builds} })`
+  if (givens.length > 0) {
+    put(
+      lines,
+      action.endLine,
+      `export type ${name}Given = ${givens.map((given) => `${name}_given_${given.name}`).join(" & ")}`,
+    )
+  }
   put(lines, action.endLine, `export type ${name}Input = ${inputType}`)
   if (built !== undefined) put(lines, action.endLine, emitBuilder(action, built, lifecycle, ontology, creates))
   put(

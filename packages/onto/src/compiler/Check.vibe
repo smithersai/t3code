@@ -365,6 +365,39 @@ function checkAction(action: ActionType, ontology: Ontology, diagnostics: Array<
     }
     causes.add(refusal.cause)
   }
+  checkGivens(action, diagnostics)
+}
+
+/** A rule reads `given.<fact>` only for a fact the action declares, and a fact never shadows an input. */
+function checkGivens(action: ActionType, diagnostics: Array<Diagnostic>): void {
+  const givens = action.givens ?? []
+  const declared = givens.map((given) => given.name)
+  for (const given of givens) {
+    if (action.inputs.some((input) => input.name === given.name)) {
+      diagnostics.push({
+        line: given.line,
+        message:
+          `action ${action.name} has an input and a given fact both named \`${given.name}\`. The command carries an input; the caller supplies a fact. Rename one.`,
+      })
+    }
+  }
+  const rules = [
+    ...(action.missing === undefined ? [] : [{ line: action.missing.line, text: action.missing.expression }]),
+    ...(action.invalid === undefined ? [] : [{ line: action.invalid.line, text: action.invalid.expression }]),
+    ...action.refusals.map((refusal) => ({ line: refusal.line, text: `${refusal.when} ${refusal.says}` })),
+  ]
+  for (const rule of rules) {
+    for (const read of rule.text.matchAll(/\bgiven\.([A-Za-z_$][\w$]*)/g)) {
+      const fact = read[1] ?? ""
+      if (declared.includes(fact)) continue
+      diagnostics.push({
+        line: rule.line,
+        message: `action ${action.name} reads \`given.${fact}\`, which it does not declare. ${
+          declared.length === 0 ? "It declares no given fact" : `Given: ${list(declared)}`
+        }. Add \`given ${fact}: Type\` to the action.`,
+      })
+    }
+  }
 }
 
 function checkEvent(event: EventType, ontology: Ontology, diagnostics: Array<Diagnostic>): void {

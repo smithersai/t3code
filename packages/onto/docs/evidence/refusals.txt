@@ -25,7 +25,7 @@ exit code 1
 
 $ onto check 7-syntax.onto
 7-syntax.onto:6: `admin` cannot run an action. Use user, provider, system.
-7-syntax.onto:7: An action has no `colour`. Use by, command, input, missing, invalid, refuse, sets or emits.
+7-syntax.onto:7: An action has no `colour`. Use by, command, input, given, missing, invalid, refuse, sets or emits.
 exit code 1
 
 $ onto check 8-event.onto
