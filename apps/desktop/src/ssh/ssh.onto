@@ -1,8 +1,6 @@
-// The ontology of one SSH password prompt: the desktop asks the user for a
-// password on behalf of an SSH connection and waits for one answer. Written in
-// onto (packages/onto); the lowered module is ssh.onto.vibe.
-// DesktopSshPasswordPrompts.vibe shows the prompt and waits; it asks these
-// deciders whether an answer may still settle a prompt.
+// One SSH password prompt: the desktop asks for a password and waits for one
+// answer. DesktopSshPasswordPrompts.vibe asks these deciders whether an answer
+// may still settle a prompt.
 import type { PendingSshPasswordPrompt } from "./DesktopSshPasswordPrompts.vibe"
 
 // A prompt waiting for its answer, known by its request id. It is held only while pending.

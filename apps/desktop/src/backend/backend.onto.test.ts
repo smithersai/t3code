@@ -51,7 +51,9 @@ describe("backend.onto", () => {
 
   it("says what a user may do to the backend in each phase", () => {
     const userActions = (phase: Backend.BackendPhase) =>
-      Onto.validActions(Backend.ontology, "DesktopBackend", phase, "user").map((action) => action.name);
+      Onto.validActions(Backend.ontology, "DesktopBackend", phase, "user").map(
+        (action) => action.name,
+      );
     assert.deepStrictEqual(userActions("stopped"), ["StartBackend", "StopBackend"]);
     assert.deepStrictEqual(userActions("ready"), ["StartBackend", "StopBackend"]);
     assert.deepStrictEqual(userActions("restarting"), ["StartBackend", "StopBackend"]);
@@ -64,7 +66,8 @@ describe("backend.onto", () => {
     Flags,
     (flags) => {
       const state = stateOf(flags);
-      const scheduled = Backend.decideScheduleBackendRestart(state, { reason: "exit" })._tag === "Allowed";
+      const scheduled =
+        Backend.decideScheduleBackendRestart(state, { reason: "exit" })._tag === "Allowed";
       assert.strictEqual(scheduled, !(!state.desiredRunning || Option.isSome(state.restartFiber)));
       const restarts = Backend.decideRunScheduledRestart(state, {})._tag === "Allowed";
       assert.strictEqual(restarts, state.desiredRunning);
@@ -74,7 +77,10 @@ describe("backend.onto", () => {
         : state.ready
           ? { done: true, ready: true }
           : { done: false, ready: false };
-      assert.deepStrictEqual({ done: readiness !== "pending", ready: readiness === "ready" }, before);
+      assert.deepStrictEqual(
+        { done: readiness !== "pending", ready: readiness === "ready" },
+        before,
+      );
     },
     { arbitrary: { seed: 20261201, runs: 200 } },
   );

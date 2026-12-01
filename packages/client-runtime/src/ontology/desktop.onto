@@ -1,12 +1,8 @@
-// The ontology of the T3 Code desktop client: the app's self-update, the states
-// it moves through, who may move it and when. Written in onto (packages/onto);
-// the lowered module is desktop.onto.vibe. The desktop main process and every
-// client that renders update controls ask these deciders instead of comparing
-// statuses by hand. DesktopUpdate is backed by the IPC contract, so a state or
-// property that drifts from @t3tools/contracts fails to compile here.
+// The desktop client's self-update: its states, who may move it and when.
+// Backed by the IPC contract, so a state or property that drifts from
+// @t3tools/contracts fails to compile here.
 import type { DesktopUpdateState } from "@t3tools/contracts"
 
-// --- objects -----------------------------------------------------------------
 
 // One per installed app: the app's own update.
 object DesktopUpdate backed by DesktopUpdateState {
@@ -43,7 +39,6 @@ object PreparedRemoteUpdate backed by PreparedRemoteUpdateRecord {
   expiresAt: number
 }
 
-// --- lifecycles --------------------------------------------------------------
 
 lifecycle UpdateStatus of DesktopUpdate.status {
   states disabled, idle, checking, up-to-date, available, downloading, downloaded, error
@@ -78,7 +73,6 @@ lifecycle UpdateStatus of DesktopUpdate.status {
   error -> error by ReportUpdaterError when "the updater failed again"
 }
 
-// --- actions -----------------------------------------------------------------
 
 action CheckForUpdate on DesktopUpdate {
   by user, system
@@ -181,7 +175,6 @@ action FailRemoteUpdate on PreparedRemoteUpdate {
   sets status, failureReason
 }
 
-// --- derived -----------------------------------------------------------------
 
 derive hasDownloadedUpdate on DesktopUpdate: boolean = it.downloadedVersion !== null
 derive hasKnownVersion on DesktopUpdate: boolean = it.availableVersion !== null || it.downloadedVersion !== null
