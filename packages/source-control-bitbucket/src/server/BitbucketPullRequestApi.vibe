@@ -38,6 +38,15 @@ import {
 } from "./bitbucketPullRequestJson.vibe"
 import type { ProviderListCursor } from "@t3tools/source-control-core/server/PullRequestProvider"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { encodeUriComponent, jsonStringify } from throwing
+
 const BitbucketPullRequestReadErrorCauseField: Schema.Defect = Schema.Defect()
 export schema error BitbucketPullRequestReadError {
   readonly operation: string
@@ -258,8 +267,8 @@ function repositorySegments(
 }
 
 function repositoryPathOf(segments: { readonly workspace: string; readonly slug: string }): string {
-  return `/repositories/${encodeURIComponent(segments.workspace)}/${
-    encodeURIComponent(
+  return `/repositories/${encodeUriComponent(segments.workspace)}/${
+    encodeUriComponent(
       segments.slug,
     )
   }`
@@ -520,7 +529,7 @@ export const make = effect {
               .map((state) => `state=${state}`)
               .join("&")
           }&pagelen=${MAX_PAGE_SIZE}&sort=-updated_on&fields=%2Bvalues.reviewers${
-            predicates.length === 0 ? "" : `&q=${encodeURIComponent(predicates.join(" AND "))}`
+            predicates.length === 0 ? "" : `&q=${encodeUriComponent(predicates.join(" AND "))}`
           }`,
           limit: input.limit,
           page: 1,
@@ -545,8 +554,8 @@ export const make = effect {
         return withRepository(input.repository, (_path, workspace, slug) =>
           readPage({
             operation: "getRepositoryPermission",
-            url: `/user/workspaces/${encodeURIComponent(workspace)}/permissions/repositories?q=${
-              encodeURIComponent(
+            url: `/user/workspaces/${encodeUriComponent(workspace)}/permissions/repositories?q=${
+              encodeUriComponent(
                 `repository.full_name="${filterLiteral(`${workspace}/${slug}`)}"`,
               )
             }`,
@@ -567,7 +576,7 @@ export const make = effect {
           }
           return try (Cache.get(
             revisionPatches,
-            encodeRevisionKey([input.repository, input.number]),
+            try Effect.orDie(Effect.try({ try: () => encodeRevisionKey([input.repository, input.number]), catch: (e) => e })),
           )
             |> Effect.map(%, (diff) => {
               const revisions = new Map(diff.revisions)
@@ -644,7 +653,7 @@ export const make = effect {
               }),
               readPage({
                 operation: "listReviewerCandidates",
-                url: `/workspaces/${encodeURIComponent(workspace)}/members?pagelen=${MAX_PAGE_SIZE}`,
+                url: `/workspaces/${encodeUriComponent(workspace)}/members?pagelen=${MAX_PAGE_SIZE}`,
                 decode: decodeWorkspaceMembersJson,
               }),
             ],
@@ -684,7 +693,7 @@ export const make = effect {
             return bitbucket.request({
               method: "PUT",
               url: pullRequest,
-              body: JSON.stringify({ reviewers: [...uuids].map((uuid) => ({ uuid })) }),
+              body: jsonStringify({ reviewers: [...uuids].map((uuid) => ({ uuid })) }),
             })
           })
           |> Effect.asVoid(%)
@@ -699,7 +708,7 @@ export const make = effect {
             .request({
               method: "POST",
               url: `${pullRequest}/merge`,
-              body: JSON.stringify({ merge_strategy: mergeStrategy(input.mergeMethod) }),
+              body: jsonStringify({ merge_strategy: mergeStrategy(input.mergeMethod) }),
             }) |> Effect.asVoid(%)
         }
         return bitbucket
@@ -714,7 +723,7 @@ export const make = effect {
           .request({
             method: "PUT",
             url: `${path}/pullrequests/${input.number}`,
-            body: JSON.stringify({
+            body: jsonStringify({
               ...(input.title === undefined ? {} : { title: input.title }),
               ...(input.body === undefined ? {} : { description: input.body }),
             }),
@@ -727,7 +736,7 @@ export const make = effect {
           .request({
             method: "POST",
             url: `${path}/pullrequests/${input.number}/comments`,
-            body: JSON.stringify({ content: { raw: input.body } }),
+            body: jsonStringify({ content: { raw: input.body } }),
           }) |> Effect.asVoid(%))
     }),
 
@@ -737,11 +746,11 @@ export const make = effect {
           .request({
             method: "PUT",
             url: `${path}/pullrequests/${input.number}/comments/${
-              encodeURIComponent(
+              encodeUriComponent(
                 input.commentId,
               )
             }`,
-            body: JSON.stringify({ content: { raw: input.body } }),
+            body: jsonStringify({ content: { raw: input.body } }),
           }) |> Effect.asVoid(%))
     }),
 
@@ -755,7 +764,7 @@ export const make = effect {
             bitbucket.request({
               method: "POST",
               url: `${pullRequest}/comments`,
-              body: JSON.stringify({
+              body: jsonStringify({
                 content: { raw: comment.body },
                 inline: {
                   path: comment.path,
@@ -769,7 +778,7 @@ export const make = effect {
           try bitbucket.request({
             method: "POST",
             url: `${pullRequest}/comments`,
-            body: JSON.stringify({ content: { raw: input.body } }),
+            body: try Effect.orDie(Effect.try({ try: () => JSON.stringify({ content: { raw: input.body } }), catch: (e) => e })),
           })
         }
         if (input.verdict === "approve") {
@@ -787,7 +796,7 @@ export const make = effect {
           .request({
             method: "POST",
             url: `${path}/pullrequests/${input.number}/comments`,
-            body: JSON.stringify({
+            body: jsonStringify({
               content: { raw: input.body },
               parent: { id: Number(input.commentId) },
             }),
@@ -801,7 +810,7 @@ export const make = effect {
             .request({
               method: input.resolved ? "POST" : "DELETE",
               url: `${path}/pullrequests/${input.number}/comments/${
-                encodeURIComponent(
+                encodeUriComponent(
                   input.commentId,
                 )
               }/resolve`,

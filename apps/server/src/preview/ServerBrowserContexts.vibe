@@ -12,6 +12,15 @@ import {
   removeRecursive,
 } from "./ServerBrowserContexts.platform.ts"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { encodeUriComponent, jsonStringify } from throwing
+
 interface Options {
   readonly profilesDir: string
   readonly executable: () => Promise<string>
@@ -122,7 +131,7 @@ export class ServerBrowserContexts {
 
   contextFor(profileId: string, isolationKey?: string): Promise<BrowserContext> {
     if (this.closing) return Promise.reject(new Error("The preview browser is closed."))
-    const key = JSON.stringify([profileId, isolationKey ?? null])
+    const key = jsonStringify([profileId, isolationKey ?? null])
     const cached = this.contexts.get(key)
     if (cached) return cached
     const cleared = this.clearing.get(key)?.catch(constVoid) ?? Promise.resolve()
@@ -161,7 +170,7 @@ export class ServerBrowserContexts {
   }
 
   private profileDirectory(profileId: string) {
-    const encoded = encodeURIComponent(profileId)
+    const encoded = encodeUriComponent(profileId)
     return joinPath(
       this.options.profilesDir,
       profileId === "." || profileId === ".." ? encoded.replaceAll(".", "%2E") : encoded,

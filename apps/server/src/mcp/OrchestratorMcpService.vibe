@@ -104,6 +104,13 @@ import * as SecretRequests from "../secrets/SecretRequests.vibe"
 import * as PeerForwarding from "../peer/PeerForwarding.vibe"
 import * as RemoteDelegation from "../peer/RemoteDelegation.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 const DEFAULT_WAIT_TIMEOUT_MS = 10 * 60 * 1_000
 const MAX_WAIT_TIMEOUT_MS = 60 * 60 * 1_000
 const TASK_WAKE_EVENTS = [
@@ -611,7 +618,7 @@ function canExposeTaskRunResult(run: OrchestrationV2Run | undefined): run is Orc
 }
 
 function stablePart(value: string): string {
-  return encodeURIComponent(value)
+  return encodeUriComponent(value)
 }
 
 function stableCommandId(input: {

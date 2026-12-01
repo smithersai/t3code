@@ -9,6 +9,12 @@ import * as DatabaseMaintenance from "../persistence/DatabaseMaintenance.vibe"
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.vibe"
 import * as CliService from "./service.vibe"
 
+module throwing {
+  export const toFixed = (value: number, fractionDigits?: number): string => value.toFixed(fractionDigits)
+}
+
+import { toFixed } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
@@ -19,9 +25,9 @@ import { readStdioIsTerminal } from platform
 
 const formatBytes = (bytes: number) =>
   bytes >= 1024 ** 3
-    ? `${(bytes / 1024 ** 3).toFixed(2)} GiB`
+    ? `${toFixed(bytes / 1024 ** 3, 2)} GiB`
     : bytes >= 1024 ** 2
-    ? `${(bytes / 1024 ** 2).toFixed(1)} MiB`
+    ? `${toFixed(bytes / 1024 ** 2, 1)} MiB`
     : `${Math.ceil(bytes / 1024)} KiB`
 
 export const runDoctor = Effect.fn("runDoctor")(function*(

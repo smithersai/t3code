@@ -32,6 +32,17 @@ import type { GuestUpload } from "./guestAttachments.ts"
 import { GuestShareAccessError, GuestShareService } from "./GuestShareService.vibe"
 
 // Cloudflare closes idle streams after about 100 seconds.
+
+module throwing {
+  import { HttpServerResponse } from "effect/http"
+
+  export const jsonUnsafe = (
+    body: unknown,
+    options?: HttpServerResponse.Options.WithContentType | undefined,
+  ): HttpServerResponse.HttpServerResponse => HttpServerResponse.jsonUnsafe(body, options)
+}
+
+import { jsonUnsafe } from throwing
 const HEARTBEAT_INTERVAL = Duration.seconds(20)
 const NO_STORE = { "cache-control": "no-store" }
 
@@ -284,7 +295,7 @@ const itemRoute = HttpRouter.add(
           Effect.mapError(() => new GuestShareAccessError({ reason: "unavailable" })),
         )
       ),
-      Effect.map((body) => HttpServerResponse.jsonUnsafe(body, { headers: NO_STORE })),
+      Effect.map((body) => jsonUnsafe(body, { headers: NO_STORE })),
       Effect.catchTags({ GuestShareAccessError: errorResponse }),
     )
   }),

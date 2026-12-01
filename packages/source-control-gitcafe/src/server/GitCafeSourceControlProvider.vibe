@@ -308,7 +308,7 @@ export const make = effect {
           let after: string | null = null
           do {
             const query = new URLSearchParams({
-              sourceBranches: encodeBranches([branch]),
+              sourceBranches: try Effect.orDie(Effect.try({ try: () => encodeBranches([branch]), catch: (e) => e })),
               limit: String(Math.min(limit, 100)),
               sort: "newest",
             })

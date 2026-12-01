@@ -22,6 +22,13 @@ import {
   PersistenceSqlError,
 } from "./Errors.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export const AuthSessionClientMetadataRecord = Schema.Struct({
   label: Schema.NullOr(Schema.String),
   ipAddress: Schema.NullOr(Schema.String),
@@ -230,7 +237,7 @@ export const make = Effect.gen(function*() {
         VALUES (
           ${input.sessionId},
           ${input.subject},
-          ${JSON.stringify(input.scopes)},
+          ${jsonStringify(input.scopes)},
           ${input.method},
           ${input.client.label},
           ${input.client.ipAddress},

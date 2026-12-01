@@ -155,6 +155,15 @@ import { planThreadDeletion } from "./ThreadDeletion.vibe"
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as ServerSettings from "../serverSettings.vibe"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
@@ -3304,7 +3313,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
                 && limitRecovery?.snooze === true
                 && Date.parse(limitRecovery.resetAt) > DateTime.toEpochMillis(now)
               ? {
-                snoozedUntil: DateTime.makeUnsafe(limitRecovery.resetAt),
+                snoozedUntil: makeUnsafe(limitRecovery.resetAt),
                 // Recovery updates acknowledge the same stopped run; their timestamps must not trigger fresh failure wakes.
                 snoozedAt: now,
               }

@@ -54,6 +54,13 @@ import * as AnalyticsService from "../telemetry/AnalyticsService.vibe"
 import { guestShareView, guestThreadModel } from "./guestView.ts"
 import { classifyGuestUploads, GUEST_UPLOAD_HEADER_BYTES, type GuestUpload } from "./guestAttachments.ts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   // The platform code of GuestShareService.vibe, which VibeLang code does not use directly (EK4402).
 
@@ -222,7 +229,7 @@ const make = Effect.gen(function*() {
     Effect.map(signingKey, (key) => `${shareId}.${inviteSignature(shareId, key)}`)
   const signSession = (claims: SessionClaims) =>
     Effect.map(signingKey, (key) => {
-      const payload = base64UrlEncode(JSON.stringify(claims))
+      const payload = base64UrlEncode(jsonStringify(claims))
       return `${payload}.${signPayload(payload, key)}`
     })
   const splitToken = (token: string) => {

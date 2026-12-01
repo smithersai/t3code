@@ -43,6 +43,10 @@ module platform {
 }
 
 module throwing {
+  import * as DateTime from "effect/DateTime"
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+
   import { createTranscriptJsonReader, TranscriptJsonLimitError } from "./AgentSessionJson.vibe"
 
   const MAX_IMPORT_HISTORY_BYTES = 32 * 1024 * 1024
@@ -71,7 +75,7 @@ module throwing {
 }
 
 import { tmpdir } from platform
-import { createSelectedHistoryReader, type SelectedHistory } from throwing
+import { createSelectedHistoryReader, makeUnsafe, type SelectedHistory } from throwing
 
 const TRANSCRIPT_PREFIX_BYTES = 32 * 1024
 const METADATA_READ_BYTES = 8 * 1024
@@ -336,7 +340,7 @@ function parseAgentSessionRecords(
   records: ReadonlyArray<DecodedTranscriptRecord>,
   claudeFields: ClaudeFields,
 ): AgentSessionThread | null {
-  const fallbackTimestamp = DateTime.formatIso(DateTime.makeUnsafe(input.lastActiveAtMs))
+  const fallbackTimestamp = DateTime.formatIso(makeUnsafe(input.lastActiveAtMs))
   // Claude filenames are session IDs. Codex rollout filenames include extra
   // timestamp text, so only transcript metadata can provide a resumable ID.
   let providerSessionId = input.source === "codex" ? "" : (claudeFields.sessionId ?? input.fallbackSessionId)
@@ -1296,7 +1300,7 @@ export const make = Effect.gen(function*() {
         threadCount: entry.threadCount,
         lastActiveAt: entry.lastActiveAtMs === null
           ? null
-          : DateTime.formatIso(DateTime.makeUnsafe(entry.lastActiveAtMs)),
+          : DateTime.formatIso(makeUnsafe(entry.lastActiveAtMs)),
         alreadyImported: importedProject !== undefined,
         git: entry.git,
       })

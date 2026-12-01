@@ -33,6 +33,15 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.vibe"
 import * as ServerEnvironment from "../environment/ServerEnvironment.vibe"
 import * as ServerSettings from "../serverSettings.vibe"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 /** The redirect registered for a link. Nothing ever listens there: the code comes back in the response. */
 const LINK_REDIRECT_URI = "http://127.0.0.1/t3code-peer-link"
 /**
@@ -207,11 +216,11 @@ const make = Effect.gen(function*() {
       label: row.label,
       urls: yield* decodeUrls(row.urls_json),
       access: yield* decodeAccess(row.access),
-      linkedAt: DateTime.makeUnsafe(row.linked_at),
+      linkedAt: makeUnsafe(row.linked_at),
       // Its token predates link fencing, so the peer would not fence its work:
       // like an expired link, only a new pairing code brings it back.
-      expiresAt: DateTime.makeUnsafe(row.fenced === 1 ? row.expires_at : row.linked_at),
-      lastReachedAt: row.last_reached_at === null ? null : DateTime.makeUnsafe(row.last_reached_at),
+      expiresAt: makeUnsafe(row.fenced === 1 ? row.expires_at : row.linked_at),
+      lastReachedAt: row.last_reached_at === null ? null : makeUnsafe(row.last_reached_at),
       lastError: row.last_error,
     } satisfies PeerLink
   }, Effect.catch(failStorage))

@@ -38,6 +38,15 @@ import * as ProviderSessionRuntime from "../persistence/ProviderSessionRuntime.v
 import * as AgentSessionScanner from "./AgentSessionScanner.vibe"
 import * as ProjectService from "./ProjectService.vibe"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 const IMPORT_EVENT_PREFIX = "agent-session-import:v2"
 const CLAUDE_SESSION_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 const decodeImportedTranscriptPayload = Schema.decodeUnknownOption(
@@ -72,7 +81,7 @@ schema error AgentSessionThreadModifiedError {
 }
 
 function dateTime(value: string): DateTime.Utc {
-  return DateTime.makeUnsafe(value)
+  return makeUnsafe(value)
 }
 
 function messageEvents(input: {

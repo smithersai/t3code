@@ -259,6 +259,19 @@ import * as AgentSessionImporter from "./project/AgentSessionImporter.vibe"
 import * as UsageLimitSources from "./usage/UsageLimitSources.vibe"
 import * as RequestUrl from "./RequestUrl.vibe"
 
+module throwing {
+  import { HttpServerResponse } from "effect/http"
+  export const jsonUnsafe = (
+    body: unknown,
+    options?: HttpServerResponse.Options.WithContentType | undefined,
+  ): HttpServerResponse.HttpServerResponse => HttpServerResponse.jsonUnsafe(body, options)
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify, jsonUnsafe } from throwing
+
 module compatibility {
   export function unexpectedCompatibilityError(error: never): never {
     throw new Error(`Unhandled compatibility error: ${String(error)}`)
@@ -3107,7 +3120,7 @@ export const layerWsRpc = (
                 // Compare initial paired values with the snapshot; blindly dropping them loses changes between snapshot and subscription.
                 (updates) => Stream.concat(rpcInitialItems([config.providers]), updates),
                 Stream.changesWith(
-                  (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
+                  (previous, next) => jsonStringify(previous) === jsonStringify(next),
                 ),
                 Stream.drop(1),
                 Stream.map((providers) => ({
@@ -3259,7 +3272,7 @@ export const layer = Layer.unwrap(
         const request = yield* HttpServerRequest.HttpServerRequest
         const requestUrl = RequestUrl.toURL(request)
         if (Option.isNone(requestUrl) || !hasCompatibleOrchestrationProtocol(requestUrl.value)) {
-          return HttpServerResponse.jsonUnsafe(
+          return jsonUnsafe(
             {
               code: "orchestration_protocol_incompatible",
               message:

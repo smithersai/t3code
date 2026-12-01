@@ -27,6 +27,12 @@ import { FetchHttpClient, HttpClient } from "effect/http"
 
 import * as ProcessRunner from "../processRunner.vibe"
 
+module throwing {
+  export const repeat = (value: string, count: number): string => value.repeat(count)
+}
+
+import { repeat } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
@@ -362,8 +368,8 @@ const procLocalAddress = (hex: string): boolean => {
     return hex === "00000000" || hex.endsWith("7F")
   }
   if (hex.length !== 32) return false
-  if (hex === "0".repeat(32) || hex === `${"0".repeat(24)}01000000`) return true
-  return hex.startsWith(`${"0".repeat(16)}FFFF0000`) && procLocalAddress(hex.slice(24))
+  if (hex === repeat("0", 32) || hex === `${repeat("0", 24)}01000000`) return true
+  return hex.startsWith(`${repeat("0", 16)}FFFF0000`) && procLocalAddress(hex.slice(24))
 }
 
 const parseProcNetTcp = (

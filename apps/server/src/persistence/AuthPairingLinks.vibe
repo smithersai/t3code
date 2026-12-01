@@ -16,6 +16,13 @@ import {
   PersistenceSqlError,
 } from "./Errors.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export const AuthPairingLinkRecord = Schema.Struct({
   id: Schema.String,
   credential: Schema.String,
@@ -145,7 +152,7 @@ export const make = Effect.gen(function*() {
           ${input.id},
           ${input.credential},
           ${input.method},
-          ${JSON.stringify(input.scopes)},
+          ${jsonStringify(input.scopes)},
           ${input.subject},
           ${input.label},
           ${input.proofKeyThumbprint},
@@ -173,7 +180,7 @@ export const make = Effect.gen(function*() {
           )
           AND (${requestedScopes === undefined ? 1 : 0} OR EXISTS (
             SELECT 1
-            FROM json_each(${JSON.stringify(requestedScopes ?? [])}) AS requested
+            FROM json_each(${jsonStringify(requestedScopes ?? [])}) AS requested
             WHERE requested.value IN (
               SELECT value FROM json_each(auth_pairing_links.scopes)
             )

@@ -6,6 +6,13 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 
 import type { DeviceHostReady, DeviceOperations, HostDevice } from "./DeviceHost.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 const BOOT_TIMEOUT = Duration.minutes(3)
 const SCREENSHOT_TIMEOUT = Duration.seconds(20)
 
@@ -226,7 +233,7 @@ export const makeDeviceHubOperations = (options: {
     httpClient
       .execute(
         HttpClientRequest.post(
-          `${origin}${vendorPrefix(device.platform)}/api/screenshot?device=${encodeURIComponent(device.id)}`,
+          `${origin}${vendorPrefix(device.platform)}/api/screenshot?device=${encodeUriComponent(device.id)}`,
         ),
       )
       .pipe(

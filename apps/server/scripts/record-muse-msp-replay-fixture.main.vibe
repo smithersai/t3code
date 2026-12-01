@@ -23,6 +23,17 @@ import { materializeFixtureInput } from "../src/orchestration-v2/testkit/fixture
 import { runOrchestratorV2ProviderReplayScenario } from "../src/orchestration-v2/testkit/ProviderReplayHarness.ts"
 import { checkpointWorkspace, makeCheckpointWorkspace } from "@t3tools/provider-testing/replayWorkspace"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync } from throwing
+
 module host {
   // @effect-diagnostics nodeBuiltinImport:off globalTimers:off
   // The SDK's host factory is Promise-based and owns a raw child process, as production's does.
@@ -201,7 +212,7 @@ function normalizeEntries(
   )
 }
 
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeJson = encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 function encodeTranscriptNdjson(transcript: ProviderReplayTranscript): string {
   const { entries, ...metadata } = transcript

@@ -1245,7 +1245,7 @@ const make = Effect.gen(function*() {
             : 3
         const latestReport: StorageCleanupReport = {
           trigger,
-          startedAt: DateTime.formatIso(DateTime.makeUnsafe(now)),
+          startedAt: DateTime.formatIso(try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe(now), catch: (e) => e }))),
           finishedAt: DateTime.formatIso(try DateTime.now),
           entries: entries.sort((a, b) => priority(a) - priority(b)).slice(0, REPORT_ENTRY_LIMIT),
           counts,

@@ -34,6 +34,13 @@ import {
 import { ForgejoBranchStatusChecks, markRequiredForgejoChecks } from "./forgejoRequiredChecks.vibe"
 import { definition } from "../shared/definition.ts"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 module platform {
   export const $Buffer_from: typeof Buffer.from =
     ((...args: Parameters<typeof Buffer.from>) => Buffer.from(...args)) as typeof Buffer.from
@@ -316,7 +323,7 @@ export const make = effect {
         const branch = read(
           {
             ...input,
-            path: `${repoPath(input)}/branches/${pr.base.ref.split("/").map(encodeURIComponent).join("/")}`,
+            path: `${repoPath(input)}/branches/${(try Effect.orDie(Effect.try({ try: () => pr.base.ref.split("/"), catch: (e) => e }))).map(encodeURIComponent).join("/")}`,
           },
           ForgejoBranchStatusChecks,
         )
@@ -336,7 +343,7 @@ export const make = effect {
             page(
               {
                 ...input,
-                path: `${repoPath(input)}/statuses/${encodeURIComponent(pr.head.sha)}?sort=recentupdate`,
+                path: `${repoPath(input)}/statuses/${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(pr.head.sha), catch: (e) => e }))}?sort=recentupdate`,
               },
               ForgejoStatus,
             ),
@@ -569,7 +576,7 @@ export const make = effect {
       request({
         ...input,
         path: input.commit
-          ? `${repoPath(input)}/git/commits/${encodeURIComponent(input.commit)}.diff`
+          ? `${repoPath(input)}/git/commits/${encodeUriComponent(input.commit)}.diff`
           : `${pullPath(input)}.diff`,
       })
       |> Effect.map(%, (result) => ({
@@ -588,7 +595,7 @@ export const make = effect {
               {
                 ...input,
                 path: `${repoPath(input)}/git/commits/${
-                  encodeURIComponent(input.commit)
+                  try Effect.orDie(Effect.try({ try: () => encodeURIComponent(input.commit), catch: (e) => e }))
                 }?files=false&verification=false`,
               },
               ForgejoCommit,
@@ -603,7 +610,7 @@ export const make = effect {
                 repository,
                 path: `${repoPath({ ...input, repository })}/contents/${
                   path.split("/").map(encodeURIComponent).join("/")
-                }?ref=${encodeURIComponent(ref)}`,
+                }?ref=${encodeUriComponent(ref)}`,
               },
               Schema.Struct({ content: Schema.String, encoding: Schema.Literal("base64") }),
             ) |> Effect.map(%, (file) => $Buffer_from(file.content, "base64").toString("utf8"))
@@ -681,7 +688,7 @@ export const make = effect {
     updateComment: (input) =>
       write({
         ...input,
-        path: `${repoPath(input)}/issues/comments/${encodeURIComponent(input.commentId)}`,
+        path: `${repoPath(input)}/issues/comments/${encodeUriComponent(input.commentId)}`,
         method: "PATCH",
         body: { body: input.body },
       }),

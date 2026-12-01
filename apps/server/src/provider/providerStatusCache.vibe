@@ -11,6 +11,13 @@ import * as Schema from "effect/Schema"
 
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const decodeProviderStatusCache = Schema.decodeUnknownEffect(
   Schema.fromJsonString(ServerProviderSchema),
 )
@@ -142,6 +149,6 @@ export const writeProviderStatusCache = (input: {
   const { updateState: _updateState, ...cacheableProvider } = input.provider
   return writeFileStringAtomically({
     filePath: input.filePath,
-    contents: `${JSON.stringify(cacheableProvider, null, 2)}\n`,
+    contents: `${jsonStringify(cacheableProvider, null, 2)}\n`,
   })
 }

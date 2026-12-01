@@ -42,6 +42,13 @@ import {
 } from "./utils.vibe"
 import * as RequestUrl from "../RequestUrl.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   // The platform code of McpOAuth.vibe, which VibeLang code does not use directly (EK4402).
 
@@ -263,7 +270,7 @@ const make = Effect.gen(function*() {
 
   const signClientId = (name: string, redirectUris: ReadonlyArray<string>, peerLink: boolean) => {
     const body = base64UrlEncode(
-      JSON.stringify({ v: 1, n: name, r: redirectUris, ...(peerLink ? { p: 1 } : {}) }),
+      jsonStringify({ v: 1, n: name, r: redirectUris, ...(peerLink ? { p: 1 } : {}) }),
     )
     return `${body}.${sign("mcp-client-id", body)}`
   }
@@ -301,7 +308,7 @@ const make = Effect.gen(function*() {
   const csrfToken = (sessionId: string, authorization: AuthorizationRequest) =>
     sign(
       "mcp-csrf",
-      JSON.stringify([
+      jsonStringify([
         sessionId,
         authorization.client.clientId,
         authorization.redirectUri,

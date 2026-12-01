@@ -15,6 +15,17 @@ import bundledManifestJson from "./model-manifest.json" with { type: "json" }
 import { ProviderCompatibilityPolicy } from "./providerCompatibility.vibe"
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeUnknownSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: unknown, parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeUnknownSync(schema, options)(input, parseOptions)
+}
+
+import { decodeUnknownSync } from throwing
+
 const MODEL_MANIFEST_URL =
   "https://raw.githubusercontent.com/pingdotgg/t3code/main/apps/server/src/provider/model-manifest.json"
 
@@ -94,7 +105,7 @@ export type ModelManifestData = typeof ModelManifestSchema.Type
 
 const decodeManifest = Schema.decodeUnknownEffect(ModelManifestSchema)
 
-export const BUNDLED_MODEL_MANIFEST: ModelManifestData = Schema.decodeUnknownSync(ModelManifestSchema)(
+export const BUNDLED_MODEL_MANIFEST: ModelManifestData = decodeUnknownSync(ModelManifestSchema)(
   bundledManifestJson,
 )
 

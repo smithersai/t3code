@@ -29,6 +29,13 @@ import { readSourceControlHostSettings } from "@t3tools/source-control-core/shar
 import * as BitbucketClient from "../shared/definition.vibe"
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 const DEFAULT_API_BASE_URL = "https://api.bitbucket.org/2.0"
 const DEFAULT_MAX_RESPONSE_BYTES = 8 * 1024 * 1024
 const MAX_REDIRECTS = 3
@@ -764,7 +771,7 @@ export const make = effect {
       "getRepository",
       HttpClientRequest.get(
         apiUrl(
-          `/repositories/${encodeURIComponent(repository.workspace)}/${encodeURIComponent(repository.repoSlug)}`,
+          `/repositories/${encodeUriComponent(repository.workspace)}/${encodeUriComponent(repository.repoSlug)}`,
         ),
       ),
       RawBitbucketRepositorySchema,
@@ -781,8 +788,8 @@ export const make = effect {
       "getBranchingModel",
       HttpClientRequest.get(
         apiUrl(
-          `/repositories/${encodeURIComponent(repository.workspace)}/${
-            encodeURIComponent(repository.repoSlug)
+          `/repositories/${encodeUriComponent(repository.workspace)}/${
+            encodeUriComponent(repository.repoSlug)
           }/branching-model`,
         ),
       ),
@@ -797,9 +804,9 @@ export const make = effect {
       "getPullRequest",
       HttpClientRequest.get(
         apiUrl(
-          `/repositories/${encodeURIComponent(repository.workspace)}/${
-            encodeURIComponent(repository.repoSlug)
-          }/pullrequests/${encodeURIComponent(normalizeChangeRequestId(reference))}`,
+          `/repositories/${encodeUriComponent(repository.workspace)}/${
+            encodeUriComponent(repository.repoSlug)
+          }/pullrequests/${encodeUriComponent(normalizeChangeRequestId(reference))}`,
         ),
       ),
       BitbucketPullRequestSchema,
@@ -986,8 +993,8 @@ export const make = effect {
             "listPullRequests",
             HttpClientRequest.get(
               apiUrl(
-                `/repositories/${encodeURIComponent(repository.workspace)}/${
-                  encodeURIComponent(repository.repoSlug)
+                `/repositories/${encodeUriComponent(repository.workspace)}/${
+                  encodeUriComponent(repository.repoSlug)
                 }/pullrequests`,
               ),
               { urlParams: query },
@@ -1010,7 +1017,7 @@ export const make = effect {
             "createRepository",
             HttpClientRequest.post(
               apiUrl(
-                `/repositories/${encodeURIComponent(repository.workspace)}/${encodeURIComponent(repository.repoSlug)}`,
+                `/repositories/${encodeUriComponent(repository.workspace)}/${encodeUriComponent(repository.repoSlug)}`,
               ),
             ).pipe(
               HttpClientRequest.bodyJsonUnsafe({
@@ -1062,8 +1069,8 @@ export const make = effect {
             "createPullRequest",
             HttpClientRequest.post(
               apiUrl(
-                `/repositories/${encodeURIComponent(repository.workspace)}/${
-                  encodeURIComponent(repository.repoSlug)
+                `/repositories/${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(repository.workspace), catch: (e) => e }))}/${
+                  try Effect.orDie(Effect.try({ try: () => encodeURIComponent(repository.repoSlug), catch: (e) => e }))
                 }/pullrequests`,
               ),
             ).pipe(HttpClientRequest.bodyJsonUnsafe(body)),

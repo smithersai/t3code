@@ -299,7 +299,7 @@ export const make = effect {
       // stalls must not hold a shared slot for undici's own five-minute body timeout.
       const answer = try (send({
         ...REQUEST_HEADERS,
-        authorization: `Bearer ${Redacted.value(token)}`,
+        authorization: `Bearer ${try Effect.orDie(Effect.try({ try: () => Redacted.value(token), catch: (e) => e }))}`,
       })
         |> Effect.timeoutOrElse(%, {
           duration: input.timeout ?? DEFAULT_TIMEOUT,

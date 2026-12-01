@@ -7,6 +7,13 @@ import * as Path from "effect/Path"
 
 import type { AgentDaemonEndpoint } from "./DeviceHost.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const encodeEndpoint = Schema.encodeEffect(
   Schema.fromJsonString(
     Schema.Struct({ daemonBaseUrl: Schema.String, daemonAuthToken: Schema.String }),
@@ -34,11 +41,11 @@ export const agentDeviceConfigPath = (
   path: Path.Path,
   deviceId?: string,
 ) =>
-  key(deviceId === undefined ? hostId : JSON.stringify([hostId, deviceId]))
+  key(deviceId === undefined ? hostId : jsonStringify([hostId, deviceId]))
   |> Effect.map(%, (hash) => path.join(stateDir, "device", "hosts", `${hash}.json`))
 
 export const agentDeviceSession = (threadId: string, hostId: string, deviceId: string) =>
-  key(JSON.stringify([threadId, hostId, deviceId])) |> Effect.map(%, (hash) => `t3-${hash}`)
+  key(jsonStringify([threadId, hostId, deviceId])) |> Effect.map(%, (hash) => `t3-${hash}`)
 
 export const writeAgentDeviceConfig = effect (
   file: string,

@@ -167,6 +167,25 @@ import {
   subagentThreadTitle,
 } from "@t3tools/provider-core/server/subagentProjection"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync, encodeSync, jsonStringify, makeUnsafe } from throwing
+
 module exhaustive {
   export function assertNever(value: never): never {
     throw new Error(`Unhandled Claude SDK variant: ${jsonStringifyForTool(value)}`)
@@ -367,7 +386,7 @@ function mergeClaudeStreamUsage(
   }
 }
 export const CLAUDE_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(CLAUDE_PROVIDER)
-const DEFAULT_CLAUDE_SETTINGS = Schema.decodeSync(ClaudeSettings)({})
+const DEFAULT_CLAUDE_SETTINGS = decodeSync(ClaudeSettings)({})
 const CLAUDE_SCRIPT_EXTENSIONS = [".js", ".mjs", ".tsx", ".ts", ".jsx"]
 // The SDK has no control-request deadline; the CLI waits up to 30 s per MCP server.
 const CLAUDE_MCP_REGISTRATION_TIMEOUT = "90 seconds"
@@ -888,7 +907,7 @@ function makeClaudeAgentSdkProtocolLogger(input: {
   }
 }
 
-const encodeClaudeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeClaudeJson = encodeSync(Schema.fromJsonString(Schema.Unknown))
 const decodeClaudeHistoryFork = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({ sessionId: Schema.String, headMessageId: Schema.optionalKey(Schema.String) }),
@@ -2633,7 +2652,7 @@ function requiresClaudeApproval(context: ActiveClaudeTurnContext): boolean {
 }
 
 function claudeRuntimeQueryPolicyKey(policy: ClaudeRuntimeQueryPolicy): string {
-  return JSON.stringify({
+  return jsonStringify({
     permissionMode: policy.permissionMode,
     tools: policy.tools,
     allowedTools: policy.allowedTools,
@@ -2650,7 +2669,7 @@ export function claudeEffectiveQueryPolicyKey(
     readonly mcpServers?: ClaudeQueryOptions["mcpServers"]
   },
 ): string {
-  return JSON.stringify({
+  return jsonStringify({
     runtimePolicy: claudeRuntimeQueryPolicyKey({
       ...queryPolicy,
       ...(mcpOverrides.allowedTools === undefined
@@ -3581,7 +3600,7 @@ const isClaudeBlockedAssistantRateLimit = Schema.is(
 function claudeUsageLimitResetAt(resetsAt: unknown): string | null {
   const resetMs = typeof resetsAt === "number" ? resetsAt * 1000 : NaN
   return Number.isFinite(resetMs) && resetMs > 0 && resetMs < 8.64e15
-    ? DateTime.formatIso(DateTime.makeUnsafe(resetMs))
+    ? DateTime.formatIso(makeUnsafe(resetMs))
     : null
 }
 
@@ -3612,7 +3631,7 @@ function providerFailureFromResult(
         message: "Claude API rate limit reached. Try again later.",
         code: "api_error_429",
         retryable: true,
-        resetAt: DateTime.formatIso(DateTime.makeUnsafe(resetMs)),
+        resetAt: DateTime.formatIso(makeUnsafe(resetMs)),
       })
     }
   }
@@ -5702,12 +5721,12 @@ export const makeClaudeAdapterV2 = Effect.fn("makeClaudeAdapterV2")(function*(
             const startedAt = status === "pending"
               ? null
               : member.startedAt !== undefined
-              ? DateTime.makeUnsafe(member.startedAt)
+              ? makeUnsafe(member.startedAt)
               : ((restarted ? null : previous?.startedAt)
                 ?? (status === "running" ? now : null))
             const completedAt = settled
               ? member.completedAt !== undefined
-                ? DateTime.makeUnsafe(member.completedAt)
+                ? makeUnsafe(member.completedAt)
                 : ((restarted ? null : previous?.completedAt) ?? now)
               : null
             const changed = restarted

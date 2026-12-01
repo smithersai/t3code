@@ -50,6 +50,13 @@ import { parseRemoteNames, parseRemoteNamesInGitOrder, parseRemoteRefWithRemoteN
 import * as ServerConfig from "../config.vibe"
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
@@ -3186,7 +3193,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*(
     const dirtyDiff = dirtyTrackedResult.stdout
     const baseDiff = baseResult.stdout
     const hashDiff = (diff: string, files: ReadonlyArray<ReviewDiffFileStat>) =>
-      crypto.digest("SHA-256", new TextEncoder().encode(JSON.stringify([diff, files]))).pipe(
+      crypto.digest("SHA-256", new TextEncoder().encode(jsonStringify([diff, files]))).pipe(
         Effect.map(Hex.encode),
         Effect.mapError(
           (cause) =>

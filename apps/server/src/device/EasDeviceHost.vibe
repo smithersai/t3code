@@ -1,3 +1,13 @@
+
+module throwing {
+  import * as Redacted from "effect/Redacted"
+
+  export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeUriComponent, redactedValue } from throwing
 /**
  * Cloud simulators from EAS Simulator. A device exists only while a session
  * runs, and every session bills the Expo account until it stops, so this host
@@ -192,7 +202,7 @@ export const make = Effect.fn("EasDeviceHost.make")(function*(config: EasDeviceH
         const entries = update(try readLedger)
         ;(writeFileStringAtomically({
           filePath: ledgerPath,
-          contents: encodeLedger(entries),
+          contents: try Effect.orDie(Effect.try({ try: () => encodeLedger(entries), catch: (e) => e })),
         })
           |> Effect.provide(%, services)) catch effect (cause) => {
             throw unavailable(
@@ -352,7 +362,7 @@ export const make = Effect.fn("EasDeviceHost.make")(function*(config: EasDeviceH
     http
       .execute(
         HttpClientRequest.get(`${origin}/api`).pipe(
-          HttpClientRequest.bearerToken(Redacted.value(token)),
+          HttpClientRequest.bearerToken(redactedValue(token)),
         ),
       )
       .pipe(
@@ -548,7 +558,7 @@ export const make = Effect.fn("EasDeviceHost.make")(function*(config: EasDeviceH
           preview: { origin, token: endpoints.preview.token },
           agent: {
             baseUrl: endpoints.agentDevice.url,
-            token: Redacted.value(endpoints.agentDevice.token),
+            token: try Effect.orDie(Effect.try({ try: () => Redacted.value(endpoints.agentDevice.token), catch: (e) => e })),
           },
           stopping: false,
         })
@@ -695,8 +705,8 @@ export const make = Effect.fn("EasDeviceHost.make")(function*(config: EasDeviceH
           http
             .execute(
               HttpClientRequest.post(
-                `${session.preview.origin}/api/screenshot?device=${encodeURIComponent(session.udid)}`,
-              ).pipe(HttpClientRequest.bearerToken(Redacted.value(session.preview.token))),
+                `${session.preview.origin}/api/screenshot?device=${encodeUriComponent(session.udid)}`,
+              ).pipe(HttpClientRequest.bearerToken(redactedValue(session.preview.token))),
             )
           |> Effect.flatMap(%, HttpClientResponse.filterStatusOk)
           |> Effect.flatMap(%, (response) => response.arrayBuffer)
@@ -741,12 +751,12 @@ export const make = Effect.fn("EasDeviceHost.make")(function*(config: EasDeviceH
         : undefined
       if (!session) return null
       const path = helper
-        ? `/helper/${encodeURIComponent(session.udid)}${hubPath.slice(helper[0].length - 1)}`
+        ? `/helper/${encodeUriComponent(session.udid)}${hubPath.slice(helper[0].length - 1)}`
         : hubPath.slice(SERVE_SIM_PREFIX.length)
       const params = new URLSearchParams(search)
       if (params.has("device")) params.set("device", session.udid)
       const query = params.size > 0 ? `?${params.toString()}` : ""
-      const token = Redacted.value(session.preview.token)
+      const token = redactedValue(session.preview.token)
       return {
         url: `${session.preview.origin}${path}${query}`,
         headers: { authorization: `Bearer ${token}` },
