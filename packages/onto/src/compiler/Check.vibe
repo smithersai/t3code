@@ -1,0 +1,200 @@
+// The ontology rules. Each check reports the `.onto` line and names the valid
+// choices, so the fix is in the message.
+
+import type { ActionType, Diagnostic, Lifecycle, LinkType, ObjectType, Ontology, Transition } from "./Model.vibe"
+import { NEW } from "./Model.vibe"
+
+function list(values: ReadonlyArray<string>): string {
+  return values.length === 0 ? "(none declared)" : values.join(", ")
+}
+
+function duplicates(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  const seen = new Map<string, number>()
+  const all = [
+    ...ontology.objects,
+    ...ontology.shapes,
+    ...ontology.links,
+    ...ontology.lifecycles,
+    ...ontology.actions,
+    ...ontology.derived,
+  ]
+  for (const declaration of [...all].sort((a, b) => a.line - b.line)) {
+    const first = seen.get(declaration.name)
+    if (first === undefined) seen.set(declaration.name, declaration.line)
+    else diagnostics.push({ line: declaration.line, message: `${declaration.name} is already declared on line ${first}. Names are unique across the ontology.` })
+  }
+}
+
+function checkObject(object: ObjectType, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  const keys = object.properties.filter((property) => property.key)
+  if (keys.length !== 1) {
+    diagnostics.push({
+      line: object.line,
+      message: `object ${object.name} needs exactly one key, and has ${keys.length}. Mark the property that identifies it: \`key id: ${object.name}Id\`.`,
+    })
+  }
+  for (const name of object.shapes) {
+    const shape = ontology.shapes.find((candidate) => candidate.name === name)
+    if (shape === undefined) {
+      diagnostics.push({ line: object.line, message: `object ${object.name} is \`${name}\`, which is not a declared shape. Shapes: ${list(ontology.shapes.map((candidate) => candidate.name))}.` })
+      continue
+    }
+    for (const wanted of shape.properties) {
+      if (!object.properties.some((property) => property.name === wanted.name)) {
+        diagnostics.push({ line: object.line, message: `object ${object.name} is ${name} but has no \`${wanted.name}\`. ${name} requires ${list(shape.properties.map((property) => property.name))}.` })
+      }
+    }
+  }
+}
+
+function checkLink(link: LinkType, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  const objects = ontology.objects.map((object) => object.name)
+  for (const end of [link.from, link.to]) {
+    if (end !== undefined && !objects.includes(end.object)) {
+      diagnostics.push({ line: end.line, message: `link ${link.name} points at \`${end.object}\`, which is not a declared object. Objects: ${list(objects)}.` })
+    }
+  }
+  const missing = [
+    ...(link.from === undefined ? ["from"] : []),
+    ...(link.to === undefined ? ["to"] : []),
+    ...(link.via === undefined ? ["via"] : []),
+    ...(link.forward === undefined ? ["forward"] : []),
+    ...(link.reverse === undefined ? ["reverse"] : []),
+  ]
+  if (missing.length > 0) {
+    diagnostics.push({ line: link.line, message: `link ${link.name} needs ${missing.join(", ")}. A link reads in both directions: \`from Run many\`, \`to Thread one\`, \`via threadId\`, \`forward thread "belongs to"\`, \`reverse runs "has"\`.` })
+  }
+  const from = ontology.objects.find((object) => object.name === link.from?.object)
+  if (from !== undefined && link.via !== undefined && !from.properties.some((property) => property.name === link.via?.split(".")[0])) {
+    diagnostics.push({ line: link.viaLine, message: `link ${link.name} goes via \`${link.via}\`, which ${from.name} does not have. ${from.name} has ${list(from.properties.map((property) => property.name))}.` })
+  }
+  if (link.to !== undefined && link.to.cardinality !== "one") {
+    diagnostics.push({ line: link.to.line, message: `link ${link.name} must end at one ${link.to.object}: \`via\` holds a single key. Model many-to-many as an object with two links.` })
+  }
+}
+
+function checkStates(lifecycle: Lifecycle, diagnostics: Array<Diagnostic>): void {
+  const states = lifecycle.states
+  const known = (state: string) => states.includes(state)
+  for (const move of lifecycle.transitions) {
+    if (move.from !== NEW && !known(move.from)) {
+      diagnostics.push({ line: move.line, message: `lifecycle ${lifecycle.name} moves from \`${move.from}\`, which is not one of its states. States: ${list(states)}, or \`new\` when the action creates the object.` })
+    }
+    if (!known(move.to)) {
+      diagnostics.push({ line: move.line, message: `lifecycle ${lifecycle.name} moves to \`${move.to}\`, which is not one of its states. States: ${list(states)}.` })
+    }
+    if (lifecycle.terminal.includes(move.from) && move.from !== move.to) {
+      diagnostics.push({ line: move.line, message: `lifecycle ${lifecycle.name} leaves \`${move.from}\`, which is declared terminal. Remove it from \`terminal\` or remove this move.` })
+    }
+  }
+  for (const state of [...lifecycle.initial, ...lifecycle.terminal]) {
+    if (!known(state)) {
+      diagnostics.push({ line: lifecycle.line, message: `lifecycle ${lifecycle.name} names \`${state}\` as initial or terminal, which is not one of its states. States: ${list(states)}.` })
+    }
+  }
+  for (const state of states) {
+    const reached = lifecycle.initial.includes(state)
+      || lifecycle.transitions.some((move) => move.to === state && move.from !== state)
+    if (!reached) {
+      diagnostics.push({ line: lifecycle.line, message: `lifecycle ${lifecycle.name} has state \`${state}\`, which nothing reaches. Add \`<state> -> ${state} by <Action>\`, list it under \`initial\`, or remove it.` })
+    }
+  }
+}
+
+function checkClaims(lifecycle: Lifecycle, diagnostics: Array<Diagnostic>): void {
+  const claimed = new Map<string, Transition>()
+  for (const move of lifecycle.transitions) {
+    if (move.from === move.to) continue
+    for (const key of [`${move.from} -> ${move.to}`, `${move.from} by ${move.action}`]) {
+      const earlier = claimed.get(key)
+      if (earlier === undefined) {
+        claimed.set(key, move)
+      } else if (earlier.condition === undefined || move.condition === undefined || earlier.condition === move.condition) {
+        const clash = key.includes(" -> ")
+          ? `${earlier.action} (line ${earlier.line}) and ${move.action} both claim \`${key}\``
+          : `${move.action} moves \`${move.from}\` to both \`${earlier.to}\` (line ${earlier.line}) and \`${move.to}\``
+        diagnostics.push({ line: move.line, message: `lifecycle ${lifecycle.name}: ${clash} with nothing to tell them apart. Give each a different \`when "condition"\`.` })
+      }
+    }
+  }
+}
+
+/** A lifecycle tracks a stored property or a value derived on the object. */
+function stateSources(object: ObjectType, ontology: Ontology): ReadonlyArray<string> {
+  return [
+    ...object.properties.map((property) => property.name),
+    ...ontology.derived.filter((derived) => derived.object === object.name).map((derived) => derived.name),
+  ]
+}
+
+function checkLifecycle(lifecycle: Lifecycle, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  const object = ontology.objects.find((candidate) => candidate.name === lifecycle.object)
+  if (object === undefined) {
+    diagnostics.push({ line: lifecycle.line, message: `lifecycle ${lifecycle.name} is of \`${lifecycle.object}\`, which is not a declared object. Objects: ${list(ontology.objects.map((candidate) => candidate.name))}.` })
+  } else if (!stateSources(object, ontology).includes(lifecycle.property)) {
+    diagnostics.push({ line: lifecycle.line, message: `lifecycle ${lifecycle.name} tracks \`${lifecycle.property}\`, which ${object.name} does not have. ${object.name} has ${list(stateSources(object, ontology))}.` })
+  }
+  if (lifecycle.initial.length === 0) {
+    diagnostics.push({ line: lifecycle.line, message: `lifecycle ${lifecycle.name} has no \`initial\` state. Name the state a new ${lifecycle.object} starts in.` })
+  }
+  for (const move of lifecycle.transitions) {
+    const action = ontology.actions.find((candidate) => candidate.name === move.action)
+    if (action === undefined) {
+      diagnostics.push({ line: move.line, message: `lifecycle ${lifecycle.name} uses \`${move.action}\`, which is not a declared action. Actions on ${lifecycle.object}: ${list(ontology.actions.filter((candidate) => candidate.object === lifecycle.object).map((candidate) => candidate.name))}.` })
+    } else if (action.object !== lifecycle.object) {
+      diagnostics.push({ line: move.line, message: `lifecycle ${lifecycle.name} is of ${lifecycle.object}, but ${move.action} is an action on ${action.object}.` })
+    }
+  }
+  checkStates(lifecycle, diagnostics)
+  checkClaims(lifecycle, diagnostics)
+}
+
+function checkAction(action: ActionType, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  const object = ontology.objects.find((candidate) => candidate.name === action.object)
+  if (object === undefined) {
+    diagnostics.push({ line: action.line, message: `action ${action.name} is on \`${action.object}\`, which is not a declared object. Objects: ${list(ontology.objects.map((candidate) => candidate.name))}.` })
+    return
+  }
+  for (const change of action.sets) {
+    if (!object.properties.some((property) => property.name === change.property)) {
+      diagnostics.push({ line: change.line, message: `action ${action.name} sets \`${change.property}\`, which ${object.name} does not have. ${object.name} has ${list(object.properties.map((property) => property.name))}.` })
+    }
+  }
+  if (action.actors.length === 0) {
+    diagnostics.push({ line: action.line, message: `action ${action.name} does not say who may run it. Add \`by user\`, \`by provider\` or \`by system\`.` })
+  }
+  const moves = ontology.lifecycles.flatMap((lifecycle) => lifecycle.transitions).filter((move) => move.action === action.name)
+  if (moves.length === 0) {
+    const lifecycles = ontology.lifecycles.filter((lifecycle) => lifecycle.object === object.name).map((lifecycle) => lifecycle.name)
+    diagnostics.push({ line: action.line, message: `action ${action.name} is used by no lifecycle, so nothing says when it is valid. Add \`<state> -> <state> by ${action.name}\` or \`stay <states> by ${action.name}\` to a lifecycle of ${object.name}: ${list(lifecycles)}.` })
+  } else if (moves.some((move) => move.from === NEW) && moves.some((move) => move.from !== NEW)) {
+    diagnostics.push({ line: action.line, message: `action ${action.name} both creates ${object.name} (\`new ->\`) and changes an existing one. Split it into two actions.` })
+  }
+  const causes = new Set<string>(["Missing", "InvalidState", "AlreadyExists"])
+  for (const refusal of action.refusals) {
+    if (causes.has(refusal.cause)) {
+      diagnostics.push({ line: refusal.line, message: `action ${action.name} already refuses with \`${refusal.cause}\`. Missing, InvalidState and AlreadyExists are built in; every other cause needs its own name.` })
+    }
+    causes.add(refusal.cause)
+  }
+}
+
+/** Runs every ontology rule and appends what it finds to `diagnostics`. */
+export function check(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  duplicates(ontology, diagnostics)
+  for (const object of ontology.objects) checkObject(object, ontology, diagnostics)
+  for (const link of ontology.links) checkLink(link, ontology, diagnostics)
+  for (const lifecycle of ontology.lifecycles) checkLifecycle(lifecycle, ontology, diagnostics)
+  for (const action of ontology.actions) checkAction(action, ontology, diagnostics)
+  for (const derived of ontology.derived) {
+    if (!ontology.objects.some((object) => object.name === derived.object)) {
+      diagnostics.push({ line: derived.line, message: `derive ${derived.name} is on \`${derived.object}\`, which is not a declared object. Objects: ${list(ontology.objects.map((object) => object.name))}.` })
+    }
+  }
+  for (const action of ontology.actions) {
+    const users = ontology.lifecycles.filter((lifecycle) => lifecycle.transitions.some((move) => move.action === action.name))
+    if (users.length > 1) {
+      diagnostics.push({ line: action.line, message: `action ${action.name} is used by ${users.map((lifecycle) => lifecycle.name).join(" and ")}. An action moves one lifecycle; split it so each lifecycle has its own action.` })
+    }
+  }
+}

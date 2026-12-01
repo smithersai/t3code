@@ -1,0 +1,126 @@
+// The runtime lowered `.onto` code stands on: the result of a decider, the
+// type-level checks that tie an ontology to the contracts it is backed by,
+// link traversal, and the questions anyone may ask of the description.
+
+import type { ActionDescription, Description } from "../compiler/Model.vibe"
+
+export type {
+  ActionDescription,
+  Actor,
+  Description,
+  LifecycleDescription,
+  LinkDescription,
+  ObjectDescription,
+} from "../compiler/Model.vibe"
+
+// --- deciders ----------------------------------------------------------------
+
+/** The action may run. `targets` are the states it can move the object to; the caller picks when there are several. */
+export interface Allowed<Action extends string, Object, From extends string, To extends string> {
+  readonly _tag: "Allowed"
+  readonly action: Action
+  readonly object: Object
+  readonly from: From
+  readonly targets: ReadonlyArray<To>
+  readonly sets: ReadonlyArray<string>
+  readonly emits: ReadonlyArray<string>
+}
+
+/** The action may not run. `cause` is one of the action's declared causes; `message` is for people. */
+export interface Refused<Action extends string, Cause extends string> {
+  readonly _tag: "Refused"
+  readonly action: Action
+  readonly cause: Cause
+  readonly message: string
+}
+
+export type Decision<Action extends string, Object, From extends string, To extends string, Cause extends string> =
+  | Allowed<Action, Object, From, To>
+  | Refused<Action, Cause>
+
+export function allowed<Action extends string, Object, From extends string, To extends string>(
+  decision: Omit<Allowed<Action, Object, From, To>, "_tag">,
+): Allowed<Action, Object, From, To> {
+  return { _tag: "Allowed", ...decision }
+}
+
+export function refused<Action extends string, Cause extends string>(
+  action: Action,
+  cause: Cause,
+  message: string,
+): Refused<Action, Cause> {
+  return { _tag: "Refused", action, cause, message }
+}
+
+/** The moves out of one state: for each action valid there, the states it can lead to. */
+export type Moves<Action extends string, State extends string> = { readonly [A in Action]?: ReadonlyArray<State> }
+
+export function moves<Action extends string, State extends string>(table: Moves<Action, State>): Moves<Action, State> {
+  return table
+}
+
+// --- conformance: the ontology against the types it is backed by --------------
+
+/** Fails to compile unless `O` has property `K` whose type fits `T`. */
+export type Property<O extends { readonly [P in K]: T }, K extends string, T> = O[K]
+
+/** Fails to compile unless `O` may have property `K` whose type fits `T`. */
+export type OptionalProperty<O extends { readonly [P in K]?: T }, K extends string, T> = O[K]
+
+/** Fails to compile unless `O` has everything `S` asks for. */
+export type Implements<O extends S, S> = O
+
+/** Fails to compile unless the contract's states and the lifecycle's states are the same set. */
+export type Exact<Contract extends States, States extends [Contract] extends [States] ? unknown : never> = Contract
+
+// --- links ---------------------------------------------------------------------
+
+export function findOne<A>(all: Iterable<A>, test: (item: A) => boolean): A | undefined {
+  for (const item of all) if (test(item)) return item
+  return undefined
+}
+
+export function findMany<A>(all: Iterable<A>, test: (item: A) => boolean): ReadonlyArray<A> {
+  const out: Array<A> = []
+  for (const item of all) if (test(item)) out.push(item)
+  return out
+}
+
+// --- questions of the description ---------------------------------------------
+
+/** The actions declared valid on `object` while it is in `state` (`"new"` before it exists), optionally for one actor. */
+export function validActions(
+  description: Description,
+  object: string,
+  state: string,
+  actor?: string,
+): ReadonlyArray<ActionDescription> {
+  return description.actions.filter((action) =>
+    action.object === object && action.validIn.includes(state) && (actor === undefined || action.actors.some((candidate) => candidate === actor))
+  )
+}
+
+export interface Can {
+  readonly valid: boolean
+  readonly reason: string
+}
+
+/** Whether `action` is valid in `state`, in a sentence that names the valid choices when it is not. */
+export function can(description: Description, actionName: string, state: string): Can {
+  const action = description.actions.find((candidate) => candidate.name === actionName)
+  if (action === undefined) {
+    return { valid: false, reason: `${actionName} is not an action. Actions: ${description.actions.map((candidate) => candidate.name).join(", ")}.` }
+  }
+  const lifecycle = description.lifecycles.find((candidate) => candidate.transitions.some((move) => move.action === actionName))
+  if (lifecycle !== undefined && state !== "new" && !lifecycle.states.includes(state)) {
+    return { valid: false, reason: `${state} is not a state of ${action.object}. States: ${lifecycle.states.join(", ")}.` }
+  }
+  if (!action.validIn.includes(state)) {
+    return { valid: false, reason: `No. ${actionName} is not valid while ${action.object} is ${state}. Valid in: ${action.validIn.join(", ")}.` }
+  }
+  const targets = (lifecycle?.transitions ?? [])
+    .filter((move) => move.action === actionName && move.from === state)
+    .map((move) => (move.condition === null ? move.to : `${move.to} (when ${move.condition})`))
+  const guards = action.refusals.length === 0 ? "" : ` It is still refused with ${action.refusals.map((refusal) => refusal.cause).join(", ")} when those conditions hold.`
+  return { valid: true, reason: `Yes. ${actionName} moves ${action.object} from ${state} to ${targets.join(" or ")}. Run by: ${action.actors.join(", ")}.${guards}` }
+}
