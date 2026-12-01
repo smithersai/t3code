@@ -21,7 +21,7 @@ export error OntoErrors {
   diagnostics: ReadonlyArray<Diagnostic>
 }
 
-export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event", "wire", "message", "api", "translate", "provider", "storage", "projection", "role", "use"] as const
+export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event", "wire", "message", "api", "translate", "provider", "storage", "projection", "role", "use", "screen"] as const
 export type Kind = (typeof KINDS)[number]
 
 export const ACTORS = ["user", "provider", "system"] as const

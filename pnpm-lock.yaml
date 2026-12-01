@@ -1113,6 +1113,9 @@ importers:
       '@t3tools/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@t3tools/onto':
+        specifier: workspace:*
+        version: link:../../packages/onto
       '@t3tools/provider-core':
         specifier: workspace:*
         version: link:../../packages/provider-core
@@ -6417,10 +6420,6 @@ packages:
 
   '@pierre/highlights@0.2.0':
     resolution: {integrity: sha512-hTpcOU1EzDAP4bYtEhxmMu2jwMvtkUydRUBUpWMSHTs3dw0IaC3Ld5ansMy18L0GE3b6Vfl2OGkLK+pWWpnBmw==}
-
-  '@pierre/theme@1.1.0':
-    resolution: {integrity: sha512-GC2OWTAfTIIWWYhPCygwG8t2EtePQkRfON4MI2rwIkJylmiyqIttJID2dCL8sUD8cNdEvYkEyfEHHKMeCiDLoQ==}
-    engines: {vscode: ^1.0.0}
 
   '@pierre/theme@2.0.0':
     resolution: {integrity: sha512-yNDd9GYLQl1mEUJR8AneJ5e4ohLIHQd/wZLWr4fagt78vS2RwwZNW530vVgHqXFAyFVcFlRmGUD5ramXH46OXw==}
@@ -12740,7 +12739,7 @@ packages:
     os: [linux]
 
   vibelang-runtime@file:.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-runtime-0.0.15.tgz:
-    resolution: {integrity: sha512-mMlfoz11FgnMXWyTS0f7kankDNnFSrXLUbEdKK7U0UsPNx2DwnHUapmTxSGngflRVNyL6hm/OLXkkBKREMV/Ow==, tarball: file:.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-runtime-0.0.15.tgz}
+    resolution: {integrity: sha512-mHkVXkyQPs9R/XqyjXtA5CQPTltssHg77n5fAlAn7hiEEtSasbQcOiJBd7bOiWmI3jY9uzHrO/V55gTrtPTdVg==, tarball: file:.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-runtime-0.0.15.tgz}
     version: 0.0.15
     engines: {bun: '>=1.4', node: ^22.22.3 || >=24.11.1}
     peerDependencies:
@@ -12772,7 +12771,7 @@ packages:
       vite: '>=7 <9'
 
   vibelang@file:.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-0.0.15.tgz:
-    resolution: {integrity: sha512-WBU+zgG/Mqh9ai1yXHwVWBcH0EV4Wt/uiUjE70Z8Qz7WoyXmBJ8WHHQiyDwkvlQIHXvLkxJqGhGVhxxxsWjY6w==, tarball: file:.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-0.0.15.tgz}
+    resolution: {integrity: sha512-QJxXK1rUnuZMHxPREPSg4HZX33wbXNfT5NC7CBMjV8kGFr2I/zx53Of/27GB7lIBy/7WvDzb6vGmuKg45ZysXA==, tarball: file:.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-0.0.15.tgz}
     version: 0.0.15
     engines: {node: ^22.22.3 || >=24.11.1}
     hasBin: true
@@ -16480,8 +16479,6 @@ snapshots:
       - '@shikijs/themes'
 
   '@pierre/highlights@0.2.0': {}
-
-  '@pierre/theme@1.1.0': {}
 
   '@pierre/theme@2.0.0': {}
 
