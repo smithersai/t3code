@@ -19,14 +19,11 @@ export default function onto(_source, path) {
 }
 
 /**
- * The `.onto` sources of each workspace, as knip entries relative to it: knip does
- * not follow an import of the generated, git-ignored `./x.onto.vibe` to its source.
- *
- * @param {string} root The repository root.
- * @param {ReadonlyArray<string>} parents Directories whose children are workspaces, such as `apps`.
- * @returns {Record<string, Array<string>>} Entries by workspace directory, such as `apps/web`.
+ * Knip entries for each workspace's `.onto` sources, by workspace directory. knip does not
+ * follow an import of the generated, git-ignored `./x.onto.vibe` to its source.
+ * @type {(root: string, parents: ReadonlyArray<string>) => Record<string, Array<string>>}
  */
-export function ontoEntries(root, parents) {
+export const ontoEntries = (root, parents) => {
   /** @type {Record<string, Array<string>>} */
   const entries = {};
   for (const parent of parents) {
@@ -41,4 +38,4 @@ export function ontoEntries(root, parents) {
     }
   }
   return entries;
-}
+};
