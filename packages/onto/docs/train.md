@@ -6,7 +6,7 @@ Last pass: 3, 2026-12-01. Toolchain: npm `vibelang*@0.0.15` tarballs in `.vibela
 
 **Pass 2 rebuilt the train.** The trunk moved from `66575e8dd800` to `1c7a1366c0a0` and six lanes rewrote their history onto it, so every earlier copy was dropped and copied afresh. Commit ids of pass 1 (`…7086b993a4bf`) are gone from the branch: rebase onto the new head, not onto an old id.
 
-**Pass 3 appended, and left four lanes behind.** It copied what applied to the pass-2 train: the clients lane's 7 new commits and the server lane's 4. It did not take the trunk's newest commit, and it did not copy the new work of tooling, contracts, providers or persistence, which rebased onto the pass-1 train (`7086b993a4bf`) after pass 2 had replaced it. See "Not on the train" below; those lanes must rebase onto the current head.
+**Pass 3 appended, and left four lanes behind.** It copied what applied to the pass-2 train: the clients lane's 7 new commits and the server lane's 4. It rebased the train onto the trunk's newest commit (`2aeb8e09e3db`), so every train commit id changed again. It did not copy the new work of tooling, contracts, providers or persistence, which rebased onto the pass-1 train (`7086b993a4bf`) after pass 2 had replaced it. See "Not on the train" below; those lanes must rebase onto the current head.
 
 ## Copied up to
 
@@ -14,7 +14,7 @@ In this order. A lane's commits are those after its fork point from the trunk.
 
 | Order | Branch                      | Copied up to   | Commits | Notes                                                                                                                           |
 | ----- | --------------------------- | -------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| 0     | `vibe-ontology`             | `1c7a1366c0a0` | trunk   |                                                                                                                                 |
+| 0     | `vibe-ontology`             | `2aeb8e09e3db` | trunk   | pass 3 rebased the train onto it; only `docs/t3code-ontology.json` conflicted and was regenerated                               |
 | 1     | `onto/tooling`              | `ef66a123f40d` | 12      | forked at `f967f39346`, three commits behind the trunk                                                                          |
 | 2     | `onto/contracts`            | `bb9e634a6b1a` | 8       |                                                                                                                                 |
 | 3     | `onto/providers`            | `ff69160cf900` | 6       |                                                                                                                                 |
@@ -32,7 +32,6 @@ In this order. A lane's commits are those after its fork point from the trunk.
 
 | Branch             | Tip            | What is missing                                                                                                                        | Why                                                                                                                     |
 | ------------------ | -------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `vibe-ontology`    | `2aeb8e09e3db` | 1 commit: `chore(onto): format the package's documents`                                                                                | taking it first means rebasing all 95 train commits over reformatted documents; next pass                               |
 | `onto/providers`   | `37992dbdd277` | 4 new commits after `d186bc77e4`                                                                                                       | tried and dropped: red below. They also carry 1,115 generated `.d.ts` files (`9f46c2661b`), which must not be committed |
 | `onto/persistence` | `1321df32a4e2` | 3 new commits after `74bf343e41`                                                                                                       | tried and dropped: composite keys against the clients lane's `singleton`, red below                                     |
 | `onto/tooling`     | `84086b40a6e3` | `8165f74a57` (no-throw repairs in mobile, web, evals, scripts) and `84086b40a6` (style); the other three are its earlier commits again | not tried; time                                                                                                         |
@@ -75,7 +74,7 @@ Run one at a time on `00e7934282b2` (the head before this file), after `onto com
 | Declarations                         | the command above                                                                                                                                                                                                                                                                                                     | 32 packages build. Errors only in `apps/mobile` (90), `evals` (17), `scripts` (7): trunk. `apps/web` and `apps/desktop` are at 0 |
 | Shared ontology at run time (pass 1) | `node --import vibelang/register` importing `@t3tools/contracts/ontology` and the old server path from `apps/server`                                                                                                                                                                                                  | green: the same module through both                                                                                              |
 
-After pass 3, on `54a591194e1e`: `onto check --all` green, 21 sources; onto tests green, 17 files, 104 tests; `apps/server` type-check exit 0. The other rows were not re-run after pass 3.
+After pass 3, on the head before this file's last commit and on the newest trunk: `onto check --all` green, 21 sources; onto tests green, 17 files, 104 tests; `apps/server` type-check exit 0. The other rows were not re-run after pass 3.
 
 Pass 1 results that pass 2 did not repeat (same trunk reds expected): every other package's type-check exited 0; the root `vp run -r typecheck` and `pnpm install`'s `prepare` stop at `scripts` and `evals`; `vp fmt --check`, `vibelang-format --check`, oxlint, ESLint and `vp run knip:check` were red, mostly on the trunk's files. The tooling, contracts, persistence, server and web lanes have each pushed style and lint commits since: not re-measured.
 
