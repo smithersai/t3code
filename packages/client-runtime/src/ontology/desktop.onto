@@ -1,0 +1,140 @@
+// The ontology of the T3 Code desktop client: the app's self-update, the states
+// it moves through, who may move it and when. Written in onto (packages/onto);
+// the lowered module is desktop.onto.vibe. The desktop main process and every
+// client that renders update controls ask these deciders instead of comparing
+// statuses by hand. DesktopUpdate is backed by the IPC contract, so a state or
+// property that drifts from @t3tools/contracts fails to compile here.
+import type { DesktopUpdateState } from "@t3tools/contracts"
+
+// --- objects -----------------------------------------------------------------
+
+// One per installed app. The running version is what the install is known by.
+object DesktopUpdate backed by DesktopUpdateState {
+  key currentVersion: string
+  enabled: boolean
+  status: "disabled" | "idle" | "checking" | "up-to-date" | "available" | "downloading" | "downloaded" | "error"
+  availableVersion: string | null
+  downloadedVersion: string | null
+  downloadPercent: number | null
+  checkedAt: string | null
+  message: string | null
+  errorContext: "check" | "download" | "install" | null
+  canRetry: boolean
+  omittedReleaseCount: number
+}
+
+// --- lifecycle ---------------------------------------------------------------
+
+lifecycle UpdateStatus of DesktopUpdate.status {
+  states disabled, idle, checking, up-to-date, available, downloading, downloaded, error
+  initial disabled, idle
+  idle -> checking by CheckForUpdate
+  up-to-date -> checking by CheckForUpdate
+  available -> checking by CheckForUpdate
+  downloaded -> checking by CheckForUpdate
+  error -> checking by CheckForUpdate
+  stay checking by RecheckForUpdate
+  checking -> available by FindUpdate when "the feed offers a version not yet downloaded"
+  checking -> downloaded by FindUpdate when "the feed offers the version already downloaded"
+  checking -> up-to-date by FindNoUpdate when "nothing is downloaded"
+  checking -> downloaded by FindNoUpdate when "an update is already downloaded"
+  checking -> error by FailCheck when "nothing is downloaded"
+  checking -> downloaded by FailCheck when "an update is already downloaded"
+  available -> downloading by StartDownload
+  stay downloading by ReportDownloadProgress
+  downloading -> downloaded by CompleteDownload
+  downloading -> available by FailDownload when "a version is known"
+  downloading -> error by FailDownload when "no version is known"
+  stay downloaded by InstallUpdate
+  error -> error by InstallUpdate when "the failure left the download installable"
+  downloaded -> downloaded by FailInstall when "the installer failed"
+  error -> downloaded by FailInstall
+  idle -> error by ReportUpdaterError
+  checking -> error by ReportUpdaterError when "the updater failed outside an action"
+  up-to-date -> error by ReportUpdaterError
+  available -> error by ReportUpdaterError
+  downloading -> error by ReportUpdaterError when "the updater failed outside an action"
+  downloaded -> error by ReportUpdaterError
+  error -> error by ReportUpdaterError when "the updater failed again"
+}
+
+// --- actions -----------------------------------------------------------------
+
+action CheckForUpdate on DesktopUpdate {
+  by user, system
+  command "desktop.update.check"
+  invalid says `An update check cannot start while the update is ${it.status}.`
+  sets status, checkedAt, message, downloadPercent, errorContext, canRetry
+}
+
+action RecheckForUpdate on DesktopUpdate {
+  by system
+  invalid says `Only a running check can be restarted; the update is ${it.status}.`
+  sets status, checkedAt
+}
+
+action FindUpdate on DesktopUpdate {
+  by system
+  sets status, availableVersion, downloadedVersion, downloadPercent, checkedAt, message, errorContext, canRetry
+}
+
+action FindNoUpdate on DesktopUpdate {
+  by system
+  sets status, availableVersion, downloadedVersion, downloadPercent, checkedAt, message, errorContext, canRetry
+}
+
+action FailCheck on DesktopUpdate {
+  by system
+  sets status, message, checkedAt, downloadPercent, errorContext, canRetry
+}
+
+action StartDownload on DesktopUpdate {
+  by user
+  command "desktop.update.download"
+  invalid says `No update is available to download; the update is ${it.status}.`
+  sets status, downloadPercent, message, errorContext, canRetry
+}
+
+action ReportDownloadProgress on DesktopUpdate {
+  by system
+  sets downloadPercent
+}
+
+action CompleteDownload on DesktopUpdate {
+  by system
+  sets status, availableVersion, downloadedVersion, downloadPercent, message, errorContext, canRetry
+}
+
+action FailDownload on DesktopUpdate {
+  by system
+  sets status, message, downloadPercent, errorContext, canRetry
+}
+
+action InstallUpdate on DesktopUpdate {
+  by user
+  command "desktop.update.install"
+  input expectedVersion?: string | undefined
+  invalid says `No downloaded update can be installed; the update is ${it.status}.`
+  refuse NothingDownloaded when it.downloadedVersion === null says "No update has been downloaded."
+  refuse NotExpectedVersion when input.expectedVersion !== undefined && it.downloadedVersion !== input.expectedVersion says `The downloaded update is ${it.downloadedVersion}, not ${input.expectedVersion}.`
+  refuse DownloadFailed when it.status === "error" && it.errorContext !== null && it.errorContext !== "install" says "The last failure left no installable download."
+}
+
+action FailInstall on DesktopUpdate {
+  by system
+  sets status, message, errorContext, canRetry
+}
+
+action ReportUpdaterError on DesktopUpdate {
+  by system
+  sets status, message, checkedAt, downloadPercent, canRetry
+}
+
+// --- derived -----------------------------------------------------------------
+
+derive hasDownloadedUpdate on DesktopUpdate: boolean = it.downloadedVersion !== null
+derive hasKnownVersion on DesktopUpdate: boolean = it.availableVersion !== null || it.downloadedVersion !== null
+derive statusAfterCheckFailure on DesktopUpdate: "downloaded" | "error" = it.downloadedVersion !== null ? "downloaded" : "error"
+derive statusAfterNoUpdate on DesktopUpdate: "downloaded" | "up-to-date" = it.downloadedVersion !== null ? "downloaded" : "up-to-date"
+derive statusAfterDownloadFailure on DesktopUpdate: "available" | "error" = it.availableVersion ? "available" : "error"
+derive canRetryAfterDownloadFailure on DesktopUpdate: boolean = it.availableVersion !== null

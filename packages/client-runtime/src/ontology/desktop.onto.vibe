@@ -1,0 +1,142 @@
+// The ontology of the T3 Code desktop client: the app's self-update, the states
+// it moves through, who may move it and when. Written in onto (packages/onto);
+// the lowered module is desktop.onto.vibe. The desktop main process and every
+// client that renders update controls ask these deciders instead of comparing
+// statuses by hand. DesktopUpdate is backed by the IPC contract, so a state or
+// property that drifts from @t3tools/contracts fails to compile here.
+import type { DesktopUpdateState } from "@t3tools/contracts"
+
+// --- objects -----------------------------------------------------------------
+
+// One per installed app. The running version is what the install is known by.
+export type DesktopUpdate = DesktopUpdateState
+type DesktopUpdate_currentVersion = Onto.Property<DesktopUpdate, "currentVersion", string>
+type DesktopUpdate_enabled = Onto.Property<DesktopUpdate, "enabled", boolean>
+type DesktopUpdate_status = Onto.Property<DesktopUpdate, "status", "disabled" | "idle" | "checking" | "up-to-date" | "available" | "downloading" | "downloaded" | "error">
+type DesktopUpdate_availableVersion = Onto.Property<DesktopUpdate, "availableVersion", string | null>
+type DesktopUpdate_downloadedVersion = Onto.Property<DesktopUpdate, "downloadedVersion", string | null>
+type DesktopUpdate_downloadPercent = Onto.Property<DesktopUpdate, "downloadPercent", number | null>
+type DesktopUpdate_checkedAt = Onto.Property<DesktopUpdate, "checkedAt", string | null>
+type DesktopUpdate_message = Onto.Property<DesktopUpdate, "message", string | null>
+type DesktopUpdate_errorContext = Onto.Property<DesktopUpdate, "errorContext", "check" | "download" | "install" | null>
+type DesktopUpdate_canRetry = Onto.Property<DesktopUpdate, "canRetry", boolean>
+type DesktopUpdate_omittedReleaseCount = Onto.Property<DesktopUpdate, "omittedReleaseCount", number>
+
+
+// --- lifecycle ---------------------------------------------------------------
+
+export const UpdateStatusStates = ["disabled", "idle", "checking", "up-to-date", "available", "downloading", "downloaded", "error"] as const; export type UpdateStatus = (typeof UpdateStatusStates)[number]; type UpdateStatus_matches_DesktopUpdate = Onto.Exact<DesktopUpdate["status"], UpdateStatus>; export type UpdateStatusAction = "CheckForUpdate" | "RecheckForUpdate" | "FindUpdate" | "FindNoUpdate" | "FailCheck" | "StartDownload" | "ReportDownloadProgress" | "CompleteDownload" | "FailDownload" | "InstallUpdate" | "FailInstall" | "ReportUpdaterError"; export function UpdateStatusMoves(state: UpdateStatus | "new"): Onto.Moves<UpdateStatusAction, UpdateStatus> { return match (state) { when "new": Onto.moves<UpdateStatusAction, UpdateStatus>({  }); when "disabled": Onto.moves<UpdateStatusAction, UpdateStatus>({  }); when "idle": Onto.moves<UpdateStatusAction, UpdateStatus>({ CheckForUpdate: ["checking"], ReportUpdaterError: ["error"] }); when "checking": Onto.moves<UpdateStatusAction, UpdateStatus>({ RecheckForUpdate: ["checking"], FindUpdate: ["available", "downloaded"], FindNoUpdate: ["up-to-date", "downloaded"], FailCheck: ["error", "downloaded"], ReportUpdaterError: ["error"] }); when "up-to-date": Onto.moves<UpdateStatusAction, UpdateStatus>({ CheckForUpdate: ["checking"], ReportUpdaterError: ["error"] }); when "available": Onto.moves<UpdateStatusAction, UpdateStatus>({ CheckForUpdate: ["checking"], StartDownload: ["downloading"], ReportUpdaterError: ["error"] }); when "downloading": Onto.moves<UpdateStatusAction, UpdateStatus>({ ReportDownloadProgress: ["downloading"], CompleteDownload: ["downloaded"], FailDownload: ["available", "error"], ReportUpdaterError: ["error"] }); when "downloaded": Onto.moves<UpdateStatusAction, UpdateStatus>({ CheckForUpdate: ["checking"], InstallUpdate: ["downloaded"], FailInstall: ["downloaded"], ReportUpdaterError: ["error"] }); when "error": Onto.moves<UpdateStatusAction, UpdateStatus>({ CheckForUpdate: ["checking"], InstallUpdate: ["error"], FailInstall: ["downloaded"], ReportUpdaterError: ["error"] }); } }; export function UpdateStatusStep(it: DesktopUpdate | undefined, to: UpdateStatus): Onto.Step<UpdateStatusAction, UpdateStatus | "new", UpdateStatus> { const from = it === undefined ? "new" : it.status; return Onto.step("DesktopUpdate", from, to, UpdateStatusMoves(from)) }; export function UpdateStatusIsTerminal(state: UpdateStatus): boolean { return match (state) { when "disabled": false; when "idle": false; when "checking": false; when "up-to-date": false; when "available": false; when "downloading": false; when "downloaded": false; when "error": false; } }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+// --- actions -----------------------------------------------------------------
+
+export type CheckForUpdateCause = "Missing" | "InvalidState"
+
+
+function CheckForUpdate_invalid(it: DesktopUpdate, input: CheckForUpdateInput): string { return `An update check cannot start while the update is ${it.status}.` }
+export type CheckForUpdateChanges = Pick<DesktopUpdate, "status" | "checkedAt" | "message" | "downloadPercent" | "errorContext" | "canRetry">
+export type CheckForUpdateInput = {}; export function decideCheckForUpdate(it: DesktopUpdate | undefined, input: CheckForUpdateInput): Onto.Decision<"CheckForUpdate", DesktopUpdate, UpdateStatus, UpdateStatus, CheckForUpdateCause> { if (it === undefined) return Onto.refused("CheckForUpdate", "Missing", "DesktopUpdate was not found."); const from = it.status; const targets = UpdateStatusMoves(from).CheckForUpdate ?? []; if (targets.length === 0) return Onto.refused("CheckForUpdate", "InvalidState", CheckForUpdate_invalid(it, input)); return Onto.allowed({ action: "CheckForUpdate", object: it, from, targets, sets: ["status", "checkedAt", "message", "downloadPercent", "errorContext", "canRetry"], emits: [] }) }
+
+export type RecheckForUpdateCause = "Missing" | "InvalidState"
+
+function RecheckForUpdate_invalid(it: DesktopUpdate, input: RecheckForUpdateInput): string { return `Only a running check can be restarted; the update is ${it.status}.` }
+export type RecheckForUpdateChanges = Pick<DesktopUpdate, "status" | "checkedAt">
+export type RecheckForUpdateInput = {}; export function decideRecheckForUpdate(it: DesktopUpdate | undefined, input: RecheckForUpdateInput): Onto.Decision<"RecheckForUpdate", DesktopUpdate, UpdateStatus, UpdateStatus, RecheckForUpdateCause> { if (it === undefined) return Onto.refused("RecheckForUpdate", "Missing", "DesktopUpdate was not found."); const from = it.status; const targets = UpdateStatusMoves(from).RecheckForUpdate ?? []; if (targets.length === 0) return Onto.refused("RecheckForUpdate", "InvalidState", RecheckForUpdate_invalid(it, input)); return Onto.allowed({ action: "RecheckForUpdate", object: it, from, targets, sets: ["status", "checkedAt"], emits: [] }) }
+
+export type FindUpdateCause = "Missing" | "InvalidState"
+
+export type FindUpdateChanges = Pick<DesktopUpdate, "status" | "availableVersion" | "downloadedVersion" | "downloadPercent" | "checkedAt" | "message" | "errorContext" | "canRetry">
+export type FindUpdateInput = {}; export function decideFindUpdate(it: DesktopUpdate | undefined, input: FindUpdateInput): Onto.Decision<"FindUpdate", DesktopUpdate, UpdateStatus, UpdateStatus, FindUpdateCause> { if (it === undefined) return Onto.refused("FindUpdate", "Missing", "DesktopUpdate was not found."); const from = it.status; const targets = UpdateStatusMoves(from).FindUpdate ?? []; if (targets.length === 0) return Onto.refused("FindUpdate", "InvalidState", `FindUpdate is not valid while DesktopUpdate is ${from}. Valid in: checking.`); return Onto.allowed({ action: "FindUpdate", object: it, from, targets, sets: ["status", "availableVersion", "downloadedVersion", "downloadPercent", "checkedAt", "message", "errorContext", "canRetry"], emits: [] }) }
+
+export type FindNoUpdateCause = "Missing" | "InvalidState"
+
+export type FindNoUpdateChanges = Pick<DesktopUpdate, "status" | "availableVersion" | "downloadedVersion" | "downloadPercent" | "checkedAt" | "message" | "errorContext" | "canRetry">
+export type FindNoUpdateInput = {}; export function decideFindNoUpdate(it: DesktopUpdate | undefined, input: FindNoUpdateInput): Onto.Decision<"FindNoUpdate", DesktopUpdate, UpdateStatus, UpdateStatus, FindNoUpdateCause> { if (it === undefined) return Onto.refused("FindNoUpdate", "Missing", "DesktopUpdate was not found."); const from = it.status; const targets = UpdateStatusMoves(from).FindNoUpdate ?? []; if (targets.length === 0) return Onto.refused("FindNoUpdate", "InvalidState", `FindNoUpdate is not valid while DesktopUpdate is ${from}. Valid in: checking.`); return Onto.allowed({ action: "FindNoUpdate", object: it, from, targets, sets: ["status", "availableVersion", "downloadedVersion", "downloadPercent", "checkedAt", "message", "errorContext", "canRetry"], emits: [] }) }
+
+export type FailCheckCause = "Missing" | "InvalidState"
+
+export type FailCheckChanges = Pick<DesktopUpdate, "status" | "message" | "checkedAt" | "downloadPercent" | "errorContext" | "canRetry">
+export type FailCheckInput = {}; export function decideFailCheck(it: DesktopUpdate | undefined, input: FailCheckInput): Onto.Decision<"FailCheck", DesktopUpdate, UpdateStatus, UpdateStatus, FailCheckCause> { if (it === undefined) return Onto.refused("FailCheck", "Missing", "DesktopUpdate was not found."); const from = it.status; const targets = UpdateStatusMoves(from).FailCheck ?? []; if (targets.length === 0) return Onto.refused("FailCheck", "InvalidState", `FailCheck is not valid while DesktopUpdate is ${from}. Valid in: checking.`); return Onto.allowed({ action: "FailCheck", object: it, from, targets, sets: ["status", "message", "checkedAt", "downloadPercent", "errorContext", "canRetry"], emits: [] }) }
+
+export type StartDownloadCause = "Missing" | "InvalidState"
+
+
+function StartDownload_invalid(it: DesktopUpdate, input: StartDownloadInput): string { return `No update is available to download; the update is ${it.status}.` }
+export type StartDownloadChanges = Pick<DesktopUpdate, "status" | "downloadPercent" | "message" | "errorContext" | "canRetry">
+export type StartDownloadInput = {}; export function decideStartDownload(it: DesktopUpdate | undefined, input: StartDownloadInput): Onto.Decision<"StartDownload", DesktopUpdate, UpdateStatus, UpdateStatus, StartDownloadCause> { if (it === undefined) return Onto.refused("StartDownload", "Missing", "DesktopUpdate was not found."); const from = it.status; const targets = UpdateStatusMoves(from).StartDownload ?? []; if (targets.length === 0) return Onto.refused("StartDownload", "InvalidState", StartDownload_invalid(it, input)); return Onto.allowed({ action: "StartDownload", object: it, from, targets, sets: ["status", "downloadPercent", "message", "errorContext", "canRetry"], emits: [] }) }
+
+export type ReportDownloadProgressCause = "Missing" | "InvalidState"
+
+export type ReportDownloadProgressChanges = Pick<DesktopUpdate, "downloadPercent">
+export type ReportDownloadProgressInput = {}; export function decideReportDownloadProgress(it: DesktopUpdate | undefined, input: ReportDownloadProgressInput): Onto.Decision<"ReportDownloadProgress", DesktopUpdate, UpdateStatus, UpdateStatus, ReportDownloadProgressCause> { if (it === undefined) return Onto.refused("ReportDownloadProgress", "Missing", "DesktopUpdate was not found."); const from = it.status; const targets = UpdateStatusMoves(from).ReportDownloadProgress ?? []; if (targets.length === 0) return Onto.refused("ReportDownloadProgress", "InvalidState", `ReportDownloadProgress is not valid while DesktopUpdate is ${from}. Valid in: downloading.`); return Onto.allowed({ action: "ReportDownloadProgress", object: it, from, targets, sets: ["downloadPercent"], emits: [] }) }
+
+export type CompleteDownloadCause = "Missing" | "InvalidState"
+
+export type CompleteDownloadChanges = Pick<DesktopUpdate, "status" | "availableVersion" | "downloadedVersion" | "downloadPercent" | "message" | "errorContext" | "canRetry">
+export type CompleteDownloadInput = {}; export function decideCompleteDownload(it: DesktopUpdate | undefined, input: CompleteDownloadInput): Onto.Decision<"CompleteDownload", DesktopUpdate, UpdateStatus, UpdateStatus, CompleteDownloadCause> { if (it === undefined) return Onto.refused("CompleteDownload", "Missing", "DesktopUpdate was not found."); const from = it.status; const targets = UpdateStatusMoves(from).CompleteDownload ?? []; if (targets.length === 0) return Onto.refused("CompleteDownload", "InvalidState", `CompleteDownload is not valid while DesktopUpdate is ${from}. Valid in: downloading.`); return Onto.allowed({ action: "CompleteDownload", object: it, from, targets, sets: ["status", "availableVersion", "downloadedVersion", "downloadPercent", "message", "errorContext", "canRetry"], emits: [] }) }
+
+export type FailDownloadCause = "Missing" | "InvalidState"
+
+export type FailDownloadChanges = Pick<DesktopUpdate, "status" | "message" | "downloadPercent" | "errorContext" | "canRetry">
+export type FailDownloadInput = {}; export function decideFailDownload(it: DesktopUpdate | undefined, input: FailDownloadInput): Onto.Decision<"FailDownload", DesktopUpdate, UpdateStatus, UpdateStatus, FailDownloadCause> { if (it === undefined) return Onto.refused("FailDownload", "Missing", "DesktopUpdate was not found."); const from = it.status; const targets = UpdateStatusMoves(from).FailDownload ?? []; if (targets.length === 0) return Onto.refused("FailDownload", "InvalidState", `FailDownload is not valid while DesktopUpdate is ${from}. Valid in: downloading.`); return Onto.allowed({ action: "FailDownload", object: it, from, targets, sets: ["status", "message", "downloadPercent", "errorContext", "canRetry"], emits: [] }) }
+
+export type InstallUpdateCause = "Missing" | "InvalidState" | "NothingDownloaded" | "NotExpectedVersion" | "DownloadFailed"
+
+
+type InstallUpdate_input_expectedVersion = { readonly expectedVersion?: string | undefined }
+function InstallUpdate_invalid(it: DesktopUpdate, input: InstallUpdateInput): string { return `No downloaded update can be installed; the update is ${it.status}.` }
+function InstallUpdate_refuse_NothingDownloaded(it: DesktopUpdate, input: InstallUpdateInput): Onto.Refused<"InstallUpdate", "NothingDownloaded"> | undefined { return (it.downloadedVersion === null) ? Onto.refused("InstallUpdate", "NothingDownloaded", "No update has been downloaded.") : undefined }
+function InstallUpdate_refuse_NotExpectedVersion(it: DesktopUpdate, input: InstallUpdateInput): Onto.Refused<"InstallUpdate", "NotExpectedVersion"> | undefined { return (input.expectedVersion !== undefined && it.downloadedVersion !== input.expectedVersion) ? Onto.refused("InstallUpdate", "NotExpectedVersion", `The downloaded update is ${it.downloadedVersion}, not ${input.expectedVersion}.`) : undefined }
+function InstallUpdate_refuse_DownloadFailed(it: DesktopUpdate, input: InstallUpdateInput): Onto.Refused<"InstallUpdate", "DownloadFailed"> | undefined { return (it.status === "error" && it.errorContext !== null && it.errorContext !== "install") ? Onto.refused("InstallUpdate", "DownloadFailed", "The last failure left no installable download.") : undefined }
+export type InstallUpdateInput = InstallUpdate_input_expectedVersion; export function decideInstallUpdate(it: DesktopUpdate | undefined, input: InstallUpdateInput): Onto.Decision<"InstallUpdate", DesktopUpdate, UpdateStatus, UpdateStatus, InstallUpdateCause> { if (it === undefined) return Onto.refused("InstallUpdate", "Missing", "DesktopUpdate was not found."); const from = it.status; const targets = UpdateStatusMoves(from).InstallUpdate ?? []; if (targets.length === 0) return Onto.refused("InstallUpdate", "InvalidState", InstallUpdate_invalid(it, input)); return InstallUpdate_refuse_NothingDownloaded(it, input) ?? InstallUpdate_refuse_NotExpectedVersion(it, input) ?? InstallUpdate_refuse_DownloadFailed(it, input) ?? Onto.allowed({ action: "InstallUpdate", object: it, from, targets, sets: [], emits: [] }) }
+
+export type FailInstallCause = "Missing" | "InvalidState"
+
+export type FailInstallChanges = Pick<DesktopUpdate, "status" | "message" | "errorContext" | "canRetry">
+export type FailInstallInput = {}; export function decideFailInstall(it: DesktopUpdate | undefined, input: FailInstallInput): Onto.Decision<"FailInstall", DesktopUpdate, UpdateStatus, UpdateStatus, FailInstallCause> { if (it === undefined) return Onto.refused("FailInstall", "Missing", "DesktopUpdate was not found."); const from = it.status; const targets = UpdateStatusMoves(from).FailInstall ?? []; if (targets.length === 0) return Onto.refused("FailInstall", "InvalidState", `FailInstall is not valid while DesktopUpdate is ${from}. Valid in: downloaded, error.`); return Onto.allowed({ action: "FailInstall", object: it, from, targets, sets: ["status", "message", "errorContext", "canRetry"], emits: [] }) }
+
+export type ReportUpdaterErrorCause = "Missing" | "InvalidState"
+
+export type ReportUpdaterErrorChanges = Pick<DesktopUpdate, "status" | "message" | "checkedAt" | "downloadPercent" | "canRetry">
+export type ReportUpdaterErrorInput = {}; export function decideReportUpdaterError(it: DesktopUpdate | undefined, input: ReportUpdaterErrorInput): Onto.Decision<"ReportUpdaterError", DesktopUpdate, UpdateStatus, UpdateStatus, ReportUpdaterErrorCause> { if (it === undefined) return Onto.refused("ReportUpdaterError", "Missing", "DesktopUpdate was not found."); const from = it.status; const targets = UpdateStatusMoves(from).ReportUpdaterError ?? []; if (targets.length === 0) return Onto.refused("ReportUpdaterError", "InvalidState", `ReportUpdaterError is not valid while DesktopUpdate is ${from}. Valid in: idle, checking, up-to-date, available, downloading, downloaded, error.`); return Onto.allowed({ action: "ReportUpdaterError", object: it, from, targets, sets: ["status", "message", "checkedAt", "downloadPercent", "canRetry"], emits: [] }) }
+
+// --- derived -----------------------------------------------------------------
+
+export function hasDownloadedUpdate(it: DesktopUpdate): boolean { return it.downloadedVersion !== null }
+export function hasKnownVersion(it: DesktopUpdate): boolean { return it.availableVersion !== null || it.downloadedVersion !== null }
+export function statusAfterCheckFailure(it: DesktopUpdate): "downloaded" | "error" { return it.downloadedVersion !== null ? "downloaded" : "error" }
+export function statusAfterNoUpdate(it: DesktopUpdate): "downloaded" | "up-to-date" { return it.downloadedVersion !== null ? "downloaded" : "up-to-date" }
+export function statusAfterDownloadFailure(it: DesktopUpdate): "available" | "error" { return it.availableVersion ? "available" : "error" }
+export function canRetryAfterDownloadFailure(it: DesktopUpdate): boolean { return it.availableVersion !== null }
+export const ontology: Onto.Description = {"objects":[{"name":"DesktopUpdate","key":"currentVersion","backing":"DesktopUpdateState","shapes":[],"properties":[{"name":"currentVersion","type":"string","optional":false,"key":true},{"name":"enabled","type":"boolean","optional":false,"key":false},{"name":"status","type":"\"disabled\" | \"idle\" | \"checking\" | \"up-to-date\" | \"available\" | \"downloading\" | \"downloaded\" | \"error\"","optional":false,"key":false},{"name":"availableVersion","type":"string | null","optional":false,"key":false},{"name":"downloadedVersion","type":"string | null","optional":false,"key":false},{"name":"downloadPercent","type":"number | null","optional":false,"key":false},{"name":"checkedAt","type":"string | null","optional":false,"key":false},{"name":"message","type":"string | null","optional":false,"key":false},{"name":"errorContext","type":"\"check\" | \"download\" | \"install\" | null","optional":false,"key":false},{"name":"canRetry","type":"boolean","optional":false,"key":false},{"name":"omittedReleaseCount","type":"number","optional":false,"key":false}],"lifecycle":"UpdateStatus","actions":["CheckForUpdate","RecheckForUpdate","FindUpdate","FindNoUpdate","FailCheck","StartDownload","ReportDownloadProgress","CompleteDownload","FailDownload","InstallUpdate","FailInstall","ReportUpdaterError"],"derived":["hasDownloadedUpdate","hasKnownVersion","statusAfterCheckFailure","statusAfterNoUpdate","statusAfterDownloadFailure","canRetryAfterDownloadFailure"]}],"shapes":[],"links":[],"lifecycles":[{"name":"UpdateStatus","object":"DesktopUpdate","property":"status","states":["disabled","idle","checking","up-to-date","available","downloading","downloaded","error"],"initial":["disabled","idle"],"terminal":[],"transitions":[{"from":"idle","to":"checking","action":"CheckForUpdate","condition":null},{"from":"up-to-date","to":"checking","action":"CheckForUpdate","condition":null},{"from":"available","to":"checking","action":"CheckForUpdate","condition":null},{"from":"downloaded","to":"checking","action":"CheckForUpdate","condition":null},{"from":"error","to":"checking","action":"CheckForUpdate","condition":null},{"from":"checking","to":"checking","action":"RecheckForUpdate","condition":null},{"from":"checking","to":"available","action":"FindUpdate","condition":"the feed offers a version not yet downloaded"},{"from":"checking","to":"downloaded","action":"FindUpdate","condition":"the feed offers the version already downloaded"},{"from":"checking","to":"up-to-date","action":"FindNoUpdate","condition":"nothing is downloaded"},{"from":"checking","to":"downloaded","action":"FindNoUpdate","condition":"an update is already downloaded"},{"from":"checking","to":"error","action":"FailCheck","condition":"nothing is downloaded"},{"from":"checking","to":"downloaded","action":"FailCheck","condition":"an update is already downloaded"},{"from":"available","to":"downloading","action":"StartDownload","condition":null},{"from":"downloading","to":"downloading","action":"ReportDownloadProgress","condition":null},{"from":"downloading","to":"downloaded","action":"CompleteDownload","condition":null},{"from":"downloading","to":"available","action":"FailDownload","condition":"a version is known"},{"from":"downloading","to":"error","action":"FailDownload","condition":"no version is known"},{"from":"downloaded","to":"downloaded","action":"InstallUpdate","condition":null},{"from":"error","to":"error","action":"InstallUpdate","condition":"the failure left the download installable"},{"from":"downloaded","to":"downloaded","action":"FailInstall","condition":"the installer failed"},{"from":"error","to":"downloaded","action":"FailInstall","condition":null},{"from":"idle","to":"error","action":"ReportUpdaterError","condition":null},{"from":"checking","to":"error","action":"ReportUpdaterError","condition":"the updater failed outside an action"},{"from":"up-to-date","to":"error","action":"ReportUpdaterError","condition":null},{"from":"available","to":"error","action":"ReportUpdaterError","condition":null},{"from":"downloading","to":"error","action":"ReportUpdaterError","condition":"the updater failed outside an action"},{"from":"downloaded","to":"error","action":"ReportUpdaterError","condition":null},{"from":"error","to":"error","action":"ReportUpdaterError","condition":"the updater failed again"}]}],"actions":[{"name":"CheckForUpdate","object":"DesktopUpdate","actors":["user","system"],"command":"desktop.update.check","creates":false,"inputs":[],"validIn":["idle","up-to-date","available","downloaded","error"],"refusals":[],"sets":["status","checkedAt","message","downloadPercent","errorContext","canRetry"],"emits":[],"builds":null},{"name":"RecheckForUpdate","object":"DesktopUpdate","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["checking"],"refusals":[],"sets":["status","checkedAt"],"emits":[],"builds":null},{"name":"FindUpdate","object":"DesktopUpdate","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["checking"],"refusals":[],"sets":["status","availableVersion","downloadedVersion","downloadPercent","checkedAt","message","errorContext","canRetry"],"emits":[],"builds":null},{"name":"FindNoUpdate","object":"DesktopUpdate","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["checking"],"refusals":[],"sets":["status","availableVersion","downloadedVersion","downloadPercent","checkedAt","message","errorContext","canRetry"],"emits":[],"builds":null},{"name":"FailCheck","object":"DesktopUpdate","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["checking"],"refusals":[],"sets":["status","message","checkedAt","downloadPercent","errorContext","canRetry"],"emits":[],"builds":null},{"name":"StartDownload","object":"DesktopUpdate","actors":["user"],"command":"desktop.update.download","creates":false,"inputs":[],"validIn":["available"],"refusals":[],"sets":["status","downloadPercent","message","errorContext","canRetry"],"emits":[],"builds":null},{"name":"ReportDownloadProgress","object":"DesktopUpdate","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["downloading"],"refusals":[],"sets":["downloadPercent"],"emits":[],"builds":null},{"name":"CompleteDownload","object":"DesktopUpdate","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["downloading"],"refusals":[],"sets":["status","availableVersion","downloadedVersion","downloadPercent","message","errorContext","canRetry"],"emits":[],"builds":null},{"name":"FailDownload","object":"DesktopUpdate","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["downloading"],"refusals":[],"sets":["status","message","downloadPercent","errorContext","canRetry"],"emits":[],"builds":null},{"name":"InstallUpdate","object":"DesktopUpdate","actors":["user"],"command":"desktop.update.install","creates":false,"inputs":[{"name":"expectedVersion","type":"string | undefined","optional":true,"key":false}],"validIn":["downloaded","error"],"refusals":[{"cause":"NothingDownloaded","when":"it.downloadedVersion === null"},{"cause":"NotExpectedVersion","when":"input.expectedVersion !== undefined && it.downloadedVersion !== input.expectedVersion"},{"cause":"DownloadFailed","when":"it.status === \"error\" && it.errorContext !== null && it.errorContext !== \"install\""}],"sets":[],"emits":[],"builds":null},{"name":"FailInstall","object":"DesktopUpdate","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["downloaded","error"],"refusals":[],"sets":["status","message","errorContext","canRetry"],"emits":[],"builds":null},{"name":"ReportUpdaterError","object":"DesktopUpdate","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["idle","checking","up-to-date","available","downloading","downloaded","error"],"refusals":[],"sets":["status","message","checkedAt","downloadPercent","canRetry"],"emits":[],"builds":null}],"derived":[{"name":"hasDownloadedUpdate","object":"DesktopUpdate","type":"boolean","expression":"it.downloadedVersion !== null"},{"name":"hasKnownVersion","object":"DesktopUpdate","type":"boolean","expression":"it.availableVersion !== null || it.downloadedVersion !== null"},{"name":"statusAfterCheckFailure","object":"DesktopUpdate","type":"\"downloaded\" | \"error\"","expression":"it.downloadedVersion !== null ? \"downloaded\" : \"error\""},{"name":"statusAfterNoUpdate","object":"DesktopUpdate","type":"\"downloaded\" | \"up-to-date\"","expression":"it.downloadedVersion !== null ? \"downloaded\" : \"up-to-date\""},{"name":"statusAfterDownloadFailure","object":"DesktopUpdate","type":"\"available\" | \"error\"","expression":"it.availableVersion ? \"available\" : \"error\""},{"name":"canRetryAfterDownloadFailure","object":"DesktopUpdate","type":"boolean","expression":"it.availableVersion !== null"}],"events":[]}
+import * as Onto from "@t3tools/onto/runtime"
