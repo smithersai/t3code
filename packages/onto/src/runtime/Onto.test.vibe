@@ -1,0 +1,92 @@
+import { assert, it } from "@effect/vitest"
+import { analyze } from "../compiler/Lower.vibe"
+import { describe } from "../compiler/Describe.vibe"
+import { explain, markdown } from "./Explain.vibe"
+import { mermaid, svg } from "./Graph.vibe"
+import { allowed, can, refused, validActions } from "./Onto.vibe"
+
+const SOURCE = `object Board {
+  key id: string
+}
+object Ticket {
+  key id: string
+  boardId: string
+  status: "open" | "closed"
+}
+link TicketBoard {
+  from Ticket many
+  to Board one
+  via boardId
+  forward board "is on"
+  reverse tickets "holds"
+}
+lifecycle TicketStatus of Ticket.status {
+  states open, closed
+  initial open
+  terminal closed
+  new -> open by OpenTicket
+  open -> closed by CloseTicket when "the work is done"
+  stay open by RenameTicket
+}
+action OpenTicket on Ticket {
+  by user
+}
+action CloseTicket on Ticket {
+  by user, system
+  refuse Locked when false says "locked"
+}
+action RenameTicket on Ticket {
+  by user
+}
+`
+const analysis = analyze(SOURCE)
+const description = describe(analysis.ontology)
+
+it("is a sound fixture", () => {
+  assert.deepStrictEqual(analysis.diagnostics, [])
+})
+
+it("lists the actions valid on an object in a state, for an actor", () => {
+  assert.deepStrictEqual(validActions(description, "Ticket", "open").map((action) => action.name), ["CloseTicket", "RenameTicket"])
+  assert.deepStrictEqual(validActions(description, "Ticket", "new").map((action) => action.name), ["OpenTicket"])
+  assert.deepStrictEqual(validActions(description, "Ticket", "closed"), [])
+  assert.deepStrictEqual(validActions(description, "Ticket", "open", "system").map((action) => action.name), ["CloseTicket"])
+})
+
+it("answers can with the valid choices", () => {
+  assert.deepStrictEqual(can(description, "CloseTicket", "open"), {
+    valid: true,
+    reason: "Yes. CloseTicket moves Ticket from open to closed (when the work is done). Run by: user, system. It is still refused with Locked when those conditions hold.",
+  })
+  assert.deepStrictEqual(can(description, "CloseTicket", "closed"), {
+    valid: false,
+    reason: "No. CloseTicket is not valid while Ticket is closed. Valid in: open.",
+  })
+  assert.strictEqual(can(description, "CloseTicket", "lost").reason, "lost is not a state of Ticket. States: open, closed.")
+  assert.strictEqual(can(description, "Shred", "open").reason, "Shred is not an action. Actions: OpenTicket, CloseTicket, RenameTicket.")
+})
+
+it("explains a declaration in sentences", () => {
+  assert.strictEqual(
+    explain(description, "CloseTicket"),
+    "CloseTicket is an action on Ticket. user and system may run it.\nIt is valid while Ticket is open.\nIt moves open to closed when the work is done.\nIt is refused with Locked when false.",
+  )
+  assert.ok(explain(description, "Ticket").includes("Many Ticket is on one Board (via boardId)."))
+  assert.ok(explain(description, "Board").includes("One Board holds many Ticket."))
+  assert.ok(explain(description, "Nope").startsWith("Nope is not declared. Declared: Board, Ticket"))
+})
+
+it("draws the ontology", () => {
+  const drawing = svg(description)
+  assert.ok(drawing.startsWith("<svg xmlns=\"http://www.w3.org/2000/svg\""))
+  assert.ok(drawing.includes(">Ticket</text>"))
+  assert.ok(drawing.includes(">▸ CloseTicket</text>"))
+  assert.ok(drawing.includes(">is on</text>"))
+  assert.strictEqual(mermaid(description), "flowchart LR\n  Board[\"Board\"]\n  Ticket[\"Ticket\"]\n  Ticket -- \"is on\" --> Board\n")
+  assert.ok(markdown(description).includes("| TicketBoard | many Ticket is on one Board | one Board holds many Ticket | Ticket.boardId |"))
+})
+
+it("builds decisions", () => {
+  assert.deepStrictEqual(refused("CloseTicket", "Locked", "locked"), { _tag: "Refused", action: "CloseTicket", cause: "Locked", message: "locked" })
+  assert.strictEqual(allowed({ action: "CloseTicket", object: 1, from: "open", targets: ["closed"], sets: [], emits: [] })._tag, "Allowed")
+})
