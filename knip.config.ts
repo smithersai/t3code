@@ -3,7 +3,8 @@ import vibelang from "vibelang/knip";
 import onto, { ontoEntries } from "./packages/onto/knip.mjs";
 
 // Knip reads .vibe files through VibeLang's compiler. The declaration
-// sidecars vibelang writes beside them, x.d.vibe.ts, are its output.
+// sidecars vibelang writes beside them (x.d.vibe.ts, and x.main.d.ts for an entry script) and
+// the JavaScript under .vibelang/js are its output.
 const config = {
   $schema: "https://unpkg.com/knip@6/schema.json",
   // Exported types are part of our contracts even before they have consumers.
@@ -164,6 +165,12 @@ const config = {
   },
 } as { ignore?: string | string[] };
 
+// vibelang/knip 0.0.15 copies an import from a module block (`import { x } from throwing`) into the
+// TypeScript it returns, which is not TypeScript, so knip reads none of that module's imports.
+// Fixed in vibelang 2830030941af; drop this wrapper with the release that has it.
+const BLOCK_IMPORT = /^import\s[^"';]*?\sfrom\s+[A-Za-z_$][\w$]*[ \t]*$/gm;
+const vibe = (text: string, path: string): string => vibelang(text, path).replace(BLOCK_IMPORT, "");
+
 type Workspace = { entry?: string[]; includeEntryExports?: boolean };
 const workspaces = config.workspaces as Record<string, Workspace>;
 
@@ -179,13 +186,14 @@ for (const [workspace, sources] of Object.entries(
 
 export default {
   ...config,
-  compilers: { vibe: vibelang, vibex: vibelang, onto },
+  compilers: { vibe, vibex: vibe, onto },
   ignore: [
     ...[config.ignore ?? []].flat(),
     "**/*.d.vibe.ts",
     "**/*.d.vibex.ts",
     ".vibelang/**",
     "**/.vibelang/js/**",
+    "**/*.main.d.ts",
   ],
   ignoreDependencies: [
     ...[config.ignoreDependencies ?? []].flat(),
