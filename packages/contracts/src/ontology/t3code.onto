@@ -458,9 +458,14 @@ action DeliverRuntimeRequestResponse on RuntimeRequest {
 }
 
 // The provider never confirmed it got the answer. The request keeps its state; the thread shows an error item.
+// Nothing is shown for a request that is gone or on a deleted thread; the server reads the refusal as "do nothing".
 action FailRuntimeRequestDelivery on RuntimeRequest {
   by system
   command "runtime-request.delivery.fail"
+  input requestId: RuntimeRequestId
+  input threadDeletedAt: DateTime.Utc | null
+  missing says `Runtime request ${input.requestId} was not found.`
+  refuse ThreadDeleted when input.threadDeletedAt !== null says `Runtime request ${input.requestId} is on a deleted thread.`
   emits "turn-item.updated"
 }
 
