@@ -83,3 +83,49 @@ it.prop(
   },
   { arbitrary: { seed: 20261201, runs: 300 } },
 )
+
+const EFFECT_SOURCE = `import * as Effect from "effect/Effect"
+type BoardEvent = { readonly type: "renamed"; readonly title: string } | { readonly type: "ticket.added" | "ticket.moved"; readonly at: string }
+
+projection BoardRows effect (log: (line: string) => Effect.Effect<void>) from BoardEvent {
+  touch = log("touched")
+  untouched "renamed", "ticket.moved"
+  on "renamed" = log(event.title)
+  on "ticket.added", "ticket.moved" = log(event.at)
+}
+`
+
+it.effect("lowers an effect projection: each case returns its effect, then touch unless untouched", effect () => {
+  const result = try lower(EFFECT_SOURCE)
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    assert.strictEqual(
+      lines[3],
+      "export function applyBoardRows(log: (line: string) => Effect.Effect<void>, event: BoardEvent) {",
+    )
+    assert.strictEqual(lines[6], "  switch (event.type) { case \"renamed\": return log(event.title)")
+    assert.strictEqual(
+      lines[7],
+      "  case \"ticket.added\": case \"ticket.moved\": return event.type === \"ticket.moved\" ? log(event.at) : Effect.andThen(log(event.at), () => log(\"touched\"))",
+    )
+    assert.strictEqual(
+      lines[8],
+      "} const unhandled: never = event; return unhandled }; export const BoardRowsEvents = [\"renamed\", \"ticket.added\", \"ticket.moved\"] as const",
+    )
+  })
+})
+
+it("refuses an untouched event no case handles, and untouched without touch", () => {
+  const check = (source: string) =>
+    analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+  assert.deepStrictEqual(
+    check("projection P effect () from E {\n  touch = t\n  untouched \"x\"\n  on \"a\" = f\n}\n"),
+    ["3: projection P leaves \"x\" untouched, but no `on` handles it."],
+  )
+  assert.deepStrictEqual(check("projection P effect () from E {\n  untouched \"a\"\n  on \"a\" = f\n}\n"), [
+    "2: projection P says `untouched` but has no `touch`.",
+  ])
+  assert.deepStrictEqual(check("projection P of M from E {\n  untouched \"a\"\n  on \"a\" = f\n}\n"), [
+    "2: `untouched \"a\"` is not a projection statement. Statements: `touch = <expression>`, `on \"<event type>\", … = <expression>`.",
+  ])
+})
