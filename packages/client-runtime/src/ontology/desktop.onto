@@ -23,7 +23,26 @@ object DesktopUpdate backed by DesktopUpdateState {
   omittedReleaseCount: number
 }
 
-// --- lifecycle ---------------------------------------------------------------
+// What the desktop holds for a remote update request between "prepare" and
+// "commit": the server prepares an install, then commits it or lets it expire.
+export interface PreparedRemoteUpdateRecord {
+  readonly requestId: string
+  readonly downloadedVersion: string
+  readonly status: "prepared" | "committing" | "failed"
+  readonly failureReason?: string
+  readonly expiresAt: number
+}
+
+// One per remote update request, known by the request's id.
+object PreparedRemoteUpdate backed by PreparedRemoteUpdateRecord {
+  key requestId: string
+  downloadedVersion: string
+  status: "prepared" | "committing" | "failed"
+  failureReason?: string
+  expiresAt: number
+}
+
+// --- lifecycles --------------------------------------------------------------
 
 lifecycle UpdateStatus of DesktopUpdate.status {
   states disabled, idle, checking, up-to-date, available, downloading, downloaded, error
@@ -128,6 +147,37 @@ action FailInstall on DesktopUpdate {
 action ReportUpdaterError on DesktopUpdate {
   by system
   sets status, message, checkedAt, downloadPercent, canRetry
+}
+
+lifecycle PreparedRemoteUpdateStatus of PreparedRemoteUpdate.status {
+  states prepared, committing, failed
+  initial prepared
+  terminal failed
+  new -> prepared by PrepareRemoteUpdate
+  prepared -> committing by CommitRemoteUpdate
+  prepared -> failed by FailRemoteUpdate
+  committing -> failed by FailRemoteUpdate
+}
+
+action PrepareRemoteUpdate on PreparedRemoteUpdate {
+  by system
+  command "desktop.update.prepare"
+}
+
+action CommitRemoteUpdate on PreparedRemoteUpdate {
+  by system
+  command "desktop.update.commit"
+  input now: number
+  missing says "This desktop update is no longer prepared."
+  invalid says `This desktop update is already ${it.status}.`
+  refuse Expired when it.expiresAt <= input.now says "This desktop update is no longer prepared."
+  sets status
+}
+
+action FailRemoteUpdate on PreparedRemoteUpdate {
+  by system
+  input reason: string
+  sets status, failureReason
 }
 
 // --- derived -----------------------------------------------------------------
