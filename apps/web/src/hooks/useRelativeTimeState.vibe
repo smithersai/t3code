@@ -1,0 +1,40 @@
+import { useSyncExternalStore } from "react"
+
+import {
+  formatRelativeElapsed,
+  msUntilRelativeTimeChange,
+  relativeTimeElapsedMs,
+  type RelativeTimeState,
+} from "../timestampFormat"
+
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserGlobals() {
+    return globalThis
+  }
+}
+
+import * as Platform from platform
+
+export function useRelativeTimeState(isoDate: string | null): RelativeTimeState {
+  const subscribe = (onChange: () => void) => {
+    if (isoDate === null) return () => {}
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const schedule = () => {
+      const delayMs = msUntilRelativeTimeChange(isoDate)
+      if (delayMs === null) return
+      timer = Platform.browserGlobals().setTimeout(() => {
+        onChange()
+        schedule()
+      }, delayMs)
+    }
+    schedule()
+    return () => Platform.browserGlobals().clearTimeout(timer)
+  }
+  const getSnapshot = () => (isoDate === null ? null : relativeTimeElapsedMs(isoDate))
+  const elapsedMs = useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+
+  if (isoDate === null) return { status: "missing" }
+  if (elapsedMs === null) return { status: "invalid" }
+  return { status: "relative", ...formatRelativeElapsed(elapsedMs) }
+}
