@@ -9,8 +9,7 @@ module throwing {
 
   export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
     DateTime.makeUnsafe(input)
-  export const durationFromInputUnsafe = (input: Duration.Input): Duration.Duration =>
-    Duration.fromInputUnsafe(input)
+  export const durationFromInputUnsafe = (input: Duration.Input): Duration.Duration => Duration.fromInputUnsafe(input)
 }
 
 import { durationFromInputUnsafe, makeUnsafe } from throwing
@@ -38,7 +37,14 @@ export const retrySchedule = Schedule.spaced("10 seconds").pipe(
   Schedule.concat(
     Schedule.exponential("30 seconds").pipe(
       Schedule.modifyDelay(({ duration }) =>
-        Effect.flatten(Effect.orDie(Effect.try({ try: () => Effect.succeed(Duration.min(durationFromInputUnsafe(duration), MAX_RETRY_DELAY)), catch: (e) => e })))
+        Effect.flatten(
+          Effect.orDie(
+            Effect.try({
+              try: () => Effect.succeed(Duration.min(durationFromInputUnsafe(duration), MAX_RETRY_DELAY)),
+              catch: (e) => e,
+            }),
+          ),
+        )
       ),
     ),
   ),
@@ -190,7 +196,9 @@ export const hold = effect (hook: HeldHook, baseUrl: string) =>
     INSERT INTO held_hooks
       (id, received_at, method, raw_hook_id, raw_token, hook_key, query, headers, body)
     SELECT ${hook.id}, ${hook.receivedAt}, ${hook.method}, ${hook.rawHookId}, ${hook.rawToken},
-      ${hook.hookKey}, ${hook.query}, ${try Effect.orDie(Effect.try({ try: () => encodeHeaders(hook.headers), catch: (e) => e }))}, ${hook.body}
+      ${hook.hookKey}, ${hook.query}, ${try Effect.orDie(
+        Effect.try({ try: () => encodeHeaders(hook.headers), catch: (e) => e }),
+      )}, ${hook.body}
     WHERE (SELECT count(*) FROM held_hooks) < ${HOOK_INBOX_MAX_REQUESTS}
       AND (SELECT count(*) FROM held_hooks WHERE hook_key = ${hook.hookKey})
         < ${HOOK_INBOX_MAX_PER_HOOK}
@@ -358,7 +366,9 @@ export const deliverDue = effect <R>(
           }
           try sql`DELETE FROM held_hooks WHERE id = ${row.id}`
           delivered += 1
-          const receivedAtMs = DateTime.toEpochMillis(try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe(row.received_at), catch: (e) => e })))
+          const receivedAtMs = DateTime.toEpochMillis(
+            try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe(row.received_at), catch: (e) => e })),
+          )
           longestWaitMs = Math.max(longestWaitMs, startedAt - receivedAtMs)
         }
         batch = try readPage(batch.at(-1)!.seq, busyHooks)

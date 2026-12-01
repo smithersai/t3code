@@ -19,7 +19,8 @@ export interface Block {
   readonly statements: ReadonlyArray<Statement>
 }
 
-const HEADER = /^(?:export[ \t]+)?(object|shape|link|lifecycle|action|derive|event|wire|message|api|translate|provider|storage|projection|role|screen|use|variant)[ \t]+([A-Za-z_$][\w$]*)\b(.*)$/
+const HEADER =
+  /^(?:export[ \t]+)?(object|shape|link|lifecycle|action|derive|event|wire|message|api|translate|provider|storage|projection|role|screen|use|variant)[ \t]+([A-Za-z_$][\w$]*)\b(.*)$/
 
 /** Removes a trailing `// comment` that is not inside a string. */
 export function stripComment(text: string): string {
@@ -53,8 +54,16 @@ function blockAt(lines: ReadonlyArray<string>, start: number, diagnostics: Array
     if (!rest.startsWith("\"")) return undefined
     return { kind, name, header: rest, line: start + 1, endLine: start + 1, statements: [] }
   }
-  if (kind === "use") return /\bfrom[ \t]+"[^"]+\.onto"$/.test(rest) ? { kind, name, header: rest, line: start + 1, endLine: start + 1, statements: [] } : undefined
-  if (kind === "role") return /^"/.test(rest) ? { kind, name, header: rest, line: start + 1, endLine: start + 1, statements: [] } : undefined
+  if (kind === "use") {
+    return /\bfrom[ \t]+"[^"]+\.onto"$/.test(rest)
+      ? { kind, name, header: rest, line: start + 1, endLine: start + 1, statements: [] }
+      : undefined
+  }
+  if (kind === "role") {
+    return /^"/.test(rest)
+      ? { kind, name, header: rest, line: start + 1, endLine: start + 1, statements: [] }
+      : undefined
+  }
   if (!rest.endsWith("{")) return undefined
   const statements: Array<Statement> = []
   for (let index = start + 1; index < lines.length; index += 1) {

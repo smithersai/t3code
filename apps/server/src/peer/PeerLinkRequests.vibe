@@ -187,9 +187,11 @@ const make = Effect.gen(function*() {
         // session, since a later session may reuse it. A retry with the same
         // clientRequestId finds this card and records nothing.
         const turnItemId = TurnItemId.make(
-          `turn-item:link-request:${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(threadId), catch: (e) => e }))}:${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(scope.requestNamespace), catch: (e) => e }))}:${
-            try Effect.orDie(Effect.try({ try: () => encodeURIComponent(key), catch: (e) => e }))
-          }`,
+          `turn-item:link-request:${try Effect.orDie(
+            Effect.try({ try: () => encodeURIComponent(threadId), catch: (e) => e }),
+          )}:${try Effect.orDie(
+            Effect.try({ try: () => encodeURIComponent(scope.requestNamespace), catch: (e) => e }),
+          )}:${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(key), catch: (e) => e }))}`,
         )
         if (input.clientRequestId !== undefined) {
           const existing = try (readCard(threadId, turnItemId) |> Effect.mapError(%, unreadable))
@@ -233,7 +235,9 @@ const make = Effect.gen(function*() {
           },
           { linkStatus: "pending" },
           CommandId.make(
-            `command:mcp:${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(scope.requestNamespace), catch: (e) => e }))}:link-pending:${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(key), catch: (e) => e }))}`,
+            `command:mcp:${try Effect.orDie(
+              Effect.try({ try: () => encodeURIComponent(scope.requestNamespace), catch: (e) => e }),
+            )}:link-pending:${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(key), catch: (e) => e }))}`,
           ),
         )
           |> Effect.mapError(
@@ -351,11 +355,10 @@ const make = Effect.gen(function*() {
 })
 
 /** The error a user hears when AnswerLinkRequest refuses an answer. */
-const answerRefusalReason = (cause: PeerOntology.AnswerLinkRequestCause): PeerLinkRequestFailureReason =>
-  match (cause) {
-    when "Missing": "not_found";
-    when "InvalidState": "already_answered";
-  }
+const answerRefusalReason = (cause: PeerOntology.AnswerLinkRequestCause): PeerLinkRequestFailureReason => match (cause) {
+  when "Missing": "not_found";
+  when "InvalidState": "already_answered";
+}
 
 const pendingResult = (turnItemId: TurnItemId): OrchestratorMcpEnvironmentLinkResult => ({
   status: "pending",

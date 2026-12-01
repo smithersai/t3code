@@ -78,7 +78,21 @@ export interface ApiDescription {
 
 /** What the contract forms add to an ontology's description. Each list is absent when the file declares none. */
 export interface ContractDescription {
-  readonly wires?: ReadonlyArray<{ readonly name: string; readonly fields: ReadonlyArray<{ readonly name: string; readonly type: string; readonly optional: boolean }> }>
-  readonly messages?: ReadonlyArray<{ readonly name: string; readonly union: string; readonly types: ReadonlyArray<string>; readonly carries: string | null; readonly fields: ReadonlyArray<string>; readonly about: string | null }>
+  readonly wires?: ReadonlyArray<
+    {
+      readonly name: string
+      readonly fields: ReadonlyArray<{ readonly name: string; readonly type: string; readonly optional: boolean }>
+    }
+  >
+  readonly messages?: ReadonlyArray<
+    {
+      readonly name: string
+      readonly union: string
+      readonly types: ReadonlyArray<string>
+      readonly carries: string | null
+      readonly fields: ReadonlyArray<string>
+      readonly about: string | null
+    }
+  >
   readonly apis?: ReadonlyArray<ApiDescription>
 }

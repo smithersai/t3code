@@ -16,8 +16,7 @@ import { pullRequestTarget } from "./usePullRequestDiff.vibe"
 import { useSelectWorkspaceDetail } from "../workspace/useSelectWorkspaceDetail"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

@@ -10,7 +10,15 @@ import { OntoErrors } from "./Model.vibe"
 import { parse } from "./Parse.vibe"
 import { scan } from "./Scan.vibe"
 import { quote, toJson, type Json } from "./Text.vibe"
-import { BASE_ALIAS, checkScreens, describeScreens, emitScreens, parseScreens, type Base, type Screen } from "../forms/web/Screen.vibe"
+import {
+  BASE_ALIAS,
+  checkScreens,
+  describeScreens,
+  emitScreens,
+  parseScreens,
+  type Base,
+  type Screen,
+} from "../forms/web/Screen.vibe"
 import { checkProviderForms, type Uses } from "../forms/providers/Check.vibe"
 import { emitProviderForms } from "../forms/providers/Emit.vibe"
 import { parseProviderForms } from "../forms/providers/Parse.vibe"

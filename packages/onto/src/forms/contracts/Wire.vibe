@@ -63,7 +63,9 @@ export function typeSchema(type: string): string {
     const rest = members.filter((member) => member !== "null" && member !== "undefined")
     const literals = rest.filter(isLiteral)
     const others = rest.filter((member) => !isLiteral(member)).map(typeSchema)
-    const literal = literals.length === 0 ? [] : [literals.length === 1 ? `Schema.Literal(${literals[0]})` : `Schema.Literals([${literals.join(", ")}])`]
+    const literal = literals.length === 0
+      ? []
+      : [literals.length === 1 ? `Schema.Literal(${literals[0]})` : `Schema.Literals([${literals.join(", ")}])`]
     const parts = [...others, ...literal]
     let schema = parts.length === 1 ? parts[0] ?? "Schema.Never" : `Schema.Union([${parts.join(", ")}])`
     if (members.includes("null")) schema = `Schema.NullOr(${schema})`
@@ -77,7 +79,16 @@ export function typeSchema(type: string): string {
   return PRIMITIVES[text] ?? text
 }
 
-export const DETAILS = ["int", "min <n>", "max <n>", "nonEmpty", "minLength <n>", "maxLength <n>", "pattern /<regex>/", "brand \"<Name>\""] as const
+export const DETAILS = [
+  "int",
+  "min <n>",
+  "max <n>",
+  "nonEmpty",
+  "minLength <n>",
+  "maxLength <n>",
+  "pattern /<regex>/",
+  "brand \"<Name>\"",
+] as const
 
 function detailSchema(detail: string, line: number, diagnostics: Array<Diagnostic>): string {
   const [word = "", ...rest] = detail.split(/[ \t]+/)
@@ -91,7 +102,10 @@ function detailSchema(detail: string, line: number, diagnostics: Array<Diagnosti
   if (word === "maxLength" && number) return `.check(Schema.isMaxLength(${argument}))`
   if (word === "pattern" && /^\/.+\/[a-z]*$/.test(argument)) return `.check(Schema.isPattern(${argument}))`
   if (word === "brand" && /^"[^"]+"$/.test(argument)) return `.pipe(Schema.brand(${quote(argument.slice(1, -1))}))`
-  diagnostics.push({ line, message: `\`${detail}\` is not a schema detail. Use ${DETAILS.join(", ")}, separated by commas.` })
+  diagnostics.push({
+    line,
+    message: `\`${detail}\` is not a schema detail. Use ${DETAILS.join(", ")}, separated by commas.`,
+  })
   return ""
 }
 

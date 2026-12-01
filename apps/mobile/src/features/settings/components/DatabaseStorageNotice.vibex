@@ -10,8 +10,7 @@ import { SettingsSection } from "./SettingsSection"
 
 module throwing {
   export const toFixed = (value: number, fractionDigits?: number): string => value.toFixed(fractionDigits)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify, toFixed } from throwing

@@ -105,8 +105,7 @@ import * as PeerForwarding from "../peer/PeerForwarding.vibe"
 import * as RemoteDelegation from "../peer/RemoteDelegation.vibe"
 
 module throwing {
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 }
 
 import { encodeUriComponent } from throwing

@@ -171,12 +171,11 @@ const peerOrigin = (url: string) => {
 
 /** Whether a peer holds a linked agent to its limits and keeps its work within its link. */
 /** The error a caller of a link hears when UsePeerLink refuses it. */
-const useRefusalReason = (cause: PeerOntology.UsePeerLinkCause): PeerLinkError["reason"] =>
-  match (cause) {
-    when "Missing": "unknown_link";
-    when "InvalidState": "unknown_link";
-    when "Expired": "expired";
-  }
+const useRefusalReason = (cause: PeerOntology.UsePeerLinkCause): PeerLinkError["reason"] => match (cause) {
+  when "Missing": "unknown_link";
+  when "InvalidState": "unknown_link";
+  when "Expired": "expired";
+}
 
 const linkLimitsHold = (peer: { readonly capabilities: ExecutionEnvironmentCapabilities }) =>
   peer.capabilities.mcpModeLimitHeader === true && peer.capabilities.linkFence === true

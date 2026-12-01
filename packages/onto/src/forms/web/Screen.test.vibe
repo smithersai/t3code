@@ -62,10 +62,16 @@ it.effect("lowers a screen on its own lines, with a decider per offer from the b
   const lines = result.code.split("\n")
   try Effect.try(() => {
     assert.strictEqual(lines[0], "// the ticket app")
-    assert.strictEqual(lines[1], "export type BoardObject = \"Ticket\"; export type BoardAction = \"OpenTicket\" | \"CloseTicket\"")
+    assert.strictEqual(
+      lines[1],
+      "export type BoardObject = \"Ticket\"; export type BoardAction = \"OpenTicket\" | \"CloseTicket\"",
+    )
     assert.strictEqual(lines[2], "")
     assert.strictEqual(lines[3], "type Board_shows_Ticket = Base.Ticket")
-    assert.strictEqual(lines[4], "type Board_offers_OpenTicket = typeof Base.decideOpenTicket; type Board_offers_CloseTicket = typeof Base.decideCloseTicket")
+    assert.strictEqual(
+      lines[4],
+      "type Board_offers_OpenTicket = typeof Base.decideOpenTicket; type Board_offers_CloseTicket = typeof Base.decideCloseTicket",
+    )
     assert.strictEqual(lines[5], "")
     assert.strictEqual(
       lines[6],
@@ -96,9 +102,12 @@ it("refuses a screen that offers an undeclared action and names the ones a user 
 })
 
 it("refuses a user action that no screen offers", () => {
-  assert.deepStrictEqual(check(SCREENS.replace("  omits RenameTicket \"Tickets are renamed from the command line only.\"\n", "")), [
-    "2: action RenameTicket may be run by a user, and no screen offers it. Add `offers RenameTicket` to a screen that shows Ticket, or `omits RenameTicket \"why\"`.",
-  ])
+  assert.deepStrictEqual(
+    check(SCREENS.replace("  omits RenameTicket \"Tickets are renamed from the command line only.\"\n", "")),
+    [
+      "2: action RenameTicket may be run by a user, and no screen offers it. Add `offers RenameTicket` to a screen that shows Ticket, or `omits RenameTicket \"why\"`.",
+    ],
+  )
 })
 
 it("refuses an offer of an action only the system may run", () => {
@@ -147,9 +156,13 @@ it.effect("reports exactly the user actions no screen accounts for", effect () =
         const at = (where: string) => USER_ACTIONS.filter((_, index) => placements[index] === where)
         const offers = (names: ReadonlyArray<string>) => (names.length === 0 ? "" : `  offers ${names.join(", ")}\n`)
         const omits = at("omitted").map((name) => `  omits ${name} "not here"\n`).join("")
-        const source = `screen First {\n  shows Ticket\n${offers(at("first"))}${omits}}\nscreen Second {\n  shows Ticket\n${offers(at("second"))}}\n`
+        const source = `screen First {\n  shows Ticket\n${
+          offers(at("first"))
+        }${omits}}\nscreen Second {\n  shows Ticket\n${offers(at("second"))}}\n`
         const analysis = analyze(source, {}, base)
-        const missing = analysis.diagnostics.map((diagnostic) => diagnostic.message.match(/^action (\w+) may be run by a user, and no screen offers it/)?.[1])
+        const missing = analysis.diagnostics.map((diagnostic) =>
+          diagnostic.message.match(/^action (\w+) may be run by a user, and no screen offers it/)?.[1]
+        )
         assert.deepStrictEqual(missing, [...at("nowhere")])
         assert.ok(analysis.diagnostics.every((diagnostic) => diagnostic.line === 1))
       }),
@@ -159,17 +172,26 @@ it.effect("reports exactly the user actions no screen accounts for", effect () =
 })
 
 it.effect("keeps every source line on its own line for any accepted set of screens", effect () => {
-  const cases = try Effect.try(() => FastCheck.sample(FastCheck.tuple(placement, placement, placement, FastCheck.boolean()), { seed: 20261201, numRuns: 200 }))
+  const cases = try Effect.try(() =>
+    FastCheck.sample(FastCheck.tuple(placement, placement, placement, FastCheck.boolean()), {
+      seed: 20261201,
+      numRuns: 200,
+    })
+  )
   for (const [open, close, rename, routed] of cases) {
     const placements = [open, close, rename].map((where) => (where === "nowhere" ? "omitted" : where))
     const at = (where: string) => USER_ACTIONS.filter((_, index) => placements[index] === where)
     const offers = (names: ReadonlyArray<string>) => (names.length === 0 ? "" : `  offers ${names.join(", ")}\n`)
     const omits = at("omitted").map((name) => `  omits ${name} "not here"\n`).join("")
-    const source = `screen First {\n${routed ? "  route \"/first\"\n" : ""}  shows Ticket\n${offers(at("first"))}${omits}}\n\nscreen Second {\n  shows Ticket\n${offers(at("second"))}}\n`
+    const source = `screen First {\n${routed ? "  route \"/first\"\n" : ""}  shows Ticket\n${
+      offers(at("first"))
+    }${omits}}\n\nscreen Second {\n  shows Ticket\n${offers(at("second"))}}\n`
     const result = try lower(source, { base })
     try Effect.try(() => {
       assert.strictEqual(result.code.split("\n").length, source.split("\n").length + 4)
-      for (const name of [...at("first"), ...at("second")]) assert.ok(result.code.includes(`${name}: Base.decide${name}`))
+      for (const name of [...at("first"), ...at("second")]) {
+        assert.ok(result.code.includes(`${name}: Base.decide${name}`))
+      }
       for (const name of at("omitted")) assert.ok(!result.code.includes(`decide${name}`))
     })
   }

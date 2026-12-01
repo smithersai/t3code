@@ -10,8 +10,7 @@ import type * as ServerConfig from "./config.vibe"
 import { formatHostForUrl, isWildcardHost } from "./startupAccess.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -96,19 +95,23 @@ export const persistServerRuntimeState = (input: {
   readonly path: string
   readonly state: PersistedServerRuntimeState
 }) =>
-  Effect.flatten(Effect.orDie(Effect.try({ try: () => writeFileStringAtomically({
-    filePath: input.path,
-    contents: `${jsonStringify(input.state)}\n`,
-  }).pipe(
-    Effect.mapError(
-      (cause) =>
-        new ServerRuntimeStateError({
-          operation: "persist",
-          statePath: input.path,
-          cause,
-        }),
-    ),
-  ), catch: (e) => e })))
+  Effect.flatten(Effect.orDie(Effect.try({
+    try: () =>
+      writeFileStringAtomically({
+        filePath: input.path,
+        contents: `${jsonStringify(input.state)}\n`,
+      }).pipe(
+        Effect.mapError(
+          (cause) =>
+            new ServerRuntimeStateError({
+              operation: "persist",
+              statePath: input.path,
+              cause,
+            }),
+        ),
+      ),
+    catch: (e) => e,
+  })))
 
 export const clearPersistedServerRuntimeState = Effect.fn(
   "serverRuntimeState.clearPersistedServerRuntimeState",

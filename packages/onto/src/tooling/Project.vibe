@@ -208,7 +208,9 @@ effect function inputsOf(project: Project, file: string, source: string) {
   const uses: { [alias: string]: Description } = {}
   const named = project.config.uses[shown] ?? {}
   const places = new Map<string, string>()
-  for (const match of source.matchAll(USED)) places.set(match[1] ?? "", path.resolve(path.dirname(file), match[2] ?? ""))
+  for (const match of source.matchAll(USED)) {
+    places.set(match[1] ?? "", path.resolve(path.dirname(file), match[2] ?? ""))
+  }
   // A named alias wins, and need not be an import of a lowered file: it may be a package export.
   for (const [alias, place] of Object.entries(named)) places.set(alias, path.resolve(project.root, place))
   for (const [alias, place] of places) {
@@ -217,7 +219,9 @@ effect function inputsOf(project: Project, file: string, source: string) {
   }
   const entry = project.config.with[shown]
   const ontology = entry === undefined ? undefined : try ontologyAt(path.resolve(project.root, entry.base))
-  const base: Base | undefined = entry === undefined || ontology === undefined ? undefined : { ontology, module: entry.module }
+  const base: Base | undefined = entry === undefined || ontology === undefined
+    ? undefined
+    : { ontology, module: entry.module }
   return { shown, uses, base }
 }
 

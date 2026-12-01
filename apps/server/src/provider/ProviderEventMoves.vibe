@@ -31,7 +31,10 @@ export type ProviderLifecycle = "ProviderSessionStatus" | "ProviderTurnStatus"
  * census of every replay fixture (ProviderLifecycleCensus) finds no refusal in it;
  * the others are observed, and their refusals are logged while the event flows on.
  */
-export const ENFORCED_PROVIDER_LIFECYCLES: ReadonlySet<ProviderLifecycle> = new Set<ProviderLifecycle>(["ProviderSessionStatus", "ProviderTurnStatus"])
+export const ENFORCED_PROVIDER_LIFECYCLES: ReadonlySet<ProviderLifecycle> = new Set<ProviderLifecycle>([
+  "ProviderSessionStatus",
+  "ProviderTurnStatus",
+])
 
 /** The lifecycle a move belongs to. */
 export function lifecycleOf(move: ProviderEventMove): ProviderLifecycle {
@@ -47,7 +50,10 @@ export function isEnforcedRefusal(move: ProviderEventMove | undefined): boolean 
  * Decides the move a session or turn snapshot makes, and remembers the snapshot
  * unless an enforced lifecycle refuses it. Other events move nothing.
  */
-export function decideProviderEventMove(memory: ProviderMoveMemory, event: ProviderAdapterV2Event): ProviderEventMove | undefined {
+export function decideProviderEventMove(
+  memory: ProviderMoveMemory,
+  event: ProviderAdapterV2Event,
+): ProviderEventMove | undefined {
   if (event.type === "provider_session.updated") {
     const next = event.providerSession
     const decision = Providers.decideProviderSessionUpdated(memory.sessions.get(next.id), next)

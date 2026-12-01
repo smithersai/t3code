@@ -107,8 +107,7 @@ import type {
 } from "@t3tools/source-control-core/server/PullRequestProvider"
 
 module throwing {
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 }
 
 import { encodeUriComponent } from throwing
@@ -1250,33 +1249,37 @@ export const make = effect {
         }
 
         const readFile = (revision: string, filePath: string) =>
-          Effect.flatten(Effect.orDie(Effect.try({ try: () => api
-            .rest({
-              host: input.host,
-              operation: "getPullRequestDiffFileContents",
-              accept: "application/vnd.github.raw+json",
-              path: `repos/${owner}/${name}/contents/${
-                filePath
-                  .split("/")
-                  .map(encodeURIComponent)
-                  .join("/")
-              }?ref=${encodeUriComponent(revision)}`,
-              maxResponseBytes: DIFF_FILE_MAX_OUTPUT_BYTES,
-              timeout: DIFF_TIMEOUT,
-            })
-          |> Effect.flatMap(
-            %,
-            (response) =>
-              response.truncated || response.body.includes("\0") || response.invalidUtf8
-                ? Effect.fail(
-                  new GitHubDiffFileContentsUnavailableError({
-                    cwd: input.cwd,
-                    path: filePath,
-                    reason: response.truncated ? "oversized" : "binary",
-                  }),
-                )
-                : Effect.succeed(response.body),
-          ), catch: (e) => e })))
+          Effect.flatten(Effect.orDie(Effect.try({
+            try: () =>
+              api
+                .rest({
+                  host: input.host,
+                  operation: "getPullRequestDiffFileContents",
+                  accept: "application/vnd.github.raw+json",
+                  path: `repos/${owner}/${name}/contents/${
+                    filePath
+                      .split("/")
+                      .map(encodeURIComponent)
+                      .join("/")
+                  }?ref=${encodeUriComponent(revision)}`,
+                  maxResponseBytes: DIFF_FILE_MAX_OUTPUT_BYTES,
+                  timeout: DIFF_TIMEOUT,
+                })
+              |> Effect.flatMap(
+                %,
+                (response) =>
+                  response.truncated || response.body.includes("\0") || response.invalidUtf8
+                    ? Effect.fail(
+                      new GitHubDiffFileContentsUnavailableError({
+                        cwd: input.cwd,
+                        path: filePath,
+                        reason: response.truncated ? "oversized" : "binary",
+                      }),
+                    )
+                    : Effect.succeed(response.body),
+              ),
+            catch: (e) => e,
+          })))
 
         const [oldContents, newContents] = try Effect.all(
           [
@@ -1466,9 +1469,11 @@ export const make = effect {
             cwd: input.cwd,
             host: input.host,
             operation: "listWorkflowRunsRequiringApproval",
-            path: `repos/${owner}/${name}/actions/runs?head_sha=${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(input.headSha), catch: (e) => e }))}&branch=${
-              try Effect.orDie(Effect.try({ try: () => encodeURIComponent(input.headBranch), catch: (e) => e }))
-            }&event=pull_request&status=action_required&per_page=100&page=${page}`,
+            path: `repos/${owner}/${name}/actions/runs?head_sha=${try Effect.orDie(
+              Effect.try({ try: () => encodeURIComponent(input.headSha), catch: (e) => e }),
+            )}&branch=${try Effect.orDie(
+              Effect.try({ try: () => encodeURIComponent(input.headBranch), catch: (e) => e }),
+            )}&event=pull_request&status=action_required&per_page=100&page=${page}`,
             decode: decodeWorkflowRunsJson,
           }) catch effect (error) => {
             throw workflowApprovalReadError(input.cwd, error)
@@ -2276,12 +2281,15 @@ export const make = effect {
       return Effect.forEach(
         input.labels,
         (label) =>
-          Effect.flatten(Effect.orDie(Effect.try({ try: () => api.rest({
-            host: input.host,
-            operation: "setLabels",
-            method: "DELETE",
-            path: `${issue}/${encodeUriComponent(label)}`,
-          }), catch: (e) => e }))),
+          Effect.flatten(Effect.orDie(Effect.try({
+            try: () => api.rest({
+              host: input.host,
+              operation: "setLabels",
+              method: "DELETE",
+              path: `${issue}/${encodeUriComponent(label)}`,
+            }),
+            catch: (e) => e,
+          }))),
         { concurrency: 1, discard: true },
       )
     }),

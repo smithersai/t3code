@@ -33,8 +33,7 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.vibe"
 import * as ServerSettings from "../serverSettings.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

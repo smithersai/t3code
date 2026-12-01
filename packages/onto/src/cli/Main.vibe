@@ -77,7 +77,10 @@ effect function baseOf(args: ReadonlyArray<string>) {
   if (analysis.diagnostics.length > 0) {
     throw new UsageError({ message: formatDiagnostics(input.file, analysis.diagnostics) })
   }
-  const base: Base = { ontology: analysis.ontology, module: flag(args, "with-module") ?? `./${file.split("/").at(-1) ?? file}.vibe` }
+  const base: Base = {
+    ontology: analysis.ontology,
+    module: flag(args, "with-module") ?? `./${file.split("/").at(-1) ?? file}.vibe`,
+  }
   return base
 }
 
@@ -85,7 +88,11 @@ effect function baseOf(args: ReadonlyArray<string>) {
 effect function uses(file: string, source: string) {
   const directory = file.slice(0, file.lastIndexOf("/") + 1)
   const found: { [alias: string]: Description } = {}
-  for (const match of source.matchAll(/^import[ \t]+\*[ \t]+as[ \t]+([A-Za-z_$][\w$]*)[ \t]+from[ \t]+"([^"]+\.onto)\.vibe"/gm)) {
+  for (
+    const match of source.matchAll(
+      /^import[ \t]+\*[ \t]+as[ \t]+([A-Za-z_$][\w$]*)[ \t]+from[ \t]+"([^"]+\.onto)\.vibe"/gm,
+    )
+  ) {
     const used = try read(`${directory}${match[2] ?? ""}`)
     const analysis = analyze(used.source)
     if (analysis.diagnostics.length > 0) {
@@ -230,12 +237,20 @@ export effect function run(args: ReadonlyArray<string>) {
     const base = try baseOf(args)
     const input = try sound(file, base)
     const runtime = flag(args, "runtime")
-    const lowered = try lower(input.source, { ...(runtime === undefined ? {} : { runtime }), uses: input.uses, ...(base === undefined ? {} : { base }) })
+    const lowered = try lower(input.source, {
+      ...(runtime === undefined ? {} : { runtime }),
+      uses: input.uses,
+      ...(base === undefined ? {} : { base }),
+    })
     try write(flag(args, "out") ?? `${input.file}.vibe`, lowered.code)
   } else if (command === "check") {
     const input = try sound(file, try baseOf(args))
     const d = input.description
-    const screens = input.screens.length === 0 ? "" : ` ${input.screens.length} screens offering ${new Set(input.screens.flatMap((screen) => screen.offers.map((offer) => offer.name))).size} actions.`
+    const screens = input.screens.length === 0
+      ? ""
+      : ` ${input.screens.length} screens offering ${
+        new Set(input.screens.flatMap((screen) => screen.offers.map((offer) => offer.name))).size
+      } actions.`
     try Console.log(
       `${input.file}: sound. ${d.objects.length} objects, ${d.links.length} links, ${d.lifecycles.length} lifecycles, ${d.actions.length} actions, ${d.derived.length} derived, ${d.shapes.length} shapes, ${d.events.length} events.${screens}`,
     )

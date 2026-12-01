@@ -15,8 +15,7 @@ import {
 import { ForgejoPullRequestSchema, toForgejoChangeRequest } from "./forgejoPullRequests.vibe"
 
 module throwing {
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 }
 
 import { encodeUriComponent } from throwing
@@ -367,7 +366,9 @@ export const make = effect {
                 ...input,
                 path: `${repositoryPath(repo.repository)}/pulls?state=${
                   input.state === "merged" ? "closed" : input.state
-                }&head=${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(branch), catch: (e) => e }))}&sort=recentupdate&limit=50&page=${page}`,
+                }&head=${try Effect.orDie(
+                  Effect.try({ try: () => encodeURIComponent(branch), catch: (e) => e }),
+                )}&sort=recentupdate&limit=50&page=${page}`,
               },
               Schema.Array(ForgejoPullRequestSchema),
             )
@@ -440,7 +441,9 @@ export const make = effect {
                 ...input,
                 path: owner === user.login
                   ? "user/repos"
-                  : `orgs/${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(owner ?? ""), catch: (e) => e }))}/repos`,
+                  : `orgs/${try Effect.orDie(
+                    Effect.try({ try: () => encodeURIComponent(owner ?? ""), catch: (e) => e }),
+                  )}/repos`,
                 method: "POST",
                 body: { name, private: input.visibility === "private", auto_init: false },
               },

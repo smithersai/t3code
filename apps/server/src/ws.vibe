@@ -266,8 +266,7 @@ module throwing {
     options?: HttpServerResponse.Options.WithContentType | undefined,
   ): HttpServerResponse.HttpServerResponse => HttpServerResponse.jsonUnsafe(body, options)
 
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify, jsonUnsafe } from throwing

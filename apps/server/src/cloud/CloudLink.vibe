@@ -112,8 +112,7 @@ import {
 import { desktopUpdateRestartPending, pendingUpdateHandoffExists } from "./updateHandoff.vibe"
 
 module throwing {
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 }
 
 import { encodeUriComponent } from throwing

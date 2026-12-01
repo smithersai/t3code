@@ -64,5 +64,7 @@ export interface ProviderForms {
 
 /** `provider_session.updated` -> `ProviderSessionUpdated`. */
 export function pascal(event: string): string {
-  return event.split(/[^A-Za-z0-9]+/).filter((part) => part !== "").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("")
+  return event.split(/[^A-Za-z0-9]+/).filter((part) => part !== "").map((part) =>
+    part.charAt(0).toUpperCase() + part.slice(1)
+  ).join("")
 }

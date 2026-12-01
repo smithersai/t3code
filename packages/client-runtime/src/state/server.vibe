@@ -63,8 +63,7 @@ import {
 } from "#vibelang/emitted/src/state/serverConfigProjection"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -811,11 +810,14 @@ export function createServerEnvironmentAtoms<R, E>(
         ?? targetVersion
       let currentStage: ServerUpdateStage = "downloading"
       let desktopCommitLostTransport = false
-      atomRegistry.set(stateAtom, ServerUpdates.makeServerUpdateRunning({
-        stage: currentStage,
-        fromVersion,
-        targetVersion,
-      }))
+      atomRegistry.set(
+        stateAtom,
+        ServerUpdates.makeServerUpdateRunning({
+          stage: currentStage,
+          fromVersion,
+          targetVersion,
+        }),
+      )
 
       return Effect.gen(function*() {
         const environmentRegistry = yield* EnvironmentRegistry.EnvironmentRegistry
@@ -842,11 +844,14 @@ export function createServerEnvironmentAtoms<R, E>(
           Effect.gen(function*() {
             const currentConfig = atomRegistry.get(configValueAtom(target.environmentId))
             fromVersion = currentConfig?.environment.serverVersion ?? targetVersion
-            atomRegistry.set(stateAtom, ServerUpdates.makeServerUpdateRunning({
-              stage: currentStage,
-              fromVersion,
-              targetVersion,
-            }))
+            atomRegistry.set(
+              stateAtom,
+              ServerUpdates.makeServerUpdateRunning({
+                stage: currentStage,
+                fromVersion,
+                targetVersion,
+              }),
+            )
 
             const supportsProgress = currentConfig?.environment.capabilities.serverSelfUpdateProgress === true
             const updateResult: ServerSelfUpdateResult = supportsProgress
@@ -928,11 +933,14 @@ export function createServerEnvironmentAtoms<R, E>(
             targetVersion = updateResult.targetVersion
 
             currentStage = "resuming"
-            atomRegistry.set(stateAtom, ServerUpdates.makeServerUpdateRunning({
-              stage: currentStage,
-              fromVersion,
-              targetVersion,
-            }))
+            atomRegistry.set(
+              stateAtom,
+              ServerUpdates.makeServerUpdateRunning({
+                stage: currentStage,
+                fromVersion,
+                targetVersion,
+              }),
+            )
             return updateResult
           }),
         )
@@ -1003,12 +1011,15 @@ export function createServerEnvironmentAtoms<R, E>(
               atomRegistry.set(stateAtom, IDLE_SERVER_UPDATE_STATE)
               return
             }
-            atomRegistry.set(stateAtom, ServerUpdates.makeServerUpdateFailed({
-              stage: currentStage,
-              fromVersion,
-              targetVersion,
-              message: serverUpdateFailureMessage(Cause.squash(exit.cause)),
-            }))
+            atomRegistry.set(
+              stateAtom,
+              ServerUpdates.makeServerUpdateFailed({
+                stage: currentStage,
+                fromVersion,
+                targetVersion,
+                message: serverUpdateFailureMessage(Cause.squash(exit.cause)),
+              }),
+            )
           })
         ),
       )

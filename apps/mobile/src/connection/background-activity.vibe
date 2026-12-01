@@ -52,7 +52,9 @@ export const layerReporter = Layer.effectDiscard(
         entries.keys(),
         (environmentId) =>
           effect {
-            const observedAt = try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe(observedAtMs), catch: (e) => e }))
+            const observedAt = try Effect.orDie(
+              Effect.try({ try: () => DateTime.makeUnsafe(observedAtMs), catch: (e) => e }),
+            )
             try (
               registry
                 .run(

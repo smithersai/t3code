@@ -55,11 +55,11 @@ module throwing {
   import * as Schema from "effect/Schema"
   import type * as SchemaAST from "effect/SchemaAST"
 
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
   export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
     DateTime.makeUnsafe(input)
-  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
     (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
       Schema.encodeSync(schema, options)(input, parseOptions)
 }
@@ -831,13 +831,16 @@ export const make = Effect.gen(function*() {
                 && crossFileSessions.has(record.sessionId)
               ) {
                 // Dedupe moved copies but retain repeated equal events within a file, including second-precision timestamps.
-                const key = try Effect.orDie(Effect.try({ try: () => encodeUsageRecordKey([
-                  record.provider,
-                  record.sessionId,
-                  record.timestampMs,
-                  record.model,
-                  record.totals,
-                ]), catch: (e) => e }))
+                const key = try Effect.orDie(Effect.try({
+                  try: () => encodeUsageRecordKey([
+                    record.provider,
+                    record.sessionId,
+                    record.timestampMs,
+                    record.model,
+                    record.totals,
+                  ]),
+                  catch: (e) => e,
+                }))
                 const occurrence = (eventOccurrences.get(key) ?? 0) + 1
                 eventOccurrences.set(key, occurrence)
                 usageRecord = { ...record, dedupeKey: key + ":" + occurrence }

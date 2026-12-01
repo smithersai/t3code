@@ -64,15 +64,28 @@ export function stores(map: EventMap): boolean {
 function checkRule(map: EventMap, rule: EventRule, diagnostics: Array<Diagnostic>): void {
   const where = `translate ${map.name}: "${rule.event}"`
   if (rule.record !== undefined && rule.field === undefined) {
-    diagnostics.push({ line: rule.line, message: `${where} is stored \`as "${rule.record}"\` but carries no snapshot. \`as\` follows \`moves Object with field\` or \`records Object with field\`.` })
+    diagnostics.push({
+      line: rule.line,
+      message:
+        `${where} is stored \`as "${rule.record}"\` but carries no snapshot. \`as\` follows \`moves Object with field\` or \`records Object with field\`.`,
+    })
   }
   if (rule.address.length > 0 && rule.record === undefined) {
-    diagnostics.push({ line: rule.line, message: `${where} says \`at\` without \`as\`. \`at\` files the stored event that \`as "type"\` names.` })
+    diagnostics.push({
+      line: rule.line,
+      message: `${where} says \`at\` without \`as\`. \`at\` files the stored event that \`as "type"\` names.`,
+    })
   }
   const keys = rule.address.map((entry) => entry.key)
-  if (new Set(keys).size !== keys.length) diagnostics.push({ line: rule.line, message: `${where} names a thread, run or node twice in \`at\`.` })
+  if (new Set(keys).size !== keys.length) {
+    diagnostics.push({ line: rule.line, message: `${where} names a thread, run or node twice in \`at\`.` })
+  }
   if (stores(map) && rule.verb !== "ignores" && rule.record === undefined && rule.step === undefined) {
-    diagnostics.push({ line: rule.line, message: `${where} does not say how it is stored. Add \`as "stored.type"\`, \`through step\`, or write \`ignores "why"\`.` })
+    diagnostics.push({
+      line: rule.line,
+      message:
+        `${where} does not say how it is stored. Add \`as "stored.type"\`, \`through step\`, or write \`ignores "why"\`.`,
+    })
   }
 }
 
@@ -84,7 +97,12 @@ export function checkStoring(map: EventMap, diagnostics: Array<Diagnostic>): voi
     if (rule.step === undefined) continue
     const first = steps.get(rule.step)
     if (first === undefined) steps.set(rule.step, rule.line)
-    else diagnostics.push({ line: rule.line, message: `translate ${map.name}: step \`${rule.step}\` already serves line ${first}. One event per step.` })
+    else {
+      diagnostics.push({
+        line: rule.line,
+        message: `translate ${map.name}: step \`${rule.step}\` already serves line ${first}. One event per step.`,
+      })
+    }
   }
 }
 
@@ -99,7 +117,9 @@ function draftName(map: EventMap, rule: EventRule): string {
 }
 
 function emitDraft(map: EventMap, rule: EventRule, put: Put): void {
-  const filed = rule.address.map(({ key, path }) => `...(event.${path} === undefined || event.${path} === null ? {} : { ${key}: event.${path} })`)
+  const filed = rule.address.map(({ key, path }) =>
+    `...(event.${path} === undefined || event.${path} === null ? {} : { ${key}: event.${path} })`
+  )
   const fields = [`type: ${quote(rule.record ?? "")} as const`, `payload: event.${rule.field ?? ""}`, ...filed]
   put(rule.line, `function ${draftName(map, rule)}(event: ${eventType(map, rule)}) { return { ${fields.join(", ")} } }`)
 }
@@ -129,6 +149,8 @@ export function emitStoring(map: EventMap, put: Put): void {
   const cases = map.rules.map((rule) => `case ${quote(rule.event)}: ${branch(map, rule)}`)
   put(
     map.endLine,
-    `export function translate${name}<Out>(event: ${map.union}, on: { readonly record: (draft: ${name}Draft) => Out; readonly ignore: (reason: string) => Out; readonly steps: ${name}Steps<Out> }): Out { switch (event.type) { ${cases.join("; ")} } }`,
+    `export function translate${name}<Out>(event: ${map.union}, on: { readonly record: (draft: ${name}Draft) => Out; readonly ignore: (reason: string) => Out; readonly steps: ${name}Steps<Out> }): Out { switch (event.type) { ${
+      cases.join("; ")
+    } } }`,
   )
 }

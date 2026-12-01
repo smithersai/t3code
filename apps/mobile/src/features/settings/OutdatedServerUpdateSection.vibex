@@ -33,7 +33,8 @@ export function OutdatedServerUpdateSection({
   const updating = ServerUpdates.isServerUpdateRunning(state) ? state : null
   const failed = ServerUpdates.isServerUpdateFailed(state) ? state : null
   // While an update runs, the ontology refuses to start another; the check waits for it too.
-  const startRefused = ServerUpdates.decideStartServerUpdate(state, { targetVersion: release?.targetVersion ?? "" })._tag === "Refused"
+  const startRefused =
+    ServerUpdates.decideStartServerUpdate(state, { targetVersion: release?.targetVersion ?? "" })._tag === "Refused"
   const busy = checking || startRefused
 
   function check() {
