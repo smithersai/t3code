@@ -13,6 +13,17 @@ import {
   type ProviderAdapterDriverCreateInput,
 } from "@t3tools/provider-core/server/adapterDriver"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync } from throwing
+
 module platform {
   import { AgentScope } from "@t3tools/shared/AgentScope"
   import { getModelSelectionStringOptionValue } from "@t3tools/shared/model"
@@ -3245,7 +3256,7 @@ export { PI_PROVIDER, makePiAdapterV2 } from platform
 export type { PiAdapterV2Options } from platform
 
 const PI_DRIVER_KIND = PI_PROVIDER
-const DEFAULT_PI_SETTINGS = Schema.decodeSync(PiSettings)({})
+const DEFAULT_PI_SETTINGS = decodeSync(PiSettings)({})
 export type PiAdapterV2DriverEnv =
   | ChildProcessSpawner.ChildProcessSpawner
   | FileSystem.FileSystem

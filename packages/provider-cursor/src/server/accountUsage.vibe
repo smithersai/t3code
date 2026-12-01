@@ -7,6 +7,13 @@ import * as Schema from "effect/Schema"
 
 import * as CursorKeychain from "./CursorKeychain.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 function object(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -41,9 +48,9 @@ const invalid = (reason: string) => Effect.fail(new CursorAccountUsageInvalidErr
 const decodeJson = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown))
 
 const pageRequestBody = (page: number, pageSize: number, sinceMs: number, endDate: number) =>
-  JSON.stringify({ page, pageSize, startDate: String(sinceMs), endDate: String(endDate) })
+  jsonStringify({ page, pageSize, startDate: String(sinceMs), endDate: String(endDate) })
 
-const billedEventIdentity = (...fields: readonly unknown[]) => JSON.stringify(fields)
+const billedEventIdentity = (...fields: readonly unknown[]) => jsonStringify(fields)
 
 const textEncoder = new TextEncoder()
 
@@ -62,11 +69,11 @@ function canonicalJson(value: unknown): string {
     return `{${
       Object.entries(value)
         .sort(([a], [b]) => a.localeCompare(b))
-        .map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`)
+        .map(([key, entry]) => `${jsonStringify(key)}:${canonicalJson(entry)}`)
         .join(",")
     }}`
   }
-  return JSON.stringify(value) ?? "null"
+  return jsonStringify(value) ?? "null"
 }
 
 function boundaryOverlap(previous: readonly string[], current: readonly string[]): number {
@@ -175,7 +182,7 @@ export const readCursorAccountUsage = effect (
                   HttpClientRequest.post(DASHBOARD_USAGE_URL).pipe(
                     HttpClientRequest.setHeaders({
                       Origin: "https://cursor.com",
-                      Cookie: `WorkosCursorSessionToken=${encodeURIComponent(`${userId}::${accessToken}`)}`,
+                      Cookie: `WorkosCursorSessionToken=${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(`${userId}::${accessToken}`), catch: (e) => e }))}`,
                     }),
                     HttpClientRequest.bodyText(
                       pageRequestBody(page, pageSize, sinceMs, endDate),

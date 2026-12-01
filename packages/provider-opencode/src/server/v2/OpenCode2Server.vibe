@@ -10,6 +10,14 @@ import * as OpenCodeRuntime from "../OpenCodeRuntime.vibe"
 import * as OpenCodeServerOwner from "../OpenCodeServerOwner.vibe"
 import * as OpenCode2Client from "./OpenCode2Client.vibe"
 
+module throwing {
+  import * as Redacted from "effect/Redacted"
+
+  export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
+}
+
+import { redactedValue } from throwing
+
 const INFO_TIMEOUT = "5 seconds"
 
 export interface OpenCode2Connection extends OpenCode2Client.OpenCode2Api {
@@ -42,7 +50,7 @@ export const serverEnvironment = (
   password: Redacted.Redacted,
 ): NodeJS.ProcessEnv => {
   const { OPENCODE_SERVER_PASSWORD: _inherited, ...rest } = environment
-  return { ...rest, OPENCODE_PASSWORD: Redacted.value(password) }
+  return { ...rest, OPENCODE_PASSWORD: redactedValue(password) }
 }
 
 const httpFailureOf = (cause: unknown): HttpClientError.HttpClientError | undefined => {

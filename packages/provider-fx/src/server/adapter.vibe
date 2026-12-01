@@ -40,9 +40,20 @@ import {
 } from "@t3tools/provider-acp/server/adapter"
 import type { AcpToolCallState } from "@t3tools/provider-acp/server/runtimeModel"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync } from throwing
+
 export { FX_DRIVER_KIND } from "./acpSupport.vibe"
 
-const DEFAULT_FX_SETTINGS = Schema.decodeSync(FxSettings)({})
+const DEFAULT_FX_SETTINGS = decodeSync(FxSettings)({})
 
 const FxProviderCapabilitiesV2 = {
   ...AcpProviderCapabilitiesV2,

@@ -50,8 +50,19 @@ import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.
 import * as AcpRegistryAuth from "./auth.vibe"
 import * as AcpRegistryAuthenticationState from "./authenticationState.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync } from throwing
+
 const DRIVER_KIND = ProviderDriverKind.make("acpRegistry")
-const decodeSettings = Schema.decodeSync(AcpRegistrySettings)
+const decodeSettings = decodeSync(AcpRegistrySettings)
 // Cache only successful authenticated probes so sign-in changes remain visible.
 const PROBE_SUCCESS_TTL_MS = 15 * 60 * 1_000
 const EMPTY_CAPABILITIES = createModelCapabilities({ optionDescriptors: [] })

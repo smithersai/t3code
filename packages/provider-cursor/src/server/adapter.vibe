@@ -14,6 +14,17 @@ import {
 } from "@t3tools/provider-core/server/adapterDriver"
 import * as CursorAgentSdk from "./CursorAgentSdk.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync } from throwing
+
 module platform {
   import type {
     AgentMessage,
@@ -2671,7 +2682,7 @@ export type { CursorAdapterV2Options, CursorRuntimeAgentPolicy } from platform
 export { cursorSdkModelSelection } from "./sdkModel.ts"
 export const CURSOR_DRIVER_KIND = CursorAgentSdk.CURSOR_PROVIDER
 export const CURSOR_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(CURSOR_DRIVER_KIND)
-const DEFAULT_CURSOR_SETTINGS = Schema.decodeSync(CursorSettings)({})
+const DEFAULT_CURSOR_SETTINGS = decodeSync(CursorSettings)({})
 export type CursorAdapterV2DriverEnv =
   | CursorAgentSdk.CursorAgentSdkRunner
   | FileSystem.FileSystem

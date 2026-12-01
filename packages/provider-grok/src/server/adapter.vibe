@@ -75,10 +75,21 @@ import {
   type AcpAdapterV2RuntimeInput,
 } from "@t3tools/provider-acp/server/adapter"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync } from throwing
+
 export const GROK_PROVIDER = ProviderDriverKind.make("grok")
 const GROK_DRIVER_KIND = GROK_PROVIDER
 export const GROK_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(GROK_DRIVER_KIND)
-const DEFAULT_GROK_SETTINGS = Schema.decodeSync(GrokSettings)({})
+const DEFAULT_GROK_SETTINGS = decodeSync(GrokSettings)({})
 const isAcpRequestError = Schema.is(EffectAcpErrors.AcpRequestError)
 
 const GrokProviderCapabilitiesV2 = {

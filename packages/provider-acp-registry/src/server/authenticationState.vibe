@@ -61,7 +61,7 @@ export const makeAcpRegistryAuthenticationState = effect (input: {
         provide FileSystem.FileSystem = fs, Path.Path = path {
           writeFileStringAtomically({
             filePath,
-            contents: JSON.stringify({ binding, authenticated }),
+            contents: try Effect.orDie(Effect.try({ try: () => JSON.stringify({ binding, authenticated }), catch: (e) => e })),
           }) catch effect () => {
             try logWarning("Could not save ACP sign-in confirmation.")
           }
