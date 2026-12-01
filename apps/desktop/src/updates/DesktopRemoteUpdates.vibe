@@ -13,7 +13,7 @@ import {
   nextRemoteDesktopUpdateStep,
   normalizeRemoteUpdateReason,
   type RemoteDesktopUpdateAttempts,
-} from "./remoteUpdateFlow.ts"
+} from "./remoteDesktopUpdateFlow.vibe"
 
 const { logInfo, logError } = DesktopObservability.makeComponentLogger("desktop-remote-updates")
 
