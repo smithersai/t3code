@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { ManagedRelay, relayRequestFailureDetail } from "@t3tools/client-runtime/relay";
 
-import { CloudEnvironmentLinkError, decodedRelayClientError } from "./linkEnvironmentErrors.ts";
+import { CloudEnvironmentLinkError, decodedRelayClientError } from "./linkEnvironmentErrors.vibe";
 
 describe("cloud relay error boundary", () => {
   it.effect.prop(

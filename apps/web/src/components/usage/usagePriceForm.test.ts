@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { isUsagePriceEdit, parseUsagePriceForm, usagePriceForm } from "./usagePriceForm.ts";
+import { isUsagePriceEdit, parseUsagePriceForm, usagePriceForm } from "./usagePriceForm.vibe";
 
 describe("model price entry", () => {
   it("keeps free cache tokens distinct from blank cache prices", () => {

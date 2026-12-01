@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { hasCloudPublicConfig } from "./publicConfig.ts";
+import { hasCloudPublicConfig } from "./publicConfig.vibe";
 
 afterEach(() => {
   vi.unstubAllEnvs();
