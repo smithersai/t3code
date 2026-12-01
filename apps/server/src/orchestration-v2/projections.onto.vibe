@@ -1,10 +1,7 @@
-// The read models the orchestrator folds from its domain events: which events
-// update each one, and how. `projection` lowers to `apply<Name>(it, event)`, a
-// switch on the event type with no default, so a domain event type that no
-// line below handles stops the server from compiling.
-//
-// In an expression, `it` is the read model before the event, `base` is `it`
-// after `touch`, and `event` is narrowed to the types its line names.
+// How the orchestrator folds its domain events into read models. `projection`
+// lowers to `apply<Name>(it, event)`, a switch with no default, so an unhandled
+// event type fails to compile. `it` is the read model before the event, `base`
+// is `it` after `touch`, and `event` is narrowed to the types its line names.
 
 import type { OrchestrationV2DomainEvent, OrchestrationV2ThreadProjection } from "@t3tools/contracts"
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts"
