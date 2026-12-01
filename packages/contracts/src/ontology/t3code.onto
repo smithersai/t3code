@@ -944,9 +944,17 @@ lifecycle RunStatus of Run.status {
   stay interrupted, cancelled by AttachCheckpointToStoppedRun
 }
 
+// A message starts a run. A provider-native subagent's thread takes no message: its provider owns that conversation.
+// A manual continue resumes only the latest run, interrupted or failed on a usage limit, on an open thread with no
+// pending request. The server supplies those facts about the thread and the source run.
 action DispatchMessage on Run {
   by user, system
   command "message.dispatch"
+  input dispatchMode: { readonly type: string }
+  given nativeSubagentThread: boolean
+  given resumeFrom?: { readonly status: string | undefined; readonly usageLimited: boolean; readonly latest: boolean; readonly threadOpen: boolean; readonly pendingRequest: boolean } | undefined
+  refuse ReadOnlyThread when given.nativeSubagentThread says "A provider-native subagent thread is read-only."
+  refuse CannotResume when given.resumeFrom !== undefined && (input.dispatchMode.type !== "start_immediately" || !(given.resumeFrom.status === "interrupted" || (given.resumeFrom.status === "failed" && given.resumeFrom.usageLimited)) || !given.resumeFrom.latest || !given.resumeFrom.threadOpen || given.resumeFrom.pendingRequest) says "This thread can no longer be resumed from that run."
   emits "run.created", "message.updated"
 }
 
