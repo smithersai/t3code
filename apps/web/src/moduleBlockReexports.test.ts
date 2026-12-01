@@ -1,8 +1,7 @@
-// A .vibe file whose body sits in a module block re-exports the block's members. Written as
-// `export * from throwing`, the compiler emits `export * from "./x.vibe.throwing.js"`, and the
-// browser project's spy automocker (`vi.mock(import(...), { spy: true })`) refuses the module:
-// "automocking files with `export *` is not supported", so every test importing it fails to
-// load ("Failed to fetch dynamically imported module"). Name the members instead.
+// A .vibe file whose body sits in a module block must re-export the block's members by name:
+// `export * from throwing` emits `export * from "./x.vibe.throwing.js"`, which the browser
+// project's spy automocker (`vi.mock(import(...), { spy: true })`) refuses ("automocking
+// files with `export *` is not supported"), so every test importing the module fails to load.
 import * as fc from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
