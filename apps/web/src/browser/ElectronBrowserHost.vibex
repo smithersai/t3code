@@ -29,6 +29,13 @@ import { openUrlInPreview } from "./openFileInPreview.vibe"
 import { rendersServerTabNatively } from "./previewRuntime.vibe"
 import { previewRuntimeTabId } from "./previewRuntimeTabId"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function callWindowRequestAnimationFrame(callback: FrameRequestCallback) {
     return window.requestAnimationFrame(callback)
@@ -89,7 +96,7 @@ function startAnnotationThemeSync(preview: DesktopPreviewBridge): () => void {
   let lastSerializedTheme = ""
   const syncTheme = () => {
     const theme = readPreviewAnnotationTheme()
-    const serializedTheme = JSON.stringify(theme)
+    const serializedTheme = jsonStringify(theme)
     if (serializedTheme === lastSerializedTheme) return
     lastSerializedTheme = serializedTheme
     void preview.setAnnotationTheme(theme).catch(() => {

@@ -85,6 +85,13 @@ import {
   TYPOGRAPHY_ADVANCED_STORAGE_KEY,
 } from "../appearanceFonts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function callDocumentCreateElement<K extends keyof HTMLElementTagNameMap>(
     tag: K,
@@ -349,7 +356,7 @@ function withLiveVisibility(
 
 function runtimeEnvSignature(runtimeEnv: Record<string, string> | undefined): string {
   if (!runtimeEnv) return ""
-  return JSON.stringify(
+  return jsonStringify(
     Object.entries(runtimeEnv)
       .filter(([key, value]) => key.length > 0 && typeof value === "string")
       .sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey)),
@@ -547,7 +554,7 @@ interface TerminalLaunchLocation {
 }
 
 export function TerminalViewport(props: TerminalViewportProps) {
-  const sessionKey = JSON.stringify([
+  const sessionKey = jsonStringify([
     props.threadRef.environmentId,
     props.threadId,
     props.terminalId,

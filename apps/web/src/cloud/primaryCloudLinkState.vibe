@@ -32,7 +32,7 @@ const EMPTY_PRIMARY_CLOUD_LINK_STATE_ATOM = Atom.make(
 ).pipe(Atom.keepAlive, Atom.withLabel("primary-cloud-link:null"))
 
 function targetKey(target: CloudLinkTarget): string {
-  return JSON.stringify(target)
+  return jsonStringify(target)
 }
 
 function refreshPrimaryCloudLinkState(target: CloudLinkTarget | null): void {
@@ -94,3 +94,11 @@ module $call$ts {
   }
 }
 import { invoke as $invoke } from $call$ts
+
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing

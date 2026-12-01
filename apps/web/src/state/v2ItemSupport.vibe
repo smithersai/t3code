@@ -15,7 +15,7 @@ function supportKey(input: {
   readonly threadId: ThreadId
   readonly itemId: TurnItemId
 }): string {
-  return JSON.stringify(input)
+  return jsonStringify(input)
 }
 
 function parseSupportKey(key: string): {
@@ -69,3 +69,11 @@ module $call$ts {
   }
 }
 import { invoke as $invoke } from $call$ts
+
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing

@@ -54,6 +54,12 @@ import {
 } from "./ResourceTelemetryDiagnostics.logic"
 import { SettingsSection } from "./settingsLayout"
 
+module throwing {
+  export const toFixed = (value: number, digits?: number): string => value.toFixed(digits)
+}
+
+import { toFixed } from throwing
+
 const HISTORY_WINDOWS = [
   { label: "5m", windowMs: 5 * 60_000, bucketMs: 15_000 },
   { label: "15m", windowMs: 15 * 60_000, bucketMs: 30_000 },
@@ -67,16 +73,16 @@ function formatRate(value: number): string {
 
 function formatCpuTime(valueMs: number): string {
   const seconds = valueMs / 1_000
-  if (seconds < 60) return `${seconds.toFixed(seconds >= 10 ? 1 : 2)}s`
+  if (seconds < 60) return `${toFixed(seconds, seconds >= 10 ? 1 : 2)}s`
   const minutes = seconds / 60
-  if (minutes < 60) return `${minutes.toFixed(minutes >= 10 ? 1 : 2)}m`
-  return `${(minutes / 60).toFixed(2)}h`
+  if (minutes < 60) return `${toFixed(minutes, minutes >= 10 ? 1 : 2)}m`
+  return `${toFixed((minutes / 60), 2)}h`
 }
 
 function formatDurationMicros(value: number): string {
   if (value < 1_000) return `${Math.round(value)} µs`
-  if (value < 1_000_000) return `${(value / 1_000).toFixed(2)} ms`
-  return `${(value / 1_000_000).toFixed(2)} s`
+  if (value < 1_000_000) return `${toFixed((value / 1_000), 2)} ms`
+  return `${toFixed((value / 1_000_000), 2)} s`
 }
 
 function formatSampleInterval(valueMs: number): string {
@@ -268,7 +274,7 @@ function AggregateCard({
         </div>
       </div>
       <div className="mt-3.5 grid grid-cols-2 gap-x-4 gap-y-2.5">
-        <MetricPair label="CPU" value={`${aggregate.currentCpuPercent.toFixed(1)}%`} />
+        <MetricPair label="CPU" value={`${toFixed(aggregate.currentCpuPercent, 1)}%`} />
         <MetricPair label="Memory" value={formatBytes(aggregate.currentRssBytes)} />
         <MetricPair label="Read" value={formatRate(aggregate.ioReadBytesPerSecond)} />
         <MetricPair label="Write" value={formatRate(aggregate.ioWriteBytesPerSecond)} />
@@ -1007,7 +1013,7 @@ function ResourceTelemetryDiagnosticsBody({
             <IconStat
               icon={<CpuIcon className="size-3.5" />}
               label="Current CPU"
-              value={allT3 ? `${allT3.currentCpuPercent.toFixed(1)}%` : "..."}
+              value={allT3 ? `${toFixed(allT3.currentCpuPercent, 1)}%` : "..."}
               detail={allT3 ? `${formatCpuTime(allT3.cpuTimeMs)} observed CPU time` : undefined}
             />
             <IconStat
@@ -1042,7 +1048,7 @@ function ResourceTelemetryDiagnosticsBody({
             <IconStat
               icon={<GaugeIcon className="size-3.5" />}
               label="CPU speed limit"
-              value={snapshot ? (speedLimit === null ? "Unknown" : `${speedLimit.toFixed(0)}%`) : "..."}
+              value={snapshot ? (speedLimit === null ? "Unknown" : `${toFixed(speedLimit, 0)}%`) : "..."}
               detail={snapshot ? `${snapshot.power.thermalState} thermal state` : undefined}
               tone={speedLimit !== null && speedLimit < 80 ? "warning" : "default"}
             />

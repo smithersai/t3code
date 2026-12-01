@@ -58,7 +58,7 @@ export function makeLongLivedAssetUrlFamily(
       // Each mount gets its own node, so a later mount may mint again.
     ).pipe(Atom.setIdleTTL(0))
   })
-  return (target: AssetUrlTarget) => family(JSON.stringify([target.environmentId, target.input.resource]))
+  return (target: AssetUrlTarget) => family(jsonStringify([target.environmentId, target.input.resource]))
 }
 
 const longLivedAssetUrl = makeLongLivedAssetUrlFamily(assetEnvironment.createUrl, {
@@ -93,3 +93,11 @@ module $call$ts {
   }
 }
 import { invoke as $invoke } from $call$ts
+
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
