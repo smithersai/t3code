@@ -8,22 +8,22 @@ In numbers: 14 object types, 18 link types, 6 lifecycles, 95 action types (67 of
 
 `C` is `packages/contracts/src/orchestrationV2.ts`, `O` is `apps/server/src/orchestration-v2/Orchestrator.vibe`.
 
-| Ontology object | The code's name | Declared at | Key |
-| --- | --- | --- | --- |
-| Project | `Project` | `packages/contracts/src/project.vibe:134` | `ProjectId` |
-| Thread | `OrchestrationV2AppThread` | C:436 | `ThreadId` |
-| Run | `OrchestrationV2Run` | C:666 | `RunId` |
-| RunAttempt | `OrchestrationV2RunAttempt` | C:707 | `RunAttemptId` |
-| ExecutionNode | `OrchestrationV2ExecutionNode` | C:732 | `NodeId` |
-| Message | `OrchestrationV2ConversationMessage` | C:1259 | `MessageId` |
-| TurnItem | `OrchestrationV2TurnItem` | C:1546 | `TurnItemId` |
-| ProviderSession | `OrchestrationV2ProviderSession` | C:917 | `ProviderSessionId` |
-| ProviderThread | `OrchestrationV2ProviderThread` | C:1045 | `ProviderThreadId` |
-| ProviderTurn | `OrchestrationV2ProviderTurn` | C:1139 | `ProviderTurnId` |
-| RuntimeRequest | `OrchestrationV2RuntimeRequest` | C:1176 | `RuntimeRequestId` |
-| CheckpointScope | `OrchestrationV2CheckpointScope` | C:902 | `CheckpointScopeId` |
-| Checkpoint | `OrchestrationV2Checkpoint` | C:1351 | `CheckpointId` |
-| Subagent | `OrchestrationV2Subagent` | C:854 | `NodeId` |
+| Ontology object | The code's name                      | Declared at                               | Key                 |
+| --------------- | ------------------------------------ | ----------------------------------------- | ------------------- |
+| Project         | `Project`                            | `packages/contracts/src/project.vibe:134` | `ProjectId`         |
+| Thread          | `OrchestrationV2AppThread`           | C:436                                     | `ThreadId`          |
+| Run             | `OrchestrationV2Run`                 | C:666                                     | `RunId`             |
+| RunAttempt      | `OrchestrationV2RunAttempt`          | C:707                                     | `RunAttemptId`      |
+| ExecutionNode   | `OrchestrationV2ExecutionNode`       | C:732                                     | `NodeId`            |
+| Message         | `OrchestrationV2ConversationMessage` | C:1259                                    | `MessageId`         |
+| TurnItem        | `OrchestrationV2TurnItem`            | C:1546                                    | `TurnItemId`        |
+| ProviderSession | `OrchestrationV2ProviderSession`     | C:917                                     | `ProviderSessionId` |
+| ProviderThread  | `OrchestrationV2ProviderThread`      | C:1045                                    | `ProviderThreadId`  |
+| ProviderTurn    | `OrchestrationV2ProviderTurn`        | C:1139                                    | `ProviderTurnId`    |
+| RuntimeRequest  | `OrchestrationV2RuntimeRequest`      | C:1176                                    | `RuntimeRequestId`  |
+| CheckpointScope | `OrchestrationV2CheckpointScope`     | C:902                                     | `CheckpointScopeId` |
+| Checkpoint      | `OrchestrationV2Checkpoint`          | C:1351                                    | `CheckpointId`      |
+| Subagent        | `OrchestrationV2Subagent`            | C:854                                     | `NodeId`            |
 
 All ids are branded strings made by `makeEntityId` in `packages/contracts/src/baseSchemas.vibe:229`.
 
@@ -120,26 +120,26 @@ The first lifecycles were written from reading the services. Then `apps/server/s
 
 ## Link types
 
-| Link | Forward | Reverse | Stored in |
-| --- | --- | --- | --- |
-| ThreadProject | many Thread belongs to one Project | one Project holds many Thread | Thread.projectId |
-| RunThread | many Run runs in one Thread | one Thread has many Run | Run.threadId |
-| RunMessage | one Run answers one Message | one Message starts one Run | Run.userMessageId |
-| AttemptRun | many RunAttempt tries one Run | one Run is tried by many RunAttempt | RunAttempt.runId |
-| NodeRun | many ExecutionNode is a step of one Run | one Run is made of many ExecutionNode | ExecutionNode.runId |
-| NodeParent | many ExecutionNode is under one ExecutionNode | one ExecutionNode contains many ExecutionNode | ExecutionNode.parentNodeId |
-| MessageThread | many Message is said in one Thread | one Thread contains many Message | Message.threadId |
-| TurnItemRun | many TurnItem is shown in one Run | one Run shows many TurnItem | TurnItem.runId |
-| ProviderThreadSession | many ProviderThread is loaded in one ProviderSession | one ProviderSession loads many ProviderThread | ProviderThread.providerSessionId |
-| ProviderThreadThread | many ProviderThread backs one Thread | one Thread is carried by many ProviderThread | ProviderThread.appThreadId |
-| ProviderTurnThread | many ProviderTurn happens on one ProviderThread | one ProviderThread has many ProviderTurn | ProviderTurn.providerThreadId |
-| ProviderTurnAttempt | many ProviderTurn carries out one RunAttempt | one RunAttempt is carried out by many ProviderTurn | ProviderTurn.runAttemptId |
-| RequestNode | one RuntimeRequest blocks one ExecutionNode | one ExecutionNode waits on one RuntimeRequest | RuntimeRequest.nodeId |
-| RequestTurn | many RuntimeRequest was asked during one ProviderTurn | one ProviderTurn asked many RuntimeRequest | RuntimeRequest.providerTurnId |
-| CheckpointScopeOf | many Checkpoint is captured in one CheckpointScope | one CheckpointScope captures many Checkpoint | Checkpoint.scopeId |
-| CheckpointRun | many Checkpoint saves files after one Run | one Run is saved by many Checkpoint | Checkpoint.runId |
-| SubagentThread | many Subagent was delegated by one Thread | one Thread delegates to many Subagent | Subagent.threadId |
-| SubagentChildThread | one Subagent works in one Thread | one Thread is the work of one Subagent | Subagent.childThreadId |
+| Link                  | Forward                                               | Reverse                                            | Stored in                        |
+| --------------------- | ----------------------------------------------------- | -------------------------------------------------- | -------------------------------- |
+| ThreadProject         | many Thread belongs to one Project                    | one Project holds many Thread                      | Thread.projectId                 |
+| RunThread             | many Run runs in one Thread                           | one Thread has many Run                            | Run.threadId                     |
+| RunMessage            | one Run answers one Message                           | one Message starts one Run                         | Run.userMessageId                |
+| AttemptRun            | many RunAttempt tries one Run                         | one Run is tried by many RunAttempt                | RunAttempt.runId                 |
+| NodeRun               | many ExecutionNode is a step of one Run               | one Run is made of many ExecutionNode              | ExecutionNode.runId              |
+| NodeParent            | many ExecutionNode is under one ExecutionNode         | one ExecutionNode contains many ExecutionNode      | ExecutionNode.parentNodeId       |
+| MessageThread         | many Message is said in one Thread                    | one Thread contains many Message                   | Message.threadId                 |
+| TurnItemRun           | many TurnItem is shown in one Run                     | one Run shows many TurnItem                        | TurnItem.runId                   |
+| ProviderThreadSession | many ProviderThread is loaded in one ProviderSession  | one ProviderSession loads many ProviderThread      | ProviderThread.providerSessionId |
+| ProviderThreadThread  | many ProviderThread backs one Thread                  | one Thread is carried by many ProviderThread       | ProviderThread.appThreadId       |
+| ProviderTurnThread    | many ProviderTurn happens on one ProviderThread       | one ProviderThread has many ProviderTurn           | ProviderTurn.providerThreadId    |
+| ProviderTurnAttempt   | many ProviderTurn carries out one RunAttempt          | one RunAttempt is carried out by many ProviderTurn | ProviderTurn.runAttemptId        |
+| RequestNode           | one RuntimeRequest blocks one ExecutionNode           | one ExecutionNode waits on one RuntimeRequest      | RuntimeRequest.nodeId            |
+| RequestTurn           | many RuntimeRequest was asked during one ProviderTurn | one ProviderTurn asked many RuntimeRequest         | RuntimeRequest.providerTurnId    |
+| CheckpointScopeOf     | many Checkpoint is captured in one CheckpointScope    | one CheckpointScope captures many Checkpoint       | Checkpoint.scopeId               |
+| CheckpointRun         | many Checkpoint saves files after one Run             | one Run is saved by many Checkpoint                | Checkpoint.runId                 |
+| SubagentThread        | many Subagent was delegated by one Thread             | one Thread delegates to many Subagent              | Subagent.threadId                |
+| SubagentChildThread   | one Subagent works in one Thread                      | one Thread is the work of one Subagent             | Subagent.childThreadId           |
 
 ## Lifecycles
 
@@ -577,14 +577,14 @@ States: ready, missing, error, stale. Initial: ready, missing, error. Terminal: 
 
 ## Functions (derived values)
 
-| Name | On | Type | Definition |
-| --- | --- | --- | --- |
-| isAnswerable | RuntimeRequest | `boolean` | `it.status === "pending" && it.responseCapability.type !== "not_resumable"` |
-| answerRoute | RuntimeRequest | `"provider" \| "message" \| "none"` | `it.responseCapability.type === "live" ? "provider" : it.responseCapability.type === "message" ? "message" : "none"` |
-| presence | Thread | `"active" \| "archived" \| "deleted"` | `it.deletedAt !== null ? "deleted" : it.archivedAt !== null ? "archived" : "active"` |
-| isBlocking | Run | `boolean` | `it.status === "preparing" \|\| it.status === "starting" \|\| it.status === "running" \|\| it.status === "waiting"` |
-| isQueued | Run | `boolean` | `it.status === "queued"` |
-| isLive | ProviderSession | `boolean` | `it.status !== "stopped" && it.status !== "error"` |
+| Name         | On              | Type                                  | Definition                                                                                                           |
+| ------------ | --------------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| isAnswerable | RuntimeRequest  | `boolean`                             | `it.status === "pending" && it.responseCapability.type !== "not_resumable"`                                          |
+| answerRoute  | RuntimeRequest  | `"provider" \| "message" \| "none"`   | `it.responseCapability.type === "live" ? "provider" : it.responseCapability.type === "message" ? "message" : "none"` |
+| presence     | Thread          | `"active" \| "archived" \| "deleted"` | `it.deletedAt !== null ? "deleted" : it.archivedAt !== null ? "archived" : "active"`                                 |
+| isBlocking   | Run             | `boolean`                             | `it.status === "preparing" \|\| it.status === "starting" \|\| it.status === "running" \|\| it.status === "waiting"`  |
+| isQueued     | Run             | `boolean`                             | `it.status === "queued"`                                                                                             |
+| isLive       | ProviderSession | `boolean`                             | `it.status !== "stopped" && it.status !== "error"`                                                                   |
 
 ## Interfaces (shapes)
 

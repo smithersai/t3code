@@ -91,9 +91,19 @@ Rules of the syntax: a declaration starts at the start of a line; one statement 
 Use the decider in the orchestrator instead of writing a guard:
 
 ```ts
-const queued = Ontology.decideCancelQueuedRun(projection.runs.find((run) => run.id === command.runId), command)
+const queued = Ontology.decideCancelQueuedRun(
+  projection.runs.find((run) => run.id === command.runId),
+  command,
+);
 if (queued._tag === "Refused") {
-  return yield* new OrchestratorDispatchError({ commandId: command.commandId, commandType: command.type, cause: queued.message })
+  return (
+    yield *
+    new OrchestratorDispatchError({
+      commandId: command.commandId,
+      commandType: command.type,
+      cause: queued.message,
+    })
+  );
 }
 const queuedRun = queued.object
 // … later, the event comes from the decision too:

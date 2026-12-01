@@ -186,6 +186,9 @@ export default defineConfig({
       "apps/mobile/modules/t3-highlights/Vendor/**",
       "apps/mobile/modules/t3-highlights/cpp/generated/**",
       "*.icon/**",
+      // Written by `onto describe --out` and by packages/onto/docs/build-explainer.py.
+      "packages/onto/docs/t3code-ontology.json",
+      "packages/onto/docs/explainer.html",
     ],
     sortPackageJson: {},
     overrides: [
@@ -221,7 +224,7 @@ export default defineConfig({
       "apps/mobile/uniwind-types.d.ts",
     ],
     plugins: ["eslint", "oxc", "react", "unicorn", "typescript"],
-    jsPlugins: ["./oxlint-plugin-t3code/index.ts", "@shadcn/lint"],
+    jsPlugins: ["./oxlint-plugin-t3code/loader.ts", "@shadcn/lint"],
     settings: {
       shadcn: { ui: "~/components/ui" },
     },
