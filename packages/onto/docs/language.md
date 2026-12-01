@@ -41,6 +41,7 @@ storage     := "storage" Name "in" sql-name "{" storage-line* "}"
 storage-line := "column" name sql-type "null"? ("as" sql-name)?     sql-type := "TEXT" | "INTEGER" | "REAL" | "BLOB" | "NUMERIC"
              | "primary" "key" name ("," name)*
              | "unique"? "index" sql-name "on" name ("," name)*
+             | "unique" name ("," name)*
              | "without" "rowid"
 
 projection  := "projection" Name "of" Type "from" Type "{" projection-line* "}"
@@ -318,7 +319,7 @@ storage OrchestrationCommandReceipt in orchestration_command_receipts {
 }
 ```
 
-A column is named for its property in snake case unless `as` names it. `null` marks a nullable column, and it must agree with the property: a property whose type has `null` as a member needs `null`, and one without must not have it. Every property has exactly one column and every column names a property. The primary key is the object's `key` unless `primary key` lists the properties of a composite key.
+A column is named for its property in snake case unless `as` names it. `null` marks a nullable column, and it must agree with the property: a property whose type has `null` as a member needs `null`, and one without must not have it. Every property has exactly one column and every column names a property. The primary key is the object's `key` unless `primary key` lists the properties of a composite key. `unique credential` declares a table-level UNIQUE constraint; `unique index` declares a named unique index.
 
 The first line lowers to the table's declared shape, and the closing line to the SQL for one row (from `apps/server/src/persistence/persistence.onto`):
 
