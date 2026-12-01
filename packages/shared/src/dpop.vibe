@@ -6,6 +6,8 @@ import type { DpopPublicJwk as DpopPublicJwkType } from "./dpopCommon.vibe"
 import { stableStringify } from "./relaySigning.ts"
 
 module throwing {
+  export const getOrThrow = <A, E>(self: Result.Result<A, E>): A => Result.getOrThrow(self)
+
   import * as Base64Url from "effect/encoding/Base64Url"
   import * as Result from "effect/Result"
   import type { DpopPublicJwk as DpopPublicJwkType } from "./dpopCommon.vibe"
@@ -27,7 +29,7 @@ module throwing {
   }
 }
 
-import { base64UrlToBytes, publicKeyBytesFromJwk } from throwing
+import { base64UrlToBytes, getOrThrow, publicKeyBytesFromJwk } from throwing
 
 const DPOP_TYP = "dpop+jwt"
 const DPOP_ALG = "ES256"
@@ -84,10 +86,10 @@ export type DpopVerificationResult =
     readonly reason: string
   }
 function decodeBase64UrlDpopJwtHeader(value: string) {
-  return decodeDpopJwtHeaderJson(Result.getOrThrow(Base64Url.decodeString(value)))
+  return decodeDpopJwtHeaderJson(getOrThrow(Base64Url.decodeString(value)))
 }
 function decodeBase64UrlDpopJwtPayload(value: string) {
-  return decodeDpopJwtPayloadJson(Result.getOrThrow(Base64Url.decodeString(value)))
+  return decodeDpopJwtPayloadJson(getOrThrow(Base64Url.decodeString(value)))
 }
 function dpopThumbprintInput(jwk: DpopPublicJwkType): string {
   return stableStringify({

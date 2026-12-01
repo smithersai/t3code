@@ -4,6 +4,16 @@ import {
   AssistantCitation,
 } from "@t3tools/contracts"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { encodeUriComponent, jsonStringify } from throwing
+
 const CITATION_PROTOCOL = "t3-citation:"
 const CITATION_HREF_PREFIX = `${CITATION_PROTOCOL}//v1/`
 // Percent encoding needs up to nine characters per UTF-16 code unit; 16k covers selectors.
@@ -18,7 +28,7 @@ const CITATION_LINK = new RegExp(
 const decodeCitation = Schema.decodeUnknownOption(AssistantCitation)
 
 function encodePathPart(value: string): string {
-  return encodeURIComponent(value).replace(
+  return encodeUriComponent(value).replace(
     /[!'()*]/g,
     (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
   )
@@ -153,7 +163,7 @@ export function expandAssistantCitationsForProvider(prompt: string): string {
     cursor = match.end
   }
   text += prompt.slice(cursor)
-  const data = JSON.stringify(citations, null, 2)
+  const data = jsonStringify(citations, null, 2)
     .replace(/</g, "\\u003c")
     .replace(/>/g, "\\u003e")
     .replace(/&/g, "\\u0026")

@@ -4,6 +4,13 @@ import { HTML_RENDER_TOOL_NAME, type HtmlRenderReference, readHtmlRenderReferenc
 import { MCP_APP_OUTPUT_KEY, type McpAppReference, readMcpAppReference } from "./mcpApp.vibe"
 import { resolveT3McpToolId } from "./t3McpToolPresentation.ts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const MAX_PARSED_BYTES = 16_384
 const MAX_METADATA_BYTES = 8_192
 const MAX_ID_LENGTH = 256
@@ -152,7 +159,7 @@ export function compactDynamicToolOutput(value: unknown): CompactToolOutput | un
       }
     }
   }
-  const oversized = (): boolean => encoder.encode(JSON.stringify(output)).byteLength > MAX_METADATA_BYTES
+  const oversized = (): boolean => encoder.encode(jsonStringify(output)).byteLength > MAX_METADATA_BYTES
   if (oversized()) {
     delete output.threads
     delete output.threadId

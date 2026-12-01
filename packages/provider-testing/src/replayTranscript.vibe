@@ -142,10 +142,16 @@ export effect function decodeProviderReplayNdjson(
     entries.push(record)
   }
 
-  return decodeTranscript({
-    ...metadata,
-    entries,
-  })
+  return try Effect.orDie(
+    Effect.try({
+      try: () =>
+        decodeTranscript({
+          ...metadata,
+          entries,
+        }),
+      catch: (e) => e,
+    }),
+  )
 }
 
 /** Use Path to resolve Windows drive/UNC fixture URLs into native paths. */
