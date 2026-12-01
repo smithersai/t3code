@@ -70,3 +70,58 @@ export function explain(description: Description, name: string): string {
   const known = [...description.objects, ...description.actions, ...description.lifecycles, ...description.links, ...description.derived].map((candidate) => candidate.name)
   return `${name} is not declared. Declared: ${known.join(", ")}.`
 }
+
+function row(cells: ReadonlyArray<string>): string {
+  return `| ${cells.map((cell) => cell.replace(/\|/g, "\\|")).join(" | ")} |`
+}
+
+function table(head: ReadonlyArray<string>, rows: ReadonlyArray<ReadonlyArray<string>>): string {
+  return [row(head), row(head.map(() => "---")), ...rows.map(row)].join("\n")
+}
+
+/** The whole ontology as Markdown tables: what `onto doc` writes. */
+export function markdown(description: Description): string {
+  const parts = [
+    "## Object types",
+    table(["Object", "Key", "Backed by", "Properties", "Shapes"], description.objects.map((object) => [
+      object.name,
+      `\`${object.key}\``,
+      object.backing ?? "(declared here)",
+      object.properties.filter((property) => !property.key).map((property) => `${property.name}${property.optional ? "?" : ""}`).join(", "),
+      object.shapes.join(", "),
+    ])),
+    "## Link types",
+    table(["Link", "Forward", "Reverse", "Stored in"], description.links.map((link) => [
+      link.name,
+      `${link.fromCardinality} ${link.from} ${link.forward.reads} one ${link.to}`,
+      `one ${link.to} ${link.reverse.reads} ${link.fromCardinality} ${link.from}`,
+      `${link.from}.${link.via}`,
+    ])),
+    "## Lifecycles",
+    ...description.lifecycles.flatMap((lifecycle) => [
+      `### ${lifecycle.name} (${lifecycle.object}.${lifecycle.property})`,
+      `States: ${lifecycle.states.join(", ")}. Initial: ${lifecycle.initial.join(", ")}. Terminal: ${lifecycle.terminal.join(", ") || "none"}.`,
+      table(["From", "To", "Action", "When"], lifecycle.transitions.map((move) => [move.from, move.to, move.action, move.condition ?? ""])),
+    ]),
+    "## Action types",
+    table(["Action", "On", "Who", "Command", "Valid in", "Refused with", "Sets", "Emits"], description.actions.map((action) => [
+      action.name,
+      action.object,
+      action.actors.join(", "),
+      action.command === null ? "" : `\`${action.command}\``,
+      action.validIn.join(", "),
+      action.refusals.map((refusal) => refusal.cause).join(", "),
+      action.sets.join(", "),
+      action.emits.join(", "),
+    ])),
+    "## Functions (derived values)",
+    table(["Name", "On", "Type", "Definition"], description.derived.map((derived) => [derived.name, derived.object, `\`${derived.type}\``, `\`${derived.expression}\``])),
+    "## Interfaces (shapes)",
+    table(["Shape", "Properties", "Implemented by"], description.shapes.map((shape) => [
+      shape.name,
+      shape.properties.map((property) => `${property.name}: ${property.type}`).join(", "),
+      description.objects.filter((object) => object.shapes.includes(shape.name)).map((object) => object.name).join(", "),
+    ])),
+  ]
+  return parts.join("\n\n") + "\n"
+}
