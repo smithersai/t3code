@@ -1,0 +1,56 @@
+// The provider forms: what a coding agent's adapter sends (`provider`) and
+// what each thing it sends does to the ontology (`translate`). Both read objects,
+// lifecycles and actions from another ontology through a Vibe import of its
+// lowered module (`in T3`), so a provider ontology never redeclares them.
+
+/** What one event does to the ontology. */
+export const VERBS = ["moves", "records", "causes", "ignores"] as const
+export type Verb = (typeof VERBS)[number]
+
+/** One line of a `translate` form: `"provider_turn.updated" moves ProviderTurn with providerTurn`. */
+export interface EventRule {
+  readonly event: string
+  readonly verb: Verb
+  /** The object whose snapshot the event carries (`moves`, `records`). */
+  readonly object?: string
+  /** The event field that holds the snapshot. */
+  readonly field?: string
+  /** Actions the event causes besides the move of its own object. */
+  readonly causes: ReadonlyArray<string>
+  /** Why the event changes nothing (`ignores`). */
+  readonly reason?: string
+  readonly line: number
+}
+
+/** `translate ProviderEvent of ProviderAdapterV2Event in T3 { … }`. */
+export interface EventMap {
+  readonly name: string
+  readonly line: number
+  readonly endLine: number
+  /** The Vibe type of the event union; its `type` field is the event name. */
+  readonly union: string
+  /** The import alias of the ontology the rules refer to. */
+  readonly uses: string
+  readonly rules: ReadonlyArray<EventRule>
+}
+
+/** `provider Codex { driver "codex"; speaks ProviderEvent; sends "…", "…" }`. */
+export interface ProviderDeclaration {
+  readonly name: string
+  readonly line: number
+  readonly endLine: number
+  readonly driver?: string
+  readonly speaks?: string
+  readonly sends: ReadonlyArray<string>
+  readonly sendsLine: number
+}
+
+export interface ProviderForms {
+  readonly events: ReadonlyArray<EventMap>
+  readonly providers: ReadonlyArray<ProviderDeclaration>
+}
+
+/** `provider_session.updated` -> `ProviderSessionUpdated`. */
+export function pascal(event: string): string {
+  return event.split(/[^A-Za-z0-9]+/).filter((part) => part !== "").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join("")
+}

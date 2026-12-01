@@ -1,0 +1,203 @@
+import { assert, it } from "@effect/vitest"
+import * as Schema from "effect/Schema"
+import { describe } from "../../compiler/Describe.vibe"
+import { analyze, lower } from "../../compiler/Lower.vibe"
+import type { Description } from "../../compiler/Model.vibe"
+import { eventMove } from "./Runtime.vibe"
+
+// The ontology the provider forms read, as `import * as Core from "./core.onto.vibe"` would give it.
+const CORE = `object Session backed by SessionRow {
+  key id: string
+  status: "starting" | "ready" | "running" | "stopped"
+}
+
+object Note backed by NoteRow {
+  key id: string
+}
+
+lifecycle SessionStatus of Session.status {
+  states starting, ready, running, stopped
+  initial starting
+  terminal stopped
+  new -> starting by AttachSession
+  starting -> ready by ReadySession
+  ready -> running by BeginWork
+  running -> ready by FinishWork
+  ready -> stopped by StopSession
+}
+
+action AttachSession on Session {
+  by system
+}
+
+action ReadySession on Session {
+  by provider
+  sets status
+}
+
+action BeginWork on Session {
+  by provider
+  sets status
+}
+
+action FinishWork on Session {
+  by provider
+  sets status
+}
+
+action StopSession on Session {
+  by user, system
+  sets status
+}
+`
+
+function core(): Description {
+  return describe(analyze(CORE).ontology)
+}
+
+const PROVIDERS = `import * as Core from "./core.onto.vibe"
+import type { AdapterEvent } from "./adapter.ts"
+
+translate AdapterEvents of AdapterEvent in Core {
+  "session.updated" moves Session with session
+  "note.updated" records Note with note
+  "delta" ignores "live output only"
+}
+
+provider Alpha {
+  driver "alpha"
+  speaks AdapterEvents
+  sends "session.updated", "delta"
+}
+
+provider Beta {
+  driver "beta"
+  speaks AdapterEvents
+  sends "note.updated"
+}
+`
+
+function messages(source: string, uses: { readonly [alias: string]: Description } = { Core: core() }): ReadonlyArray<string> {
+  return analyze(source, uses).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+}
+
+it("a sound provider ontology has no diagnostics", () => {
+  assert.deepStrictEqual(messages(PROVIDERS), [])
+})
+
+it.effect("translate and provider lower on their own lines", () =>
+  Effect.gen(function*() {
+    const lowered = yield* lower(PROVIDERS, { uses: { Core: core() } })
+    const lines = lowered.code.split("\n")
+    assert.strictEqual(lines.length, PROVIDERS.split("\n").length + 2)
+    assert.include(lines[3], `export type AdapterEventsType = "session.updated" | "note.updated" | "delta"`)
+    assert.include(lines[3], `type AdapterEvents_maps_every_event = Onto.Exact<AdapterEvent["type"], AdapterEventsType>`)
+    assert.include(lines[4], `export const decideSessionUpdatedActions: ReadonlyArray<Core.SessionStatusAction> = ["ReadySession", "BeginWork", "FinishWork"]`)
+    assert.include(lines[4], `export function decideSessionUpdated(stored: Core.Session | undefined, next: Core.Session): Onto.EventMove<Core.SessionStatusAction, Core.SessionStatus>`)
+    assert.include(lines[4], `stored === undefined ? "new" : stored.status, next.status)`)
+    assert.include(lines[7], `"delta":{"does":"ignores","object":null,"field":null,"causes":[],"reason":"live output only"}`)
+    assert.include(lines[7], `"session.updated":{"does":"moves","object":"Session","field":"session","causes":["ReadySession","BeginWork","FinishWork"],"reason":null}`)
+    assert.include(lines[12], `const Alpha_sends: ReadonlyArray<AdapterEventsType> = ["session.updated", "delta"]`)
+    assert.include(lines[13], `export const AlphaProvider: Onto.ProviderDeclaration<AdapterEventsType> = { name: "Alpha", driver: "alpha", speaks: "AdapterEvents", sends: Alpha_sends }`)
+  }))
+
+it("an ontology the file does not import is refused", () => {
+  assert.deepStrictEqual(messages(PROVIDERS, {}), [
+    "4: translate AdapterEvents reads `Core`, which is not a known ontology. Import its lowered module: `import * as Core from \"./name.onto.vibe\"`. Known: (none).",
+  ])
+})
+
+it("a provider action no event causes is refused", () => {
+  const source = PROVIDERS.replace(`  "session.updated" moves Session with session\n`, `  "session.updated" records Session with session causes ReadySession\n`)
+  assert.deepStrictEqual(messages(source), [
+    "4: translate AdapterEvents: BeginWork is run by provider, and no provider event causes it. Add `\"event\" causes BeginWork`, a `moves Session` line, or take provider out of its `by`.",
+    "4: translate AdapterEvents: FinishWork is run by provider, and no provider event causes it. Add `\"event\" causes FinishWork`, a `moves Session` line, or take provider out of its `by`.",
+  ])
+})
+
+it("an event may cause only provider actions that exist", () => {
+  const source = PROVIDERS.replace(`  "note.updated" records Note with note\n`, `  "note.updated" records Note with note causes StopSession, Explode\n`)
+  assert.deepStrictEqual(messages(source), [
+    "6: translate AdapterEvents: \"note.updated\" causes StopSession, which is run by user, system. A provider event can cause only an action `by provider`.",
+    "6: translate AdapterEvents: \"note.updated\" causes `Explode`, which Core does not declare. Provider actions: ReadySession, BeginWork, FinishWork.",
+  ])
+})
+
+it("moving an object without a lifecycle, or an unknown object, is refused", () => {
+  const source = PROVIDERS.replace(`records Note with note`, `moves Note with note`).replace(`"delta" ignores "live output only"`, `"delta" records Ghost with ghost`)
+  assert.deepStrictEqual(messages(source), [
+    "6: translate AdapterEvents: \"note.updated\" moves Note, which has no lifecycle in Core. Write `records Note`, or declare its lifecycle.",
+    "7: translate AdapterEvents: \"delta\" records `Ghost`, which Core does not declare. Objects: Session, Note.",
+  ])
+})
+
+it("every sent event is mapped and every mapped event is sent", () => {
+  const source = PROVIDERS.replace(`sends "note.updated"`, `sends "note.created"`)
+  assert.deepStrictEqual(messages(source), [
+    "6: translate AdapterEvents maps \"note.updated\", which no provider sends. Add it to a provider's `sends` or remove this line.",
+    "19: provider Beta sends \"note.created\", which translate AdapterEvents does not map. Mapped: session.updated, note.updated, delta.",
+  ])
+})
+
+it("a provider needs a driver of its own and a translate form", () => {
+  const source = PROVIDERS.replace(`driver "beta"`, `driver "alpha"`).replace(`  speaks AdapterEvents\n  sends "note.updated"`, `  sends "note.updated"`)
+  assert.deepStrictEqual(messages(source), [
+    "6: translate AdapterEvents maps \"note.updated\", which no provider sends. Add it to a provider's `sends` or remove this line.",
+    "16: provider Beta needs `speaks <translate>` naming a translate form. Translate forms: AdapterEvents.",
+    "16: provider Beta declares driver \"alpha\", already declared on line 10. One provider per driver.",
+  ])
+})
+
+it("syntax errors name the valid lines", () => {
+  const source = PROVIDERS.replace(`"delta" ignores "live output only"`, `"delta" does nothing`).replace(`  driver "beta"`, `  kind "beta"`)
+  assert.deepStrictEqual(messages(source), [
+    "7: A translate line is `\"event\" moves Object with field`, `\"event\" records Object with field`, either followed by `causes Action, Action`, or `\"event\" causes Action, Action`, or `\"event\" ignores \"why\"`.",
+    "17: A provider line is `driver \"kind\"`, `speaks TranslateName` or `sends \"event\", \"event\"`; `kind \"beta\"` is none of them.",
+  ])
+})
+
+// --- the decider: a provider's snapshot against the lifecycle -------------------------
+
+type State = "starting" | "ready" | "running" | "stopped"
+type Action = "AttachSession" | "ReadySession" | "BeginWork" | "FinishWork" | "StopSession"
+const STATES: ReadonlyArray<State> = ["starting", "ready", "running", "stopped"]
+const TABLE: { readonly [from: string]: { readonly [A in Action]?: ReadonlyArray<State> } } = {
+  new: { AttachSession: ["starting"] },
+  starting: { ReadySession: ["ready"] },
+  ready: { BeginWork: ["running"], StopSession: ["stopped"] },
+  running: { FinishWork: ["ready"] },
+  stopped: {},
+}
+const PROVIDER: ReadonlyArray<Action> = ["ReadySession", "BeginWork", "FinishWork"]
+const moves = (state: State | "new") => TABLE[state] ?? {}
+
+it("a snapshot in the same state is unchanged, a provider move is named, anything else is refused", () => {
+  assert.deepStrictEqual(eventMove("s", "Session", moves, PROVIDER, "ready", "ready"), { _tag: "Unchanged", event: "s", state: "ready" })
+  assert.deepStrictEqual(eventMove("s", "Session", moves, PROVIDER, "ready", "running"), { _tag: "Moved", event: "s", action: "BeginWork", from: "ready", to: "running" })
+  assert.deepStrictEqual(eventMove("s", "Session", moves, PROVIDER, "ready", "stopped"), {
+    _tag: "Refused",
+    event: "s",
+    cause: "NoMove",
+    from: "ready",
+    to: "stopped",
+    message: "\"s\" cannot move Session from ready to stopped. From ready a provider may: BeginWork (to running).",
+  })
+  assert.strictEqual(
+    eventMove("s", "Session", moves, PROVIDER, "new", "ready")._tag === "Refused" ? "refused" : "allowed",
+    "refused",
+  )
+})
+
+// Every (from, to) pair: Moved exactly when a provider action of the table makes that move, and then by that action.
+it.prop(
+  "eventMove agrees with the lifecycle table on every pair of states",
+  { from: Schema.Literals(["new", "starting", "ready", "running", "stopped"]), to: Schema.Literals(["starting", "ready", "running", "stopped"]) },
+  ({ from, to }) => {
+    const decision = eventMove("s", "Session", moves, PROVIDER, from, to)
+    const lawful = PROVIDER.filter((action) => (moves(from)[action] ?? []).includes(to))
+    if (from === to) return decision._tag === "Unchanged"
+    if (lawful.length > 0) return decision._tag === "Moved" && decision.action === lawful[0]
+    return decision._tag === "Refused" && decision.message.includes(`from ${from} to ${to}`) && STATES.includes(to)
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+)
