@@ -287,6 +287,141 @@ export function RunStatusStep(it: Run | undefined, to: RunStatus): Onto.Step<Run
 
 It answers "which action moves this object to that state". The result is `Declared` with the action, or `Undeclared` with a message that names the declared moves: `Run has no declared move from completed to running. From completed: rolled_back by RollBackRun.`
 
+## Contract forms: wire, message and api
+
+Three more forms declare what crosses the wire. They live in `src/forms/contracts/` and are used by `packages/contracts/src/orchestrationV2Objects.onto`. A file that declares none of them lowers exactly as before.
+
+```
+wire        := "wire" Name "{" field* "}"
+field       := name "?"? ":" WireType ("::" detail ("," detail)*)?
+message     := "message" Name "in" Name ("over" Name)? "{" message-line* "}"
+message-line:= "type" string ("," string)* | "carries" WireType | "about" Name | field
+api         := "api" Name "over" channel "{" api-line* "}"      channel := "websocket" | "http" | "ipc"
+api-line    := "to" name ("," name)*
+             | "call" string ("runs" Name ("," Name)*)? ("takes" WireType)? ("returns" WireType)?
+             | "read" string ("of" Name)? ("takes" WireType)? ("returns" WireType)?
+             | "stream" string "of" Name ("takes" WireType)?
+```
+
+### wire
+
+A struct that crosses the wire. The declaration is the schema: there is no hand-written `Schema.Struct` beside it.
+
+```onto
+wire OrchestrationV2RuntimeRequest {
+  id: RuntimeRequestId
+  providerTurnId: ProviderTurnId | null
+  kind: ProviderRequestKind | "dynamic_tool_call" | "user_input" | "auth_refresh"
+  status: "pending" | "resolved" | "expired" | "cancelled"
+  responseCapability: { type: "live", providerSessionId: ProviderSessionId, supportsFeedback?: boolean } | { type: "message" }
+  createdAt: DateTime.Utc
+  feedback?: string
+}
+```
+
+lowers, line for line, to
+
+```vibe
+export const OrchestrationV2RuntimeRequest = Schema.Struct({
+  id: RuntimeRequestId,
+  providerTurnId: Schema.NullOr(ProviderTurnId),
+  kind: Schema.Union([ProviderRequestKind, Schema.Literals(["dynamic_tool_call", "user_input", "auth_refresh"])]),
+  status: Schema.Literals(["pending", "resolved", "expired", "cancelled"]),
+  responseCapability: Schema.Union([Schema.Struct({ type: Schema.Literal("live"), providerSessionId: ProviderSessionId, supportsFeedback: Schema.optional(Schema.Boolean) }), Schema.Struct({ type: Schema.Literal("message") })]),
+  createdAt: Schema.DateTimeUtc,
+  feedback: Schema.optional(Schema.String),
+}); export type OrchestrationV2RuntimeRequest = typeof OrchestrationV2RuntimeRequest.Type
+```
+
+A wire type is written as a type and read as a schema:
+
+| You write | It lowers to |
+| --- | --- |
+| `string`, `number`, `boolean`, `unknown` | `Schema.String`, `Schema.Number`, `Schema.Boolean`, `Schema.Unknown` |
+| `DateTime.Utc` | `Schema.DateTimeUtc` |
+| `"a"`, `"a" \| "b"` | `Schema.Literal("a")`, `Schema.Literals(["a", "b"])` |
+| `T \| null`, `T \| undefined` | `Schema.NullOr(T)`, `Schema.UndefinedOr(T)` |
+| `A \| B` | `Schema.Union([A, B])`; literals among the members are gathered into one `Schema.Literals`, after the others |
+| `T[]` | `Schema.Array(T)` |
+| `{ a: T, b?: U }` | `Schema.Struct({ a: T, b: Schema.optional(U) })` |
+| `name?: T` | `name: Schema.optional(T)` |
+| anything else | itself: the name of a schema in scope, or any schema expression |
+
+Schema detail follows `::`, comma separated, and applies in the order written:
+
+| Detail | It adds |
+| --- | --- |
+| `int` | `.check(Schema.isInt())` |
+| `min 0`, `max 10` | `.check(Schema.isGreaterThanOrEqualTo(0))`, `.check(Schema.isLessThanOrEqualTo(10))` |
+| `nonEmpty`, `minLength 2`, `maxLength 64` | `.check(Schema.isMinLength(1))`, `.check(Schema.isMinLength(2))`, `.check(Schema.isMaxLength(64))` |
+| `pattern /^[a-z]+$/` | `.check(Schema.isPattern(/^[a-z]+$/))` |
+| `brand "EventId"` | `.pipe(Schema.brand("EventId"))` |
+
+So `id: string :: nonEmpty, maxLength 64, brand "EventId"` is a branded, bounded string. Field order is wire order: the encoded object writes its keys in the order the fields are declared.
+
+### message
+
+One tagged member of a wire union: an event, or a command. `in` names the union, `over` names a `wire` whose fields every member starts with. A message either `carries` a payload or declares its own fields.
+
+```onto
+message RunChanged in RunEvent over EventBase {
+  type "run.created", "run.updated"
+  carries Run
+  about Run
+}
+
+message RunDeleted in RunEvent over EventBase {
+  type "run.deleted"
+  runId: RunId
+}
+```
+
+```vibe
+export const RunChanged = Schema.Struct({ ...EventBase.fields, type: Schema.Literals(["run.created", "run.updated"]), payload: Run,
+}); export type RunChanged = typeof RunChanged.Type
+export const RunDeleted = Schema.Struct({ ...EventBase.fields, type: Schema.Literal("run.deleted"),
+  runId: RunId,
+}); export type RunDeleted = typeof RunDeleted.Type; export const RunEvent = Schema.Union([RunChanged, RunDeleted]); export type RunEvent = typeof RunEvent.Type
+```
+
+The union is written once, on the closing line of its last member, with the members in the order declared. `about` records which object the message is about, for the description.
+
+`message` and the one-line `event` form (above) are different things. `event` types one member of a union that is written somewhere else; `message` is where the union's schema is written.
+
+### api
+
+What clients may reach, to whom it is offered and over which channel.
+
+```onto
+api RunApi over websocket {
+  to owner, guest
+  call "runs.dispatch" runs CancelQueuedRun takes RunCommand
+  read "runs.get" of Run takes { id: RunId } returns Run
+  stream "runs.subscribe" of RunEvent
+}
+```
+
+```vibe
+export const RunApi = { name: "RunApi", channel: "websocket", audience: ["owner", "guest"], entries: [{ kind: "call", method: "runs.dispatch", runs: ["CancelQueuedRun"], of: null }, …] } as const; export type RunApiMethod = (typeof RunApi)["entries"][number]["method"]
+```
+
+`RunApiMethod` is the closed union of method names. The description records every entry with its `takes` and `returns`, so a client can ask which actions an api exposes. The api form does not build the RPC group yet: see Limits.
+
+### What the contract forms refuse
+
+| Rule | Example message |
+| --- | --- |
+| A message with no wire type | ``message A has no wire type. Add `type "object.verb"`.`` |
+| Two messages of one union claiming one type | ``message B and A both claim `a.b` in U. One wire type belongs to one message.`` |
+| Messages of one union over different bases | ``message B is in U over `Other`, but A is over `Base`. Every message of a union shares one base.`` |
+| An unknown schema detail | `` `shiny` is not a schema detail. Use int, min <n>, max <n>, nonEmpty, minLength <n>, maxLength <n>, pattern /<regex>/, brand "<Name>", separated by commas.`` |
+| An api over an unknown channel | ``api A is over `carrier`, which is not a channel. Channels: websocket, http, ipc.`` |
+| An api with no audience | ``api A does not say who may use it. Add `to <audience>, …`.`` |
+| A call that runs an undeclared action | ``call "x" runs `Close`, which is not a declared action. Actions: none.`` |
+| A stream that is not of a declared message union | ``stream "x" must be `of` a message union declared here. Message unions: none.`` |
+
+Also refused: a field declared twice; a name used by two of wire, message, message union, api or object; a method exposed twice; `runs` on a read or a stream; a read `of`, or a message `about`, something not declared in the file.
+
 ## The description
 
 After the last line, the lowered module exports `ontology`, a plain JSON value of type `Onto.Description`: every object with its properties, key, lifecycle, actions and derived values; every link; every lifecycle with its transitions; every action with who may run it, its command, inputs, the states it is valid in, its refusal causes, what it sets and what it emits. `Onto.validActions(ontology, "RuntimeRequest", "pending", "user")` answers "what may a user do to this object right now". `onto describe` writes the same JSON to a file.
@@ -338,6 +473,8 @@ which is one declaration instead of two, and the brand's name comes from the dec
 - A declaration body is line-based: one statement per line, and the body ends at the first line that is only `}`.
 - A link holds one key. Model many-to-many as an object with two links.
 - One ontology per file; declarations do not refer across files.
+- `api` records the surface and its typed method names. It does not lower to an RPC group, and its `takes` and `returns` types are recorded, not checked.
+- A wire field is one line, so a struct too long for one line belongs in its own `wire`.
 - Vibe has no loader hook for project file types, so the lowered `.onto.vibe` file is written next to the source. It is generated on demand and never committed; other modules import `./x.onto.vibe`. VIP-83 (`docs/design/vips/0083-project-file-types.md` on vibelang `alpha/t3-ontology`) proposes the hook.
 - An action builds one event: the first it emits that carries its object. The other events it emits (a node or a turn item that changes with it) are still built by the server.
 
