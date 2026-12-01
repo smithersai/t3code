@@ -1,0 +1,116 @@
+---
+name: onto
+description: Read and write onto ontologies (.onto files), a Vibe superset that declares a domain's objects, links, lifecycles and actions and lowers them to typed Vibe. Use for any .onto file, for apps/server/src/ontology/t3code.onto, and before adding a state, an action or a command guard to T3 Code's orchestrator.
+---
+
+# onto
+
+onto is Vibe plus six declaration forms. A `.onto` file says what exists in a domain (objects), how the things relate (links), what states they move through (lifecycles), what may change them and who may do it (actions), and what is computed from them (derive). The compiler lowers each form to typed Vibe on the same lines. Everything else in the file is ordinary Vibe; read the Vibe skill before writing any.
+
+In T3 Code the ontology is `apps/server/src/ontology/t3code.onto`. Its lowered module, `t3code.onto.vibe`, is generated: never edit it. The server imports it as `Ontology`.
+
+## Before you change server behavior, ask the ontology
+
+```sh
+O="node --import vibelang/register packages/onto/src/cli/Main.vibe"   # from the repository root
+F=apps/server/src/ontology/t3code.onto
+$O check $F                                  # is it sound? counts of everything
+$O explain $F RuntimeRequest                 # one object, action, lifecycle, link or derived value, in sentences
+$O can $F RespondToRuntimeRequest resolved   # is this action valid in this state? exit 2 when not
+$O describe $F                               # the whole ontology as JSON
+$O doc $F                                    # the whole ontology as Markdown tables
+$O graph $F --out packages/onto/docs/t3code-ontology.svg
+$O compile $F                                # writes apps/server/src/ontology/t3code.onto.vibe
+```
+
+At run time the same facts are in `Ontology.ontology` (type `Onto.Description`). `Onto.validActions(Ontology.ontology, "Run", "queued", "user")` lists what a user may do to a queued run.
+
+## The forms
+
+```onto
+shape InThread {
+  threadId: ThreadId
+}
+
+object Run backed by OrchestrationV2Run is InThread {
+  key id: RunId                      // exactly one key
+  threadId: ThreadId                 // name: Type, checked against the backing type
+  status: "queued" | "running" | "completed"
+  note?: string | undefined          // optional property
+}
+
+link RunThread {
+  from Run many                      // one | many
+  to Thread one                      // always one: `via` holds one key
+  via threadId                       // property of `from` that holds the key of `to`
+  forward thread "runs in"           // helper threadOfRun, read "Run runs in Thread"
+  reverse runs "has"                 // helper runsOfThread, read "Thread has Runs"
+}
+
+lifecycle RunStatus of Run.status {  // a property, or a `derive` on the object
+  states queued, running, completed
+  initial queued
+  terminal completed
+  new -> queued by DispatchMessage                 // the action that creates the object
+  queued -> running by StartQueuedRun
+  running -> completed by CompleteRun when "the provider finished"
+  stay queued by EditQueuedRun                     // valid here, does not move it
+}
+
+action CancelQueuedRun on Run {
+  by user                            // user | provider | system, comma separated
+  command "queued-run.cancel"        // the wire command, when there is one
+  input runId: RunId
+  missing says `Run ${input.runId} is not queued.`     // message when the object is not there
+  invalid says `Run ${input.runId} is not queued.`     // message when the state is wrong
+  refuse Held when it.queueHeld === true says "The queue is held."
+  sets status, completedAt           // must be properties of the object
+  emits "run.updated"
+}
+
+derive isBlocking on Run: boolean = it.status === "running"
+```
+
+Rules of the syntax: a declaration starts at the start of a line; one statement per line; the body ends at a line that is only `}`; `it` is the object and `input` is the action's input inside expressions; types and expressions are Vibe.
+
+## What you get to call
+
+- `Ontology.Run`: the object's type. `Ontology.RunStatus`: the union of its states. `Ontology.RunStatusStates`: the same as a tuple.
+- `Ontology.threadOfRun(run, threads)`, `Ontology.runsOfThread(thread, runs)`: link traversal.
+- `Ontology.decideCancelQueuedRun(run, input)`: returns `{ _tag: "Allowed", object, from, targets, sets, emits }` or `{ _tag: "Refused", cause, message }`. `cause` is a closed union (`"Missing" | "InvalidState" | "Held"`); `match` on it without a default.
+- `Ontology.RunStatusMoves(state)`, `Ontology.RunStatusIsTerminal(state)`.
+- `Ontology.isBlocking(run)`: derived values are plain functions.
+
+Use the decider in the orchestrator instead of writing a guard:
+
+```ts
+const queued = Ontology.decideCancelQueuedRun(projection.runs.find((run) => run.id === command.runId), command)
+if (queued._tag === "Refused") {
+  return yield* new OrchestratorDispatchError({ commandId: command.commandId, commandType: command.type, cause: queued.message })
+}
+const queuedRun = queued.object
+```
+
+## How to make a change
+
+1. **Add a state.** Add it to the object's property type and to `states`, then add the move that reaches it. `onto check` tells you if nothing reaches it. `onto compile`, then type-check the server: `Onto.Exact` fails until the contract in `@t3tools/contracts` has the same state, and every `match` on the state without a default fails until it handles the new one.
+2. **Add an action.** Declare `action`, give it `by`, then add its move to the lifecycle. Without the move, `onto check` refuses it and names the lifecycles it could join. Call `Ontology.decide<Name>` where the command is handled.
+3. **Add a refusal.** Add one `refuse Cause when … says …` line. Every `match` on that action's `cause` stops compiling until it handles the new cause.
+4. **Add an object or a link.** Declare the object `backed by` its contract type with one `key`. Declare the link with `via` naming the property that holds the other object's key.
+5. Always finish with `onto check`, `onto compile`, the package tests (`cd packages/onto && vp test run`) and the server type-check.
+
+## Modeling rules
+
+- A value with no identity is a property. A value that is another object's key is a link. A thing with its own key, facts and future references is an object.
+- Split two object types when their lifecycles differ. Merge them when only the source format differs.
+- State changes only through actions. Every action says who may run it; the lifecycle says when.
+- Do not store what can be derived. Use `derive`.
+- When a relationship has its own status, dates or owner, make it an object with a link to each end.
+- Use the domain's own nouns. No `Item`, no `Record`, no `relates_to`.
+
+## Don'ts
+
+- Do not edit `*.onto.vibe`. Change the `.onto` file and run `onto compile`.
+- Do not hand-write a status guard in the orchestrator for something the ontology declares. Call the decider.
+- Do not add a `default` arm to a `match` on a lifecycle state or a refusal cause: it hides the next missing case.
+- Do not weaken a compile error from `Onto.Property` or `Onto.Exact` with a cast. Fix the ontology or the contract so they agree.
