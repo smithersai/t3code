@@ -1,8 +1,6 @@
-// The ontology of a server's self-update as one client follows it: the states
-// it moves through, the fields each state carries, who moves it and when.
-// Written in onto (packages/onto); the lowered module is serverUpdate.onto.vibe.
-// The client runtime writes each state through the constructors below, and
-// every client asks these deciders instead of comparing statuses by hand.
+// A server's self-update as one client follows it: its states, the fields each
+// carries, who moves it and when. The runtime writes each state through the
+// constructors below; clients ask these deciders.
 
 export type ServerUpdateStage = "downloading" | "installing" | "resuming"
 

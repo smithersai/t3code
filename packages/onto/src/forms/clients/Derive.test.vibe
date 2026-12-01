@@ -5,9 +5,15 @@ const derived = (expression: string) => ({ name: "d", line: 1, object: "Run", ty
 
 it("takes a Pick of the properties a derived value reads", () => {
   assert.deepStrictEqual(readsOnly("it.status === \"running\" || it.status === \"waiting\""), ["status"])
-  assert.deepStrictEqual(readsOnly("it.deletedAt !== null ? \"deleted\" : it?.archivedAt !== null"), ["deletedAt", "archivedAt"])
+  assert.deepStrictEqual(readsOnly("it.deletedAt !== null ? \"deleted\" : it?.archivedAt !== null"), [
+    "deletedAt",
+    "archivedAt",
+  ])
   assert.strictEqual(derivedSubject(derived("it.status === \"running\"")), "Pick<Run, \"status\">")
-  assert.strictEqual(derivedSubject(derived("it.responseCapability.type === \"live\"")), "Pick<Run, \"responseCapability\">")
+  assert.strictEqual(
+    derivedSubject(derived("it.responseCapability.type === \"live\"")),
+    "Pick<Run, \"responseCapability\">",
+  )
 })
 
 it("takes the whole object when the expression uses it whole or not at all", () => {
@@ -26,7 +32,12 @@ it.prop(
   "picks exactly the properties read, or the whole object when it is used whole",
   { reads: Schema.Array(Schema.Literals(NAMES)), whole: Schema.Boolean },
   ({ reads, whole }) => {
-    const parts = [...reads.map((name) => `it.${name} !== null`), "limit > 0", "edit.it === 1", ...(whole ? ["check(it)"] : [])]
+    const parts = [
+      ...reads.map((name) => `it.${name} !== null`),
+      "limit > 0",
+      "edit.it === 1",
+      ...(whole ? ["check(it)"] : []),
+    ]
     const found = readsOnly(parts.join(" && "))
     if (whole) assert.strictEqual(found, undefined)
     else assert.deepStrictEqual(found, [...new Set(reads)])

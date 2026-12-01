@@ -46,7 +46,8 @@ const CASES = `  case idle
     target: string
     message: string`
 
-const messages = (source: string) => analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+const messages = (source: string) =>
+  analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
 
 it("accepts a variant whose lifecycle has one state per member", () => {
   assert.deepStrictEqual(messages(variant(CASES)), [])
@@ -71,8 +72,14 @@ it.effect("lowers a type, a guard and a constructor per member on the member's l
       lines[7],
       "export type JobIdle = Extract<Job, { readonly status: \"idle\" }>; type JobIdle_fields = Onto.Exact<keyof JobIdle, \"status\">; export function isJobIdle(it: Job): it is JobIdle { return it.status === \"idle\" }; export function makeJobIdle(): JobIdle { return { status: \"idle\" } }",
     )
-    assert.ok(lines[8]?.includes("export function makeJobRunning(fields: Omit<JobRunning, \"status\">): JobRunning { return { ...fields, status: \"running\" } }"))
-    assert.ok(lines[8]?.includes("type JobRunning_fields = Onto.Exact<keyof JobRunning, \"status\" | \"stage\" | \"target\">"))
+    assert.ok(
+      lines[8]?.includes(
+        "export function makeJobRunning(fields: Omit<JobRunning, \"status\">): JobRunning { return { ...fields, status: \"running\" } }",
+      ),
+    )
+    assert.ok(
+      lines[8]?.includes("type JobRunning_fields = Onto.Exact<keyof JobRunning, \"status\" | \"stage\" | \"target\">"),
+    )
     assert.strictEqual(lines[9], "type JobRunning_stage = Onto.Property<JobRunning, \"stage\", string>")
     assert.strictEqual(lines[14], "type JobFailed_message = Onto.Property<JobFailed, \"message\", string>")
     assert.strictEqual(result.description.objects.find((object) => object.name === "Job")?.singleton, true)
@@ -80,15 +87,23 @@ it.effect("lowers a type, a guard and a constructor per member on the member's l
 })
 
 it("refuses a lifecycle on the discriminant that misses a member or adds a state", () => {
-  const source = variant(CASES).replace("states idle, running, failed", "states idle, running, paused").replace("running -> failed by FailJob", "running -> paused by FailJob").replace("failed -> running", "paused -> running")
+  const source = variant(CASES).replace("states idle, running, failed", "states idle, running, paused").replace(
+    "running -> failed by FailJob",
+    "running -> paused by FailJob",
+  ).replace("failed -> running", "paused -> running")
   assert.deepStrictEqual(messages(source), [
     "18: lifecycle JobStatus tracks variant Job, so its states are its cases, one each: idle, running, failed. Missing: failed. Not a case: paused.",
   ])
 })
 
 it("refuses an action that sets a field only some members have", () => {
-  const source = variant(CASES).replace("action FailJob on Job {\n  by system", "action FailJob on Job {\n  by system\n  sets stage")
-  assert.deepStrictEqual(messages(source), ["37: action FailJob sets `stage`, which Job does not have. Job has status."])
+  const source = variant(CASES).replace(
+    "action FailJob on Job {\n  by system",
+    "action FailJob on Job {\n  by system\n  sets stage",
+  )
+  assert.deepStrictEqual(messages(source), [
+    "37: action FailJob sets `stage`, which Job does not have. Job has status.",
+  ])
 })
 
 it("reports every malformed variant line with the fix", () => {
@@ -129,18 +144,28 @@ it("reports every malformed variant line with the fix", () => {
 })
 
 it.effect("declares the union itself when the variant is not backed", effect () => {
-  const result = try lower("variant Job on status {\n  key id: string\n  case idle\n  case failed\n    message: string\n    code?: number\n}\n")
+  const result = try lower(
+    "variant Job on status {\n  key id: string\n  case idle\n  case failed\n    message: string\n    code?: number\n}\n",
+  )
   const lines = result.code.split("\n")
   try Effect.try(() => {
-    assert.ok(lines[0]?.startsWith("export type Job = { readonly status: \"idle\"; readonly id: string } | { readonly status: \"failed\"; readonly id: string; readonly message: string; readonly code?: number }; "), lines[0])
+    assert.ok(
+      lines[0]?.startsWith(
+        "export type Job = { readonly status: \"idle\"; readonly id: string } | { readonly status: \"failed\"; readonly id: string; readonly message: string; readonly code?: number }; ",
+      ),
+      lines[0],
+    )
     assert.strictEqual(lines[5], "type JobFailed_code = Onto.OptionalProperty<JobFailed, \"code\", number>")
   })
 })
 
 it("refuses two cases that lower to one name", () => {
-  assert.deepStrictEqual(messages("variant Job backed by JobState on status {\n  singleton\n  case up-to-date\n  case up_to_date\n}\n"), [
-    "4: variant Job: cases `up-to-date` and `up_to_date` both lower to JobUpToDate. Rename one.",
-  ])
+  assert.deepStrictEqual(
+    messages("variant Job backed by JobState on status {\n  singleton\n  case up-to-date\n  case up_to_date\n}\n"),
+    [
+      "4: variant Job: cases `up-to-date` and `up_to_date` both lower to JobUpToDate. Rename one.",
+    ],
+  )
 })
 
 it("names a member's type after its kebab-case state", () => {
@@ -155,7 +180,8 @@ it("refuses a keyed singleton, a keyless object and a link to a singleton", () =
   assert.deepStrictEqual(messages("object Install {\n  version: string\n}\n"), [
     "1: object Install needs exactly one key, and has 0. Mark the property that identifies it: `key id: InstallId`, or write `singleton` when there is only one.",
   ])
-  const linked = "object Install {\n  singleton\n  version: string\n}\nobject Window {\n  key id: string\n  version: string\n}\nlink WindowInstall {\n  from Window many\n  to Install one\n  via version\n  forward install \"runs\"\n  reverse windows \"shows\"\n}\n"
+  const linked =
+    "object Install {\n  singleton\n  version: string\n}\nobject Window {\n  key id: string\n  version: string\n}\nlink WindowInstall {\n  from Window many\n  to Install one\n  via version\n  forward install \"runs\"\n  reverse windows \"shows\"\n}\n"
   assert.deepStrictEqual(messages(linked), [
     "11: link WindowInstall ends at Install, a singleton. There is one of it, so no property holds its key; read it directly instead of through a link.",
   ])
@@ -177,30 +203,37 @@ it.effect.prop(
   },
   effect ({ tags, fields, dropped }) => {
     const unique = [...new Set(tags)]
-    const body = unique.map((tag, index) => [`  case ${tag}`, ...[...new Set(fields[index] ?? [])].map((name) => `    ${name}: string`)].join("\n")).join("\n")
+    const body = unique.map((tag, index) =>
+      [`  case ${tag}`, ...[...new Set(fields[index] ?? [])].map((name) => `    ${name}: string`)].join("\n")
+    ).join("\n")
     const states = unique.join(", ")
-    const lifecycle = (listed: string) => `variant Job backed by JobState on status {\n  singleton\n${body}\n}\nlifecycle JobStatus of Job.status {\n  states ${listed}\n  initial ${listed}\n}\n`
+    const lifecycle = (listed: string) =>
+      `variant Job backed by JobState on status {\n  singleton\n${body}\n}\nlifecycle JobStatus of Job.status {\n  states ${listed}\n  initial ${listed}\n}\n`
     const sound = analyze(lifecycle(states))
     const code = (try lower(lifecycle(states))).code
     try Effect.try(() => {
-    assert.deepStrictEqual(sound.diagnostics, [])
-    for (const tag of unique) {
-      const type = `Job${memberSuffix(tag)}`
-      assert.strictEqual(code.split(`export function make${type}(`).length, 2)
-      assert.strictEqual(code.split(`export function is${type}(`).length, 2)
-    }
-    const missing = unique[dropped % unique.length] ?? ""
-    const short = unique.filter((tag) => tag !== missing).join(", ")
-    const refused = analyze(lifecycle(short === "" ? "other" : short)).diagnostics.map((diagnostic) => diagnostic.message)
-    assert.ok(refused.some((message) => message.includes(`Missing: ${missing}.`)), refused.join("\n"))
+      assert.deepStrictEqual(sound.diagnostics, [])
+      for (const tag of unique) {
+        const type = `Job${memberSuffix(tag)}`
+        assert.strictEqual(code.split(`export function make${type}(`).length, 2)
+        assert.strictEqual(code.split(`export function is${type}(`).length, 2)
+      }
+      const missing = unique[dropped % unique.length] ?? ""
+      const short = unique.filter((tag) => tag !== missing).join(", ")
+      const refused = analyze(lifecycle(short === "" ? "other" : short)).diagnostics.map((diagnostic) =>
+        diagnostic.message
+      )
+      assert.ok(refused.some((message) => message.includes(`Missing: ${missing}.`)), refused.join("\n"))
     })
   },
   { arbitrary: { seed: 20261201, runs: 200 } },
 )
 
 it("formats a variant with each case's fields one level under it", () => {
-  const messy = "variant Job   on status {\n singleton\ncase idle\n      case running\n stage: string\n\n   case failed\nmessage: string // why\n}\n"
-  const formatted = "variant Job on status {\n  singleton\n  case idle\n  case running\n    stage: string\n\n  case failed\n    message: string // why\n}\n"
+  const messy =
+    "variant Job   on status {\n singleton\ncase idle\n      case running\n stage: string\n\n   case failed\nmessage: string // why\n}\n"
+  const formatted =
+    "variant Job on status {\n  singleton\n  case idle\n  case running\n    stage: string\n\n  case failed\n    message: string // why\n}\n"
   assert.strictEqual(format(messy), formatted)
   assert.strictEqual(format(formatted), formatted)
 })

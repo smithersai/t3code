@@ -22,7 +22,9 @@ describe("ssh.onto", () => {
 
   it("lets the user answer or decline only a pending prompt", () => {
     const userActions = (state: Ssh.SshPromptState) =>
-      Onto.validActions(Ssh.ontology, "SshPasswordPrompt", state, "user").map((action) => action.name);
+      Onto.validActions(Ssh.ontology, "SshPasswordPrompt", state, "user").map(
+        (action) => action.name,
+      );
     assert.deepStrictEqual(userActions("pending"), ["SubmitSshPassword", "DeclineSshPrompt"]);
     assert.deepStrictEqual(userActions("answered"), []);
   });
@@ -32,10 +34,17 @@ describe("ssh.onto", () => {
   // that prompt is pending, and is refused as expired otherwise.
   it.prop(
     "settles a prompt only while it is pending",
-    { pending: Schema.Array(RequestId), requestId: RequestId, password: Schema.NullOr(Schema.String) },
+    {
+      pending: Schema.Array(RequestId),
+      requestId: RequestId,
+      password: Schema.NullOr(Schema.String),
+    },
     ({ pending, requestId, password }) => {
       const prompts = new Map<string, PendingSshPasswordPrompt>(
-        pending.map((id) => [id, { requestId: id, destination: `host-${id}`, deferred: undefined as never }]),
+        pending.map((id) => [
+          id,
+          { requestId: id, destination: `host-${id}`, deferred: undefined as never },
+        ]),
       );
       const entry = prompts.get(requestId);
       const settled =
@@ -44,11 +53,16 @@ describe("ssh.onto", () => {
           : Ssh.decideSubmitSshPassword(entry, { requestId });
       if (entry === undefined) {
         assert.strictEqual(settled._tag, "Refused");
-        assert.strictEqual(settled._tag === "Refused" ? settled.message : "", "SSH password prompt expired. Try connecting again.");
+        assert.strictEqual(
+          settled._tag === "Refused" ? settled.message : "",
+          "SSH password prompt expired. Try connecting again.",
+        );
       } else {
         assert.strictEqual(settled._tag, "Allowed");
         assert.strictEqual(settled._tag === "Allowed" ? settled.object : undefined, entry);
-        assert.deepStrictEqual(settled._tag === "Allowed" ? settled.targets : [], [password === null ? "declined" : "answered"]);
+        assert.deepStrictEqual(settled._tag === "Allowed" ? settled.targets : [], [
+          password === null ? "declined" : "answered",
+        ]);
       }
     },
     { arbitrary: { seed: 20261201, runs: 200 } },

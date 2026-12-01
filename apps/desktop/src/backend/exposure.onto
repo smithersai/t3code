@@ -1,8 +1,6 @@
-// The ontology of how far the desktop's local server is reachable: loopback
-// only, or the network. Written in onto (packages/onto); the lowered module is
-// exposure.onto.vibe. DesktopServerExposure.vibe resolves addresses and
-// persists the setting; it asks these deciders whether a mode may be set and
-// whether Tailscale may be probed, instead of deciding by hand.
+// How far the desktop's local server is reachable: loopback only, or the network.
+// DesktopServerExposure.vibe resolves addresses and asks these deciders whether
+// a mode may be set and whether Tailscale may be probed.
 import type { DesktopServerExposureState } from "@t3tools/contracts"
 
 // One per desktop app: the exposure of its own local server.
