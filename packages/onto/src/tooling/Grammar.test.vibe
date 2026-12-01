@@ -28,7 +28,7 @@ layer(NodeServices.layer)("the TextMate grammar", (it) => {
     const form = try Effect.try(() => new RegExp(grammar.repository["form"]?.begin ?? "$^"))
     const derive = try Effect.try(() => new RegExp(grammar.repository["derive"]?.begin ?? "$^"))
     const event = try Effect.try(() => new RegExp(grammar.repository["event"]?.begin ?? "$^"))
-    for (const file of ["../../examples/board.onto", "../../../../apps/server/src/ontology/t3code.onto"]) {
+    for (const file of ["../../examples/board.onto", "../../../contracts/src/ontology/t3code.onto"]) {
       const source = try fs.readFileString(path.join(here, file))
       const starts = new Map(scan(source, []).map((block) => [block.line, block.kind]))
       const lines = source.split("\n")

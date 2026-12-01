@@ -1,49 +1,33 @@
-// Every lowered ontology in the repository is committed beside its source
-// (`x.onto` and `x.onto.vibe`). This test reads both from disk and requires
-// the committed file to be exactly what the source lowers to. It reads through
-// FileSystem on purpose: a bundler import of `./x.onto` may be answered with
-// `x.onto.vibe`, which would compare the lowered file with itself.
+// Every lowered ontology is generated beside its source and ignored by git. This
+// test requires each `x.onto.vibe` on disk to be exactly what `x.onto` lowers to
+// under `onto.config.json`. It reads through FileSystem on purpose: a bundler
+// import of `./x.onto` may be answered with `x.onto.vibe`.
 
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { assert, it } from "@effect/vitest"
-import { DEFAULT_RUNTIME, lower } from "./Lower.vibe"
-
-effect function sources() {
-  const fs = try FileSystem.FileSystem
-  const path = try Path.Path
-  const root = path.resolve(import.meta.dirname, "../../../..")
-  const found: Array<string> = []
-  for (const group of ["apps", "packages"]) {
-    for (const name of try fs.readDirectory(path.join(root, group))) {
-      for (const directory of ["src", "examples"]) {
-        const base = path.join(root, group, name, directory)
-        if (!(try fs.exists(base))) continue
-        for (const file of try fs.readDirectory(base, { recursive: true })) {
-          if (file.endsWith(".onto") && (try fs.exists(path.join(base, `${file}.vibe`)))) found.push(path.join(base, file))
-        }
-      }
-    }
-  }
-  return { root, files: found.sort() }
-}
+import * as Project from "../tooling/Project.vibe"
 
 effect function pinned() {
   const fs = try FileSystem.FileSystem
-  const { root, files } = try sources()
+  const path = try Path.Path
+  const project = try Project.open(path.resolve(import.meta.dirname, "../../../.."))
   const checked: Array<string> = []
-  for (const file of files) {
-    const committed = try fs.readFileString(`${file}.vibe`)
-    const runtime = committed.match(/\nimport \* as Onto from "([^"]+)"\n$/)?.[1] ?? DEFAULT_RUNTIME
-    const lowered = try lower(try fs.readFileString(file), { runtime })
-    const name = file.slice(root.length + 1)
-    try Effect.try(() => assert.strictEqual(lowered.code, committed, `${name}.vibe is stale: run \`onto compile ${name}\``))
+  for (const file of project.sources) {
+    const lowered = try Project.lowerSource(project, file)
+    const name = lowered.shown.split(path.sep).join("/")
+    const onDisk = try fs.readFileString(`${file}.vibe`)
+    try Effect.try(() => {
+      assert.strictEqual(lowered.errors, undefined, `${name} is not sound`)
+      assert.strictEqual(lowered.code, onDisk, `${name}.vibe is stale: run \`onto compile --all\``)
+    })
     checked.push(name)
   }
   try Effect.try(() => {
-    assert.ok(checked.includes("apps/server/src/ontology/t3code.onto"))
+    assert.ok(checked.includes("packages/contracts/src/ontology/t3code.onto"))
     assert.ok(checked.includes("packages/contracts/src/orchestrationV2Objects.onto"))
     assert.ok(checked.includes("packages/onto/examples/board.onto"))
+    assert.ok(checked.includes("apps/web/src/ontology/web.onto"))
   })
 }
 
-it.effect("every committed .onto.vibe is exactly what its .onto lowers to", () => Effect.provide(pinned(), NodeServices.layer))
+it.effect("every .onto.vibe is exactly what its .onto lowers to", () => Effect.provide(pinned(), NodeServices.layer))

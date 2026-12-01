@@ -1129,8 +1129,8 @@
     }
   },
   "scripts": {
-    "typecheck": "vibelang --noEmit",
-    "test": "vp test run"
+    "typecheck": "onto run -- vibelang --noEmit",
+    "test": "onto run -- vp test run"
   },
   "dependencies": {
     "@pierre/diffs": "catalog:",
