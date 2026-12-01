@@ -159,3 +159,55 @@ it.prop(
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
+
+// thread.fork, before: no run for the source point, then a run that is in progress or rolled back.
+it.prop(
+  "ForkFromRun refuses where the old fork guard refused, with its message",
+  { present: Schema.Boolean, status: Schema.Literals(RUN_STATES) },
+  ({ present, status }) => {
+    const forkable = ["completed", "waiting", "failed", "interrupted", "cancelled"].includes(status);
+    const old = !present
+      ? "No stable source run was found for fork source latest_stable."
+      : !forkable
+      ? `Fork source run run:parent is ${status}; in-progress and rolled-back runs cannot be forked.`
+      : undefined;
+    const run = present ? ({ id: "run:parent", status } as never) : undefined;
+    return message(Ontology.decideForkFromRun(run, { sourcePointType: "latest_stable" })) === old;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
+// thread.merge_back, before: not a fork of the target, then no run, then a run the provider has not
+// finished, then no fork transfer. The decider asks for the run first: when the thread is not a fork and
+// there is no finished run, it names the run.
+it.prop(
+  "MergeBackFromRun refuses where the old merge-back guard refused",
+  {
+    present: Schema.Boolean,
+    status: Schema.Literals(RUN_STATES),
+    forkOfTarget: Schema.Boolean,
+    hasForkTransfer: Schema.Boolean,
+  },
+  ({ present, status, forkOfTarget, hasForkTransfer }) => {
+    const finished = status === "completed" || status === "waiting";
+    const oldRefused = !forkOfTarget || !present || !finished || !hasForkTransfer;
+    const run = present ? ({ id: "run:parent", status } as never) : undefined;
+    const decision = Ontology.decideMergeBackFromRun(run, {
+      sourcePointType: "latest_stable",
+      sourceThreadId: "thread:fork" as never,
+      targetThreadId: "thread:parent" as never,
+      forkOfTarget,
+      hasForkTransfer,
+    });
+    if ((decision._tag === "Refused") !== oldRefused) return false;
+    // With a finished run, the order and messages are the old ones.
+    if (present && finished && !forkOfTarget) {
+      return message(decision) === "Thread thread:fork is not a fork of thread:parent.";
+    }
+    if (present && finished && forkOfTarget && !hasForkTransfer) {
+      return message(decision) === "No fork transfer exists between thread:parent and thread:fork.";
+    }
+    return true;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);

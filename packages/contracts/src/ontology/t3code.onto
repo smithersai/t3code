@@ -932,6 +932,8 @@ lifecycle RunStatus of Run.status {
   stay queued by PositionQueuedRun
   stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by RecordDelegatedCompletion
   stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by AttachDelegatedTask
+  stay completed, waiting, failed, interrupted, cancelled by ForkFromRun
+  stay completed, waiting by MergeBackFromRun
 }
 
 action DispatchMessage on Run {
@@ -1057,6 +1059,32 @@ action RecordDelegatedCompletion on Run {
   by system
   sets delegatedCompletion
   emits "run.updated"
+}
+
+// A fork copies a thread up to a run that has stopped: finished, waiting, failed or stopped.
+// ForkThread says whether the thread may be forked; the server asks this of the run the command names.
+action ForkFromRun on Run {
+  by system
+  input sourcePointType: string
+  missing says `No stable source run was found for fork source ${input.sourcePointType}.`
+  invalid says `Fork source run ${it.id} is ${it.status}; in-progress and rolled-back runs cannot be forked.`
+  emits "context-transfer.created"
+}
+
+// Merging a fork back takes a run the provider finished, from a thread forked from the target,
+// through the fork's own transfer. `forkOfTarget` and `hasForkTransfer` are read from the threads.
+action MergeBackFromRun on Run {
+  by system
+  input sourcePointType: string
+  input sourceThreadId: ThreadId
+  input targetThreadId: ThreadId
+  input forkOfTarget: boolean
+  input hasForkTransfer: boolean
+  missing says `No stable source run was found for merge-back source ${input.sourcePointType}.`
+  invalid says `Merge-back source run ${it.id} is ${it.status}; only provider-finished runs are supported.`
+  refuse NotAFork when !input.forkOfTarget says `Thread ${input.sourceThreadId} is not a fork of ${input.targetThreadId}.`
+  refuse NoForkTransfer when !input.hasForkTransfer says `No fork transfer exists between ${input.targetThreadId} and ${input.sourceThreadId}.`
+  emits "context-transfer.updated", "context-transfer.created"
 }
 
 // The run of a child thread remembers the task of the parent that asked for it.
