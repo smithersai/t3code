@@ -13,6 +13,7 @@ export function encodes(storage: Storage): boolean {
 }
 
 function access(subject: string, column: Column): string {
+  if (column.given === true) return `given.${column.property}`
   const path = column.from ?? [column.property]
   const read = column.nullable ? `${subject}.${path.join("?.")} ?? null` : `${subject}.${path.join(".")}`
   if (column.sqlType !== "INTEGER") return read
@@ -25,6 +26,17 @@ function jsonEntry(subject: string, name: string, column: Column): string {
   return column.nullable
     ? `${column.column}: (${read} ?? null) === null ? Effect.succeed(null) : Schema.encodeEffect(${name}Json)(${read})`
     : `${column.column}: Schema.encodeEffect(${name}Json)(${read})`
+}
+
+const TS_TYPES = { TEXT: "string", INTEGER: "number", REAL: "number", NUMERIC: "number", BLOB: "Uint8Array" } as const
+
+/** The second argument of a storage with `given` columns, or nothing. */
+function givenParameter(storage: Storage): string {
+  const given = storage.columns.filter((column) => column.given === true)
+  if (given.length === 0) return ""
+  return `, given: { ${
+    given.map((column) => `readonly ${column.property}: ${TS_TYPES[column.sqlType]}${column.nullable ? " | null" : ""}`).join("; ")
+  } }`
 }
 
 function encoder(storage: Storage, object: ObjectType, valueType: string): string {
@@ -41,7 +53,7 @@ function encoder(storage: Storage, object: ObjectType, valueType: string): strin
   const body = document === undefined
     ? row
     : `Effect.flatMap(Schema.encodeEffect(${document.schema})(value), (encoded) => ${row})`
-  return `export function encode${name}Row(value: ${valueType}) { return ${body} }`
+  return `export function encode${name}Row(value: ${valueType}${givenParameter(storage)}) { return ${body} }`
 }
 
 function finder(storage: Storage, name: string, keyType: string, where: string): string {
@@ -49,7 +61,7 @@ function finder(storage: Storage, name: string, keyType: string, where: string):
   if (document !== undefined) {
     return `export function find${name}(sql: SqlClient.SqlClient, key: ${keyType}) { return Effect.flatMap(sql<{ readonly document: string }>\`SELECT ${document.column} AS document FROM ${storage.table} WHERE ${where}\`, (rows) => Effect.forEach(rows, (row) => Schema.decodeUnknownEffect(${name}Document)(row.document))) }`
   }
-  const kept = storage.columns.filter((column) => column.from === undefined)
+  const kept = storage.columns.filter((column) => column.from === undefined && column.given !== true)
   const select = kept.map((column) => `${column.column} AS ${quote(column.property)}`).join(", ")
   const decode = kept.filter((column) => column.json).map((column) =>
     column.nullable
@@ -65,7 +77,9 @@ function finder(storage: Storage, name: string, keyType: string, where: string):
 export function encodedSqlFunctions(storage: Storage, object: ObjectType, key: ReadonlyArray<string>): string {
   const name = storage.object
   const document = storage.document
-  const keyed = storage.columns.filter((column) => column.from === undefined && key.includes(column.property))
+  const keyed = storage.columns.filter((column) =>
+    column.from === undefined && column.given !== true && key.includes(column.property)
+  )
   const rest = storage.columns.filter((column) => !keyed.includes(column))
   const columns = [...storage.columns.map((column) => column.column), ...(document === undefined ? [] : [document.column])]
   const updated = [...rest.map((column) => column.column), ...(document === undefined ? [] : [document.column])]
@@ -80,8 +94,10 @@ export function encodedSqlFunctions(storage: Storage, object: ObjectType, key: R
   // A schema object without a document is written in its encoded form, as in a plain storage.
   const valueType = object.backing === undefined && document === undefined ? `typeof ${name}.Encoded` : name
   const keyType = `${name}Key`
+  const given = givenParameter(storage)
+  const encode = `encode${name}Row(value${given === "" ? "" : ", given"})`
   const write = (verb: string, tail: string) =>
-    `export function ${verb}${name}(sql: SqlClient.SqlClient, value: ${valueType}) { return Effect.flatMap(encode${name}Row(value), (row) => sql\`${insert}${tail}\`) }`
+    `export function ${verb}${name}(sql: SqlClient.SqlClient, value: ${valueType}${given}) { return Effect.flatMap(${encode}, (row) => sql\`${insert}${tail}\`) }`
   return [
     `const ${name}Json = Schema.fromJsonString(Schema.Unknown)`,
     ...(document === undefined ? [] : [`const ${name}Document = Schema.fromJsonString(${document.schema})`]),
@@ -89,7 +105,7 @@ export function encodedSqlFunctions(storage: Storage, object: ObjectType, key: R
     encoder(storage, object, valueType),
     write("insert", ""),
     write("upsert", ` ON CONFLICT (${conflict}) ${update}`),
-    `export function insert${name}IfAbsent(sql: SqlClient.SqlClient, value: ${valueType}) { return Effect.flatMap(encode${name}Row(value), (row) => sql\`${insert} ON CONFLICT (${conflict}) DO NOTHING RETURNING ${conflict}\`) }`,
+    `export function insert${name}IfAbsent(sql: SqlClient.SqlClient, value: ${valueType}${given}) { return Effect.flatMap(${encode}, (row) => sql\`${insert} ON CONFLICT (${conflict}) DO NOTHING RETURNING ${conflict}\`) }`,
     finder(storage, name, keyType, where),
     `export function delete${name}(sql: SqlClient.SqlClient, key: ${keyType}) { return sql\`DELETE FROM ${storage.table} WHERE ${where}\` }`,
   ].join("; ")
