@@ -50,8 +50,14 @@ const builtShape = (table: string) =>
     const indexes = yield* sql.unsafe<IndexInfo>(`PRAGMA index_list(${table})`);
     const created: Array<{ name: string; unique: boolean; columns: ReadonlyArray<string> }> = [];
     for (const index of indexes.filter((candidate) => candidate.origin === "c")) {
-      const parts = yield* sql.unsafe<{ readonly name: string }>(`PRAGMA index_info(${index.name})`);
-      created.push({ name: index.name, unique: index.unique === 1, columns: parts.map((part) => part.name) });
+      const parts = yield* sql.unsafe<{ readonly name: string }>(
+        `PRAGMA index_info(${index.name})`,
+      );
+      created.push({
+        name: index.name,
+        unique: index.unique === 1,
+        columns: parts.map((part) => part.name),
+      });
     }
     const [master] = yield* sql<{ readonly sql: string }>`
       SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ${table}
@@ -81,7 +87,10 @@ it.effect("persistence.onto.vibe is exactly what persistence.onto lowers to", ()
     const fs = yield* FileSystem.FileSystem;
     const source = yield* fs.readFileString(`${import.meta.dirname}/persistence.onto`);
     const lowered = yield* lower(source);
-    assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/persistence.onto.vibe`));
+    assert.strictEqual(
+      lowered.code,
+      yield* fs.readFileString(`${import.meta.dirname}/persistence.onto.vibe`),
+    );
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -94,7 +103,12 @@ it.effect("every declared storage is the table the migrations build", () =>
       assert.deepStrictEqual(
         {
           columns: declared.columns
-            .map(({ column, type, nullable, primaryKey }) => ({ column, type, nullable, primaryKey }))
+            .map(({ column, type, nullable, primaryKey }) => ({
+              column,
+              type,
+              nullable,
+              primaryKey,
+            }))
             .toSorted((a, b) => a.column.localeCompare(b.column)),
           primaryKey: declared.primaryKey,
           indexes: declared.indexes
@@ -123,13 +137,27 @@ it.effect("a receipt written through the lowered SQL reads back unchanged", () =
       status: "rejected",
       error: "no",
     } as const;
-    assert.strictEqual((yield* Persistence.insertOrchestrationCommandReceiptIfAbsent(sql, receipt)).length, 1);
-    assert.strictEqual((yield* Persistence.insertOrchestrationCommandReceiptIfAbsent(sql, receipt)).length, 0);
-    yield* Persistence.upsertOrchestrationCommandReceipt(sql, { ...receipt, status: "accepted", error: null });
-    assert.deepStrictEqual(yield* Persistence.findOrchestrationCommandReceipt(sql, { commandId: "command-1" }), [
-      { ...receipt, status: "accepted", error: null },
-    ]);
+    assert.strictEqual(
+      (yield* Persistence.insertOrchestrationCommandReceiptIfAbsent(sql, receipt)).length,
+      1,
+    );
+    assert.strictEqual(
+      (yield* Persistence.insertOrchestrationCommandReceiptIfAbsent(sql, receipt)).length,
+      0,
+    );
+    yield* Persistence.upsertOrchestrationCommandReceipt(sql, {
+      ...receipt,
+      status: "accepted",
+      error: null,
+    });
+    assert.deepStrictEqual(
+      yield* Persistence.findOrchestrationCommandReceipt(sql, { commandId: "command-1" }),
+      [{ ...receipt, status: "accepted", error: null }],
+    );
     yield* Persistence.deleteOrchestrationCommandReceipt(sql, { commandId: "command-1" });
-    assert.deepStrictEqual(yield* Persistence.findOrchestrationCommandReceipt(sql, { commandId: "command-1" }), []);
+    assert.deepStrictEqual(
+      yield* Persistence.findOrchestrationCommandReceipt(sql, { commandId: "command-1" }),
+      [],
+    );
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
 );

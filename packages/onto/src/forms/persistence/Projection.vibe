@@ -1,10 +1,7 @@
-// The `projection` form: which events update a read model, and how. Each
-// `on` line names event types and the expression that gives the read model
-// after one of them; `touch` gives the read model every event starts from.
-// The lowering is a `switch` on the event's `type` with no default, inside a
-// function whose return type is the read model, so an event type that no
-// `on` line handles is a compile error on the projection's first line, and
-// each `on` expression sees the event narrowed to the types it names.
+// The `projection` form: which events update a read model, and how. It lowers to
+// a switch on the event type with no default inside a function that returns the
+// read model, so an event type no `on` line handles fails to compile, and each
+// `on` expression sees the event narrowed to the types it names.
 
 import type { Diagnostic, Ontology } from "../../compiler/Model.vibe"
 import type { Block, Statement } from "../../compiler/Scan.vibe"
@@ -36,15 +33,25 @@ const STATEMENTS = "`touch = <expression>`, `on \"<event type>\", … = <express
 /** Parses one `projection <Name> of <Model> from <Event> {` block. */
 export function parseProjection(block: Block, diagnostics: Array<Diagnostic>): Projection {
   const header = block.header.match(HEADER)
-  if (header === null) diagnostics.push({ line: block.line, message: `Write \`projection ${block.name} of <ReadModel> from <Event> {\`.` })
+  if (header === null) {
+    diagnostics.push({ line: block.line, message: `Write \`projection ${block.name} of <ReadModel> from <Event> {\`.` })
+  }
   const cases: Array<ProjectionCase> = []
   let touch: { readonly expression: string; readonly line: number } | undefined = undefined
   for (const statement of block.statements) {
     const touched = statement.text.match(TOUCH)
     if (touched !== null) {
-      if (touch !== undefined) diagnostics.push({ line: statement.line, message: `projection ${block.name} already has \`touch\` on line ${touch.line}.` })
-      else if (cases.length > 0) diagnostics.push({ line: statement.line, message: `\`touch\` comes before the first \`on\` in projection ${block.name}.` })
-      else touch = { expression: (touched[1] ?? "").trim(), line: statement.line }
+      if (touch !== undefined) {
+        diagnostics.push({
+          line: statement.line,
+          message: `projection ${block.name} already has \`touch\` on line ${touch.line}.`,
+        })
+      } else if (cases.length > 0) {
+        diagnostics.push({
+          line: statement.line,
+          message: `\`touch\` comes before the first \`on\` in projection ${block.name}.`,
+        })
+      } else touch = { expression: (touched[1] ?? "").trim(), line: statement.line }
       continue
     }
     const on = statement.text.match(ON)
@@ -52,7 +59,10 @@ export function parseProjection(block: Block, diagnostics: Array<Diagnostic>): P
       cases.push({ events: eventTypes(on[1] ?? ""), expression: (on[2] ?? "").trim(), line: statement.line })
       continue
     }
-    diagnostics.push({ line: statement.line, message: `\`${statement.text}\` is not a projection statement. Statements: ${STATEMENTS}.` })
+    diagnostics.push({
+      line: statement.line,
+      message: `\`${statement.text}\` is not a projection statement. Statements: ${STATEMENTS}.`,
+    })
   }
   return {
     name: block.name,
@@ -74,15 +84,29 @@ export function checkProjections(ontology: Ontology, diagnostics: Array<Diagnost
   const names = new Map<string, number>()
   for (const projection of ontology.projections) {
     const first = names.get(projection.name)
-    if (first !== undefined) diagnostics.push({ line: projection.line, message: `projection ${projection.name} is already declared on line ${first}.` })
-    else names.set(projection.name, projection.line)
-    if (projection.cases.length === 0) diagnostics.push({ line: projection.line, message: `projection ${projection.name} handles no event. Add \`on "<event type>" = <expression>\`.` })
+    if (first !== undefined) {
+      diagnostics.push({
+        line: projection.line,
+        message: `projection ${projection.name} is already declared on line ${first}.`,
+      })
+    } else names.set(projection.name, projection.line)
+    if (projection.cases.length === 0) {
+      diagnostics.push({
+        line: projection.line,
+        message: `projection ${projection.name} handles no event. Add \`on "<event type>" = <expression>\`.`,
+      })
+    }
     const seen = new Map<string, number>()
     for (const handled of projection.cases) {
       for (const type of handled.events) {
         const line = seen.get(type)
-        if (line !== undefined) diagnostics.push({ line: handled.line, message: `projection ${projection.name} already handles "${type}" on line ${line}. An event updates a read model one way.` })
-        else seen.set(type, handled.line)
+        if (line !== undefined) {
+          diagnostics.push({
+            line: handled.line,
+            message:
+              `projection ${projection.name} already handles "${type}" on line ${line}. An event updates a read model one way.`,
+          })
+        } else seen.set(type, handled.line)
       }
     }
   }
@@ -93,12 +117,19 @@ export function emitProjections(ontology: Ontology, put: (line: number, code: st
   for (const projection of ontology.projections) {
     const { name, model, event } = projection
     put(projection.line, `export function apply${name}(it: ${model}, event: ${event}): ${model} {`)
-    if (projection.touch !== undefined) put(projection.touch.line, `  const base: ${model} = ${projection.touch.expression}`)
+    if (projection.touch !== undefined) {
+      put(projection.touch.line, `  const base: ${model} = ${projection.touch.expression}`)
+    }
     projection.cases.forEach((handled, index) => {
       const cases = handled.events.map((type) => `case ${quote(type)}:`).join(" ")
       put(handled.line, `  ${index === 0 ? "switch (event.type) { " : ""}${cases} return ${handled.expression}`)
     })
     const events = projection.cases.flatMap((handled) => handled.events)
-    put(projection.endLine, `${projection.cases.length === 0 ? "" : "} "}}; export const ${name}Events = [${events.map(quote).join(", ")}] as const`)
+    put(
+      projection.endLine,
+      `${projection.cases.length === 0 ? "" : "} "}}; export const ${name}Events = [${
+        events.map(quote).join(", ")
+      }] as const`,
+    )
   }
 }

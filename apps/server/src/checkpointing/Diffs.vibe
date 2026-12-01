@@ -39,8 +39,8 @@ export function isGitImport(
   authoredPaths: ReadonlySet<string> | null,
 ): boolean {
   return (
-    authoredPaths !== null &&
-    !authoredPaths.has(file.path) &&
-    (file.previousPath === undefined || !authoredPaths.has(file.previousPath))
+    authoredPaths !== null
+    && !authoredPaths.has(file.path)
+    && (file.previousPath === undefined || !authoredPaths.has(file.previousPath))
   )
 }

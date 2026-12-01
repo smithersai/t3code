@@ -1,15 +1,13 @@
-// Where T3 Code keeps its persistent objects: one `storage` per table, each
-// column tied to a property of the object it stores. `persistence.onto.test.ts`
-// runs every migration and checks that the tables they build have exactly the
-// declared columns, nullability, primary keys and indexes. The repositories
-// read and write rows through the SQL lowered here; hand-written SQL remains
-// only where a statement does something a storage declaration cannot state.
+// Where T3 Code keeps its objects: one `storage` per table, each column tied to a
+// property. persistence.onto.test.ts checks every table the migrations build
+// against these declarations. Repositories use the SQL lowered here; hand-written
+// SQL stays only for what a storage cannot state, and says why.
 
 import { CommandId, IsoDateTime, NonNegativeInt, ProjectId, ProviderInstanceId, RuntimeMode, ThreadId } from "@t3tools/contracts"
 import * as Schema from "effect/Schema"
 import * as SqlClient from "effect/sql/SqlClient"
 
-// --- command receipts: one per accepted or rejected orchestration command ---
+// One receipt per accepted or rejected orchestration command.
 
 object OrchestrationCommandReceipt {
   key commandId: CommandId
@@ -35,10 +33,9 @@ storage OrchestrationCommandReceipt in orchestration_command_receipts {
   index idx_orch_command_receipts_sequence on resultSequence
 }
 
-// --- provider session runtime: the live provider binding of one thread ---
-// The repository writes rows with hand-written SQL, because an upsert keeps
-// the imported transcripts already in runtime_payload_json, and lists with a
-// status filter and an order. It reads and deletes one row with the SQL below.
+// The live provider binding of one thread. Its upsert keeps the imported
+// transcripts already in runtime_payload_json and its list filters and orders,
+// so those stay hand-written; one-row reads and deletes use the SQL below.
 
 /** A JSON value the provider owns. The repository stores it as JSON text. */
 export const ProviderJson = Schema.Unknown

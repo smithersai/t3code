@@ -1,8 +1,7 @@
-// The effect outbox: work the orchestrator commits with its events and a
-// worker performs afterwards. Each entry moves through the states below. The
-// outbox changes state in SQL (EffectOutbox.vibe), so `outbox.onto.test.ts`
-// drives random sequences of outbox operations against SQLite and checks that
-// every status change it observes is a move declared here.
+// The effect outbox: work committed with the events, done afterwards by a worker.
+// EffectOutbox.vibe moves entries between states in SQL; outbox.onto.test.ts runs
+// random operation sequences against SQLite and checks every status change is a
+// move declared here.
 
 import type { CommandId, ThreadId } from "@t3tools/contracts"
 import type { OrchestrationEffectRequestV2, OrchestrationEffectV2 } from "./EffectOutbox.vibe"
