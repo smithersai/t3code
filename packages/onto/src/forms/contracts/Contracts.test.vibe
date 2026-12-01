@@ -82,6 +82,9 @@ it("the contract forms refuse what does not hold together", () => {
   assert.deepStrictEqual(refused("api A over http {\n  to user\n  stream \"x\" of Nothing\n}\n"), ["3: stream \"x\" must be `of` a message union declared here. Message unions: none."])
   assert.deepStrictEqual(refused("api A over http {\n  read \"x\"\n}\n"), ["1: api A does not say who may use it. Add `to <audience>, …`."])
   assert.deepStrictEqual(refused("wire W {\n  a: string\n  a: number\n}\n"), ["3: W declares `a` twice."])
+  assert.deepStrictEqual(refused("wire W {\n  a: string\n  b: string :: shiny\n}\n"), ["3: `shiny` is not a schema detail. Use int, min <n>, max <n>, nonEmpty, minLength <n>, maxLength <n>, pattern /<regex>/, brand \"<Name>\", separated by commas."])
+  assert.deepStrictEqual(refused("wire Base {\n  a: string\n}\nmessage A in U over Base {\n  type \"a\"\n}\nmessage B in U {\n  type \"b\"\n}\n"), ["7: message B is in U over `nothing`, but A is over `Base`. Every message of a union shares one base."])
+  assert.deepStrictEqual(refused("wire W {\n  a: string\n}\napi W over http {\n  to user\n}\n"), ["4: `W` is declared twice. Every wire type, message, message union and api needs its own name."])
 })
 
 it("an unknown schema detail names the valid ones", () => {
