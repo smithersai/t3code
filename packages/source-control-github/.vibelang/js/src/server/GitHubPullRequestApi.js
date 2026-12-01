@@ -624,7 +624,8 @@ export const make = Effect_1.gen(function* make() {
                         ...(input.commit === undefined ? {} : { commit: input.commit }),
                     }));
                 }
-                const readFile = (revision, filePath) => Effect.flatten(Effect.orDie(Effect.try({ try: () => Effect.flatMap(api
+                const readFile = (revision, filePath) => Effect.flatten(Effect.orDie(Effect.try({
+                    try: () => Effect.flatMap(api
                         .rest({
                         host: input.host,
                         operation: "getPullRequestDiffFileContents",
@@ -641,7 +642,9 @@ export const make = Effect_1.gen(function* make() {
                             path: filePath,
                             reason: response.truncated ? "oversized" : "binary",
                         }))
-                        : Effect.succeed(response.body)), catch: (e) => e })));
+                        : Effect.succeed(response.body)),
+                    catch: (e) => e,
+                })));
                 const [oldContents, newContents] = yield* Effect.all([
                     input.changeType === "new" ? Effect.succeed("") : readFile(baseRef ?? "", input.oldPath),
                     input.changeType === "deleted" ? Effect.succeed("") : readFile(headRef, input.newPath),
@@ -1386,12 +1389,15 @@ export const make = Effect_1.gen(function* make() {
                     body: buildLabelRequest(input.labels),
                 }));
             }
-            return Effect.forEach(input.labels, (label) => Effect.flatten(Effect.orDie(Effect.try({ try: () => api.rest({
+            return Effect.forEach(input.labels, (label) => Effect.flatten(Effect.orDie(Effect.try({
+                try: () => api.rest({
                     host: input.host,
                     operation: "setLabels",
                     method: "DELETE",
                     path: `${issue}/${encodeUriComponent(label)}`,
-                }), catch: (e) => e }))), { concurrency: 1, discard: true });
+                }),
+                catch: (e) => e,
+            }))), { concurrency: 1, discard: true });
         }),
         runPullRequestAction: Effect.fn("GitHubPullRequestApi.runPullRequestAction")(function (input) {
             if (input.action === "delete-branch") {
