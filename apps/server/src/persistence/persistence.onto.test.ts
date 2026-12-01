@@ -94,7 +94,10 @@ const indexDefinition = (ddl: string) => {
   }
   const rest = ddl.slice(close + 1).trim();
   const where = /^WHERE\s/i.test(rest) ? canonical(rest.slice(5)) : undefined;
-  return { columns: topLevel(ddl.slice(open + 1, close)), ...(where === undefined ? {} : { where }) };
+  return {
+    columns: topLevel(ddl.slice(open + 1, close)),
+    ...(where === undefined ? {} : { where }),
+  };
 };
 
 interface ColumnInfo {
