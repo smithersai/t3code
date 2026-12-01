@@ -2,7 +2,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema_1 from "effect/Schema";
 import * as Schema from "effect/Schema";
-import { EnvironmentId, ForwardCompatibleOptional, ProjectId, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.js";
+import { EnvironmentId, ForwardCompatibleOptional, ProjectId, ThreadId, TrimmedNonEmptyString, } from "./baseSchemas.js";
 import { SourceControlProviderKind } from "./sourceControl.js";
 export const ORCHESTRATION_PROTOCOL_VERSION = 2;
 export const ORCHESTRATION_PROTOCOL_VERSION_TEXT = "2";

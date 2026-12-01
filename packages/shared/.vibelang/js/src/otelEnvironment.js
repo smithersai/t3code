@@ -9,6 +9,7 @@ import * as Option_1 from "effect/Option";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import { OtlpHeadersFromString, OtlpProtocol } from "./observability.js";
+import { encodeUriComponent, runSync } from "./otelEnvironment.vibe.throwing.js";
 export const OtelSignal = Data.taggedEnum();
 const blankAsUnset = (value) => {
     const trimmed = value?.trim();
@@ -48,7 +49,9 @@ const readOrWarn = (name, parse, warning) => Config.String(name).pipe(Config.opt
             const $match4 = $optionSubject;
             {
                 const $extracted5 = (subject_1 => Option_1.isOption(subject_1) && Option_1.isSome(subject_1) && [subject_1.value])($match4);
-                $do1 = void 0;
+                $do1
+                    =
+                        void 0;
                 if ($extracted5 !== false && $extracted5.length === 1) {
                     let $optionValue = $extracted5[0];
                     $do1 = $optionSome($optionValue);
@@ -186,7 +189,7 @@ export const isRelayTracingEnabled = (env) => (() => {
     const pipe$stage0 = Effect.map(({ telemetry, t3, spec }) => telemetry.value !== false && !(t3.value ?? spec.value ?? false));
     const pipe$stage1 = Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnvRecord(env)));
     const pipe$stage2 = Effect.orDie;
-    const pipe$stage3 = Effect.runSync;
+    const pipe$stage3 = runSync;
     return pipe$stage3(pipe$stage2(pipe$stage1(pipe$stage0(pipe$program))));
 })();
 export const resolveSignalEndpoint = (otel, signal, t3, fallback) => {
@@ -225,7 +228,7 @@ export const resolveSignalEndpoint = (otel, signal, t3, fallback) => {
 export const layerResourceAttributes = (attributes) => ConfigProvider.layerAdd(ConfigProvider.fromEnv({
     env: {
         [RESOURCE_ATTRIBUTES]: Object.entries(attributes)
-            .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+            .map(([key, value]) => `${encodeUriComponent(key)}=${encodeUriComponent(value)}`)
             .join(","),
     },
     preserveEmptyStrings: true,

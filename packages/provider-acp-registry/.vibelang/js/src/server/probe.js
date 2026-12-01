@@ -21,6 +21,7 @@ import { findModelConfigOption, parseSessionModeState } from "@t3tools/provider-
 import { acpProviderOptionDescriptors, flattenSelectChoices } from "@t3tools/provider-acp/server/sessionConfig";
 import * as AcpRegistryRuntimeCoordinator from "./AcpRegistryRuntimeCoordinator.js";
 import * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime";
+import { encodeUriComponent } from "./probe.vibe.throwing.js";
 const MAX_AUTH_METHODS = 32;
 const MAX_MODELS = 256;
 const MAX_ID_LENGTH = 128;
@@ -168,7 +169,7 @@ export function normalizeAcpRegistryCommands(commands) {
             skills.push({
                 name: skillName,
                 ...(description ? { description } : {}),
-                path: `acp://skill/${encodeURIComponent(skillName)}`,
+                path: `acp://skill/${encodeUriComponent(skillName)}`,
                 scope: "agent",
                 enabled: true,
             });
@@ -298,7 +299,9 @@ export const probeAcpRegistryConfiguration = (input) => {
                                 const $match4 = $optionSubject$1;
                                 {
                                     const $extracted5 = (subject_1 => Option_1.isOption(subject_1) && Option_1.isSome(subject_1) && [subject_1.value])($match4);
-                                    $do1 = void 0;
+                                    $do1
+                                        =
+                                            void 0;
                                     if ($extracted5 !== false && $extracted5.length === 1) {
                                         let $optionValue$1 = $extracted5[0];
                                         $do1 = yield* $optionSome$1($optionValue$1);
@@ -415,7 +418,9 @@ const makeAcpRegistryManagementRuntime = (input) => {
                         const $match9 = $optionSubject;
                         {
                             const $extracted10 = (subject_2 => Option_1.isOption(subject_2) && Option_1.isSome(subject_2) && [subject_2.value])($match9);
-                            $do2 = void 0;
+                            $do2
+                                =
+                                    void 0;
                             if ($extracted10 !== false && $extracted10.length === 1) {
                                 let $optionValue = $extracted10[0];
                                 $do2 = yield* $optionSome($optionValue);
@@ -492,31 +497,34 @@ export const listAcpRegistrySessions = (input) => {
         const runtime = yield* makeAcpRegistryManagementRuntime(input);
         const initialized = yield* runtime.initialize();
         const listed = yield* runtime.listSessions(input.cursor);
-        const sessions = listed.sessions.slice(0, 256).flatMap((session) => {
-            const sessionId = boundedOpaqueValue(session.sessionId, 1_024);
-            const cwd = boundedOpaqueValue(session.cwd, 4_096);
-            if (sessionId === undefined || cwd === undefined)
-                return [];
-            return [
-                {
-                    sessionId,
-                    cwd,
-                    additionalDirectories: (session.additionalDirectories ?? [])
-                        .flatMap((directory) => {
-                        const normalized = boundedOpaqueValue(directory, 4_096);
-                        return normalized === undefined ? [] : [normalized];
-                    })
-                        .slice(0, 32),
-                    title: session.title === undefined || session.title === null
-                        ? null
-                        : boundedText(session.title, 1_024) || null,
-                    updatedAt: session.updatedAt === undefined || session.updatedAt === null
-                        ? null
-                        : boundedText(session.updatedAt, 128) || null,
-                    importedThreadId: null,
-                },
-            ];
-        });
+        const sessions = yield* Effect.orDie(Effect.try({
+            try: () => listed.sessions.slice(0, 256).flatMap((session) => {
+                const sessionId = boundedOpaqueValue(session.sessionId, 1_024);
+                const cwd = boundedOpaqueValue(session.cwd, 4_096);
+                if (sessionId === undefined || cwd === undefined)
+                    return [];
+                return [
+                    {
+                        sessionId,
+                        cwd,
+                        additionalDirectories: (session.additionalDirectories ?? [])
+                            .flatMap((directory) => {
+                            const normalized = boundedOpaqueValue(directory, 4_096);
+                            return normalized === undefined ? [] : [normalized];
+                        })
+                            .slice(0, 32),
+                        title: session.title === undefined || session.title === null
+                            ? null
+                            : boundedText(session.title, 1_024) || null,
+                        updatedAt: session.updatedAt === undefined || session.updatedAt === null
+                            ? null
+                            : boundedText(session.updatedAt, 128) || null,
+                        importedThreadId: null,
+                    },
+                ];
+            }),
+            catch: (e) => e,
+        }));
         return AcpRegistryListSessionsResult.make({
             sessions,
             nextCursor: listed.nextCursor === undefined || listed.nextCursor === null
@@ -551,30 +559,33 @@ export const listAcpRegistryProviders = (input) => {
         const runtime = yield* makeAcpRegistryManagementRuntime(input);
         const listed = yield* runtime.listProviders;
         return AcpRegistryListProvidersResult.make({
-            providers: listed.providers.slice(0, 64).flatMap((provider) => {
-                const providerId = boundedOpaqueValue(provider.providerId, 256);
-                if (providerId === undefined)
-                    return [];
-                const supported = provider.supported
-                    .flatMap((protocol) => {
-                    const value = boundedOpaqueValue(protocol, 64);
-                    return value === undefined ? [] : [value];
-                })
-                    .slice(0, 16);
-                const current = provider.current;
-                const currentApiType = current == null ? undefined : boundedOpaqueValue(current.apiType, 64);
-                const currentBaseUrl = current == null ? undefined : normalizeAcpRegistryWebUrl(current.baseUrl);
-                return [
-                    {
-                        providerId,
-                        supported,
-                        required: provider.required,
-                        current: currentApiType === undefined || currentBaseUrl === undefined
-                            ? null
-                            : { apiType: currentApiType, baseUrl: currentBaseUrl },
-                    },
-                ];
-            }),
+            providers: yield* Effect.orDie(Effect.try({
+                try: () => listed.providers.slice(0, 64).flatMap((provider) => {
+                    const providerId = boundedOpaqueValue(provider.providerId, 256);
+                    if (providerId === undefined)
+                        return [];
+                    const supported = provider.supported
+                        .flatMap((protocol) => {
+                        const value = boundedOpaqueValue(protocol, 64);
+                        return value === undefined ? [] : [value];
+                    })
+                        .slice(0, 16);
+                    const current = provider.current;
+                    const currentApiType = current == null ? undefined : boundedOpaqueValue(current.apiType, 64);
+                    const currentBaseUrl = current == null ? undefined : normalizeAcpRegistryWebUrl(current.baseUrl);
+                    return [
+                        {
+                            providerId,
+                            supported,
+                            required: provider.required,
+                            current: currentApiType === undefined || currentBaseUrl === undefined
+                                ? null
+                                : { apiType: currentApiType, baseUrl: currentBaseUrl },
+                        },
+                    ];
+                }),
+                catch: (e) => e,
+            })),
         });
     })), "AcpRegistryProbe.listProviders"); });
 };

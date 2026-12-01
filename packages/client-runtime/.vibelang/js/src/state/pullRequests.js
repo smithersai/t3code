@@ -15,6 +15,7 @@ import { createAtomCommandScheduler, createEnvironmentRpcCommand, createEnvironm
 import { createPullRequestRouter } from "./pullRequestRouting.js";
 import * as PullRequestDiffLoader from "./pullRequestDiffHttp.js";
 import * as EnvironmentSupervisor from "../connection/supervisor.js";
+import { jsonStringify } from "./pullRequests.vibe.throwing.js";
 export { PullRequestDiffCredentialRejectedError } from "./pullRequestDiffHttp.js";
 export * as PullRequestDiffLoader from "./pullRequestDiffHttp.js";
 /** @public Required to name the error in consumers' inferred pull request results. */
@@ -280,7 +281,7 @@ export function createPullRequestEnvironmentAtoms(runtime, onAnswer = {}) {
             scheduler: commandScheduler,
             concurrency: {
                 mode: "singleFlight",
-                key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId, input.cursor]),
+                key: ({ environmentId, input }) => jsonStringify([environmentId, input.threadId, input.cursor]),
             },
         }),
         diff: createEnvironmentQueryAtomFamily(runtime, {
@@ -296,7 +297,7 @@ export function createPullRequestEnvironmentAtoms(runtime, onAnswer = {}) {
             scheduler: commandScheduler,
             concurrency: {
                 mode: "singleFlight",
-                key: ({ environmentId, input }) => JSON.stringify([
+                key: ({ environmentId, input }) => jsonStringify([
                     environmentId,
                     input.projectId,
                     input.host?.toLowerCase() ?? null,
@@ -335,7 +336,7 @@ export function createPullRequestEnvironmentAtoms(runtime, onAnswer = {}) {
             scheduler: commandScheduler,
             concurrency: {
                 mode: "serial",
-                key: ({ environmentId, input }) => JSON.stringify([environmentId, input.projectId, input.repository, input.number]),
+                key: ({ environmentId, input }) => jsonStringify([environmentId, input.projectId, input.repository, input.number]),
             },
         }),
         runAction: createEnvironmentRpcCommand(runtime, {

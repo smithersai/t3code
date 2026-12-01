@@ -90,7 +90,7 @@ const BROWSER_SEARCH_URL_TEMPLATES = {
     ecosia: "https://www.ecosia.org/search?q=%s",
 };
 function fillSearchUrlTemplate(template, query) {
-    return template.replaceAll("%s", encodeURIComponent(query));
+    return template.replaceAll("%s", encodeUriComponent(query));
 }
 /**
  * Whether a custom search URL is an http(s) URL with `%s` where the query goes.
@@ -186,3 +186,4 @@ export function normalizePreviewUrl(rawUrl) {
     return parsed.href;
 }
 import { raise as $raise } from "./preview.vibe.-24-throw-24-ts.js";
+import { encodeUriComponent } from "./preview.vibe.throwing.js";

@@ -8,12 +8,14 @@ const CURRENCY = new Intl.NumberFormat("en-US", {
     maximumFractionDigits: 2,
 });
 const INTEGER = new Intl.NumberFormat("en-US");
+/** @throws {never} */
 export function formatUsd(value) {
     return CURRENCY.format(value);
 }
 export function formatCount(value) {
     return INTEGER.format(Math.round(value));
 }
+/** @throws {never} */
 export function formatTokens(value) {
     const abs = Math.abs(value);
     if (abs >= 1e12)

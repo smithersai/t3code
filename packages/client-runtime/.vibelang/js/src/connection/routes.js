@@ -3,6 +3,7 @@ import * as Option from "effect/Option";
 import { isLocalLoopbackHost, isPrivateNetworkHost, isSharedAddressSpaceHost, isTailnetHost, } from "@t3tools/shared/hostClassification";
 import { BearerConnectionProfile } from "./catalog.js";
 import { BearerConnectionTarget } from "./model.js";
+import { jsonStringify } from "./routes.vibe.throwing.js";
 export const RELAY_ROUTE_ID = "relay";
 export function connectionRouteId(target) {
     switch (target._tag) {
@@ -330,6 +331,6 @@ export function removedWithRelay(entry) {
     return routesAfterRemoving(connectionRoutes(entry), RELAY_ROUTE_ID).length === 0;
 }
 export function sshTargetKey(target) {
-    return JSON.stringify([target.alias, target.hostname, target.username, target.port]);
+    return jsonStringify([target.alias, target.hostname, target.username, target.port]);
 }
 import { raise as $raise } from "./routes.vibe.-24-throw-24-ts.js";

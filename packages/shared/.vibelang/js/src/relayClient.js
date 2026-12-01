@@ -368,8 +368,11 @@ export const makeCloudflaredRelayClient = (options) => {
                             try {
                                 const $match1 = cause;
                                 {
-                                    if ((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                        !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "PlatformError") {
+                                    if ((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                        $match1
+                                            !== null &&
+                                        $matchCache2.propertyHas($match1, "_tag") &&
+                                        $matchCache2.get($match1, "_tag") === "PlatformError") {
                                         return yield* (() => { return (_tail_5 => { return Effect_1.gen(function* () {
                                             const _completion_5 = _tail_5(), _value_5 = _completion_5[1];
                                             return _completion_5[0] ? yield* _value_5 : _value_5;
