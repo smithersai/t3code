@@ -71,3 +71,24 @@ it("StopRemoteDelegatedTask allows a finished remote task", () => {
   );
   assert.strictEqual(decision._tag, "Allowed");
 });
+
+// runtime-request.delivery.fail, before: nothing on a deleted thread; nothing when the request is gone,
+// since the store reads no node for a missing request.
+it.prop(
+  "FailRuntimeRequestDelivery refuses where the old delivery failure did nothing",
+  {
+    present: Schema.Boolean,
+    status: Schema.Literals(Ontology.RuntimeRequestStatusStates),
+    deleted: Schema.Boolean,
+  },
+  ({ present, status, deleted }) => {
+    const request = present ? ({ id: "request:1", status } as never) : undefined;
+    const decision = Ontology.decideFailRuntimeRequestDelivery(request, {
+      requestId: "request:1" as never,
+      threadDeletedAt: deleted ? ("2026-12-01T00:00:00Z" as never) : null,
+    });
+    const oldDidNothing = deleted || !present;
+    return (decision._tag === "Refused") === oldDidNothing;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
