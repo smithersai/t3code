@@ -20,7 +20,7 @@ declaration := object | shape | link | lifecycle | action | derive | event
 # Core
 object      := "object" Name ("backed by" Type)? ("is" Name ("," Name)*)? "{" "singleton"? property* "}"
 shape       := "shape" Name "{" property* "}"
-property    := "key"? name "?"? ":" Type
+property    := "key"? name "?"? ":" Type          (one or more `key` lines, or `singleton`)
 
 link        := "link" Name "{" link-line* "}"
 link-line   := ("from" | "to") Name ("one" | "many")
@@ -41,6 +41,8 @@ action-line := "by" actor ("," actor)*        actor := "user" | "provider" | "sy
              | "refuse" Name "when" Expression "says" Expression
              | "sets" name ("," name)*
              | "emits" string ("," string)*
+             | "rpc" string
+             | "requires" string                scope: "area:verb"
 
 derive      := "derive" name "on" Name ":" Type "=" Expression
 event       := "event" Name string "in" Type ("carries" Name)?
@@ -66,20 +68,26 @@ api-line    := "to" name ("," name)*
 
 # Storage
 storage     := "storage" Name "in" sql-name "{" storage-line* "}"
-storage-line:= "column" name sql-type "null"? ("as" sql-name)?    sql-type := "TEXT" | "INTEGER" | "REAL" | "BLOB" | "NUMERIC"
+storage-line:= "column" name sql-type "null"? ("json" ("by" Schema)?)? ("from" path | "given")? ("as" sql-name)?
+             | "document" sql-name "by" Schema
              | "primary" "key" name ("," name)*
-             | "unique"? "index" sql-name "on" name ("," name)*
+             | "unique"? "index" sql-name "on" term ("," term)* ("where" SQL)?
              | "unique" name ("," name)*
              | "without" "rowid"
-projection  := "projection" Name "of" Type "from" Type "{" projection-line* "}"
+sql-type    := "TEXT" | "INTEGER" | "REAL" | "BLOB" | "NUMERIC"
+term        := name ("asc" | "desc")? | "(" SQL ")"
+projection  := "projection" Name ("of" Type | "effect" "(" Parameters ")") "from" Type "{" projection-line* "}"
 projection-line := "touch" "=" Expression
              | "on" string ("," string)* "=" Expression
+             | "untouched" string ("," string)*       (effect projections only)
 
 # Providers
 translate   := "translate" Name "of" Type "in" Alias "{" rule* "}"
-rule        := string ("moves" | "records") Name "with" name ("causes" Name ("," Name)*)?
+rule        := (string ("moves" | "records") Name "with" name ("causes" Name ("," Name)*)?
              | string "causes" Name ("," Name)*
-             | string "ignores" string
+             | string "ignores" string) stored?
+stored      := ("as" string)? ("at" place ("," place)*)? ("through" name)?
+place       := ("thread" | "run" | "node") path
 provider    := "provider" Name "{" ("driver" string | "speaks" Name | "sends" string ("," string)*)* "}"
 
 # Apps
@@ -94,16 +102,16 @@ A declaration starts at the beginning of a line, outside any braces, with one of
 
 Where each form is implemented:
 
-| Forms | Source |
-| --- | --- |
-| object, shape, link, lifecycle, action, derive, event | `src/compiler/` |
-| role | `src/forms/roles/` |
-| use | `src/forms/use/` |
-| singleton, variant | `src/compiler/`, `src/forms/clients/` |
-| wire, message, api | `src/forms/contracts/` |
-| storage, projection | `src/forms/persistence/` |
-| translate, provider | `src/forms/providers/` |
-| screen | `src/forms/web/` |
+| Forms                                                 | Source                                                                         |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------ |
+| object, shape, link, lifecycle, action, derive, event | `src/compiler/`; an action's `rpc` and `requires` lines in `src/forms/scopes/` |
+| role                                                  | `src/forms/roles/`                                                             |
+| use                                                   | `src/forms/use/`                                                               |
+| singleton, variant                                    | `src/compiler/`, `src/forms/clients/`                                          |
+| wire, message, api                                    | `src/forms/contracts/`                                                         |
+| storage, projection                                   | `src/forms/persistence/`                                                       |
+| translate, provider                                   | `src/forms/providers/`                                                         |
+| screen                                                | `src/forms/web/`                                                               |
 
 ## The forms
 
@@ -113,7 +121,7 @@ Each section has the same four parts: what the form is, a declaration from T3 Co
 
 ### object
 
-An object type: a thing with identity.
+An object type: a thing with identity. One property is its `key`, or several are (a composite key).
 
 **Write** (`packages/contracts/src/ontology/t3code.onto`)
 
@@ -152,9 +160,21 @@ export schema OrchestrationCommandReceipt {
 
 A `key` of type `string` in such an object gets a branded id: `export const BoardId = Schema.String.pipe(Schema.brand("BoardId"))` (`examples/board.onto`).
 
+An object may mark two or more properties `key`. Together they identify it, in the order written, as in `apps/server/src/persistence/persistence.onto`:
+
+```onto
+object StoredTurnItemPosition {
+  key threadId: string
+  key turnItemId: string
+  ordinal: number
+}
+```
+
+A link cannot point at such an object, because `via` holds one key.
+
 **Refuses**
 
-- ``object Ticket needs exactly one key, and has 0. Mark the property that identifies it: `key id: TicketId`, or write `singleton` when there is only one.``
+- ``object Ticket needs a key, and has none. Mark the property that identifies it: `key id: TicketId`, or write `singleton` when there is only one.``
 - An object that `is` a shape without having its properties; a duplicate name.
 
 ### shape
@@ -214,7 +234,8 @@ Two typed traversal helpers, named `<forward>Of<From>` and `<reverse>Of<To>`. Th
 
 - ``link TicketBoard points at `Bord`, which is not a declared object. Objects: Ticket.``
 - ``link X must end at one Thread: `via` holds a single key. Model many-to-many as an object with two links.``
-- ``link X ends at DesktopUpdate, a singleton. There is one of it, so no property holds its key; read it directly instead of through a link.``
+- `link X ends at DesktopUpdate, a singleton. There is one of it, so no property holds its key; read it directly instead of through a link.`
+- ``link X points at `Position`, whose key is composite. A link points at an object with one key.``
 - A `via` property the `from` object does not have.
 
 ### lifecycle
@@ -307,12 +328,20 @@ export function decideCancelQueuedRun(it: Run | undefined, input: CancelQueuedRu
   if (it === undefined) return Onto.refused("CancelQueuedRun", "Missing", CancelQueuedRun_missing(input))
   const from = it.status
   const targets = RunStatusMoves(from).CancelQueuedRun ?? []
-  if (targets.length === 0) return Onto.refused("CancelQueuedRun", "InvalidState", CancelQueuedRun_invalid(it, input))
+  if (targets.length === 0) return Onto.refused("CancelQueuedRun", "InvalidState", CancelQueuedRun_invalid(it, input), it)
   return Onto.allowed({ action: "CancelQueuedRun", object: it, from, targets, sets: […], emits: ["run.updated"], builds: "run.updated" })
 }
 ```
 
 **The decider.** `decide<Action>(it, input)` returns `Allowed` (the object, the state it is in, the states it may move to, the properties to set, the events to emit, the event it builds) or `Refused` with a typed `cause` and a `message`. `Missing` and `InvalidState` are built in. An action that creates its object refuses with `AlreadyExists` instead. `refuse` lines are tried in the order written.
+
+**What a refusal carries.** `Refused` has the action, a typed `cause`, a `message`, and an optional `object`: the object the decider refused. `InvalidState` and every declared `refuse` carry it. `Missing` and `AlreadyExists` have no object to carry, and their `Refused` has no `object` key at all. The type is `Onto.Refused<Action, Cause, Object>`, so the caller reads the refused object's properties, typed, without reading it again (`apps/server/src/auth/SessionStore.vibe`):
+
+```vibe
+return yield* failSessionToken(claims.sid, verified.cause, verified.object, observedAt)
+```
+
+The decider wraps each `refuse` line in `Onto.refusing(refusal, it)`. `Onto.refused(action, cause, message, object?)` builds a refusal by hand.
 
 **The event.** `emits` names events. The first one that `carries` the action's own object (see [event](#event)) is the event the action builds, and `emit<Action>(allowed, change, envelope)` is its constructor. Three things hold by construction:
 
@@ -344,6 +373,26 @@ try emitEvent(
 
 Every `run.updated` the orchestrator stores is built this way. Five system actions exist for the changes that do not move a run: `HoldQueuedRun` and `UnholdQueuedRun` (set `queueHeld`), `PositionQueuedRun` (sets `queuePosition`), `RecordDelegatedCompletion` (sets `delegatedCompletion`, valid in every state) and `AttachDelegatedTask` (sets `delegatedTaskId`, valid in every state).
 
+**Who may call it over RPC.** Two lines say which WebSocket method runs an action and which scope a session must hold (`apps/server/src/project/project.onto`):
+
+```onto
+action StartProjectClone on ProjectClone {
+  by user
+  rpc "projectClone.start"
+  requires "source-control:write"
+  …
+}
+```
+
+The `requires` line lowers to a constant, and the last action of the file that has an `rpc` lowers to one table from method to scope, in the order written:
+
+```vibe
+export const StartProjectCloneRequires = "source-control:write" as const
+export const rpcScopes = { "projectClone.start": "source-control:write", "projectClone.cancel": "source-control:write", "projectClone.retry": "source-control:write", "worktreeSetup.cancel": "orchestration:operate" } as const
+```
+
+Two actions may share a method when they require the same scope. The description gives the action `rpc` and `requires` when declared.
+
 **One decider per object for its commands.** Every action with a `command` on one object also lowers, on the object's closing line, to a single decider chosen by the command's `type`:
 
 ```vibe
@@ -359,6 +408,8 @@ The server hands it the command it received. A command type no action declares i
 - ``action Close sets `state`, which Ticket does not have. Ticket has id, status.``
 - ``action Close is used by no lifecycle, so nothing says when it is valid. Add `<state> -> <state> by Close` or `stay <states> by Close` to a lifecycle of Ticket: S.``
 - ``action OpenTicket emits `ticket.opend`, which is not a declared event. Events: ticket.opened, ticket.closed, audit.written.``
+- ``action Start is called over rpc "x.start" and requires no scope. Add `requires "<area>:<verb>"`.``
+- A second `rpc` or `requires` line on one action; a scope that is not a quoted `area:verb`; one method run by two actions that require different scopes.
 - An action on an undeclared object; an action with no `by`; a `by` that names neither a built-in actor nor a declared role; an action used by two lifecycles; an action that both creates and changes; two actions on one object with the same `command`.
 
 ### derive
@@ -429,7 +480,7 @@ export const guestRole = { name: "guest", says: "someone a thread's owner invite
 
 **Refuses**
 
-- ``role Guest must start with a lowercase letter, like the built-in actors user, provider, system.``
+- `role Guest must start with a lowercase letter, like the built-in actors user, provider, system.`
 - ``role guest runs no action. Add `by guest` to the actions it may run, or remove it.``
 - A role named like a built-in actor.
 
@@ -469,7 +520,7 @@ A used object may be the `to` end of a link. Its key is `id`; write `Account(acc
 
 ### singleton
 
-An object there is exactly one of. It has no key: `singleton` is the first line of the body.
+An object there is exactly one of. It has no key: `singleton` is the first line of the body. Every other object has one key or more.
 
 **Write** (`apps/desktop/src/backend/exposure.onto`)
 
@@ -538,7 +589,7 @@ A variant is an object. Lifecycles, actions, links and derived values name it li
 
 - ``variant Job has no `case`. Write one `case <state>` line per member of …``
 - ``variant Job declares case `running` twice (first on line 4).``
-- ``lifecycle JobProgress tracks variant Job, so its states are its cases, one each: …``
+- `lifecycle JobProgress tracks variant Job, so its states are its cases, one each: …`
 - A key inside a case; a field named like the discriminant.
 
 ## Contracts
@@ -585,27 +636,27 @@ export const OrchestrationV2CheckpointScope = Schema.Struct({
 
 A wire type is written as a type and read as a schema:
 
-| You write | It lowers to |
-| --- | --- |
-| `string`, `number`, `boolean`, `unknown` | `Schema.String`, `Schema.Number`, `Schema.Boolean`, `Schema.Unknown` |
-| `DateTime.Utc` | `Schema.DateTimeUtc` |
-| `"a"`, `"a" \| "b"` | `Schema.Literal("a")`, `Schema.Literals(["a", "b"])` |
-| `T \| null`, `T \| undefined` | `Schema.NullOr(T)`, `Schema.UndefinedOr(T)` |
-| `A \| B` | `Schema.Union([A, B])`; literals among the members are gathered into one `Schema.Literals`, after the others |
-| `T[]` | `Schema.Array(T)` |
-| `{ a: T, b?: U }` | `Schema.Struct({ a: T, b: Schema.optional(U) })` |
-| `name?: T` | `name: Schema.optional(T)` |
-| anything else | itself: the name of a schema in scope, or any schema expression |
+| You write                                | It lowers to                                                                                                 |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `string`, `number`, `boolean`, `unknown` | `Schema.String`, `Schema.Number`, `Schema.Boolean`, `Schema.Unknown`                                         |
+| `DateTime.Utc`                           | `Schema.DateTimeUtc`                                                                                         |
+| `"a"`, `"a" \| "b"`                      | `Schema.Literal("a")`, `Schema.Literals(["a", "b"])`                                                         |
+| `T \| null`, `T \| undefined`            | `Schema.NullOr(T)`, `Schema.UndefinedOr(T)`                                                                  |
+| `A \| B`                                 | `Schema.Union([A, B])`; literals among the members are gathered into one `Schema.Literals`, after the others |
+| `T[]`                                    | `Schema.Array(T)`                                                                                            |
+| `{ a: T, b?: U }`                        | `Schema.Struct({ a: T, b: Schema.optional(U) })`                                                             |
+| `name?: T`                               | `name: Schema.optional(T)`                                                                                   |
+| anything else                            | itself: the name of a schema in scope, or any schema expression                                              |
 
 Schema detail follows `::`, comma separated, and applies in the order written:
 
-| Detail | It adds |
-| --- | --- |
-| `int` | `.check(Schema.isInt())` |
-| `min 0`, `max 10` | `.check(Schema.isGreaterThanOrEqualTo(0))`, `.check(Schema.isLessThanOrEqualTo(10))` |
+| Detail                                    | It adds                                                                                            |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `int`                                     | `.check(Schema.isInt())`                                                                           |
+| `min 0`, `max 10`                         | `.check(Schema.isGreaterThanOrEqualTo(0))`, `.check(Schema.isLessThanOrEqualTo(10))`               |
 | `nonEmpty`, `minLength 2`, `maxLength 64` | `.check(Schema.isMinLength(1))`, `.check(Schema.isMinLength(2))`, `.check(Schema.isMaxLength(64))` |
-| `pattern /^[a-z]+$/` | `.check(Schema.isPattern(/^[a-z]+$/))` |
-| `brand "EventId"` | `.pipe(Schema.brand("EventId"))` |
+| `pattern /^[a-z]+$/`                      | `.check(Schema.isPattern(/^[a-z]+$/))`                                                             |
+| `brand "EventId"`                         | `.pipe(Schema.brand("EventId"))`                                                                   |
 
 So `id: string :: nonEmpty, maxLength 64, brand "EventId"` is a branded, bounded string. Field order is wire order: the encoded object writes its keys in the order the fields are declared.
 
@@ -708,7 +759,7 @@ storage OrchestrationCommandReceipt in orchestration_command_receipts {
 }
 ```
 
-A column is named for its property in snake case unless `as` names it. `null` marks a nullable column and must agree with the property's type. Every property has exactly one column and every column names a property. The primary key is the object's `key` unless `primary key` lists the properties of a composite key. `unique a, b` is a table-level UNIQUE constraint; `unique index` is a named unique index.
+A column is named for its property in snake case unless `as` names it. `null` marks a nullable column and must agree with the property's type. Every property has exactly one column and every column names a property. The primary key is the object's `key`, or its keys in the order written when it has several, unless `primary key` lists them. `unique a, b` is a table-level UNIQUE constraint; `unique index` is a named unique index.
 
 **Lowers to** (the first line, then the closing line)
 
@@ -720,13 +771,50 @@ export type OrchestrationCommandReceiptRow = typeof OrchestrationCommandReceipt.
 
 The closing line holds `insert…`, `upsert…`, `insert…IfAbsent`, `find…` and `delete…`. `upsert` updates every non-key column on a key conflict. `insert…IfAbsent` returns the key when it inserted and nothing when the row was there. Rows are written in the schema's encoded form. The file must import `* as SqlClient from "effect/sql/SqlClient"`.
 
-The `…Table` value is what the migrations must build. `apps/server/src/persistence/persistence.onto.test.ts` runs every migration and compares each declared table with SQLite's `PRAGMA table_info` and `index_list`. Shipped migrations are never edited: when they and a declaration disagree, the declaration or a new migration changes. SQL a storage cannot state (a filtered list, an update of some columns, a JSON column) stays hand-written in the repository.
+**Documents, and columns that are not a property.** A table may keep the whole object as JSON in one column and index it with the others (`apps/server/src/orchestration-v2/projections.onto`):
+
+```onto
+storage ProjectedRuntimeRequest in orchestration_v2_projection_runtime_requests {
+  column id TEXT as runtime_request_id
+  column threadId TEXT given
+  column nodeId TEXT
+  column providerTurnId TEXT null
+  column kind TEXT
+  column status TEXT
+  column createdAt TEXT
+  column resolvedAt TEXT null
+  document payload_json by OrchestrationV2RuntimeRequestJson
+  index orchestration_v2_projection_requests_recovery_idx on threadId where status = 'pending'
+  index orchestration_v2_projection_runtime_requests_provider_turn_idx on providerTurnId
+  index orchestration_v2_projection_runtime_requests_thread_status_idx on threadId, status
+}
+```
+
+- `document c by Schema` keeps the whole object, encoded by `Schema`, as JSON text in column `c`. The other columns then index the document: they read the encoded form, a property may go without a column, and a nullable column may keep a property that never holds null. A storage has one document.
+- `column c T given` takes its value from the caller, beside the document: `upsertProjectedRuntimeRequest(sql, value, { threadId })`. Only a storage with a document takes it.
+- `column c T from a.b` is a derived column: it has no property of its own and holds the value at path `a.b` of the encoded object (`column provider TEXT from providerInstanceId`).
+- `column p TEXT json` keeps property `p` as JSON text; `json by Schema` names the schema it is encoded with.
+- An index term is a column's name with an optional `asc` or `desc`, or a parenthesized SQL expression. `where <SQL>` makes the index partial.
+
+A storage with a document or a `json` column lowers to `encode<Object>Row(value, given)`, which encodes once, and to SQL functions that return an `Effect` failing with the schema's error:
+
+```vibe
+export function encodeProjectedRuntimeRequestRow(value: ProjectedRuntimeRequest, given: { readonly threadId: string }) { return Effect.flatMap(Schema.encodeEffect(OrchestrationV2RuntimeRequestJson)(value), (encoded) => … ({ runtime_request_id: encoded.id, thread_id: given.threadId, node_id: encoded.nodeId, … })) }
+export function upsertProjectedRuntimeRequest(sql: SqlClient.SqlClient, value: ProjectedRuntimeRequest, given: { readonly threadId: string }) { return Effect.flatMap(encodeProjectedRuntimeRequestRow(value, given), (row) => sql`INSERT INTO orchestration_v2_projection_runtime_requests (…` …) }
+```
+
+Such a file also imports `* as Effect from "effect/Effect"` and `* as Schema from "effect/Schema"`.
+
+The `…Table` value is what the migrations must build. `apps/server/src/persistence/persistence.onto.test.ts` runs every migration and compares each declared table with SQLite's `PRAGMA table_info` and `index_list` and each index's DDL. Shipped migrations are never edited: when they and a declaration disagree, the declaration or a new migration changes. SQL a storage cannot state (a filtered list, an update of some columns, a merge with the stored row) stays hand-written in the repository.
 
 **Refuses**
 
 - ``storage Ticket keeps no column for `note`. Every property of Ticket needs `column <property> <type>`.``
 - ``column note is NOT NULL, but Ticket.note is `string | null`, which holds null. Write `column note TEXT null`.``
-- A column that names no property; an unknown statement (the message lists the valid ones).
+- ``column threadId is `given`, which only a storage with a `document` takes.``
+- `storage Ticket already has a document on line 4.`
+- ``index i has term `a b c`. Write `<property> [asc|desc]` or `(<sql>)`.``
+- A column that names no property and is neither `from` nor `given`; an unknown statement (the message lists the valid ones).
 
 ### projection
 
@@ -757,9 +845,30 @@ export function applyThreadProjection(it: OrchestrationV2ThreadProjection, event
 
 In an expression, `it` is the read model before the event, `base` is the result of `touch`, and `event` is narrowed to the types its line names. The switch has no default and the function returns the read model, so an event type no line handles fails to compile on the projection's first line. `<Name>Events` lists the handled types in order.
 
+**Effect projections.** When the read model is tables, not a value, the header names parameters instead of a type, and each case is an effect (same file):
+
+```onto
+projection ProjectionRows effect (sql: SqlClient.SqlClient, kept: KeptProjectionWrites) from OrchestrationV2DomainEvent {
+  touch = kept.touchThread(event)
+  untouched "thread.pull-request-link-updated", "thread.created", "thread.archived", …
+  on "thread.pull-request-link-updated" = kept.linkPullRequest(event)
+  on "run-attempt.created", "run-attempt.updated" = upsertProjectedRunAttempt(sql, event.payload, { threadId: event.threadId })
+  on "node.updated" = upsertProjectedNode(sql, event.payload)
+  …
+}
+```
+
+```vibe
+export function applyProjectionRows(sql: SqlClient.SqlClient, kept: KeptProjectionWrites, event: OrchestrationV2DomainEvent) {
+  switch (event.type) { case "thread.pull-request-link-updated": return kept.linkPullRequest(event)
+  …
+```
+
+Each case returns its effect. `touch` runs after it, unless the event is listed in `untouched`. An event type no case handles fails to compile. A case that needs more than a declared write calls a parameter (`kept` here) whose functions stay hand-written. `ProjectionStore.apply` runs this function, and the tables it writes are the `storage` declarations above it in the same file.
+
 **Refuses**
 
-- ``projection P already handles "a" on line 2. An event updates a read model one way.``
+- `projection P already handles "a" on line 2. An event updates a read model one way.`
 - `` `touch` comes before the first `on` in projection P.``
 - ``projection P handles no event. Add `on "<event type>" = <expression>`.``
 
@@ -767,7 +876,7 @@ In an expression, `it` is the read model before the event, `base` is the result 
 
 ### translate
 
-What each event a coding agent's adapter sends does to an ontology.
+What each event a coding agent's adapter sends does to an ontology, and how it is stored.
 
 **Write** (`apps/server/src/provider/providers.onto`)
 
@@ -776,33 +885,41 @@ import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/Provi
 import * as T3 from "../ontology/t3code.onto.vibe"
 
 translate ProviderEvent of ProviderAdapterV2Event in T3 {
-  "app_thread.created" records Thread with appThread causes CreateThread
-  "provider_session.updated" moves ProviderSession with providerSession
-  "provider_turn.updated" moves ProviderTurn with providerTurn causes BeginRun, AdoptRun, ReopenRun
-  "node.updated" records ExecutionNode with node
-  "plan.updated" ignores "plans are not objects of the ontology; the server stores them as they come"
-  "turn.terminal" causes CompleteRun, FailRun
+  "app_thread.created" records Thread with appThread causes CreateThread through createOrRetitleThread
+  "provider_session.updated" moves ProviderSession with providerSession as "provider-session.updated"
+  "node.updated" records ExecutionNode with node as "node.updated" at thread node.threadId, run node.runId, node node.id through unlessStored
+  "message.updated" records Message with message as "message.updated" at thread message.threadId, run message.runId, node message.nodeId
+  "command_output.delta" ignores "live output goes to the command output hub and is never stored"
+  "turn.terminal" causes CompleteRun, FailRun through terminalTurn
   …
 }
 ```
 
 One line per event. `moves` says the event carries a snapshot of an object with a lifecycle, and the snapshot's state decides the action. `records` stores a snapshot without deciding a move. `causes` names further actions the event leads to. `ignores` says why the event changes nothing. `in T3` names the import of the ontology it reads.
 
+A line may end by saying how the event is stored. `as "type"` names the stored event the snapshot becomes. `at thread path, run path, node path` files it under a thread, a run and a node, each a path into the provider event. `through step` names a hand-written step it passes on the way, one that reads the store or builds the stored event itself.
+
 **Lowers to**
 
 ```vibe
 export type ProviderEventType = "app_thread.created" | "provider_session.updated" | …; type ProviderEvent_maps_every_event = Onto.Exact<ProviderAdapterV2Event["type"], ProviderEventType>
-type ProviderEvent_ProviderTurnUpdated_carries_ProviderTurn = Onto.Exact<Extract<ProviderAdapterV2Event, { readonly type: "provider_turn.updated" }>["providerTurn"], T3.ProviderTurn>; export const decideProviderTurnUpdatedActions: ReadonlyArray<T3.ProviderTurnStatusAction> = ["OpenProviderTurn", "StartProviderTurn", …]; export function decideProviderTurnUpdated(stored: T3.ProviderTurn | undefined, next: T3.ProviderTurn): Onto.EventMove<…> { … }
-export const ProviderEvent: { readonly [E in ProviderEventType]: Onto.EventRule } = {"app_thread.created":{"does":"records","object":"Thread","field":"appThread","causes":["CreateThread"],"reason":null}, …}
+type ProviderEvent_ProviderTurnUpdated_carries_ProviderTurn = Onto.Exact<Extract<ProviderAdapterV2Event, { readonly type: "provider_turn.updated" }>["providerTurn"], T3.ProviderTurn>; export const decideProviderTurnUpdatedActions: ReadonlyArray<T3.ProviderTurnStatusAction> = […]; export function decideProviderTurnUpdated(stored: T3.ProviderTurn | undefined, next: T3.ProviderTurn): Onto.EventMove<…> { … }
+function ProviderEvent_draft_MessageUpdated(event: Extract<ProviderAdapterV2Event, { readonly type: "message.updated" }>) { return { type: "message.updated" as const, payload: event.message, … } }
+export function translateProviderEvent<Out>(event: ProviderAdapterV2Event, on: { readonly record: (draft: ProviderEventDraft) => Out; readonly ignore: (reason: string) => Out; readonly steps: ProviderEventSteps<Out> }): Out {
+  switch (event.type) { case "app_thread.created": return on.steps.createOrRetitleThread(event); case "provider_session.updated": return on.record(ProviderEvent_draft_ProviderSessionUpdated(event)); case "node.updated": return on.steps.unlessStored(event, ProviderEvent_draft_NodeUpdated(event)); … } }
 ```
 
 A `decide<Event>` decider takes the stored object (`undefined` before it exists, which is the state `new`) and the snapshot. It returns `Unchanged` when the state is the same, `Moved` with the provider action of the lifecycle that makes the move, or `Refused` with cause `NoMove` and a message that names what a provider may do from there. `ProviderEvent["provider_turn.updated"]` answers "what does a provider sending this do".
 
+A translate that says how any event is stored also lowers to `translate<Name>`: one exhaustive switch over the event names that builds each stored event and hands it to the caller's `record`, `ignore` or named step. `apps/server/src/orchestration-v2/ProviderEventIngestor.vibe` normalizes provider events with it; the steps are the hand-written part.
+
 **Refuses**
 
 - In Vibe: an event of the union with no line, or a line for an event the union lacks (`Onto.Exact`); a `with` field that does not carry the named object.
-- ``translate ProviderEvent: AdoptRun is run by provider, and no provider event causes it``
-- An `in` alias that is not an imported `.onto.vibe` module; an object the used ontology does not declare; `moves` on an object without a lifecycle; `causes` naming an action that does not exist or is not `by provider`; the same event mapped twice; a mapped event no provider sends.
+- `translate ProviderEvent: AdoptRun is run by provider, and no provider event causes it`
+- ``… says `at` without `as`. `at` files the stored event that `as "type"` names.``
+- ``… does not say how it is stored. Add `as "stored.type"`, `through step`, or write `ignores "why"`.``
+- An `as` on a line that carries no snapshot; an `in` alias that is not an imported `.onto.vibe` module; an object the used ontology does not declare; `moves` on an object without a lifecycle; `causes` naming an action that does not exist or is not `by provider`; the same event mapped twice; a mapped event no provider sends.
 
 ### provider
 
@@ -834,29 +951,36 @@ export const CodexProvider: Onto.ProviderDeclaration<ProviderEventType> = { name
 
 ### screen
 
-One screen of an app: which objects it shows and which actions it offers.
+One screen of an app: where it is, which objects it shows and which actions it offers.
 
 **Write** (`apps/web/src/ontology/web.onto`)
 
 ```onto
+import * as T3 from "@t3tools/contracts/ontology"
+
 screen QueuedRuns {
+  route "/$environmentId/$threadId"
   shows Thread, Run
   offers StartQueuedRun, PromoteQueuedRunToSteer, EditQueuedRun, CancelQueuedRun, ResumeQueue
   omits ReorderQueuedRun "No control in the web app sends queued-run.reorder."
 }
 ```
 
+The file imports the lowered module of the ontology it refers to, under an alias of its choosing. `uses` in `onto.config.json` tells the compiler which `.onto` file is behind the alias (see [Cross-file references](#cross-file-references)).
+
 **Lowers to**
 
 ```vibe
 export type QueuedRunsObject = "Thread" | "Run"; export type QueuedRunsAction = "StartQueuedRun" | "PromoteQueuedRunToSteer" | "EditQueuedRun" | "CancelQueuedRun" | "ResumeQueue"
-type QueuedRuns_shows_Thread = Base.Thread; type QueuedRuns_shows_Run = Base.Run
-type QueuedRuns_offers_StartQueuedRun = typeof Base.decideStartQueuedRun; …
 
-export const QueuedRuns = { name: "QueuedRuns", route: null, shows: ["Thread", "Run"], offers: ["StartQueuedRun", …], decide: { StartQueuedRun: Base.decideStartQueuedRun, …, ResumeQueue: Base.decideResumeQueue } } as const
+type QueuedRuns_shows_Thread = T3.Thread; type QueuedRuns_shows_Run = T3.Run
+type QueuedRuns_offers_StartQueuedRun = typeof T3.decideStartQueuedRun; …
+export const QueuedRuns = { name: "QueuedRuns", route: "/$environmentId/$threadId", shows: ["Thread", "Run"], offers: ["StartQueuedRun", …], decide: { StartQueuedRun: T3.decideStartQueuedRun, …, ResumeQueue: T3.decideResumeQueue } } as const
 ```
 
-`Base` is the lowered module of the ontology the screens refer to, imported after the last line (`import * as Base from "@t3tools/contracts/ontology"`). See [Cross-file references](#cross-file-references) for how the compiler is told which one. An object or action declared in the same file is referred to directly. After the description the module also exports `screens`, the same facts as plain JSON.
+A name from a used ontology is written through the alias; lowering adds no import of its own. An object or action declared in the same file is referred to directly. After the description the module also exports `screens`, the same facts as plain JSON.
+
+`route` is the screen's path. The web app holds every route to the router's own types: `apps/web/src/ontology/web.onto.test.ts` assigns `Web.screens.map((screen) => screen.route)` to `ReadonlyArray<FileRouteTypes["fullPaths"]>`, so a route the router does not have, or a screen without one, fails to compile there.
 
 A component asks its screen, never the object's state:
 
@@ -870,15 +994,15 @@ const cancel = offer(Web.QueuedRuns.decide.CancelQueuedRun(run, { runId: run.id 
 
 **Refuses**
 
-| Rule | Example message |
-| --- | --- |
-| A screen that offers an undeclared action | ``screen Board offers `ClosTicket`, which is not a declared action. Actions a user may run: OpenTicket, CloseTicket.`` |
-| A user action that no screen offers | ``action RenameTicket may be run by a user, and no screen offers it. Add `offers RenameTicket` to a screen that shows Ticket, or `omits RenameTicket "why"`.`` |
-| An offer of an action only the provider or system may run | ``screen Board offers `AuditTicket`, which only system may run. A screen offers what a user may do.`` |
-| An offer on an object the screen does not show | ``screen Board offers CloseTicket, which acts on Ticket, and does not show Ticket. Add `shows Ticket`.`` |
+| Rule                                                      | Example message                                                                                                                                                |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A screen that offers an undeclared action                 | ``screen Board offers `ClosTicket`, which is not a declared action. Actions a user may run: OpenTicket, CloseTicket.``                                         |
+| A user action that no screen offers                       | ``action RenameTicket may be run by a user, and no screen offers it. Add `offers RenameTicket` to a screen that shows Ticket, or `omits RenameTicket "why"`.`` |
+| An offer of an action only the provider or system may run | ``screen Board offers `AuditTicket`, which only system may run. A screen offers what a user may do.``                                                          |
+| An offer on an object the screen does not show            | ``screen Board offers CloseTicket, which acts on Ticket, and does not show Ticket. Add `shows Ticket`.``                                                       |
+| A name two used ontologies both declare                   | ``screen Board names `Run`, which T3 and Other both declare. A screen refers to names that one ontology declares.``                                            |
 
-
-Also refused: a screen that shows nothing or shows an undeclared object; a name listed twice in one screen; a screen named like another declaration; an action both offered and omitted; `omits` without a reason or of something a user may not run. `omits Action "why"` is the one way to leave a user action out of an app, and it puts the reason in the source.
+Also refused: a screen with two routes; a screen that shows nothing or shows an undeclared object; a name listed twice in one screen; a screen named like another declaration; an action both offered and omitted; `omits` without a reason or of something a user may not run. `omits Action "why"` is the one way to leave a user action out of an app, and it puts the reason in the source.
 
 ## The description
 
@@ -890,25 +1014,26 @@ After the last line, the lowered module exports `ontology`, a plain JSON value o
 - Lines outside a declaration are not changed.
 - The runtime module is `@t3tools/onto/runtime` by default. `--runtime`, or the `runtime` key of `onto.config.json`, changes it for a file.
 - The lowered file is generated and ignored by git. Nobody runs `onto compile` by hand: every script that reads sources lowers first (see [Tooling](#tooling)).
-- Type errors inside `Type` and `Expression` text come from `vibelang` with the `.onto` line number, because lowered code keeps its line. Columns are not mapped.
+- Type errors inside `Type` and `Expression` text come from `vibelang` with the `.onto` line number, because lowered code keeps its line. A report that gives a column (`x.onto(47,29)`, `x.onto:47:29`) gives the column in the `.onto` line: lowering copies a declaration's Vibe expressions character for character, so `onto run` finds the column through the copied text around it (`src/tooling/Map.vibe`). A report about code the lowering wrote itself points at the start of the line.
 - Every onto error is `file:line: message`, the message names the valid choices, and all errors are reported at once. An unknown statement in any form lists the valid statements.
 
 ## Cross-file references
 
-One ontology per file. Two forms refer to another file, and both stay:
+One ontology per file. Two forms refer to another file:
 
-| Form | Where it is written | What it gives |
-| --- | --- | --- |
-| `use Project, Thread from "./x.onto"` | In the source | Another file's objects, as the `to` end of a link. Lowers to a type import. Needs no option. |
-| `uses` | `onto.config.json`: per file, import alias to `.onto` path | Another file's lifecycles and actions, for `translate … in Alias`. An `import * as A from "./x.onto.vibe"` with `x.onto` beside it needs no entry. |
+| Form                                  | Where it is written                                        | What it gives                                                                                                                                                                                                                        |
+| ------------------------------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `use Project, Thread from "./x.onto"` | In the source                                              | Another file's objects, as the `to` end of a link. Lowers to a type import. Needs no option.                                                                                                                                         |
+| `uses`                                | `onto.config.json`: per file, import alias to `.onto` path | Another file's objects, lifecycles and actions, for `translate … in Alias` and for `screen`. The source imports the lowered module under that alias. An `import * as A from "./x.onto.vibe"` with `x.onto` beside it needs no entry. |
 
 ```json
 "uses": {
-  "apps/server/src/provider/providers.onto": { "T3": "packages/contracts/src/ontology/t3code.onto" }
+  "apps/server/src/provider/providers.onto": { "T3": "packages/contracts/src/ontology/t3code.onto" },
+  "apps/web/src/ontology/web.onto": { "T3": "packages/contracts/src/ontology/t3code.onto" }
 }
 ```
 
-A third form is deprecated. The `screen` form on this branch still reads its ontology through `--with <base.onto> [--with-module <module>]` on the command line, or the `with` key of `onto.config.json` (`apps/web/src/ontology/web.onto` is the one user). The lead's ruling removes it: port to an import plus `uses`, and write no new `--with`.
+For one file on the command line, `onto check <file.onto> --uses T3=<used.onto>` says the same. There is no other way: `--with`, `--with-module` and the `with` key are gone.
 
 `apps/server/src/ontology/t3code.onto.vibe` is a hand-written one-line re-export of `@t3tools/contracts/ontology`, kept so the server's `use … from "../ontology/t3code.onto"` lines resolve. It is the only tracked file with that suffix.
 
@@ -916,15 +1041,15 @@ A third form is deprecated. The `screen` form on this branch still reads its ont
 
 A `.onto` file is compiled in place. `onto.config.json` at the repository root names the directories that hold sources (`include`), the paths that are skipped (`exclude`) and the sources that import a runtime module other than `@t3tools/onto/runtime` (`runtime`). Every command finds that file from the directory it runs in.
 
-| Command                                    | What it does                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onto compile --all`                       | Lowers every source beside itself as `x.onto.vibe`. Writes a file only when its text changes, and removes a lowered file whose source is gone. Exit code 1 with `file.onto:line: message` for each problem.                                                                                                                                                             |
-| `onto compile --all --watch`               | The same, again each time a `.onto` file changes.                                                                                                                                                                                                                                                                                                                       |
-| `onto check --all`                         | The ontology rules, without writing.                                                                                                                                                                                                                                                                                                                                    |
-| `onto fmt --all`, `onto fmt --check --all` | Formats the declaration forms: the header on one line with single spaces, one statement per line indented two spaces, the closing brace in the first column, no trailing whitespace. Lines outside a form, and the expression of a one-line `derive` or `event`, are Vibe and are not touched. `--check` writes nothing and exits 1 naming the files that would change. |
-| `onto run [--watch] -- <command>`          | Lowers every source, then runs the command. Each line the command prints about `x.onto.vibe` is rewritten to name `x.onto`; the line number is the same, because lowering keeps lines, and a line past the end of the source (the appended description) becomes its last line. The exit code is the command's.                                                          |
+| Command                                    | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onto compile --all`                       | Lowers every source beside itself as `x.onto.vibe`. Writes a file only when its text changes, and removes a lowered file whose source is gone. Exit code 1 with `file.onto:line: message` for each problem.                                                                                                                                                                                                                                        |
+| `onto compile --all --watch`               | The same, again each time a `.onto` file changes.                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `onto check --all`                         | The ontology rules, without writing.                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `onto fmt --all`, `onto fmt --check --all` | Formats the declaration forms: the header on one line with single spaces, one statement per line indented two spaces, the closing brace in the first column, no trailing whitespace. The expression of a one-line `derive` or `event` is not touched. Lines outside a form are Vibe and are formatted by the Vibe formatter, with each form held in place while they are. `--check` writes nothing and exits 1 naming the files that would change. |
+| `onto run [--watch] -- <command>`          | Lowers every source, then runs the command. Each line the command prints about `x.onto.vibe` is rewritten to name `x.onto`; the line number is the same, because lowering keeps lines, and a line past the end of the source (the appended description) becomes its last line. The exit code is the command's.                                                                                                                                     |
 
-So a Vibe type error, an ESLint or oxlint report and a test failure in lowered code all read `x.onto:line`.
+So a Vibe type error, an ESLint or oxlint report and a test failure in lowered code all read `x.onto:line`, and a column in such a report is the column in the `.onto` line.
 
 Where the pipeline calls them:
 
@@ -933,21 +1058,19 @@ Where the pipeline calls them:
 - **Vitest, `vp dev`, `vp build`.** The Vite plugin `@t3tools/onto/vite` (in the root `vite.config.ts`) lowers when the configuration loads and again when a dev server or a test watcher sees a `.onto` file change.
 - **The server's dev loop.** `onto run --watch -- node --watch …`: a saved `.onto` file is lowered, and Node restarts on the changed `x.onto.vibe`.
 - **Lint.** `onto check --all` and `onto fmt --check --all` lint the sources for onto's own rules; oxlint and ESLint then lint the lowered Vibe under `onto run`, so their messages name the `.onto` line.
-- **Format.** `fmt` and `fmt:check` end with `onto fmt`. `vibelang-format` does not read `.onto` files.
+- **Format.** `fmt` and `fmt:check` end with `onto fmt`, which formats a `.onto` file whole: the forms itself, the Vibe lines through the Vibe formatter. `vibelang-format` does not read `.onto` files.
 - **knip.** `@t3tools/onto/knip` is the knip compiler for `.onto`: importing it lowers every source, and a `.onto` file is read as its lowered Vibe.
 - **Pre-commit.** The hook runs `onto check --all` and `onto fmt --check --all`.
 
-`onto describe`, `graph`, `doc`, `explain <Name>` and `can <Action> <state>` read one file: the JSON description, the diagram (SVG or `--mermaid`), Markdown tables, one declaration in sentences, and whether an action is valid in a state (exit code 2 when it is not). The single-file `onto check <file>` finds `uses` only beside the import; for `providers.onto` use `--all`.
+`onto describe`, `graph`, `doc`, `explain <Name>` and `can <Action> <state>` read one file: the JSON description, the diagram (SVG or `--mermaid`), Markdown tables, one declaration in sentences, and whether an action is valid in a state (exit code 2 when it is not). The single-file `onto check <file>` finds a used ontology only beside the import; otherwise name it with `--uses Alias=file.onto`, or use `--all`, which reads `onto.config.json`.
 
 `editor/` holds a TextMate grammar (`source.onto`, which embeds `source.vibe`), a language configuration and a VS Code extension manifest. [pipeline.md](pipeline.md) lists every check the repository runs, its command and its result.
 
 ## Limits
 
 - A declaration body is line-based: one statement per line, and the body ends at the first line that is only `}`.
-- An object has exactly one key, or is a `singleton`. Composite keys are not accepted on this branch; `storage` can still declare a composite `primary key`.
-- A link holds one key. Model many-to-many as an object with two links.
+- A link holds one key, so it cannot point at an object with a composite key. Model many-to-many as an object with two links.
 - An action builds one event: the first it emits that carries its object. The other events it emits (a node or a turn item that changes with it) are still built by the server.
-- `Refused` carries the action, a cause and a message. It does not carry the refused object.
 - A decider takes the whole object. Only `derive` accepts a partial one (a `Pick` of what it reads).
 - `api` records the surface and its typed method names. It does not lower to an RPC group, and its `takes` and `returns` types are recorded, not checked. No T3 Code file declares a `message` or an `api` yet.
 - A wire field is one line, so a struct too long for one line belongs in its own `wire`.

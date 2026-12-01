@@ -594,6 +594,7 @@
         "ReleaseProviderSession",
         "ReattachProviderSession",
         "FailProviderSession",
+        "EndProviderSession",
         "RestartProviderSession"
       ],
       "derived": [
@@ -2872,6 +2873,18 @@
           "to": "error",
           "action": "FailProviderSession",
           "condition": "runtime error while waiting"
+        },
+        {
+          "from": "ready",
+          "to": "stopped",
+          "action": "EndProviderSession",
+          "condition": "the provider ended after the server asked it to stop"
+        },
+        {
+          "from": "error",
+          "to": "stopped",
+          "action": "EndProviderSession",
+          "condition": "the provider ended after failing while the server asked it to stop"
         },
         {
           "from": "stopped",
@@ -5610,6 +5623,29 @@
         "provider-session.updated"
       ],
       "builds": "emitFailProviderSession"
+    },
+    {
+      "name": "EndProviderSession",
+      "object": "ProviderSession",
+      "actors": [
+        "provider"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "ready",
+        "error"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "lastError"
+      ],
+      "emits": [
+        "provider-session.updated"
+      ],
+      "builds": "emitEndProviderSession"
     },
     {
       "name": "RestartProviderSession",
