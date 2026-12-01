@@ -1,8 +1,6 @@
 // The `screen` form: which objects one screen of an app shows and which
-// actions it offers. A screen is where a user action becomes a button, so the
-// form closes the loop between the ontology and the interface: a screen that
-// offers an action nobody declared does not compile, and neither does a user
-// action that no screen offers.
+// actions it offers. A screen that offers an action nobody declared does not
+// compile, and neither does a user action that no screen offers.
 
 import type { ActionType, Diagnostic, ObjectType, Ontology } from "../../compiler/Model.vibe"
 import type { Block } from "../../compiler/Scan.vibe"

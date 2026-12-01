@@ -1,8 +1,7 @@
-// What the web app's screens offer on one object, asked of the ontology.
-// Each function hands the object to the deciders its screen declares in
-// web.onto and returns, per action, whether the control is enabled and the
-// ontology's own sentence when it is not. Components read these; they do not
-// look at an object's state to decide what may be done to it.
+// What the web app's screens offer on one object. Each function hands the
+// object to the deciders its screen declares in web.onto and returns, per
+// action, whether the control is enabled and the ontology's refusal sentence.
+// Components read these instead of deciding from an object's state.
 
 import type { RuntimeRequestId } from "@t3tools/contracts"
 import { offer, type Offer } from "@t3tools/onto/web"
