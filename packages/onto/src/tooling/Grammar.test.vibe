@@ -20,7 +20,9 @@ layer(NodeServices.layer)("the TextMate grammar", (it) => {
     const path = try Path.Path
     const here = import.meta.dirname
     const text = try fs.readFileString(path.join(here, "../../editor/syntaxes/onto.tmLanguage.json"))
-    const grammar = try Effect.try(() => JSON.parse(text) as { readonly scopeName: string; readonly repository: Readonly<Record<string, Rule>> })
+    const grammar = try Effect.try(() =>
+      JSON.parse(text) as { readonly scopeName: string; readonly repository: Readonly<Record<string, Rule>> }
+    )
     const all = Object.values(grammar.repository).flatMap(expressions)
     const compiled = try Effect.try(() => all.map((expression) => new RegExp(expression)))
     const form = try Effect.try(() => new RegExp(grammar.repository["form"]?.begin ?? "$^"))
@@ -34,7 +36,11 @@ layer(NodeServices.layer)("the TextMate grammar", (it) => {
         assert.isAbove(starts.size, 5)
         lines.forEach((line, index) => {
           const kind = starts.get(index + 1)
-          assert.strictEqual(form.test(line), kind !== undefined && kind !== "derive" && kind !== "event", `${file}:${index + 1}`)
+          assert.strictEqual(
+            form.test(line),
+            kind !== undefined && kind !== "derive" && kind !== "event",
+            `${file}:${index + 1}`,
+          )
           assert.strictEqual(event.test(line), kind === "event", `${file}:${index + 1}`)
           assert.strictEqual(derive.test(line), kind === "derive", `${file}:${index + 1}`)
         })

@@ -90,7 +90,9 @@ effect function compileAll(quiet: boolean) {
   for (const file of report.written) try Console.log(`lowered ${file}`)
   for (const file of report.removed) try Console.log(`removed ${file}`)
   if (!quiet && report.errors.length === 0) {
-    try Console.log(`onto: ${project.sources.length} sources, ${report.written.length} lowered, ${report.unchanged.length} up to date.`)
+    try Console.log(
+      `onto: ${project.sources.length} sources, ${report.written.length} lowered, ${report.unchanged.length} up to date.`,
+    )
   }
   if (report.errors.length > 0) throw fail(report.errors)
   return project
@@ -102,13 +104,17 @@ effect function watch() {
   const project = try Project.open(cwd())
   const directories = project.config.include.map((entry) => path.resolve(project.root, entry))
   for try (const _change of try ontoChanges(directories)) {
-    compileAll(true) catch effect (error) => { try Console.error(error.message) }
+    compileAll(true) catch effect (error) => {
+      try Console.error(error.message)
+    }
   }
 }
 
 effect function runAll(args: ReadonlyArray<string>) {
   if (args.includes("--watch")) {
-    compileAll(false) catch effect (error) => { try Console.error(error.message) }
+    compileAll(false) catch effect (error) => {
+      try Console.error(error.message)
+    }
     try watch()
   } else {
     try compileAll(false)
@@ -137,9 +143,16 @@ effect function runCommand(args: ReadonlyArray<string>) {
 effect function formatCommand(args: ReadonlyArray<string>, files: ReadonlyArray<string>) {
   const project = try Project.open(cwd())
   const checkOnly = args.includes("--check")
-  const changed = try Project.formatFiles(project, try Project.select(project, args.includes("--all") ? [] : files), !checkOnly)
+  const changed = try Project.formatFiles(
+    project,
+    try Project.select(project, args.includes("--all") ? [] : files),
+    !checkOnly,
+  )
   if (checkOnly && changed.length > 0) {
-    throw fail([...changed.map((file) => `${file}: not formatted`), "Run `onto fmt --all` to format the declaration forms."])
+    throw fail([
+      ...changed.map((file) => `${file}: not formatted`),
+      "Run `onto fmt --all` to format the declaration forms.",
+    ])
   }
   for (const file of changed) try Console.log(`formatted ${file}`)
 }

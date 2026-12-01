@@ -3,7 +3,12 @@
   "name": "onto",
   "scopeName": "source.onto",
   "fileTypes": ["onto"],
-  "patterns": [{ "include": "#derive" }, { "include": "#event" }, { "include": "#form" }, { "include": "source.vibe" }],
+  "patterns": [
+    { "include": "#derive" },
+    { "include": "#event" },
+    { "include": "#form" },
+    { "include": "source.vibe" }
+  ],
   "repository": {
     "derive": {
       "name": "meta.derive.onto",
@@ -59,15 +64,30 @@
     "comment": { "name": "comment.line.double-slash.onto", "match": "(?<=^|[ \\t])//.*$" },
     "string": {
       "patterns": [
-        { "name": "string.quoted.double.onto", "begin": "\"", "end": "\"|$", "patterns": [{ "name": "constant.character.escape.onto", "match": "\\\\." }] },
-        { "name": "string.quoted.single.onto", "begin": "'", "end": "'|$", "patterns": [{ "name": "constant.character.escape.onto", "match": "\\\\." }] },
+        {
+          "name": "string.quoted.double.onto",
+          "begin": "\"",
+          "end": "\"|$",
+          "patterns": [{ "name": "constant.character.escape.onto", "match": "\\\\." }]
+        },
+        {
+          "name": "string.quoted.single.onto",
+          "begin": "'",
+          "end": "'|$",
+          "patterns": [{ "name": "constant.character.escape.onto", "match": "\\\\." }]
+        },
         {
           "name": "string.template.onto",
           "begin": "`",
           "end": "`|$",
           "patterns": [
             { "name": "constant.character.escape.onto", "match": "\\\\." },
-            { "name": "meta.template.expression.onto", "begin": "\\$\\{", "end": "\\}", "patterns": [{ "include": "source.vibe" }] }
+            {
+              "name": "meta.template.expression.onto",
+              "begin": "\\$\\{",
+              "end": "\\}",
+              "patterns": [{ "include": "source.vibe" }]
+            }
           ]
         }
       ]
@@ -101,11 +121,18 @@
         "3": { "name": "keyword.control.onto" }
       },
       "end": "$",
-      "patterns": [{ "name": "keyword.control.onto", "match": "\\bsays\\b" }, { "include": "#comment" }, { "include": "source.vibe" }]
+      "patterns": [
+        { "name": "keyword.control.onto", "match": "\\bsays\\b" },
+        { "include": "#comment" },
+        { "include": "source.vibe" }
+      ]
     },
     "message": {
       "begin": "^[ \\t]*(missing|invalid)[ \\t]+(says)\\b",
-      "beginCaptures": { "1": { "name": "keyword.control.onto" }, "2": { "name": "keyword.control.onto" } },
+      "beginCaptures": {
+        "1": { "name": "keyword.control.onto" },
+        "2": { "name": "keyword.control.onto" }
+      },
       "end": "$",
       "patterns": [{ "include": "#comment" }, { "include": "#string" }]
     },
@@ -135,7 +162,10 @@
         { "include": "#string" },
         { "name": "keyword.operator.type.onto", "match": "[|&]" },
         { "name": "constant.language.onto", "match": "\\b(?:null|undefined|true|false)\\b" },
-        { "name": "support.type.primitive.onto", "match": "\\b(?:string|number|boolean|bigint|unknown|never)\\b" },
+        {
+          "name": "support.type.primitive.onto",
+          "match": "\\b(?:string|number|boolean|bigint|unknown|never)\\b"
+        },
         { "name": "entity.name.type.onto", "match": "[A-Za-z_$][\\w$.]*" }
       ]
     }
