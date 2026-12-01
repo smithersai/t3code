@@ -1,10 +1,18 @@
 // The one place a thread command is checked before the web submits it. Each
 // command of `threadEnvironment` that acts on a thread is paired here with the
 // decider of the screen that offers it; `useAtomCommand` asks `refusal` first.
-// A thread this client does not hold is not judged: the server decides.
+// An object this client does not hold is not judged: the server decides.
 
 import type { AtomCommand, AtomCommandResult } from "@t3tools/client-runtime/state/runtime"
-import { CommandId, OrchestrationV2DispatchCommandError, type EnvironmentId, type ThreadId } from "@t3tools/contracts"
+import {
+  CommandId,
+  OrchestrationV2DispatchCommandError,
+  type EnvironmentId,
+  type OrchestrationV2ThreadProjection,
+  type RunId,
+  type RuntimeRequestId,
+  type ThreadId,
+} from "@t3tools/contracts"
 import * as Ontology from "@t3tools/contracts/ontology"
 import type { Thread } from "@t3tools/contracts/ontology"
 import type { Decided } from "@t3tools/onto/web"
@@ -12,14 +20,15 @@ import * as Cause from "effect/Cause"
 import { AsyncResult } from "effect/reactivity"
 
 import { readThreadShell } from "../state/entities.vibe"
-import { threadEnvironment } from "../state/threads.vibe"
-import { threadOf } from "./offers.vibe"
+import { peekThreadProjection, threadEnvironment } from "../state/threads.vibe"
+import { knownState, threadOf } from "./offers.vibe"
 import * as Web from "./web.onto.vibe"
 
+// `null` from `decide` means the client does not hold the object, or holds it in a state
+// its ontology does not know: nothing is judged and the server decides.
 interface Gate {
   readonly action: string
-  readonly threadId: (input: unknown) => ThreadId
-  readonly decide: (thread: Thread, input: unknown) => Decided
+  readonly decide: (environmentId: EnvironmentId, input: unknown) => Decided | null
 }
 
 const gates = new Map<unknown, Gate>()
@@ -27,16 +36,76 @@ const gates = new Map<unknown, Gate>()
 // A command is gated only if it can fail the way the server's own refusal does,
 // so a refusal made here reaches every caller as the failure it already handles.
 type FailsAsRefusal<E> = [OrchestrationV2DispatchCommandError] extends [E] ? unknown : never
+type Command<Input, A, E> =
+  & AtomCommand<{ readonly environmentId: EnvironmentId; readonly input: Input }, A, E>
+  & FailsAsRefusal<E>
+
+function register<Input, A, E>(
+  command: Command<Input, A, E>,
+  action: string,
+  decide: (environmentId: EnvironmentId, input: Input) => Decided | null,
+): void {
+  gates.set(command, { action, decide: (environmentId, input) => decide(environmentId, input as Input) })
+}
+
+/** The thread `threadId` as the thread list holds it. `source` is the server's own shell. */
+function heldThread(environmentId: EnvironmentId, threadId: ThreadId): Thread | null {
+  const shell = readThreadShell({ environmentId, threadId })
+  return shell === null || shell.source === undefined ? null : threadOf(shell.source)
+}
 
 function gate<Input extends { readonly threadId: ThreadId }, A, E>(
-  command: AtomCommand<{ readonly environmentId: EnvironmentId; readonly input: Input }, A, E> & FailsAsRefusal<E>,
+  command: Command<Input, A, E>,
   action: string,
   decide: (thread: Thread, input: Input) => Decided,
 ): void {
-  gates.set(command, {
-    action,
-    threadId: (input) => (input as Input).threadId,
-    decide: (thread, input) => decide(thread, input as Input),
+  register(command, action, (environmentId, input) => {
+    const thread = heldThread(environmentId, input.threadId)
+    return thread === null ? null : decide(thread, input)
+  })
+}
+
+/** One object of an open thread, by id, if a view holds the thread and the object is in a known state. */
+function held<Object extends { readonly id: string; readonly status: string }>(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  pick: (projection: OrchestrationV2ThreadProjection) => ReadonlyArray<Object>,
+  id: string | undefined,
+  states: ReadonlyArray<string>,
+): Object | null {
+  const projection = peekThreadProjection(environmentId, threadId)
+  if (projection === null || id === undefined) return null
+  const found = pick(projection).find((candidate) => candidate.id === id)
+  return found !== undefined && knownState(states, found.status) ? found : null
+}
+
+function gateRun<Input extends { readonly threadId: ThreadId }, A, E>(
+  command: Command<Input, A, E>,
+  action: string,
+  runId: (input: Input) => RunId | undefined,
+  decide: (run: Ontology.Run, input: Input, runId: RunId) => Decided,
+): void {
+  register(command, action, (environmentId, input) => {
+    const id = runId(input)
+    const run = held(environmentId, input.threadId, (projection) => projection.runs, id, Ontology.RunStatusStates)
+    return run === null || id === undefined ? null : decide(run, input, id)
+  })
+}
+
+function gateRequest<Input extends { readonly threadId: ThreadId; readonly requestId: RuntimeRequestId }, A, E>(
+  command: Command<Input, A, E>,
+  action: string,
+  decide: (request: Ontology.RuntimeRequest, input: Input) => Decided,
+): void {
+  register(command, action, (environmentId, input) => {
+    const request = held(
+      environmentId,
+      input.threadId,
+      (projection) => projection.runtimeRequests,
+      input.requestId,
+      Ontology.RuntimeRequestStatusStates,
+    )
+    return request === null ? null : decide(request, input)
   })
 }
 
@@ -74,8 +143,35 @@ const guestShare = Web.GuestShare.decide
 gate(threadEnvironment.closeGuestShare, "CloseGuestShare", (thread, input) => guestShare.CloseGuestShare(thread, input))
 gate(threadEnvironment.resolveGuestMessage, "DismissGuestMessage", (thread, input) => guestShare.DismissGuestMessage(thread, input))
 
+const queue = Web.QueuedRuns.decide
+gateRun(threadEnvironment.promoteQueuedRun, "PromoteQueuedRunToSteer", (input) => input.queuedRunId, (run, input) => queue.PromoteQueuedRunToSteer(run, input))
+gateRun(threadEnvironment.cancelQueuedRun, "CancelQueuedRun", (input) => input.runId, (run, input) => queue.CancelQueuedRun(run, input))
+gateRun(threadEnvironment.editQueuedRun, "EditQueuedRun", (input) => input.runId, (run, input) => queue.EditQueuedRun(run, input))
+
+const timeline = Web.Timeline.decide
+gateRun(threadEnvironment.retryWorkspacePreparation, "RetryPreparedRun", (input) => input.runId, (run, input) => timeline.RetryPreparedRun(run, input))
+// Stop is not gated: it also repairs a stale cached item when there was nothing to interrupt
+// (threadCommands.vibe), so it must reach the server whatever state the client holds.
+register(threadEnvironment.revertCheckpoint, "RollBackToCheckpoint", (environmentId, input) => {
+  const checkpoint = held(environmentId, input.threadId, (projection) => projection.checkpoints, input.checkpointId, Ontology.CheckpointStatusStates)
+  return checkpoint === null ? null : timeline.RollBackToCheckpoint(checkpoint, { checkpointId: checkpoint.id })
+})
+register(threadEnvironment.forkFromRun, "ForkThread", (environmentId, input) => {
+  const thread = heldThread(environmentId, input.sourceThreadId)
+  return thread === null ? null : timeline.ForkThread(thread, input)
+})
+register(threadEnvironment.mergeBack, "MergeBackThread", (environmentId, input) => {
+  const thread = heldThread(environmentId, input.sourceThreadId)
+  return thread === null ? null : Web.ThreadRelationships.decide.MergeBackThread(thread, input)
+})
+
+const requests = Web.PendingRequests.decide
+gateRequest(threadEnvironment.respondToApproval, "RespondToRuntimeRequest", (request, input) => requests.RespondToRuntimeRequest(request, input))
+gateRequest(threadEnvironment.respondToUserInput, "RespondToRuntimeRequest", (request, input) => requests.RespondToRuntimeRequest(request, { requestId: input.requestId }))
+gateRequest(threadEnvironment.dismissUserInput, "DismissUserInput", (request, input) => requests.DismissUserInput(request, input))
+
 /** The actions the gate checks, for the test that holds it to the screens. */
-export const gatedActions: ReadonlyArray<string> = [...gates.values()].map((entry) => entry.action)
+export const gatedActions: ReadonlyArray<string> = [...new Set([...gates.values()].map((entry) => entry.action))]
 
 interface Refusal {
   readonly action: string
@@ -87,11 +183,8 @@ export function refusal(command: unknown, value: unknown): Refusal | null {
   const entry = gates.get(command)
   if (entry === undefined || typeof value !== "object" || value === null) return null
   const { environmentId, input } = value as { readonly environmentId: EnvironmentId; readonly input: unknown }
-  const shell = readThreadShell({ environmentId, threadId: entry.threadId(input) })
-  // `source` is the server's own shell; a thread held without one is not judged.
-  if (shell === null || shell.source === undefined) return null
-  const decision = entry.decide(threadOf(shell.source), input)
-  return decision._tag === "Refused" ? { action: entry.action, message: decision.message } : null
+  const decision = entry.decide(environmentId, input)
+  return decision !== null && decision._tag === "Refused" ? { action: entry.action, message: decision.message } : null
 }
 
 // Never sent: the id of a command the client refused before it had one.
