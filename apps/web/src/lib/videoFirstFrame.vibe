@@ -5,22 +5,22 @@ export function prepareVideoFirstFrame(
   >,
 ): void {
   if (
-    video.autoplay ||
-    !video.paused ||
-    video.seeking ||
-    video.currentTime !== 0 ||
-    video.played.length > 0 ||
-    !Number.isFinite(video.duration) ||
-    video.duration <= 0
+    video.autoplay
+    || !video.paused
+    || video.seeking
+    || video.currentTime !== 0
+    || video.played.length > 0
+    || !Number.isFinite(video.duration)
+    || video.duration <= 0
   ) {
-    return;
+    return
   }
 
-  const fragment = video.src.split("#", 2)[1];
-  if (fragment && new URLSearchParams(fragment).has("t")) return;
+  const fragment = video.src.split("#", 2)[1]
+  if (fragment && new URLSearchParams(fragment).has("t")) return
 
   try {
-    video.currentTime = Math.min(0.1, video.duration / 2);
+    video.currentTime = Math.min(0.1, video.duration / 2)
   } catch {
     // A rejected preview seek must leave the native Play control usable.
   }

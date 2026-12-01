@@ -1,10 +1,10 @@
-import type { CodeViewScrollTarget } from "@pierre/diffs";
-import { useState } from "react";
+import type { CodeViewScrollTarget } from "@pierre/diffs"
+import { useState } from "react"
 
 interface FileRevealHandle {
-  getInstance(): object | undefined;
-  getItem(id: string): object | undefined;
-  scrollTo(target: CodeViewScrollTarget): void;
+  getInstance(): object | undefined
+  getItem(id: string): object | undefined
+  scrollTo(target: CodeViewScrollTarget): void
 }
 
 /**
@@ -14,29 +14,29 @@ interface FileRevealHandle {
  * such as remounting it for another diff scope, drops it.
  */
 export function createCodeViewFileReveal() {
-  let viewer: FileRevealHandle | null = null;
-  let pending: string | null = null;
+  let viewer: FileRevealHandle | null = null
+  let pending: string | null = null
   const flush = () => {
-    if (pending === null || viewer === null) return;
-    if (!viewer.getInstance() || viewer.getItem(pending) === undefined) return;
-    viewer.scrollTo({ type: "item", id: pending, align: "start" });
-    pending = null;
-  };
+    if (pending === null || viewer === null) return
+    if (!viewer.getInstance() || viewer.getItem(pending) === undefined) return
+    viewer.scrollTo({ type: "item", id: pending, align: "start" })
+    pending = null
+  }
   return {
     attach(next: FileRevealHandle | null) {
-      if (viewer !== null && next !== viewer) pending = null;
-      viewer = next;
-      flush();
+      if (viewer !== null && next !== viewer) pending = null
+      viewer = next
+      flush()
     },
     request(fileKey: string) {
-      pending = fileKey;
-      flush();
+      pending = fileKey
+      flush()
     },
     flush,
-  };
+  }
 }
 
 export function useCodeViewFileReveal() {
-  const [reveal] = useState(createCodeViewFileReveal);
-  return reveal;
+  const [reveal] = useState(createCodeViewFileReveal)
+  return reveal
 }

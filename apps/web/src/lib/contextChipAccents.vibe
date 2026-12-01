@@ -21,10 +21,10 @@ export const CONTEXT_CHIP_ACCENTS = {
   "doc-spreadsheet": "oklch(0.62 0.134 148)",
   "doc-slides": "oklch(0.62 0.134 56)",
   "doc-epub": "oklch(0.62 0.16 291)",
-} as const;
+} as const
 
-export type ContextChipAccentKind = keyof typeof CONTEXT_CHIP_ACCENTS;
+export type ContextChipAccentKind = keyof typeof CONTEXT_CHIP_ACCENTS
 
 export function contextChipColorVariable(kind: ContextChipAccentKind): string {
-  return `--context-chip-${kind}`;
+  return `--context-chip-${kind}`
 }

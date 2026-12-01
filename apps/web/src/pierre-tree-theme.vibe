@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties } from "react"
 
 export const PIERRE_TREE_UNSAFE_CSS = `
   :host {
@@ -17,11 +17,11 @@ export const PIERRE_TREE_UNSAFE_CSS = `
     svg[data-icon-name='t3-tree-icon-loading'] { animation: t3-tree-spin 1s linear infinite; }
   }
   @keyframes t3-tree-spin { to { transform: rotate(360deg); } }
-`;
+`
 
 export function pierreTreeStyle(colorScheme: "light" | "dark"): CSSProperties {
   return {
     colorScheme,
     ["--trees-fg-override" as string]: "var(--contrast-foreground)",
-  };
+  }
 }

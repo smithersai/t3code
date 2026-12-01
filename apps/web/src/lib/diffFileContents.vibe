@@ -1,8 +1,5 @@
-import type { FileDiffContentsLoader } from "@pierre/diffs";
-import {
-  squashAtomCommandFailure,
-  type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
+import type { FileDiffContentsLoader } from "@pierre/diffs"
+import { squashAtomCommandFailure, type AtomCommandResult } from "@t3tools/client-runtime/state/runtime"
 import type {
   EnvironmentId,
   PullRequestDiffFileContentsInput,
@@ -11,57 +8,57 @@ import type {
   ReviewDiffFileContentsInput,
   ReviewDiffFileContentsResult,
   ReviewDiffPreviewSourceKind,
-} from "@t3tools/contracts";
+} from "@t3tools/contracts"
 
-import { resolveFileDiffPath } from "./diffRendering";
+import { resolveFileDiffPath } from "./diffRendering"
 
 interface GitDiffFileContentsSource {
-  readonly environmentId: EnvironmentId;
-  readonly cwd: string;
-  readonly sourceKind: ReviewDiffPreviewSourceKind;
-  readonly baseRef: string | null;
-  readonly headRef: string | null;
-  readonly cacheKey: string;
+  readonly environmentId: EnvironmentId
+  readonly cwd: string
+  readonly sourceKind: ReviewDiffPreviewSourceKind
+  readonly baseRef: string | null
+  readonly headRef: string | null
+  readonly cacheKey: string
 }
 
 interface PullRequestDiffFileContentsSource {
-  readonly environmentId: EnvironmentId;
-  readonly reference: PullRequestRef;
-  readonly commit: string | null;
-  readonly cacheKey: string;
+  readonly environmentId: EnvironmentId
+  readonly reference: PullRequestRef
+  readonly commit: string | null
+  readonly cacheKey: string
 }
 
 type GetDiffFileContents<E> = (request: {
-  readonly environmentId: EnvironmentId;
-  readonly input: ReviewDiffFileContentsInput;
-}) => Promise<AtomCommandResult<ReviewDiffFileContentsResult, E>>;
+  readonly environmentId: EnvironmentId
+  readonly input: ReviewDiffFileContentsInput
+}) => Promise<AtomCommandResult<ReviewDiffFileContentsResult, E>>
 
 type GetPullRequestDiffFileContents<E> = (request: {
-  readonly environmentId: EnvironmentId;
-  readonly input: PullRequestDiffFileContentsInput;
-}) => Promise<AtomCommandResult<PullRequestDiffFileContentsResult, E>>;
+  readonly environmentId: EnvironmentId
+  readonly input: PullRequestDiffFileContentsInput
+}) => Promise<AtomCommandResult<PullRequestDiffFileContentsResult, E>>
 
 function createDiffFileContentsLoader(
   load: (input: {
-    readonly changeType: PullRequestDiffFileContentsInput["changeType"];
-    readonly oldPath: string;
-    readonly newPath: string;
+    readonly changeType: PullRequestDiffFileContentsInput["changeType"]
+    readonly oldPath: string
+    readonly newPath: string
   }) => Promise<{ readonly oldContents: string; readonly newContents: string }>,
   cacheKey: string,
 ): FileDiffContentsLoader {
   return async (fileDiff) => {
-    const newPath = resolveFileDiffPath(fileDiff);
+    const newPath = resolveFileDiffPath(fileDiff)
     const oldPath = fileDiff.prevName
       ? resolveFileDiffPath({ ...fileDiff, name: fileDiff.prevName })
-      : newPath;
-    const contents = await load({ changeType: fileDiff.type, oldPath, newPath });
+      : newPath
+    const contents = await load({ changeType: fileDiff.type, oldPath, newPath })
     const newFile = {
       name: newPath,
       contents: contents.newContents,
       cacheKey: `${cacheKey}:new:${newPath}`,
-    };
+    }
     if (fileDiff.type === "rename-pure") {
-      return { oldFile: null, newFile };
+      return { oldFile: null, newFile }
     }
     return {
       oldFile: {
@@ -70,8 +67,8 @@ function createDiffFileContentsLoader(
         cacheKey: `${cacheKey}:old:${oldPath}`,
       },
       newFile,
-    };
-  };
+    }
+  }
 }
 
 export function createGitDiffFileContentsLoader<E>(
@@ -90,12 +87,12 @@ export function createGitDiffFileContentsLoader<E>(
         oldPath,
         newPath,
       },
-    });
+    })
     if (result._tag !== "Success") {
-      throw squashAtomCommandFailure(result);
+      throw squashAtomCommandFailure(result)
     }
-    return result.value;
-  }, source.cacheKey);
+    return result.value
+  }, source.cacheKey)
 }
 
 export function createPullRequestDiffFileContentsLoader<E>(
@@ -112,10 +109,10 @@ export function createPullRequestDiffFileContentsLoader<E>(
         oldPath,
         newPath,
       },
-    });
+    })
     if (result._tag !== "Success") {
-      throw squashAtomCommandFailure(result);
+      throw squashAtomCommandFailure(result)
     }
-    return result.value;
-  }, source.cacheKey);
+    return result.value
+  }, source.cacheKey)
 }

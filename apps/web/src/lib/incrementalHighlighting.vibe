@@ -4,7 +4,7 @@ import {
   type DiffsThemeNames,
   type ThemedToken,
   type TokensResult,
-} from "@pierre/diffs";
+} from "@pierre/diffs"
 
 function highlightedDocument(
   result: TokensResult,
@@ -18,16 +18,15 @@ function highlightedDocument(
         tagName: "pre",
         properties: {
           class: "diffs",
-          style:
-            result.rootStyle === false
-              ? undefined
-              : (result.rootStyle ??
-                [
-                  result.fg != null ? `color:${result.fg}` : "",
-                  result.bg != null ? `background-color:${result.bg}` : "",
-                ]
-                  .filter(Boolean)
-                  .join(";")),
+          style: result.rootStyle === false
+            ? undefined
+            : (result.rootStyle
+              ?? [
+                result.fg != null ? `color:${result.fg}` : "",
+                result.bg != null ? `background-color:${result.bg}` : "",
+              ]
+                .filter(Boolean)
+                .join(";")),
           tabIndex: 0,
         },
         children: [
@@ -36,13 +35,13 @@ function highlightedDocument(
             tagName: "code",
             properties: {},
             children: lines.flatMap((line, index) =>
-              index === 0 ? [line] : [{ type: "text" as const, value: "\n" }, line],
+              index === 0 ? [line] : [{ type: "text" as const, value: "\n" }, line]
             ),
           },
         ],
       },
     ],
-  };
+  }
 }
 
 export function highlightCodeToHast(
@@ -51,7 +50,7 @@ export function highlightCodeToHast(
   language: string,
   theme: DiffsThemeNames,
 ) {
-  return highlightedDocument(highlighter.codeToTokens(code, { lang: language, theme }));
+  return highlightedDocument(highlighter.codeToTokens(code, { lang: language, theme }))
 }
 
 export function createIncrementalHighlightedDocument(
@@ -59,50 +58,50 @@ export function createIncrementalHighlightedDocument(
   language: string,
   theme: DiffsThemeNames,
 ) {
-  const options = { lang: language, theme };
-  let shell: TokensResult | undefined;
-  let tokenizer: ReturnType<DiffsHighlighter["createStreamTokenizer"]> | undefined;
-  let previous = "";
-  const completedLines: ReturnType<typeof renderTokenLines> = [];
+  const options = { lang: language, theme }
+  let shell: TokensResult | undefined
+  let tokenizer: ReturnType<DiffsHighlighter["createStreamTokenizer"]> | undefined
+  let previous = ""
+  const completedLines: ReturnType<typeof renderTokenLines> = []
 
   function dispose() {
-    tokenizer?.dispose();
-    tokenizer = undefined;
-    previous = "";
-    completedLines.length = 0;
+    tokenizer?.dispose()
+    tokenizer = undefined
+    previous = ""
+    completedLines.length = 0
   }
 
   return Object.assign(
     (code: string) => {
       // ANSI and partial CRLF sequences need the full-source normalization path.
       if (language === "ansi" || code.includes("\r")) {
-        dispose();
-        return highlightCodeToHast(highlighter, code, language, theme);
+        dispose()
+        return highlightCodeToHast(highlighter, code, language, theme)
       }
-      if (!code.startsWith(previous)) dispose();
+      if (!code.startsWith(previous)) dispose()
       // Created on first use so an unknown language throws inside the caller's fallback.
-      shell ??= highlighter.codeToTokens("", options);
-      tokenizer ??= highlighter.createStreamTokenizer(options);
-      const update = tokenizer.enqueue(code.slice(previous.length));
+      shell ??= highlighter.codeToTokens("", options)
+      tokenizer ??= highlighter.createStreamTokenizer(options)
+      const update = tokenizer.enqueue(code.slice(previous.length))
       if (update instanceof Promise) {
-        dispose();
-        void update.catch(() => {});
-        return highlightCodeToHast(highlighter, code, language, theme);
+        dispose()
+        void update.catch(() => {})
+        return highlightCodeToHast(highlighter, code, language, theme)
       }
-      previous = code;
-      let line: ThemedToken[] = [];
+      previous = code
+      let line: ThemedToken[] = []
       for (const token of update.stable) {
         if (token.content === "\n") {
-          completedLines.push(...renderTokenLines([line], {}));
-          line = [];
-        } else line.push(token);
+          completedLines.push(...renderTokenLines([line], {}))
+          line = []
+        } else line.push(token)
       }
       // Completed line nodes retain their identity while the final line changes.
       return highlightedDocument(shell, [
         ...completedLines,
         ...renderTokenLines([update.unstable], {}),
-      ]);
+      ])
     },
     { dispose },
-  );
+  )
 }

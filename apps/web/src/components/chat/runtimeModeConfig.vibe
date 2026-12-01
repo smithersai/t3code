@@ -1,5 +1,5 @@
-import type { RuntimeMode } from "@t3tools/contracts";
-import { type LucideIcon, LockIcon, LockOpenIcon, PenLineIcon, SparklesIcon } from "lucide-react";
+import type { RuntimeMode } from "@t3tools/contracts"
+import { type LucideIcon, LockIcon, LockOpenIcon, PenLineIcon, SparklesIcon } from "lucide-react"
 
 export const runtimeModeConfig: Record<
   RuntimeMode,
@@ -25,6 +25,6 @@ export const runtimeModeConfig: Record<
     description: "Allow commands and edits without prompts.",
     icon: LockOpenIcon,
   },
-};
+}
 
-export const runtimeModeOptions = Object.keys(runtimeModeConfig) as RuntimeMode[];
+export const runtimeModeOptions = Object.keys(runtimeModeConfig) as RuntimeMode[]

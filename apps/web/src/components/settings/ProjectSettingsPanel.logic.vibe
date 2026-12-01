@@ -3,5 +3,5 @@ export function projectGroupTitleNeedsUpdate(
   nextTitle: string,
   wasEdited: boolean,
 ): boolean {
-  return wasEdited && memberTitles.some((title) => title !== nextTitle);
+  return wasEdited && memberTitles.some((title) => title !== nextTitle)
 }
