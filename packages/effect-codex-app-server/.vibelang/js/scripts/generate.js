@@ -444,7 +444,10 @@ const generateFiles = () => {
             yield* Effect.orDie(Effect.try({ try: () => generator.addSchema(name, aggregateSchemas[name]), catch: (e) => e }));
         }
         const generatedEntries = new Map();
-        const output = (yield* Effect.orDie(Effect.try({ try: () => generator.generate("openapi-3.1", aggregateSchemas, false), catch: (e) => e }))).trim();
+        const output = (yield* Effect.orDie(Effect.try({
+            try: () => generator.generate("openapi-3.1", aggregateSchemas, false),
+            catch: (e) => e,
+        }))).trim();
         if (output.length > 0) {
             for (const entry of yield* Effect.orDie(Effect.try({ try: () => collectSchemaEntries(output), catch: (e) => e }))) {
                 if (!generatedEntries.has(entry.name)) {

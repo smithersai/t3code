@@ -186,6 +186,40 @@ it.prop(
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
 
+// Codex, after a provider switch, first reports a turn this session never saw, already completed.
+it("opens a turn first seen completed, the move Codex makes after a switch", () => {
+  assert.deepStrictEqual(Providers.decideProviderTurnUpdated(undefined, turn("completed")), {
+    _tag: "Moved",
+    event: "provider_turn.updated",
+    action: "OpenProviderTurn",
+    from: "new",
+    to: "completed",
+  });
+});
+
+// Any run of turn snapshots, in any order: provider lifecycles are observed until a replay-wide census
+// refuses nothing in them, and the census does not cover provider switching yet. So no turn snapshot is
+// dropped: each one is remembered and flows on, refused or not. Enforcing ProviderTurnStatus dropped
+// Codex's first-seen completed turn and hung every ProviderSwitch case.
+it.prop(
+  "every provider turn snapshot flows on, refused or not",
+  { statuses: Schema.Array(Schema.Literals(TURN_STATES.filter((status) => status !== "new"))) },
+  ({ statuses }) => {
+    const memory = providerMoveMemory(session("ready"));
+    for (const status of statuses) {
+      const move = decideProviderEventMove(memory, {
+        type: "provider_turn.updated",
+        driver: "codex",
+        providerTurn: turn(status),
+      } as never);
+      if (move === undefined || isEnforcedRefusal(move)) return false;
+      if (memory.turns.get("turn-1")?.status !== status) return false;
+    }
+    return true;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
 it("lets Pi end its own session from ready, the move the replays make", () => {
   assert.deepStrictEqual(
     Providers.decideProviderSessionUpdated(session("ready"), session("stopped")),

@@ -96,7 +96,11 @@ effect function namedUses(args: ReadonlyArray<string>) {
 effect function uses(file: string, source: string) {
   const directory = file.slice(0, file.lastIndexOf("/") + 1)
   const found: { [alias: string]: Description } = {}
-  for (const match of source.matchAll(/^import[ \t]+\*[ \t]+as[ \t]+([A-Za-z_$][\w$]*)[ \t]+from[ \t]+"([^"]+\.onto)\.vibe"/gm)) {
+  for (
+    const match of source.matchAll(
+      /^import[ \t]+\*[ \t]+as[ \t]+([A-Za-z_$][\w$]*)[ \t]+from[ \t]+"([^"]+\.onto)\.vibe"/gm,
+    )
+  ) {
     found[match[1] ?? ""] = try used(`${directory}${match[2] ?? ""}`)
   }
   return found
@@ -240,7 +244,11 @@ export effect function run(args: ReadonlyArray<string>) {
   } else if (command === "check") {
     const input = try sound(file, try namedUses(args))
     const d = input.description
-    const screens = input.screens.length === 0 ? "" : ` ${input.screens.length} screens offering ${new Set(input.screens.flatMap((screen) => screen.offers.map((offer) => offer.name))).size} actions.`
+    const screens = input.screens.length === 0
+      ? ""
+      : ` ${input.screens.length} screens offering ${
+        new Set(input.screens.flatMap((screen) => screen.offers.map((offer) => offer.name))).size
+      } actions.`
     try Console.log(
       `${input.file}: sound. ${d.objects.length} objects, ${d.links.length} links, ${d.lifecycles.length} lifecycles, ${d.actions.length} actions, ${d.derived.length} derived, ${d.shapes.length} shapes, ${d.events.length} events.${screens}`,
     )

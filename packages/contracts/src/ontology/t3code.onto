@@ -910,6 +910,8 @@ lifecycle RunStatus of Run.status {
   failed -> running by ReopenRun when "the provider recovered"
   completed -> rolled_back by RollBackRun when "the thread goes back to before a finished run"
   interrupted -> rolled_back by RollBackRun when "the thread goes back to before a stopped run"
+  failed -> rolled_back by RollBackRun when "the thread goes back to before a failed run"
+  cancelled -> rolled_back by RollBackRun when "the thread goes back to before a cancelled run"
   stay queued by StartQueuedRun
   stay queued by PromoteQueuedRunToSteer
   stay queued by EditQueuedRun
@@ -978,12 +980,18 @@ action AcceptNotificationDelivery on Run {
 action RecordSecretRequest on Run {
   by system
   command "secret_request.record"
+  input runId: RunId
+  input nodeId: NodeId
+  missing says `Node ${input.nodeId} is not the root of run ${input.runId}.`
+  refuse NotRoot when it.rootNodeId !== input.nodeId says `Node ${input.nodeId} is not the root of run ${input.runId}.`
   emits "turn-item.updated"
 }
 
 action RecordLinkRequest on Run {
   by system
   command "link_request.record"
+  input runId: RunId
+  missing says `Run ${input.runId} was not found.`
   emits "turn-item.updated"
 }
 
@@ -1149,14 +1157,18 @@ action ReopenRun on Run {
   emits "run.updated"
 }
 
+// A checkpoint rollback, or a provider that rewound its own history, takes every later finished run back.
 action RollBackRun on Run {
   by system
-  sets status
+  sets status, completedAt
   emits "run.updated"
 }
 
 derive isBlocking on Run: boolean = it.status === "preparing" || it.status === "starting" || it.status === "running" || it.status === "waiting"
 derive isQueued on Run: boolean = it.status === "queued"
+// How a client shows a run: stopped by someone, or still setting up before the provider works.
+derive isStopped on Run: boolean = it.status === "interrupted" || it.status === "cancelled"
+derive isSettingUp on Run: boolean = it.status === "preparing" || it.status === "starting"
 
 // Subagents: work a run hands to a child.
 
@@ -1403,6 +1415,9 @@ lifecycle CheckpointStatus of Checkpoint.status {
   stale -> ready by RecaptureCheckpoint when "the same point is captured again"
   missing -> error by RecaptureCheckpoint when "the capture was tried again and failed"
 }
+
+// A checkpoint whose files were captured: its diff can be shown and the thread rolled back to it.
+derive hasDiff on Checkpoint: boolean = it.status === "ready"
 
 action CaptureCheckpoint on Checkpoint {
   by system

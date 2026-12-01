@@ -48,18 +48,26 @@ describe("the web ontology", () => {
     Effect.gen(function* () {
       const { fs, webSource, uses } = yield* sources;
       const lowered = yield* lower(webSource, { uses });
-      assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/web.onto.vibe`));
+      assert.strictEqual(
+        lowered.code,
+        yield* fs.readFileString(`${import.meta.dirname}/web.onto.vibe`),
+      );
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
-  it.effect("the web has no copy of the ontology: the one lowered module is what t3code.onto lowers to", () =>
-    Effect.gen(function* () {
-      const { fs, baseSource } = yield* sources;
-      const lowered = yield* lower(baseSource);
-      assert.strictEqual(lowered.code, yield* fs.readFileString(`${SERVER_ONTOLOGY}/t3code.onto.vibe`));
-      assert.strictEqual(yield* fs.exists(`${import.meta.dirname}/t3code.onto`), false);
-      assert.strictEqual(yield* fs.exists(`${import.meta.dirname}/t3code.onto.vibe`), false);
-    }).pipe(Effect.provide(NodeServices.layer)),
+  it.effect(
+    "the web has no copy of the ontology: the one lowered module is what t3code.onto lowers to",
+    () =>
+      Effect.gen(function* () {
+        const { fs, baseSource } = yield* sources;
+        const lowered = yield* lower(baseSource);
+        assert.strictEqual(
+          lowered.code,
+          yield* fs.readFileString(`${SERVER_ONTOLOGY}/t3code.onto.vibe`),
+        );
+        assert.strictEqual(yield* fs.exists(`${import.meta.dirname}/t3code.onto`), false);
+        assert.strictEqual(yield* fs.exists(`${import.meta.dirname}/t3code.onto.vibe`), false);
+      }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it("every action a user may run is offered by a screen, and screens offer nothing else", () => {
@@ -81,16 +89,26 @@ describe("the web ontology", () => {
   it("every screen is at a route the router has", () => {
     // The annotation is the check: a route the router does not have, or a screen without one,
     // stops this file compiling.
-    const routes: ReadonlyArray<FileRouteTypes["fullPaths"]> = Web.screens.map((screen) => screen.route);
+    const routes: ReadonlyArray<FileRouteTypes["fullPaths"]> = Web.screens.map(
+      (screen) => screen.route,
+    );
     assert.strictEqual(routes.length, Web.screens.length);
-    assert.deepStrictEqual([...new Set(routes)].sort(), ["/", "/$environmentId/$threadId", "/guest", "/settings/archived"]);
+    assert.deepStrictEqual([...new Set(routes)].sort(), [
+      "/",
+      "/$environmentId/$threadId",
+      "/guest",
+      "/settings/archived",
+    ]);
   });
 
   it.effect("a screen that offers an action the ontology does not declare does not compile", () =>
     Effect.gen(function* () {
       const { webSource, uses } = yield* sources;
       assert.ok(webSource.includes("offers UnarchiveThread"));
-      const source = webSource.replace("offers UnarchiveThread", "offers UnarchiveThread, PurgeThread");
+      const source = webSource.replace(
+        "offers UnarchiveThread",
+        "offers UnarchiveThread, PurgeThread",
+      );
       const messages = analyze(source, uses).diagnostics.map((diagnostic) => diagnostic.message);
       assert.strictEqual(messages.length, 1);
       assert.match(
@@ -148,7 +166,8 @@ describe("what the queue offers on a row", () => {
         assert.strictEqual(offers.cancel.enabled, (moves.CancelQueuedRun ?? []).length > 0);
         // What the control replaced: every queue button was enabled for a queued run only.
         assert.strictEqual(offers.cancel.enabled, status === "queued");
-        if (!offers.cancel.enabled) assert.strictEqual(offers.cancel.reason, `Run ${id} is not queued.`);
+        if (!offers.cancel.enabled)
+          assert.strictEqual(offers.cancel.reason, `Run ${id} is not queued.`);
       }),
       { seed: 20261201, numRuns: 300 },
     );
@@ -182,9 +201,14 @@ describe("states this client's ontology does not know", () => {
   it("never throws for a request in any state, and leaves an unknown state to the server", () => {
     fc.assert(
       fc.property(anyStatus, (status) => {
-        const item = { ...request("pending", "live"), status } as unknown as Ontology.RuntimeRequest;
+        const item = {
+          ...request("pending", "live"),
+          status,
+        } as unknown as Ontology.RuntimeRequest;
         const offers = pendingRequestOffers([item], "request-1" as RuntimeRequestId);
-        const known = (Ontology.RuntimeRequestStatusStates as ReadonlyArray<unknown>).includes(status);
+        const known = (Ontology.RuntimeRequestStatusStates as ReadonlyArray<unknown>).includes(
+          status,
+        );
         assert.strictEqual(offers.respond.enabled, known ? status === "pending" : true);
       }),
       { seed: 20261201, numRuns: 500 },
@@ -202,7 +226,10 @@ describe("what the pending-requests panel offers on a request", () => {
   });
 
   it("gives the provider's reason when the request cannot be resumed", () => {
-    const offers = pendingRequestOffers([request("pending", "not_resumable")], "request-1" as RuntimeRequestId);
+    const offers = pendingRequestOffers(
+      [request("pending", "not_resumable")],
+      "request-1" as RuntimeRequestId,
+    );
     assert.deepStrictEqual(offers.respond, {
       enabled: false,
       reason: "The provider session ended.",
@@ -220,8 +247,14 @@ describe("what the pending-requests panel offers on a request", () => {
         fc.constantFrom("live" as const, "message" as const, "not_resumable" as const),
         fc.constantFrom("user_input" as const, "command" as const, "permission" as const),
         (status, capability, kind) => {
-          const offers = pendingRequestOffers([request(status, capability, kind)], "request-1" as RuntimeRequestId);
-          assert.strictEqual(offers.respond.enabled, status === "pending" && capability !== "not_resumable");
+          const offers = pendingRequestOffers(
+            [request(status, capability, kind)],
+            "request-1" as RuntimeRequestId,
+          );
+          assert.strictEqual(
+            offers.respond.enabled,
+            status === "pending" && capability !== "not_resumable",
+          );
           assert.strictEqual(
             offers.dismiss.enabled,
             status === "pending" && kind === "user_input" && capability === "message",

@@ -32,3 +32,14 @@ export const cancelledRun = <Env extends object>(
       (cancel) => Ontology.emitCancelRun(cancel, change, envelope),
     )
 }
+
+/** The server takes a finished run back to before a checkpoint, or after the provider rewound its history. */
+export const rolledBackRun = <Env extends object>(
+  run: Ontology.Run,
+  completedAt: DateTime.Utc,
+  envelope: Env,
+): (Env & { readonly type: "run.updated"; readonly payload: Ontology.Run })!never =>
+  Effect.map(
+    declared(Ontology.decideRollBackRun(run, {})),
+    (rollBack) => Ontology.emitRollBackRun(rollBack, { status: "rolled_back", completedAt }, envelope),
+  )

@@ -1078,7 +1078,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       })
 
   /** The ontology decided. A refusal fails the command with the decider's message; nothing is built without an `Allowed`. */
-  const allow = <Decision extends { readonly _tag: "Allowed" } | { readonly _tag: "Refused"; readonly message: string }>(
+  const allow = <
+    Decision extends { readonly _tag: "Allowed" } | { readonly _tag: "Refused"; readonly message: string },
+  >(
     command: { readonly commandId: CommandId; readonly type: string },
     decision: Decision,
   ): Extract<Decision, { readonly _tag: "Allowed" }>!OrchestratorDispatchError =>
@@ -1530,13 +1532,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             projection.runs.filter((run) => run.status === "queued"),
             (run) =>
               declared(Ontology.decideHoldQueuedRun(run, {}))
-                |> Effect.map(%, (hold) =>
-                  Ontology.emitHoldQueuedRun(hold, { queueHeld: true }, {
-                    threadId,
-                    runId: run.id,
-                    providerInstanceId: run.providerInstanceId,
-                    occurredAt: now,
-                  })),
+              |> Effect.map(
+                %,
+                (hold) =>
+                  Ontology.emitHoldQueuedRun(
+                    hold,
+                    { queueHeld: true },
+                    { threadId, runId: run.id, providerInstanceId: run.providerInstanceId, occurredAt: now },
+                  ),
+              ),
           ),
         )
         return
@@ -7985,14 +7989,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
           ),
         )
-      const run = projection.runs.find((candidate) => candidate.id === command.runId)
-      if (run === undefined || run.rootNodeId !== command.nodeId) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Node ${command.nodeId} is not the root of run ${command.runId}.`,
-        })
-      }
+      const run = (yield* allow(
+        command,
+        Ontology.decideRecordSecretRequest(
+          projection.runs.find((candidate) => candidate.id === command.runId),
+          command,
+        ),
+      )).object
       const existing = projection.turnItems.find((item) => item.id === command.turnItemId)
       if (existing !== undefined && existing.type !== "secret_request") {
         return yield* new OrchestratorDispatchError({
@@ -8076,14 +8079,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
           ),
         )
-      const run = projection.runs.find((candidate) => candidate.id === command.runId)
-      if (run === undefined) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Run ${command.runId} was not found.`,
-        })
-      }
+      const run = (yield* allow(
+        command,
+        Ontology.decideRecordLinkRequest(
+          projection.runs.find((candidate) => candidate.id === command.runId),
+          command,
+        ),
+      )).object
       const existing = projection.turnItems.find((item) => item.id === command.turnItemId)
       if (existing !== undefined && existing.type !== "link_request") {
         return yield* new OrchestratorDispatchError({
@@ -10407,7 +10409,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         cause: "The requested native subagent cannot be stopped on this run.",
       })
     }
-    if (!["pending", "running", "waiting"].includes(subagent.status)) return
+    // StopSubagent stays on a subagent that already ended: stopping it again does nothing.
+    const stop = yield* allow(command, Ontology.decideStopSubagent(subagent, {}))
+    if (!stop.targets.includes("cancelled")) return
     const providerThread = projection.providerThreads.find(
       (candidate) => candidate.id === run?.providerThreadId,
     )
@@ -11064,7 +11068,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
         ),
       )
-    if (projection.thread.deletedAt !== null) return undefined
+    // StopThread is valid while the thread is active or archived; on a deleted thread nothing happens.
+    if (Ontology.decideStopThread(projection.thread, {})._tag === "Refused") return undefined
     // Queued after the interrupt, since a thread's effects run in order.
     const stopDelegatedTasks = command.stopDelegatedTasks === false
         || !projection.subagents.some(
@@ -11325,7 +11330,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const thread = yield* projectionStore
         .getThread(command.threadId)
         .pipe(mapDispatchError(command))
-      if (thread.deletedAt !== null) return
+      // FailCheckpointRollback is valid while the thread is active or archived; a deleted thread keeps nothing.
+      if (Ontology.decideFailCheckpointRollback(thread, {})._tag === "Refused") return
       if (thread.rollbackRequestId !== command.requestId) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
@@ -12455,13 +12461,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ["runs", "turnItems", "providerSessions", "messages"],
           { turnItemTypes: ["error"], messageRoles: ["user"] },
         )
-        if (projection.thread.archivedAt !== null || projection.thread.deletedAt !== null) {
-          return yield* new OrchestratorDispatchError({
-            commandId: command.commandId,
-            commandType: command.type,
-            cause: `Thread ${command.threadId} is not active.`,
-          })
-        }
+        // "Send now" checks the thread the same way: ResumeQueue is valid only while it is active.
+        yield* allow(command, Ontology.decideResumeQueue(projection.thread, { threadId: command.threadId }))
         const selectedRunId = command.type === "queued-run.start" ? command.runId : undefined
         const selectedRun = selectedRunId === undefined
           ? undefined
