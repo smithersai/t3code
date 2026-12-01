@@ -23,6 +23,7 @@ import type {
 import { ACTORS, CARDINALITIES } from "./Model.vibe"
 import type { Block, Statement } from "./Scan.vibe"
 import { parseRole } from "../forms/roles/Role.vibe"
+import { parseUse } from "../forms/use/Use.vibe"
 import { parseStorage } from "../forms/persistence/Storage.vibe"
 import { parseContracts } from "../forms/contracts/Contracts.vibe"
 import { parseProjection } from "../forms/persistence/Projection.vibe"
@@ -365,6 +366,7 @@ export function parse(blocks: ReadonlyArray<Block>, diagnostics: Array<Diagnosti
     derived: pick("derive").map((block) => parseDerived(block, diagnostics)),
     events: pick("event").map((block) => parseEvent(block, diagnostics)),
     roles: pick("role").map((block) => parseRole(block, diagnostics)),
+    uses: pick("use").map((block) => parseUse(block, diagnostics)),
     contracts: parseContracts(blocks, diagnostics),
     storages: pick("storage").map((block) => parseStorage(block, diagnostics)),
     projections: pick("projection").map((block) => parseProjection(block, diagnostics)),

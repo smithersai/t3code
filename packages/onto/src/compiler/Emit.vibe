@@ -18,6 +18,7 @@ import type {
 import { builtEvent, NEW } from "./Model.vibe"
 import { quote } from "./Text.vibe"
 import { emitRole } from "../forms/roles/Role.vibe"
+import { emitUse, usedObjects } from "../forms/use/Use.vibe"
 import { emitStorages } from "../forms/persistence/Storage.vibe"
 import { emitProjections } from "../forms/persistence/Projection.vibe"
 
@@ -118,6 +119,7 @@ function emitLink(link: LinkType, ontology: Ontology, lines: Lines): void {
   }
   const key =
     ontology.objects.find((object) => object.name === to.object)?.properties.find((property) => property.key)?.name
+      ?? usedObjects(ontology).find((object) => object.name === to.object)?.key
       ?? "id"
   put(
     lines,
@@ -355,6 +357,7 @@ export function emit(ontology: Ontology): Lines {
   for (const action of ontology.actions) emitAction(action, ontology, lines)
   for (const derived of ontology.derived) emitDerived(derived, lines)
   for (const role of ontology.roles ?? []) put(lines, role.line, emitRole(role, ontology))
+  for (const use of ontology.uses ?? []) put(lines, use.line, emitUse(use))
   for (const event of ontology.events) emitEvent(event, lines)
   emitContracts(ontology, lines)
   emitStorages(ontology, (line, code) => put(lines, line, code))

@@ -14,13 +14,14 @@ export interface Diagnostic {
 }
 
 import type { Role, RoleDescription } from "../forms/roles/Role.vibe"
-export type { Role, RoleDescription }
+import type { Use } from "../forms/use/Use.vibe"
+export type { Role, RoleDescription, Use }
 
 export error OntoErrors {
   diagnostics: ReadonlyArray<Diagnostic>
 }
 
-export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event", "wire", "message", "api", "translate", "provider", "storage", "projection", "role"] as const
+export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event", "wire", "message", "api", "translate", "provider", "storage", "projection", "role", "use"] as const
 export type Kind = (typeof KINDS)[number]
 
 export const ACTORS = ["user", "provider", "system"] as const
@@ -150,6 +151,7 @@ export interface Ontology {
   readonly derived: ReadonlyArray<Derived>
   readonly events: ReadonlyArray<EventType>
   readonly roles?: ReadonlyArray<Role>
+  readonly uses?: ReadonlyArray<Use>
   readonly contracts?: ContractForms
   readonly storages: ReadonlyArray<Storage>
   readonly projections: ReadonlyArray<Projection>
