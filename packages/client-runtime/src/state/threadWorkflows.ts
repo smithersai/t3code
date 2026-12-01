@@ -4,6 +4,7 @@ import {
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderCapabilities,
 } from "@t3tools/contracts";
+import * as Ontology from "@t3tools/contracts/ontology";
 import { copySorted } from "@t3tools/shared/Array";
 
 import type { ThreadStructure } from "./models.vibe";
@@ -13,7 +14,6 @@ type Run = Projection["runs"][number];
 type Message = Projection["messages"][number];
 type ProviderSession = Projection["providerSessions"][number];
 
-const ACTIVE_RUN_STATUSES = new Set<Run["status"]>(["preparing", "starting", "running", "waiting"]);
 const MERGE_BACK_RUN_STATUSES = new Set<Run["status"]>(["waiting", "completed"]);
 const MERGE_BACK_BLOCKING_RUN_STATUSES = new Set<Run["status"]>([
   "preparing",
@@ -42,7 +42,7 @@ export interface ThreadQueueWorkflowState {
 }
 
 export function resolveActiveThreadRun(projection: Pick<Projection, "runs">): Run | null {
-  return projection.runs.findLast((run) => ACTIVE_RUN_STATUSES.has(run.status)) ?? null;
+  return projection.runs.findLast((run) => Ontology.isBlocking(run)) ?? null;
 }
 
 /**
@@ -85,11 +85,7 @@ function resolveThreadProviderSession(projection: Projection): ProviderSession |
   if (sessionId !== null) {
     return projection.providerSessions.find((session) => session.id === sessionId) ?? null;
   }
-  return (
-    projection.providerSessions.findLast(
-      (session) => session.status !== "stopped" && session.status !== "error",
-    ) ?? null
-  );
+  return projection.providerSessions.findLast((session) => Ontology.isLive(session)) ?? null;
 }
 
 export function threadSupportsProviderHandoff(projection: Projection | null | undefined): boolean {
@@ -124,7 +120,7 @@ export function getUserQueuedThreadRuns(
       .map((message) => message.id),
   );
   return projection.runs.filter(
-    (run) => run.status === "queued" && !automaticCompletionMessageIds.has(run.userMessageId),
+    (run) => Ontology.isQueued(run) && !automaticCompletionMessageIds.has(run.userMessageId),
   );
 }
 
@@ -164,7 +160,7 @@ export function deriveThreadQueueWorkflowState(projection: Projection): ThreadQu
   return {
     activeRun,
     queuedRuns,
-    isHeld: projection.runs.some((run) => run.status === "queued" && run.queueHeld === true),
+    isHeld: projection.runs.some((run) => Ontology.isQueued(run) && run.queueHeld === true),
     canSendNow:
       activeRun === null &&
       projection.thread.archivedAt == null &&
@@ -201,6 +197,7 @@ export function canForkProjectedAssistantItem(input: {
 }
 
 export function canDetachThreadProviderSession(projection: Projection): boolean {
+  // Detaching is the ontology's ReleaseProviderSession: valid from every live state.
   const session = resolveThreadProviderSession(projection);
-  return session !== null && session.status !== "stopped" && session.status !== "error";
+  return session !== null && Ontology.decideReleaseProviderSession(session, {})._tag === "Allowed";
 }
