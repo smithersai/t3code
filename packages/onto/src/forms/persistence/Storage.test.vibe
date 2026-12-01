@@ -105,7 +105,7 @@ it("refuses an unknown object, SQL type, key, index and statement", () => {
     ),
     [
       "6: column id has SQL type `VARCHAR`. SQL types: TEXT, INTEGER, REAL, BLOB, NUMERIC.",
-      "10: `partition by id` is not a storage statement. Statements: `column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [json] [from <path>] [as <column>]`, `document <column> by <Schema>`, `primary key <property>, …`, `[unique] index <name> on <term>, … [where <sql>]`, `unique <property>, …`, `without rowid`.",
+      "10: `partition by id` is not a storage statement. Statements: `column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [json] [from <path> | given] [as <column>]`, `document <column> by <Schema>`, `primary key <property>, …`, `[unique] index <name> on <term>, … [where <sql>]`, `unique <property>, …`, `without rowid`.",
     ],
   )
   assert.deepStrictEqual(
@@ -339,3 +339,25 @@ it.prop(
   },
   { arbitrary: { seed: 20261201, runs: 300 } },
 )
+
+it.effect("a given column takes its value from the caller, beside the document", effect () => {
+  const source = THREAD.replace("  column archived INTEGER\n", "  column archived INTEGER\n  column projectId TEXT given\n")
+  const result = try lower(source)
+  try Effect.try(() => {
+    assert.ok(result.code.includes("export function upsertThread(sql: SqlClient.SqlClient, value: Thread, given: { readonly projectId: string }) { return Effect.flatMap(encodeThreadRow(value, given)"))
+    assert.ok(result.code.includes("project_id: given.projectId"))
+    assert.ok(result.code.includes("{\"property\":\"projectId\",\"column\":\"project_id\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"given\":true}"))
+  })
+})
+
+it("refuses a given column without a document", () => {
+  assert.deepStrictEqual(
+    check(`${OBJECT}storage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n  column owner TEXT given\n}\n`),
+    ["8: column owner is `given`, which only a storage with a `document` takes."],
+  )
+})
+
+it("an optional property may be kept in a nullable column, never a NOT NULL one", () => {
+  const object = "object Seen {\n  key id: string\n  at?: string\n}\n"
+  assert.deepStrictEqual(check(`${object}storage Seen in seen {\n  column id TEXT\n  column at TEXT null\n}\n`), [])
+})

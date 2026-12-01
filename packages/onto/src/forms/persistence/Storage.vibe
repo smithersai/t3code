@@ -21,6 +21,8 @@ export interface Column {
   readonly json: boolean
   /** A derived column's value: a path into the object's encoded form, e.g. `request.type`. */
   readonly from?: ReadonlyArray<string>
+  /** The caller gives the value beside the document, e.g. the event's thread. */
+  readonly given?: boolean
   readonly line: number
 }
 
@@ -65,7 +67,7 @@ export interface Storage {
 const NAME = "[A-Za-z_$][\\w$]*"
 const SQL_NAME = "[A-Za-z_][\\w]*"
 const COLUMN = new RegExp(
-  `^column[ \\t]+(${NAME})[ \\t]+([A-Za-z]+)((?:[ \\t]+null)?)((?:[ \\t]+json)?)(?:[ \\t]+from[ \\t]+(${NAME}(?:\\.${NAME})*))?(?:[ \\t]+as[ \\t]+(${SQL_NAME}))?$`,
+  `^column[ \\t]+(${NAME})[ \\t]+([A-Za-z]+)((?:[ \\t]+null)?)((?:[ \\t]+json)?)(?:[ \\t]+from[ \\t]+(${NAME}(?:\\.${NAME})*)|[ \\t]+(given))?(?:[ \\t]+as[ \\t]+(${SQL_NAME}))?$`,
 )
 const INDEX = new RegExp(`^(unique[ \\t]+)?index[ \\t]+(${SQL_NAME})[ \\t]+on[ \\t]+(.+?)(?:[ \\t]+where[ \\t]+(.+))?$`)
 const DOCUMENT = new RegExp(`^document[ \\t]+(${SQL_NAME})[ \\t]+by[ \\t]+(.+)$`)
@@ -74,7 +76,7 @@ const UNIQUE = /^unique[ \t]+(?!index\b)(.+)$/
 const HEADER = new RegExp(`^in[ \\t]+(${SQL_NAME})$`)
 const TERM = new RegExp(`^(${NAME})(?:[ \\t]+(asc|desc))?$`, "i")
 const STATEMENTS =
-  "`column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [json] [from <path>] [as <column>]`, `document <column> by <Schema>`, `primary key <property>, …`, `[unique] index <name> on <term>, … [where <sql>]`, `unique <property>, …`, `without rowid`"
+  "`column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [json] [from <path> | given] [as <column>]`, `document <column> by <Schema>`, `primary key <property>, …`, `[unique] index <name> on <term>, … [where <sql>]`, `unique <property>, …`, `without rowid`"
 
 /** Splits `text` at top-level commas, ignoring commas inside brackets and strings. */
 export function topLevelParts(text: string): ReadonlyArray<string> {
@@ -162,7 +164,7 @@ function parseColumn(statement: Statement, diagnostics: Array<Diagnostic>): Colu
   if (found === null) {
     diagnostics.push({
       line: statement.line,
-      message: `Write \`column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [json] [from <path>] [as <column>]\`.`,
+      message: `Write \`column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [json] [from <path> | given] [as <column>]\`.`,
     })
     return undefined
   }
@@ -179,11 +181,12 @@ function parseColumn(statement: Statement, diagnostics: Array<Diagnostic>): Colu
   const from = found[5]
   return {
     property,
-    column: found[6] ?? snakeCase(property),
+    column: found[7] ?? snakeCase(property),
     sqlType: known,
     nullable: (found[3] ?? "").trim() === "null",
     json: (found[4] ?? "").trim() === "json",
     ...(from === undefined ? {} : { from: from.split(".") }),
+    ...(found[6] === undefined ? {} : { given: true }),
     line: statement.line,
   }
 }
@@ -320,8 +323,16 @@ function checkColumns(storage: Storage, object: ObjectType, diagnostics: Array<D
     if (column.json && column.sqlType !== "TEXT") {
       diagnostics.push({ line: column.line, message: `column ${column.property} is \`json\`, so it is TEXT, not ${column.sqlType}.` })
     }
-    if (column.from !== undefined) {
-      checkDerived(storage, object, column, column.from, diagnostics)
+    if (column.given === true) {
+      if (storage.document === undefined) {
+        diagnostics.push({ line: column.line, message: `column ${column.property} is \`given\`, which only a storage with a \`document\` takes.` })
+      }
+      if (propertyNames.includes(column.property)) {
+        diagnostics.push({ line: column.line, message: `column ${column.property} is a property of ${object.name}; it keeps the property, so drop \`given\`.` })
+      }
+    }
+    if (column.from !== undefined || column.given === true) {
+      if (column.from !== undefined) checkDerived(storage, object, column, column.from, diagnostics)
       const firstDerived = seenColumns.get(column.column)
       if (firstDerived !== undefined) {
         diagnostics.push({ line: column.line, message: `storage ${storage.object} names column \`${column.column}\` twice; the first is on line ${firstDerived}.` })
@@ -337,7 +348,7 @@ function checkColumns(storage: Storage, object: ObjectType, diagnostics: Array<D
             list(propertyNames)
           }.`,
       })
-    } else if (holdsNull(property) !== column.nullable) {
+    } else if ((holdsNull(property) || (property.optional && column.nullable)) !== column.nullable) {
       diagnostics.push({
         line: column.line,
         message: column.nullable
@@ -487,6 +498,7 @@ export function describeStorage(storage: Storage, object: ObjectType): Json {
         primaryKey: key.includes(column.property),
         ...(column.json ? { json: true } : {}),
         ...(column.from === undefined ? {} : { from: column.from.join(".") }),
+        ...(column.given === true ? { given: true } : {}),
       })),
       ...(document === undefined
         ? []
@@ -514,7 +526,7 @@ function sqlFunctions(storage: Storage, object: ObjectType): string {
     storage.columns.map((column) => `\${${subject}.${(column.from ?? [column.property]).join(".")}}`).join(", ")
   const conflict = keyed.map((column) => column.column).join(", ")
   const where = keyed.map((column) => `${column.column} = \${key.${column.property}}`).join(" AND ")
-  const select = storage.columns.filter((column) => column.from === undefined).map((column) => `${column.column} AS ${quote(column.property)}`).join(", ")
+  const select = storage.columns.filter((column) => column.from === undefined && column.given !== true).map((column) => `${column.column} AS ${quote(column.property)}`).join(", ")
   const update = rest.length === 0
     ? "DO NOTHING"
     : `DO UPDATE SET ${rest.map((column) => `${column.column} = excluded.${column.column}`).join(", ")}`
