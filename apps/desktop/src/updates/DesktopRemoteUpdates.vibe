@@ -3,6 +3,7 @@ import type {
   DesktopUpdateRemoteOutcome,
   DesktopUpdateState,
 } from "@t3tools/contracts"
+import * as Desktop from "@t3tools/client-runtime/ontology/desktop"
 import * as Effect from "effect/Effect"
 import type * as Scope from "effect/Scope"
 
@@ -20,19 +21,35 @@ const { logInfo, logError } = DesktopObservability.makeComponentLogger("desktop-
 const ACTION_RETRY_DELAY = Duration.millis(250)
 const PREPARED_UPDATE_TTL = Duration.minutes(5)
 
-interface PreparedUpdate {
-  readonly requestId: string
-  readonly downloadedVersion: string
-  readonly status: "prepared" | "committing" | "failed"
-  readonly failureReason?: string
-  readonly expiresAt: number
-}
+type PreparedUpdate = Desktop.PreparedRemoteUpdate
 
-type CommitClaim =
+export type CommitClaim =
   | { readonly _tag: "invalid" }
   | { readonly _tag: "failed"; readonly prepared: PreparedUpdate }
   | { readonly _tag: "committing" }
   | { readonly _tag: "claimed"; readonly prepared: PreparedUpdate }
+
+/** A commit claims the prepared update through desktop.onto's CommitRemoteUpdate. */
+export function claimCommit(
+  prepared: Option.Option<PreparedUpdate>,
+  requestId: string,
+  now: number,
+): readonly [CommitClaim, Option.Option<PreparedUpdate>] {
+  const found = Option.filter(prepared, (current) => current.requestId === requestId)
+  const decision = Desktop.decideCommitRemoteUpdate(Option.getOrUndefined(found), { now })
+  if (decision._tag === "Allowed") {
+    return [
+      { _tag: "claimed" as const, prepared: decision.object },
+      Option.some({ ...decision.object, status: "committing" as const }),
+    ] as const
+  }
+  if (decision.cause !== "InvalidState" || Option.isNone(found)) {
+    return [{ _tag: "invalid" as const }, prepared] as const
+  }
+  return found.value.status === "failed"
+    ? [{ _tag: "failed" as const, prepared: found.value }, prepared] as const
+    : [{ _tag: "committing" as const }, prepared] as const
+}
 
 export const listen:
   void!never!(DesktopUpdates.DesktopUpdates | DesktopTelemetryPublisher.DesktopTelemetryPublisher | Scope.Scope) = effect {
@@ -72,16 +89,16 @@ export const listen:
 
       const recordPreparedFailure = (requestId: string, reason: string) =>
         Ref.modify(preparedUpdateRef, (prepared) => {
-          if (
-            Option.isNone(prepared)
-            || prepared.value.requestId !== requestId
-            || prepared.value.status === "failed"
-          ) {
+          const decision = Desktop.decideFailRemoteUpdate(
+            Option.getOrUndefined(Option.filter(prepared, (current) => current.requestId === requestId)),
+            { reason },
+          )
+          if (decision._tag === "Refused") {
             return [false, prepared] as const
           }
           return [
             true,
-            Option.some({ ...prepared.value, status: "failed" as const, failureReason: reason }),
+            Option.some({ ...decision.object, status: "failed" as const, failureReason: reason }),
           ] as const
         })
 
@@ -147,7 +164,7 @@ export const listen:
                 && current.value.expiresAt <= now
                 ? ([Option.none<typeof current.value>(), Option.none()] as const)
                 : ([current, current] as const))
-            if (Option.isSome(prepared) && prepared.value.status !== "failed") {
+            if (Option.isSome(prepared) && !Desktop.PreparedRemoteUpdateStatusIsTerminal(prepared.value.status)) {
               try publishReport(
                 try updates.getState,
                 {
@@ -346,25 +363,7 @@ export const listen:
           const now = try Clock.currentTimeMillis
           const claim = try Ref.modify(
             preparedUpdateRef,
-            (prepared): readonly [CommitClaim, Option.Option<PreparedUpdate>] => {
-              if (
-                Option.isNone(prepared)
-                || prepared.value.requestId !== commit.requestId
-                || (prepared.value.status === "prepared" && prepared.value.expiresAt <= now)
-              ) {
-                return [{ _tag: "invalid" as const }, prepared] as const
-              }
-              if (prepared.value.status === "failed") {
-                return [{ _tag: "failed" as const, prepared: prepared.value }, prepared] as const
-              }
-              if (prepared.value.status === "committing") {
-                return [{ _tag: "committing" as const }, prepared] as const
-              }
-              return [
-                { _tag: "claimed" as const, prepared: prepared.value },
-                Option.some({ ...prepared.value, status: "committing" as const }),
-              ] as const
-            },
+            (prepared) => claimCommit(prepared, commit.requestId, now),
           )
           if (claim._tag === "invalid") {
             try publishReport(
