@@ -1,0 +1,46 @@
+// The read models the orchestrator folds from its domain events: which events
+// update each one, and how. `projection` lowers to `apply<Name>(it, event)`, a
+// switch on the event type with no default, so a domain event type that no
+// line below handles stops the server from compiling.
+//
+// In an expression, `it` is the read model before the event, `base` is `it`
+// after `touch`, and `event` is narrowed to the types its line names.
+
+import type { OrchestrationV2DomainEvent, OrchestrationV2ThreadProjection } from "@t3tools/contracts"
+import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts"
+import {
+  isQueuedProviderThreadPlaceholder,
+  preserveCompletionDelivery,
+  preserveRunRecordedFields,
+  upsertById,
+  upsertProviderTurn,
+  withLocalVisibleTurnItems,
+} from "./ProjectionStore.vibe"
+
+// One thread's projection. Replay, the live orchestrator and SQL recovery all fold events through it.
+projection ThreadProjection of OrchestrationV2ThreadProjection from OrchestrationV2DomainEvent {
+  touch = { ...it, thread: { ...it.thread, updatedAt: event.occurredAt }, updatedAt: event.occurredAt }
+  on "thread.pull-request-link-updated" = { ...it, thread: applyThreadPullRequestLinkUpdate(it.thread, event.payload) }
+  on "thread.created", "thread.archived", "thread.unarchived", "thread.deleted", "thread.settled", "thread.unsettled", "thread.snoozed", "thread.unsnoozed", "thread.auto-settle-set", "thread.pinned", "thread.unpinned", "thread.pin-reordered", "thread.metadata-updated", "thread.runtime-mode-updated", "thread.interaction-mode-updated", "thread.model-selection-updated", "thread.provider-switched", "thread.guest-share-updated" = { ...base, thread: event.payload }
+  // Reordering and PR refreshes preserve the orchestrator's activity timestamp.
+  on "thread.active-reordered", "thread.pull-request-synced" = { ...base, thread: event.payload, updatedAt: event.payload.updatedAt }
+  on "thread.visited", "thread.marked-unread" = { ...it, thread: event.payload }
+  on "run.created", "run.updated" = withLocalVisibleTurnItems({ ...base, runs: upsertById(base.runs, preserveRunRecordedFields(base.runs.find((run) => run.id === event.payload.id), event.payload)) })
+  on "run.background-work-cancelled" = { ...base, runs: base.runs.map((run) => run.id === event.payload.runId ? { ...run, restartCancelledBackgroundWork: event.payload.restartCancelledBackgroundWork } : run) }
+  on "run-attempt.created", "run-attempt.updated" = withLocalVisibleTurnItems({ ...base, attempts: upsertById(base.attempts, event.payload) })
+  on "node.updated" = { ...base, nodes: upsertById(base.nodes, event.payload) }
+  on "subagent.updated" = { ...base, subagents: upsertById(base.subagents, preserveCompletionDelivery(base.subagents.find((task) => task.id === event.payload.id), event.payload)) }
+  on "provider-session.attached", "provider-session.updated" = { ...base, providerSessions: upsertById(base.providerSessions, event.payload) }
+  on "provider-session.detached" = { ...base, providerSessions: base.providerSessions.filter((session) => session.id !== event.payload.providerSessionId) }
+  on "provider-thread.updated" = { ...base, thread: event.payload.appThreadId === base.thread.id && !isQueuedProviderThreadPlaceholder(event.payload) ? { ...base.thread, activeProviderThreadId: event.payload.id } : base.thread, providerThreads: upsertById(base.providerThreads, event.payload) }
+  on "provider-turn.updated" = { ...base, providerTurns: upsertProviderTurn(base.providerTurns, event.payload) }
+  on "runtime-request.updated" = { ...base, runtimeRequests: upsertById(base.runtimeRequests, event.payload) }
+  on "message.updated" = { ...base, messages: upsertById(base.messages, event.payload) }
+  on "turn-item.updated" = withLocalVisibleTurnItems({ ...base, turnItems: upsertById(base.turnItems, event.payload) })
+  on "plan.updated" = { ...base, plans: upsertById(base.plans, event.payload) }
+  on "checkpoint-scope.created" = { ...base, checkpointScopes: upsertById(base.checkpointScopes, event.payload) }
+  on "checkpoint.captured" = { ...base, checkpoints: upsertById(base.checkpoints, event.payload) }
+  on "checkpoint.rollback-requested" = base
+  on "context-handoff.updated" = { ...base, contextHandoffs: upsertById(base.contextHandoffs, event.payload) }
+  on "context-transfer.created", "context-transfer.updated" = { ...base, contextTransfers: upsertById(base.contextTransfers, event.payload) }
+}
