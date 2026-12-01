@@ -1,0 +1,689 @@
+// The ontology of T3 Code: what exists on the server, how the things relate,
+// what may change them, and when. Written in onto (packages/onto); the lowered
+// module is t3code.onto.vibe. Every object is backed by its contract type, so
+// a property or state that drifts from @t3tools/contracts fails to compile on
+// the line that names it.
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2Checkpoint,
+  OrchestrationV2CheckpointScope,
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2ExecutionNode,
+  OrchestrationV2ProviderSession,
+  OrchestrationV2ProviderThread,
+  OrchestrationV2ProviderTurn,
+  OrchestrationV2Run,
+  OrchestrationV2RunAttempt,
+  OrchestrationV2RuntimeRequest,
+  OrchestrationV2Subagent,
+  OrchestrationV2TurnItem,
+  Project as ProjectContract,
+  CheckpointId,
+  CheckpointScopeId,
+  MessageId,
+  NodeId,
+  ProjectId,
+  ProviderApprovalDecision,
+  ProviderInstanceId,
+  ProviderSessionId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunAttemptId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts"
+import type * as DateTime from "effect/DateTime"
+
+// --- shapes ------------------------------------------------------------------
+
+export interface Started {
+  readonly startedAt: DateTime.Utc | null
+  readonly completedAt: DateTime.Utc | null
+}
+
+export interface InThread {
+  readonly threadId: ThreadId
+}
+
+// --- objects -----------------------------------------------------------------
+
+export type Project = ProjectContract
+type Project_id = Onto.Property<Project, "id", ProjectId>
+type Project_title = Onto.Property<Project, "title", string>
+type Project_workspaceRoot = Onto.Property<Project, "workspaceRoot", string>
+
+
+export type Thread = OrchestrationV2AppThread
+type Thread_id = Onto.Property<Thread, "id", ThreadId>
+type Thread_projectId = Onto.Property<Thread, "projectId", ProjectId>
+type Thread_providerInstanceId = Onto.Property<Thread, "providerInstanceId", ProviderInstanceId>
+type Thread_activeProviderThreadId = Onto.Property<Thread, "activeProviderThreadId", ProviderThreadId | null>
+type Thread_title = Onto.Property<Thread, "title", string>
+type Thread_archivedAt = Onto.Property<Thread, "archivedAt", DateTime.Utc | null>
+type Thread_deletedAt = Onto.Property<Thread, "deletedAt", DateTime.Utc | null>
+type Thread_settledOverride = Onto.Property<Thread, "settledOverride", "settled" | "active" | null>
+
+
+export type Run = OrchestrationV2Run; type Run_is_Started = Onto.Implements<Run, Started>; type Run_is_InThread = Onto.Implements<Run, InThread>
+type Run_id = Onto.Property<Run, "id", RunId>
+type Run_threadId = Onto.Property<Run, "threadId", ThreadId>
+type Run_userMessageId = Onto.Property<Run, "userMessageId", MessageId>
+type Run_activeAttemptId = Onto.Property<Run, "activeAttemptId", RunAttemptId | null>
+type Run_checkpointId = Onto.Property<Run, "checkpointId", CheckpointId | null>
+type Run_ordinal = Onto.Property<Run, "ordinal", number>
+type Run_status = Onto.Property<Run, "status", "preparing" | "queued" | "starting" | "running" | "waiting" | "completed" | "interrupted" | "failed" | "cancelled" | "rolled_back">
+type Run_startedAt = Onto.Property<Run, "startedAt", DateTime.Utc | null>
+type Run_completedAt = Onto.Property<Run, "completedAt", DateTime.Utc | null>
+
+
+export type RunAttempt = OrchestrationV2RunAttempt; type RunAttempt_is_Started = Onto.Implements<RunAttempt, Started>
+type RunAttempt_id = Onto.Property<RunAttempt, "id", RunAttemptId>
+type RunAttempt_runId = Onto.Property<RunAttempt, "runId", RunId>
+type RunAttempt_providerThreadId = Onto.Property<RunAttempt, "providerThreadId", ProviderThreadId>
+type RunAttempt_reason = Onto.Property<RunAttempt, "reason", "initial" | "steering_restart" | "retry" | "provider_recovery">
+type RunAttempt_startedAt = Onto.Property<RunAttempt, "startedAt", DateTime.Utc | null>
+type RunAttempt_completedAt = Onto.Property<RunAttempt, "completedAt", DateTime.Utc | null>
+
+
+export type ExecutionNode = OrchestrationV2ExecutionNode; type ExecutionNode_is_Started = Onto.Implements<ExecutionNode, Started>; type ExecutionNode_is_InThread = Onto.Implements<ExecutionNode, InThread>
+type ExecutionNode_id = Onto.Property<ExecutionNode, "id", NodeId>
+type ExecutionNode_threadId = Onto.Property<ExecutionNode, "threadId", ThreadId>
+type ExecutionNode_runId = Onto.Property<ExecutionNode, "runId", RunId | null>
+type ExecutionNode_parentNodeId = Onto.Property<ExecutionNode, "parentNodeId", NodeId | null>
+type ExecutionNode_runtimeRequestId = Onto.Property<ExecutionNode, "runtimeRequestId", RuntimeRequestId | null>
+type ExecutionNode_startedAt = Onto.Property<ExecutionNode, "startedAt", DateTime.Utc | null>
+type ExecutionNode_completedAt = Onto.Property<ExecutionNode, "completedAt", DateTime.Utc | null>
+
+
+export type Message = OrchestrationV2ConversationMessage; type Message_is_InThread = Onto.Implements<Message, InThread>
+type Message_id = Onto.Property<Message, "id", MessageId>
+type Message_threadId = Onto.Property<Message, "threadId", ThreadId>
+type Message_runId = Onto.Property<Message, "runId", RunId | null>
+type Message_role = Onto.Property<Message, "role", "user" | "assistant" | "system">
+type Message_text = Onto.Property<Message, "text", string>
+
+
+export type TurnItem = OrchestrationV2TurnItem; type TurnItem_is_InThread = Onto.Implements<TurnItem, InThread>
+type TurnItem_id = Onto.Property<TurnItem, "id", TurnItemId>
+type TurnItem_threadId = Onto.Property<TurnItem, "threadId", ThreadId>
+type TurnItem_runId = Onto.Property<TurnItem, "runId", RunId | null>
+type TurnItem_nodeId = Onto.Property<TurnItem, "nodeId", NodeId | null>
+
+
+export type ProviderSession = OrchestrationV2ProviderSession
+type ProviderSession_id = Onto.Property<ProviderSession, "id", ProviderSessionId>
+type ProviderSession_providerInstanceId = Onto.Property<ProviderSession, "providerInstanceId", ProviderInstanceId>
+type ProviderSession_status = Onto.Property<ProviderSession, "status", "starting" | "ready" | "running" | "waiting" | "stopped" | "error">
+type ProviderSession_lastError = Onto.Property<ProviderSession, "lastError", string | null>
+
+
+export type ProviderThread = OrchestrationV2ProviderThread
+type ProviderThread_id = Onto.Property<ProviderThread, "id", ProviderThreadId>
+type ProviderThread_providerSessionId = Onto.Property<ProviderThread, "providerSessionId", ProviderSessionId | null>
+type ProviderThread_appThreadId = Onto.Property<ProviderThread, "appThreadId", ThreadId | null>
+
+
+export type ProviderTurn = OrchestrationV2ProviderTurn; type ProviderTurn_is_Started = Onto.Implements<ProviderTurn, Started>
+type ProviderTurn_id = Onto.Property<ProviderTurn, "id", ProviderTurnId>
+type ProviderTurn_providerThreadId = Onto.Property<ProviderTurn, "providerThreadId", ProviderThreadId>
+type ProviderTurn_nodeId = Onto.Property<ProviderTurn, "nodeId", NodeId>
+type ProviderTurn_runAttemptId = Onto.Property<ProviderTurn, "runAttemptId", RunAttemptId | null>
+type ProviderTurn_status = Onto.Property<ProviderTurn, "status", "pending" | "running" | "completed" | "interrupted" | "failed" | "cancelled">
+type ProviderTurn_startedAt = Onto.Property<ProviderTurn, "startedAt", DateTime.Utc | null>
+type ProviderTurn_completedAt = Onto.Property<ProviderTurn, "completedAt", DateTime.Utc | null>
+
+
+export type RuntimeRequest = OrchestrationV2RuntimeRequest
+type RuntimeRequest_id = Onto.Property<RuntimeRequest, "id", RuntimeRequestId>
+type RuntimeRequest_nodeId = Onto.Property<RuntimeRequest, "nodeId", NodeId>
+type RuntimeRequest_providerTurnId = Onto.Property<RuntimeRequest, "providerTurnId", ProviderTurnId | null>
+type RuntimeRequest_kind = Onto.Property<RuntimeRequest, "kind", "command" | "file-read" | "file-change" | "mcp-elicitation" | "permission" | "dynamic_tool_call" | "user_input" | "auth_refresh">
+type RuntimeRequest_status = Onto.Property<RuntimeRequest, "status", "pending" | "resolved" | "expired" | "cancelled">
+type RuntimeRequest_resolvedAt = Onto.Property<RuntimeRequest, "resolvedAt", DateTime.Utc | null>
+type RuntimeRequest_decision = Onto.OptionalProperty<RuntimeRequest, "decision", ProviderApprovalDecision | undefined>
+type RuntimeRequest_feedback = Onto.OptionalProperty<RuntimeRequest, "feedback", string | undefined>
+
+
+export type CheckpointScope = OrchestrationV2CheckpointScope; type CheckpointScope_is_InThread = Onto.Implements<CheckpointScope, InThread>
+type CheckpointScope_id = Onto.Property<CheckpointScope, "id", CheckpointScopeId>
+type CheckpointScope_threadId = Onto.Property<CheckpointScope, "threadId", ThreadId>
+type CheckpointScope_runId = Onto.Property<CheckpointScope, "runId", RunId | null>
+
+
+export type Checkpoint = OrchestrationV2Checkpoint; type Checkpoint_is_InThread = Onto.Implements<Checkpoint, InThread>
+type Checkpoint_id = Onto.Property<Checkpoint, "id", CheckpointId>
+type Checkpoint_threadId = Onto.Property<Checkpoint, "threadId", ThreadId>
+type Checkpoint_scopeId = Onto.Property<Checkpoint, "scopeId", CheckpointScopeId>
+type Checkpoint_runId = Onto.Property<Checkpoint, "runId", RunId | null>
+type Checkpoint_status = Onto.Property<Checkpoint, "status", "ready" | "missing" | "error" | "stale">
+
+
+export type Subagent = OrchestrationV2Subagent; type Subagent_is_InThread = Onto.Implements<Subagent, InThread>
+type Subagent_id = Onto.Property<Subagent, "id", NodeId>
+type Subagent_threadId = Onto.Property<Subagent, "threadId", ThreadId>
+type Subagent_childThreadId = Onto.Property<Subagent, "childThreadId", ThreadId | null>
+type Subagent_status = Onto.Property<Subagent, "status", "idle" | "pending" | "running" | "waiting" | "completed" | "failed" | "cancelled" | "interrupted">
+
+
+// --- links -------------------------------------------------------------------
+
+export function projectOfThread(from: Thread, all: Iterable<Project>): Project | undefined { return Onto.findOne(all, (to) => to.id === from.projectId) }; export function threadsOfProject(to: Project, all: Iterable<Thread>): ReadonlyArray<Thread> { return Onto.findMany(all, (from) => from.projectId === to.id) }
+
+
+
+
+
+
+
+export function threadOfRun(from: Run, all: Iterable<Thread>): Thread | undefined { return Onto.findOne(all, (to) => to.id === from.threadId) }; export function runsOfThread(to: Thread, all: Iterable<Run>): ReadonlyArray<Run> { return Onto.findMany(all, (from) => from.threadId === to.id) }
+
+
+
+
+
+
+
+export function userMessageOfRun(from: Run, all: Iterable<Message>): Message | undefined { return Onto.findOne(all, (to) => to.id === from.userMessageId) }; export function runOfMessage(to: Message, all: Iterable<Run>): Run | undefined { return Onto.findOne(all, (from) => from.userMessageId === to.id) }
+
+
+
+
+
+
+
+export function runOfRunAttempt(from: RunAttempt, all: Iterable<Run>): Run | undefined { return Onto.findOne(all, (to) => to.id === from.runId) }; export function attemptsOfRun(to: Run, all: Iterable<RunAttempt>): ReadonlyArray<RunAttempt> { return Onto.findMany(all, (from) => from.runId === to.id) }
+
+
+
+
+
+
+
+export function runOfExecutionNode(from: ExecutionNode, all: Iterable<Run>): Run | undefined { return Onto.findOne(all, (to) => to.id === from.runId) }; export function nodesOfRun(to: Run, all: Iterable<ExecutionNode>): ReadonlyArray<ExecutionNode> { return Onto.findMany(all, (from) => from.runId === to.id) }
+
+
+
+
+
+
+
+export function parentOfExecutionNode(from: ExecutionNode, all: Iterable<ExecutionNode>): ExecutionNode | undefined { return Onto.findOne(all, (to) => to.id === from.parentNodeId) }; export function childrenOfExecutionNode(to: ExecutionNode, all: Iterable<ExecutionNode>): ReadonlyArray<ExecutionNode> { return Onto.findMany(all, (from) => from.parentNodeId === to.id) }
+
+
+
+
+
+
+
+export function threadOfMessage(from: Message, all: Iterable<Thread>): Thread | undefined { return Onto.findOne(all, (to) => to.id === from.threadId) }; export function messagesOfThread(to: Thread, all: Iterable<Message>): ReadonlyArray<Message> { return Onto.findMany(all, (from) => from.threadId === to.id) }
+
+
+
+
+
+
+
+export function runOfTurnItem(from: TurnItem, all: Iterable<Run>): Run | undefined { return Onto.findOne(all, (to) => to.id === from.runId) }; export function turnItemsOfRun(to: Run, all: Iterable<TurnItem>): ReadonlyArray<TurnItem> { return Onto.findMany(all, (from) => from.runId === to.id) }
+
+
+
+
+
+
+
+export function sessionOfProviderThread(from: ProviderThread, all: Iterable<ProviderSession>): ProviderSession | undefined { return Onto.findOne(all, (to) => to.id === from.providerSessionId) }; export function providerThreadsOfProviderSession(to: ProviderSession, all: Iterable<ProviderThread>): ReadonlyArray<ProviderThread> { return Onto.findMany(all, (from) => from.providerSessionId === to.id) }
+
+
+
+
+
+
+
+export function appThreadOfProviderThread(from: ProviderThread, all: Iterable<Thread>): Thread | undefined { return Onto.findOne(all, (to) => to.id === from.appThreadId) }; export function providerThreadsOfThread(to: Thread, all: Iterable<ProviderThread>): ReadonlyArray<ProviderThread> { return Onto.findMany(all, (from) => from.appThreadId === to.id) }
+
+
+
+
+
+
+
+export function providerThreadOfProviderTurn(from: ProviderTurn, all: Iterable<ProviderThread>): ProviderThread | undefined { return Onto.findOne(all, (to) => to.id === from.providerThreadId) }; export function turnsOfProviderThread(to: ProviderThread, all: Iterable<ProviderTurn>): ReadonlyArray<ProviderTurn> { return Onto.findMany(all, (from) => from.providerThreadId === to.id) }
+
+
+
+
+
+
+
+export function attemptOfProviderTurn(from: ProviderTurn, all: Iterable<RunAttempt>): RunAttempt | undefined { return Onto.findOne(all, (to) => to.id === from.runAttemptId) }; export function providerTurnsOfRunAttempt(to: RunAttempt, all: Iterable<ProviderTurn>): ReadonlyArray<ProviderTurn> { return Onto.findMany(all, (from) => from.runAttemptId === to.id) }
+
+
+
+
+
+
+
+export function nodeOfRuntimeRequest(from: RuntimeRequest, all: Iterable<ExecutionNode>): ExecutionNode | undefined { return Onto.findOne(all, (to) => to.id === from.nodeId) }; export function requestOfExecutionNode(to: ExecutionNode, all: Iterable<RuntimeRequest>): RuntimeRequest | undefined { return Onto.findOne(all, (from) => from.nodeId === to.id) }
+
+
+
+
+
+
+
+export function providerTurnOfRuntimeRequest(from: RuntimeRequest, all: Iterable<ProviderTurn>): ProviderTurn | undefined { return Onto.findOne(all, (to) => to.id === from.providerTurnId) }; export function requestsOfProviderTurn(to: ProviderTurn, all: Iterable<RuntimeRequest>): ReadonlyArray<RuntimeRequest> { return Onto.findMany(all, (from) => from.providerTurnId === to.id) }
+
+
+
+
+
+
+
+export function scopeOfCheckpoint(from: Checkpoint, all: Iterable<CheckpointScope>): CheckpointScope | undefined { return Onto.findOne(all, (to) => to.id === from.scopeId) }; export function checkpointsOfCheckpointScope(to: CheckpointScope, all: Iterable<Checkpoint>): ReadonlyArray<Checkpoint> { return Onto.findMany(all, (from) => from.scopeId === to.id) }
+
+
+
+
+
+
+
+export function runOfCheckpoint(from: Checkpoint, all: Iterable<Run>): Run | undefined { return Onto.findOne(all, (to) => to.id === from.runId) }; export function checkpointsOfRun(to: Run, all: Iterable<Checkpoint>): ReadonlyArray<Checkpoint> { return Onto.findMany(all, (from) => from.runId === to.id) }
+
+
+
+
+
+
+
+export function parentThreadOfSubagent(from: Subagent, all: Iterable<Thread>): Thread | undefined { return Onto.findOne(all, (to) => to.id === from.threadId) }; export function subagentsOfThread(to: Thread, all: Iterable<Subagent>): ReadonlyArray<Subagent> { return Onto.findMany(all, (from) => from.threadId === to.id) }
+
+
+
+
+
+
+
+export function childThreadOfSubagent(from: Subagent, all: Iterable<Thread>): Thread | undefined { return Onto.findOne(all, (to) => to.id === from.childThreadId) }; export function delegatedTaskOfThread(to: Thread, all: Iterable<Subagent>): Subagent | undefined { return Onto.findOne(all, (from) => from.childThreadId === to.id) }
+
+
+
+
+
+
+
+// --- runtime requests: approvals and questions ---------------------------------
+
+export const RuntimeRequestStatusStates = ["pending", "resolved", "expired", "cancelled"] as const; export type RuntimeRequestStatus = (typeof RuntimeRequestStatusStates)[number]; type RuntimeRequestStatus_matches_RuntimeRequest = Onto.Exact<RuntimeRequest["status"], RuntimeRequestStatus>; export type RuntimeRequestStatusAction = "OpenRuntimeRequest" | "RespondToRuntimeRequest" | "DismissUserInput" | "CancelRuntimeRequest" | "ExpireRuntimeRequest" | "DeliverRuntimeRequestResponse"; export function RuntimeRequestStatusMoves(state: RuntimeRequestStatus | "new"): Onto.Moves<RuntimeRequestStatusAction, RuntimeRequestStatus> { return match (state) { when "new": Onto.moves<RuntimeRequestStatusAction, RuntimeRequestStatus>({ OpenRuntimeRequest: ["pending"] }); when "pending": Onto.moves<RuntimeRequestStatusAction, RuntimeRequestStatus>({ RespondToRuntimeRequest: ["resolved"], DismissUserInput: ["resolved"], CancelRuntimeRequest: ["cancelled"], ExpireRuntimeRequest: ["expired"] }); when "resolved": Onto.moves<RuntimeRequestStatusAction, RuntimeRequestStatus>({ DeliverRuntimeRequestResponse: ["resolved"] }); when "expired": Onto.moves<RuntimeRequestStatusAction, RuntimeRequestStatus>({  }); when "cancelled": Onto.moves<RuntimeRequestStatusAction, RuntimeRequestStatus>({  }); } }; export function RuntimeRequestStatusStep(it: RuntimeRequest | undefined, to: RuntimeRequestStatus): Onto.Step<RuntimeRequestStatusAction, RuntimeRequestStatus | "new", RuntimeRequestStatus> { const from = it === undefined ? "new" : it.status; return Onto.step("RuntimeRequest", from, to, RuntimeRequestStatusMoves(from)) }; export function RuntimeRequestStatusIsTerminal(state: RuntimeRequestStatus): boolean { return match (state) { when "pending": false; when "resolved": true; when "expired": true; when "cancelled": true; } }
+
+
+
+
+
+
+
+
+
+
+
+export type OpenRuntimeRequestCause = "AlreadyExists"
+
+
+export type OpenRuntimeRequestInput = {}; export function decideOpenRuntimeRequest(it: RuntimeRequest | undefined, input: OpenRuntimeRequestInput): Onto.Decision<"OpenRuntimeRequest", undefined, "new", RuntimeRequestStatus, OpenRuntimeRequestCause> { if (it !== undefined) return Onto.refused("OpenRuntimeRequest", "AlreadyExists", "RuntimeRequest already exists."); const from = "new" as const; const targets = RuntimeRequestStatusMoves(from).OpenRuntimeRequest ?? []; return Onto.allowed({ action: "OpenRuntimeRequest", object: it, from, targets, sets: [], emits: ["runtime-request.updated"] }) }
+
+export type RespondToRuntimeRequestCause = "Missing" | "InvalidState" | "NotResumable" | "FeedbackNotAllowed"
+
+
+type RespondToRuntimeRequest_input_requestId = { readonly requestId: RuntimeRequestId }
+type RespondToRuntimeRequest_input_decision = { readonly decision?: ProviderApprovalDecision | undefined }
+type RespondToRuntimeRequest_input_feedback = { readonly feedback?: string | undefined }
+function RespondToRuntimeRequest_missing(input: RespondToRuntimeRequestInput): string { return `Runtime request ${input.requestId} was not found.` }
+function RespondToRuntimeRequest_invalid(it: RuntimeRequest, input: RespondToRuntimeRequestInput): string { return `Runtime request ${input.requestId} is ${it.status}.` }
+function RespondToRuntimeRequest_refuse_NotResumable(it: RuntimeRequest, input: RespondToRuntimeRequestInput): Onto.Refused<"RespondToRuntimeRequest", "NotResumable"> | undefined { return (it.responseCapability.type === "not_resumable") ? Onto.refused("RespondToRuntimeRequest", "NotResumable", it.responseCapability.reason) : undefined }
+function RespondToRuntimeRequest_refuse_FeedbackNotAllowed(it: RuntimeRequest, input: RespondToRuntimeRequestInput): Onto.Refused<"RespondToRuntimeRequest", "FeedbackNotAllowed"> | undefined { return (input.feedback !== undefined && (it.responseCapability.type !== "live" || !it.responseCapability.supportsFeedback || it.kind === "user_input" || input.decision !== "decline" || !input.feedback.trim())) ? Onto.refused("RespondToRuntimeRequest", "FeedbackNotAllowed", "Feedback requires a live approval that supports it and a decline decision.") : undefined }
+export type RespondToRuntimeRequestChanges = Pick<RuntimeRequest, "status" | "resolvedAt" | "decision" | "feedback">
+
+export type RespondToRuntimeRequestInput = RespondToRuntimeRequest_input_requestId & RespondToRuntimeRequest_input_decision & RespondToRuntimeRequest_input_feedback; export function decideRespondToRuntimeRequest(it: RuntimeRequest | undefined, input: RespondToRuntimeRequestInput): Onto.Decision<"RespondToRuntimeRequest", RuntimeRequest, RuntimeRequestStatus, RuntimeRequestStatus, RespondToRuntimeRequestCause> { if (it === undefined) return Onto.refused("RespondToRuntimeRequest", "Missing", RespondToRuntimeRequest_missing(input)); const from = it.status; const targets = RuntimeRequestStatusMoves(from).RespondToRuntimeRequest ?? []; if (targets.length === 0) return Onto.refused("RespondToRuntimeRequest", "InvalidState", RespondToRuntimeRequest_invalid(it, input)); return RespondToRuntimeRequest_refuse_NotResumable(it, input) ?? RespondToRuntimeRequest_refuse_FeedbackNotAllowed(it, input) ?? Onto.allowed({ action: "RespondToRuntimeRequest", object: it, from, targets, sets: ["status", "resolvedAt", "decision", "feedback"], emits: ["runtime-request.updated", "node.updated", "turn-item.updated"] }) }
+
+export type DismissUserInputCause = "Missing" | "InvalidState" | "NeedsAnswer"
+
+
+function DismissUserInput_missing(input: DismissUserInputInput): string { return "This question has already been answered." }
+function DismissUserInput_invalid(it: RuntimeRequest, input: DismissUserInputInput): string { return "This question has already been answered." }
+function DismissUserInput_refuse_NeedsAnswer(it: RuntimeRequest, input: DismissUserInputInput): Onto.Refused<"DismissUserInput", "NeedsAnswer"> | undefined { return (it.kind !== "user_input" || it.responseCapability.type !== "message") ? Onto.refused("DismissUserInput", "NeedsAnswer", "This question needs an answer. Answer it or stop the turn.") : undefined }
+export type DismissUserInputChanges = Pick<RuntimeRequest, "status" | "resolvedAt" | "decision">
+
+export type DismissUserInputInput = {}; export function decideDismissUserInput(it: RuntimeRequest | undefined, input: DismissUserInputInput): Onto.Decision<"DismissUserInput", RuntimeRequest, RuntimeRequestStatus, RuntimeRequestStatus, DismissUserInputCause> { if (it === undefined) return Onto.refused("DismissUserInput", "Missing", DismissUserInput_missing(input)); const from = it.status; const targets = RuntimeRequestStatusMoves(from).DismissUserInput ?? []; if (targets.length === 0) return Onto.refused("DismissUserInput", "InvalidState", DismissUserInput_invalid(it, input)); return DismissUserInput_refuse_NeedsAnswer(it, input) ?? Onto.allowed({ action: "DismissUserInput", object: it, from, targets, sets: ["status", "resolvedAt", "decision"], emits: ["runtime-request.updated"] }) }
+
+export type CancelRuntimeRequestCause = "Missing" | "InvalidState"
+
+export type CancelRuntimeRequestChanges = Pick<RuntimeRequest, "status">
+
+export type CancelRuntimeRequestInput = {}; export function decideCancelRuntimeRequest(it: RuntimeRequest | undefined, input: CancelRuntimeRequestInput): Onto.Decision<"CancelRuntimeRequest", RuntimeRequest, RuntimeRequestStatus, RuntimeRequestStatus, CancelRuntimeRequestCause> { if (it === undefined) return Onto.refused("CancelRuntimeRequest", "Missing", "RuntimeRequest was not found."); const from = it.status; const targets = RuntimeRequestStatusMoves(from).CancelRuntimeRequest ?? []; if (targets.length === 0) return Onto.refused("CancelRuntimeRequest", "InvalidState", `CancelRuntimeRequest is not valid while RuntimeRequest is ${from}. Valid in: pending.`); return Onto.allowed({ action: "CancelRuntimeRequest", object: it, from, targets, sets: ["status"], emits: ["runtime-request.updated"] }) }
+
+export type ExpireRuntimeRequestCause = "Missing" | "InvalidState"
+
+export type ExpireRuntimeRequestChanges = Pick<RuntimeRequest, "status">
+
+export type ExpireRuntimeRequestInput = {}; export function decideExpireRuntimeRequest(it: RuntimeRequest | undefined, input: ExpireRuntimeRequestInput): Onto.Decision<"ExpireRuntimeRequest", RuntimeRequest, RuntimeRequestStatus, RuntimeRequestStatus, ExpireRuntimeRequestCause> { if (it === undefined) return Onto.refused("ExpireRuntimeRequest", "Missing", "RuntimeRequest was not found."); const from = it.status; const targets = RuntimeRequestStatusMoves(from).ExpireRuntimeRequest ?? []; if (targets.length === 0) return Onto.refused("ExpireRuntimeRequest", "InvalidState", `ExpireRuntimeRequest is not valid while RuntimeRequest is ${from}. Valid in: pending.`); return Onto.allowed({ action: "ExpireRuntimeRequest", object: it, from, targets, sets: ["status"], emits: ["runtime-request.updated"] }) }
+
+export type DeliverRuntimeRequestResponseCause = "Missing" | "InvalidState" | "NotResumable"
+
+type DeliverRuntimeRequestResponse_input_providerSessionId = { readonly providerSessionId: ProviderSessionId }
+function DeliverRuntimeRequestResponse_missing(input: DeliverRuntimeRequestResponseInput): string { return "request-missing" }
+function DeliverRuntimeRequestResponse_invalid(it: RuntimeRequest, input: DeliverRuntimeRequestResponseInput): string { return "request-not-ready" }
+function DeliverRuntimeRequestResponse_refuse_NotResumable(it: RuntimeRequest, input: DeliverRuntimeRequestResponseInput): Onto.Refused<"DeliverRuntimeRequestResponse", "NotResumable"> | undefined { return (it.responseCapability.type !== "live" || it.responseCapability.providerSessionId !== input.providerSessionId) ? Onto.refused("DeliverRuntimeRequestResponse", "NotResumable", "request-not-resumable") : undefined }
+export type DeliverRuntimeRequestResponseInput = DeliverRuntimeRequestResponse_input_providerSessionId; export function decideDeliverRuntimeRequestResponse(it: RuntimeRequest | undefined, input: DeliverRuntimeRequestResponseInput): Onto.Decision<"DeliverRuntimeRequestResponse", RuntimeRequest, RuntimeRequestStatus, RuntimeRequestStatus, DeliverRuntimeRequestResponseCause> { if (it === undefined) return Onto.refused("DeliverRuntimeRequestResponse", "Missing", DeliverRuntimeRequestResponse_missing(input)); const from = it.status; const targets = RuntimeRequestStatusMoves(from).DeliverRuntimeRequestResponse ?? []; if (targets.length === 0) return Onto.refused("DeliverRuntimeRequestResponse", "InvalidState", DeliverRuntimeRequestResponse_invalid(it, input)); return DeliverRuntimeRequestResponse_refuse_NotResumable(it, input) ?? Onto.allowed({ action: "DeliverRuntimeRequestResponse", object: it, from, targets, sets: [], emits: [] }) }
+
+export function isAnswerable(it: RuntimeRequest): boolean { return it.status === "pending" && it.responseCapability.type !== "not_resumable" }
+export function answerRoute(it: RuntimeRequest): "provider" | "message" | "none" { return it.responseCapability.type === "live" ? "provider" : it.responseCapability.type === "message" ? "message" : "none" }
+
+// --- threads -------------------------------------------------------------------
+
+export function presence(it: Thread): "active" | "archived" | "deleted" { return it.deletedAt !== null ? "deleted" : it.archivedAt !== null ? "archived" : "active" }
+
+export const ThreadPresenceStates = ["active", "archived", "deleted"] as const; export type ThreadPresence = (typeof ThreadPresenceStates)[number]; type ThreadPresence_matches_Thread = Onto.Exact<ReturnType<typeof presence>, ThreadPresence>; export type ThreadPresenceAction = "CreateThread" | "ArchiveThread" | "UnarchiveThread" | "DeleteThread" | "UpdateThread"; export function ThreadPresenceMoves(state: ThreadPresence | "new"): Onto.Moves<ThreadPresenceAction, ThreadPresence> { return match (state) { when "new": Onto.moves<ThreadPresenceAction, ThreadPresence>({ CreateThread: ["active"] }); when "active": Onto.moves<ThreadPresenceAction, ThreadPresence>({ ArchiveThread: ["archived"], DeleteThread: ["deleted"], UpdateThread: ["active"] }); when "archived": Onto.moves<ThreadPresenceAction, ThreadPresence>({ UnarchiveThread: ["active"], DeleteThread: ["deleted"], UpdateThread: ["archived"] }); when "deleted": Onto.moves<ThreadPresenceAction, ThreadPresence>({  }); } }; export function ThreadPresenceStep(it: Thread | undefined, to: ThreadPresence): Onto.Step<ThreadPresenceAction, ThreadPresence | "new", ThreadPresence> { const from = it === undefined ? "new" : presence(it); return Onto.step("Thread", from, to, ThreadPresenceMoves(from)) }; export function ThreadPresenceIsTerminal(state: ThreadPresence): boolean { return match (state) { when "active": false; when "archived": false; when "deleted": true; } }
+
+
+
+
+
+
+
+
+
+
+
+export type CreateThreadCause = "AlreadyExists"
+
+
+
+export type CreateThreadInput = {}; export function decideCreateThread(it: Thread | undefined, input: CreateThreadInput): Onto.Decision<"CreateThread", undefined, "new", ThreadPresence, CreateThreadCause> { if (it !== undefined) return Onto.refused("CreateThread", "AlreadyExists", "Thread already exists."); const from = "new" as const; const targets = ThreadPresenceMoves(from).CreateThread ?? []; return Onto.allowed({ action: "CreateThread", object: it, from, targets, sets: [], emits: ["thread.created"] }) }
+
+export type ArchiveThreadCause = "Missing" | "InvalidState"
+
+
+type ArchiveThread_input_threadId = { readonly threadId: ThreadId }
+function ArchiveThread_invalid(it: Thread, input: ArchiveThreadInput): string { return it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is already archived.` }
+export type ArchiveThreadChanges = Pick<Thread, "archivedAt">
+
+export type ArchiveThreadInput = ArchiveThread_input_threadId; export function decideArchiveThread(it: Thread | undefined, input: ArchiveThreadInput): Onto.Decision<"ArchiveThread", Thread, ThreadPresence, ThreadPresence, ArchiveThreadCause> { if (it === undefined) return Onto.refused("ArchiveThread", "Missing", "Thread was not found."); const from = presence(it); const targets = ThreadPresenceMoves(from).ArchiveThread ?? []; if (targets.length === 0) return Onto.refused("ArchiveThread", "InvalidState", ArchiveThread_invalid(it, input)); return Onto.allowed({ action: "ArchiveThread", object: it, from, targets, sets: ["archivedAt"], emits: ["thread.archived"] }) }
+
+export type UnarchiveThreadCause = "Missing" | "InvalidState"
+
+
+type UnarchiveThread_input_threadId = { readonly threadId: ThreadId }
+function UnarchiveThread_invalid(it: Thread, input: UnarchiveThreadInput): string { return it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is not archived.` }
+export type UnarchiveThreadChanges = Pick<Thread, "archivedAt">
+
+export type UnarchiveThreadInput = UnarchiveThread_input_threadId; export function decideUnarchiveThread(it: Thread | undefined, input: UnarchiveThreadInput): Onto.Decision<"UnarchiveThread", Thread, ThreadPresence, ThreadPresence, UnarchiveThreadCause> { if (it === undefined) return Onto.refused("UnarchiveThread", "Missing", "Thread was not found."); const from = presence(it); const targets = ThreadPresenceMoves(from).UnarchiveThread ?? []; if (targets.length === 0) return Onto.refused("UnarchiveThread", "InvalidState", UnarchiveThread_invalid(it, input)); return Onto.allowed({ action: "UnarchiveThread", object: it, from, targets, sets: ["archivedAt"], emits: ["thread.unarchived"] }) }
+
+export type DeleteThreadCause = "Missing" | "InvalidState"
+
+
+export type DeleteThreadChanges = Pick<Thread, "deletedAt">
+
+export type DeleteThreadInput = {}; export function decideDeleteThread(it: Thread | undefined, input: DeleteThreadInput): Onto.Decision<"DeleteThread", Thread, ThreadPresence, ThreadPresence, DeleteThreadCause> { if (it === undefined) return Onto.refused("DeleteThread", "Missing", "Thread was not found."); const from = presence(it); const targets = ThreadPresenceMoves(from).DeleteThread ?? []; if (targets.length === 0) return Onto.refused("DeleteThread", "InvalidState", `DeleteThread is not valid while Thread is ${from}. Valid in: active, archived.`); return Onto.allowed({ action: "DeleteThread", object: it, from, targets, sets: ["deletedAt"], emits: ["thread.deleted"] }) }
+
+export type UpdateThreadCause = "Missing" | "InvalidState"
+
+type UpdateThread_input_threadId = { readonly threadId: ThreadId }
+function UpdateThread_invalid(it: Thread, input: UpdateThreadInput): string { return `Thread ${input.threadId} is deleted.` }
+export type UpdateThreadChanges = Pick<Thread, "title" | "settledOverride">
+
+export type UpdateThreadInput = UpdateThread_input_threadId; export function decideUpdateThread(it: Thread | undefined, input: UpdateThreadInput): Onto.Decision<"UpdateThread", Thread, ThreadPresence, ThreadPresence, UpdateThreadCause> { if (it === undefined) return Onto.refused("UpdateThread", "Missing", "Thread was not found."); const from = presence(it); const targets = ThreadPresenceMoves(from).UpdateThread ?? []; if (targets.length === 0) return Onto.refused("UpdateThread", "InvalidState", UpdateThread_invalid(it, input)); return Onto.allowed({ action: "UpdateThread", object: it, from, targets, sets: ["title", "settledOverride"], emits: ["thread.metadata-updated"] }) }
+
+// --- runs: one user message answered by a provider ---------------------------------
+
+export const RunStatusStates = ["preparing", "queued", "starting", "running", "waiting", "completed", "interrupted", "failed", "cancelled", "rolled_back"] as const; export type RunStatus = (typeof RunStatusStates)[number]; type RunStatus_matches_Run = Onto.Exact<Run["status"], RunStatus>; export type RunStatusAction = "DispatchMessage" | "StartQueuedRun" | "ReleaseQueuedRun" | "CancelQueuedRun" | "EditQueuedRun" | "ReportPreparedRunProgress" | "ReleasePreparedRun" | "FailPreparedRun" | "RetryPreparedRun" | "BeginRun" | "AwaitRun" | "ResumeRun" | "CompleteRun" | "FailRun" | "InterruptRun" | "RollBackRun"; export function RunStatusMoves(state: RunStatus | "new"): Onto.Moves<RunStatusAction, RunStatus> { return match (state) { when "new": Onto.moves<RunStatusAction, RunStatus>({ DispatchMessage: ["queued", "preparing"] }); when "preparing": Onto.moves<RunStatusAction, RunStatus>({ ReportPreparedRunProgress: ["preparing"], ReleasePreparedRun: ["starting"], FailPreparedRun: ["failed"], InterruptRun: ["interrupted"] }); when "queued": Onto.moves<RunStatusAction, RunStatus>({ StartQueuedRun: ["starting"], ReleaseQueuedRun: ["starting"], CancelQueuedRun: ["cancelled"], EditQueuedRun: ["queued"] }); when "starting": Onto.moves<RunStatusAction, RunStatus>({ BeginRun: ["running"], FailRun: ["failed"], InterruptRun: ["interrupted"] }); when "running": Onto.moves<RunStatusAction, RunStatus>({ AwaitRun: ["waiting"], CompleteRun: ["completed"], FailRun: ["failed"], InterruptRun: ["interrupted"] }); when "waiting": Onto.moves<RunStatusAction, RunStatus>({ ResumeRun: ["running"], CompleteRun: ["completed"], InterruptRun: ["interrupted"] }); when "completed": Onto.moves<RunStatusAction, RunStatus>({ RollBackRun: ["rolled_back"] }); when "interrupted": Onto.moves<RunStatusAction, RunStatus>({  }); when "failed": Onto.moves<RunStatusAction, RunStatus>({ RetryPreparedRun: ["preparing"] }); when "cancelled": Onto.moves<RunStatusAction, RunStatus>({  }); when "rolled_back": Onto.moves<RunStatusAction, RunStatus>({  }); } }; export function RunStatusStep(it: Run | undefined, to: RunStatus): Onto.Step<RunStatusAction, RunStatus | "new", RunStatus> { const from = it === undefined ? "new" : it.status; return Onto.step("Run", from, to, RunStatusMoves(from)) }; export function RunStatusIsTerminal(state: RunStatus): boolean { return match (state) { when "preparing": false; when "queued": false; when "starting": false; when "running": false; when "waiting": false; when "completed": false; when "interrupted": true; when "failed": false; when "cancelled": true; when "rolled_back": true; } }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+export type DispatchMessageCause = "AlreadyExists"
+
+
+
+export type DispatchMessageInput = {}; export function decideDispatchMessage(it: Run | undefined, input: DispatchMessageInput): Onto.Decision<"DispatchMessage", undefined, "new", RunStatus, DispatchMessageCause> { if (it !== undefined) return Onto.refused("DispatchMessage", "AlreadyExists", "Run already exists."); const from = "new" as const; const targets = RunStatusMoves(from).DispatchMessage ?? []; return Onto.allowed({ action: "DispatchMessage", object: it, from, targets, sets: [], emits: ["message.updated", "run.created"] }) }
+
+export type StartQueuedRunCause = "Missing" | "InvalidState"
+
+
+export type StartQueuedRunChanges = Pick<Run, "status">
+
+export type StartQueuedRunInput = {}; export function decideStartQueuedRun(it: Run | undefined, input: StartQueuedRunInput): Onto.Decision<"StartQueuedRun", Run, RunStatus, RunStatus, StartQueuedRunCause> { if (it === undefined) return Onto.refused("StartQueuedRun", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).StartQueuedRun ?? []; if (targets.length === 0) return Onto.refused("StartQueuedRun", "InvalidState", `StartQueuedRun is not valid while Run is ${from}. Valid in: queued.`); return Onto.allowed({ action: "StartQueuedRun", object: it, from, targets, sets: ["status"], emits: ["run.updated"] }) }
+
+export type ReleaseQueuedRunCause = "Missing" | "InvalidState"
+
+export type ReleaseQueuedRunChanges = Pick<Run, "status">
+
+export type ReleaseQueuedRunInput = {}; export function decideReleaseQueuedRun(it: Run | undefined, input: ReleaseQueuedRunInput): Onto.Decision<"ReleaseQueuedRun", Run, RunStatus, RunStatus, ReleaseQueuedRunCause> { if (it === undefined) return Onto.refused("ReleaseQueuedRun", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).ReleaseQueuedRun ?? []; if (targets.length === 0) return Onto.refused("ReleaseQueuedRun", "InvalidState", `ReleaseQueuedRun is not valid while Run is ${from}. Valid in: queued.`); return Onto.allowed({ action: "ReleaseQueuedRun", object: it, from, targets, sets: ["status"], emits: ["run.updated"] }) }
+
+export type CancelQueuedRunCause = "Missing" | "InvalidState"
+
+
+type CancelQueuedRun_input_runId = { readonly runId: RunId }
+function CancelQueuedRun_missing(input: CancelQueuedRunInput): string { return `Run ${input.runId} is not queued.` }
+function CancelQueuedRun_invalid(it: Run, input: CancelQueuedRunInput): string { return `Run ${input.runId} is not queued.` }
+export type CancelQueuedRunChanges = Pick<Run, "status" | "completedAt">
+
+export type CancelQueuedRunInput = CancelQueuedRun_input_runId; export function decideCancelQueuedRun(it: Run | undefined, input: CancelQueuedRunInput): Onto.Decision<"CancelQueuedRun", Run, RunStatus, RunStatus, CancelQueuedRunCause> { if (it === undefined) return Onto.refused("CancelQueuedRun", "Missing", CancelQueuedRun_missing(input)); const from = it.status; const targets = RunStatusMoves(from).CancelQueuedRun ?? []; if (targets.length === 0) return Onto.refused("CancelQueuedRun", "InvalidState", CancelQueuedRun_invalid(it, input)); return Onto.allowed({ action: "CancelQueuedRun", object: it, from, targets, sets: ["status", "completedAt"], emits: ["run.updated"] }) }
+
+export type EditQueuedRunCause = "Missing" | "InvalidState"
+
+
+type EditQueuedRun_input_runId = { readonly runId: RunId }
+function EditQueuedRun_missing(input: EditQueuedRunInput): string { return `Run ${input.runId} is not queued.` }
+function EditQueuedRun_invalid(it: Run, input: EditQueuedRunInput): string { return `Run ${input.runId} is not queued.` }
+
+export type EditQueuedRunInput = EditQueuedRun_input_runId; export function decideEditQueuedRun(it: Run | undefined, input: EditQueuedRunInput): Onto.Decision<"EditQueuedRun", Run, RunStatus, RunStatus, EditQueuedRunCause> { if (it === undefined) return Onto.refused("EditQueuedRun", "Missing", EditQueuedRun_missing(input)); const from = it.status; const targets = RunStatusMoves(from).EditQueuedRun ?? []; if (targets.length === 0) return Onto.refused("EditQueuedRun", "InvalidState", EditQueuedRun_invalid(it, input)); return Onto.allowed({ action: "EditQueuedRun", object: it, from, targets, sets: [], emits: ["message.updated", "turn-item.updated"] }) }
+
+export type ReportPreparedRunProgressCause = "Missing" | "InvalidState"
+
+
+
+export type ReportPreparedRunProgressInput = {}; export function decideReportPreparedRunProgress(it: Run | undefined, input: ReportPreparedRunProgressInput): Onto.Decision<"ReportPreparedRunProgress", Run, RunStatus, RunStatus, ReportPreparedRunProgressCause> { if (it === undefined) return Onto.refused("ReportPreparedRunProgress", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).ReportPreparedRunProgress ?? []; if (targets.length === 0) return Onto.refused("ReportPreparedRunProgress", "InvalidState", `ReportPreparedRunProgress is not valid while Run is ${from}. Valid in: preparing.`); return Onto.allowed({ action: "ReportPreparedRunProgress", object: it, from, targets, sets: [], emits: ["turn-item.updated"] }) }
+
+export type ReleasePreparedRunCause = "Missing" | "InvalidState"
+
+
+export type ReleasePreparedRunChanges = Pick<Run, "status">
+
+export type ReleasePreparedRunInput = {}; export function decideReleasePreparedRun(it: Run | undefined, input: ReleasePreparedRunInput): Onto.Decision<"ReleasePreparedRun", Run, RunStatus, RunStatus, ReleasePreparedRunCause> { if (it === undefined) return Onto.refused("ReleasePreparedRun", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).ReleasePreparedRun ?? []; if (targets.length === 0) return Onto.refused("ReleasePreparedRun", "InvalidState", `ReleasePreparedRun is not valid while Run is ${from}. Valid in: preparing.`); return Onto.allowed({ action: "ReleasePreparedRun", object: it, from, targets, sets: ["status"], emits: ["run.updated"] }) }
+
+export type FailPreparedRunCause = "Missing" | "InvalidState"
+
+
+export type FailPreparedRunChanges = Pick<Run, "status" | "completedAt">
+
+export type FailPreparedRunInput = {}; export function decideFailPreparedRun(it: Run | undefined, input: FailPreparedRunInput): Onto.Decision<"FailPreparedRun", Run, RunStatus, RunStatus, FailPreparedRunCause> { if (it === undefined) return Onto.refused("FailPreparedRun", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).FailPreparedRun ?? []; if (targets.length === 0) return Onto.refused("FailPreparedRun", "InvalidState", `FailPreparedRun is not valid while Run is ${from}. Valid in: preparing.`); return Onto.allowed({ action: "FailPreparedRun", object: it, from, targets, sets: ["status", "completedAt"], emits: ["run.updated"] }) }
+
+export type RetryPreparedRunCause = "Missing" | "InvalidState"
+
+
+export type RetryPreparedRunChanges = Pick<Run, "status">
+
+export type RetryPreparedRunInput = {}; export function decideRetryPreparedRun(it: Run | undefined, input: RetryPreparedRunInput): Onto.Decision<"RetryPreparedRun", Run, RunStatus, RunStatus, RetryPreparedRunCause> { if (it === undefined) return Onto.refused("RetryPreparedRun", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).RetryPreparedRun ?? []; if (targets.length === 0) return Onto.refused("RetryPreparedRun", "InvalidState", `RetryPreparedRun is not valid while Run is ${from}. Valid in: failed.`); return Onto.allowed({ action: "RetryPreparedRun", object: it, from, targets, sets: ["status"], emits: ["run.updated"] }) }
+
+export type BeginRunCause = "Missing" | "InvalidState"
+
+export type BeginRunChanges = Pick<Run, "status" | "startedAt">
+
+export type BeginRunInput = {}; export function decideBeginRun(it: Run | undefined, input: BeginRunInput): Onto.Decision<"BeginRun", Run, RunStatus, RunStatus, BeginRunCause> { if (it === undefined) return Onto.refused("BeginRun", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).BeginRun ?? []; if (targets.length === 0) return Onto.refused("BeginRun", "InvalidState", `BeginRun is not valid while Run is ${from}. Valid in: starting.`); return Onto.allowed({ action: "BeginRun", object: it, from, targets, sets: ["status", "startedAt"], emits: ["run.updated"] }) }
+
+export type AwaitRunCause = "Missing" | "InvalidState"
+
+export type AwaitRunChanges = Pick<Run, "status">
+
+export type AwaitRunInput = {}; export function decideAwaitRun(it: Run | undefined, input: AwaitRunInput): Onto.Decision<"AwaitRun", Run, RunStatus, RunStatus, AwaitRunCause> { if (it === undefined) return Onto.refused("AwaitRun", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).AwaitRun ?? []; if (targets.length === 0) return Onto.refused("AwaitRun", "InvalidState", `AwaitRun is not valid while Run is ${from}. Valid in: running.`); return Onto.allowed({ action: "AwaitRun", object: it, from, targets, sets: ["status"], emits: ["run.updated"] }) }
+
+export type ResumeRunCause = "Missing" | "InvalidState"
+
+export type ResumeRunChanges = Pick<Run, "status">
+
+export type ResumeRunInput = {}; export function decideResumeRun(it: Run | undefined, input: ResumeRunInput): Onto.Decision<"ResumeRun", Run, RunStatus, RunStatus, ResumeRunCause> { if (it === undefined) return Onto.refused("ResumeRun", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).ResumeRun ?? []; if (targets.length === 0) return Onto.refused("ResumeRun", "InvalidState", `ResumeRun is not valid while Run is ${from}. Valid in: waiting.`); return Onto.allowed({ action: "ResumeRun", object: it, from, targets, sets: ["status"], emits: ["run.updated"] }) }
+
+export type CompleteRunCause = "Missing" | "InvalidState"
+
+export type CompleteRunChanges = Pick<Run, "status" | "completedAt" | "checkpointId">
+
+export type CompleteRunInput = {}; export function decideCompleteRun(it: Run | undefined, input: CompleteRunInput): Onto.Decision<"CompleteRun", Run, RunStatus, RunStatus, CompleteRunCause> { if (it === undefined) return Onto.refused("CompleteRun", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).CompleteRun ?? []; if (targets.length === 0) return Onto.refused("CompleteRun", "InvalidState", `CompleteRun is not valid while Run is ${from}. Valid in: running, waiting.`); return Onto.allowed({ action: "CompleteRun", object: it, from, targets, sets: ["status", "completedAt", "checkpointId"], emits: ["run.updated"] }) }
+
+export type FailRunCause = "Missing" | "InvalidState"
+
+export type FailRunChanges = Pick<Run, "status" | "completedAt">
+
+export type FailRunInput = {}; export function decideFailRun(it: Run | undefined, input: FailRunInput): Onto.Decision<"FailRun", Run, RunStatus, RunStatus, FailRunCause> { if (it === undefined) return Onto.refused("FailRun", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).FailRun ?? []; if (targets.length === 0) return Onto.refused("FailRun", "InvalidState", `FailRun is not valid while Run is ${from}. Valid in: starting, running.`); return Onto.allowed({ action: "FailRun", object: it, from, targets, sets: ["status", "completedAt"], emits: ["run.updated"] }) }
+
+export type InterruptRunCause = "Missing" | "InvalidState"
+
+
+export type InterruptRunChanges = Pick<Run, "status" | "completedAt">
+
+export type InterruptRunInput = {}; export function decideInterruptRun(it: Run | undefined, input: InterruptRunInput): Onto.Decision<"InterruptRun", Run, RunStatus, RunStatus, InterruptRunCause> { if (it === undefined) return Onto.refused("InterruptRun", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).InterruptRun ?? []; if (targets.length === 0) return Onto.refused("InterruptRun", "InvalidState", `InterruptRun is not valid while Run is ${from}. Valid in: preparing, starting, running, waiting.`); return Onto.allowed({ action: "InterruptRun", object: it, from, targets, sets: ["status", "completedAt"], emits: ["run.updated"] }) }
+
+export type RollBackRunCause = "Missing" | "InvalidState"
+
+export type RollBackRunChanges = Pick<Run, "status">
+
+export type RollBackRunInput = {}; export function decideRollBackRun(it: Run | undefined, input: RollBackRunInput): Onto.Decision<"RollBackRun", Run, RunStatus, RunStatus, RollBackRunCause> { if (it === undefined) return Onto.refused("RollBackRun", "Missing", "Run was not found."); const from = it.status; const targets = RunStatusMoves(from).RollBackRun ?? []; if (targets.length === 0) return Onto.refused("RollBackRun", "InvalidState", `RollBackRun is not valid while Run is ${from}. Valid in: completed.`); return Onto.allowed({ action: "RollBackRun", object: it, from, targets, sets: ["status"], emits: ["run.updated"] }) }
+
+export function isBlocking(it: Run): boolean { return it.status === "preparing" || it.status === "starting" || it.status === "running" || it.status === "waiting" }
+export function isQueued(it: Run): boolean { return it.status === "queued" }
+
+// --- provider sessions: one running provider process ------------------------------
+
+export const ProviderSessionStatusStates = ["starting", "ready", "running", "waiting", "stopped", "error"] as const; export type ProviderSessionStatus = (typeof ProviderSessionStatusStates)[number]; type ProviderSessionStatus_matches_ProviderSession = Onto.Exact<ProviderSession["status"], ProviderSessionStatus>; export type ProviderSessionStatusAction = "AttachProviderSession" | "ReadyProviderSession" | "BeginProviderWork" | "PauseProviderWork" | "ContinueProviderWork" | "FinishProviderWork" | "ReleaseProviderSession" | "FailProviderSession" | "RestartProviderSession"; export function ProviderSessionStatusMoves(state: ProviderSessionStatus | "new"): Onto.Moves<ProviderSessionStatusAction, ProviderSessionStatus> { return match (state) { when "new": Onto.moves<ProviderSessionStatusAction, ProviderSessionStatus>({ AttachProviderSession: ["starting"] }); when "starting": Onto.moves<ProviderSessionStatusAction, ProviderSessionStatus>({ ReadyProviderSession: ["ready"], ReleaseProviderSession: ["stopped"], FailProviderSession: ["error"] }); when "ready": Onto.moves<ProviderSessionStatusAction, ProviderSessionStatus>({ BeginProviderWork: ["running"], ReleaseProviderSession: ["stopped"], FailProviderSession: ["error"] }); when "running": Onto.moves<ProviderSessionStatusAction, ProviderSessionStatus>({ PauseProviderWork: ["waiting"], FinishProviderWork: ["ready"], ReleaseProviderSession: ["stopped"], FailProviderSession: ["error"] }); when "waiting": Onto.moves<ProviderSessionStatusAction, ProviderSessionStatus>({ ContinueProviderWork: ["running"], FinishProviderWork: ["ready"], ReleaseProviderSession: ["stopped"], FailProviderSession: ["error"] }); when "stopped": Onto.moves<ProviderSessionStatusAction, ProviderSessionStatus>({ RestartProviderSession: ["starting"] }); when "error": Onto.moves<ProviderSessionStatusAction, ProviderSessionStatus>({ RestartProviderSession: ["starting"] }); } }; export function ProviderSessionStatusStep(it: ProviderSession | undefined, to: ProviderSessionStatus): Onto.Step<ProviderSessionStatusAction, ProviderSessionStatus | "new", ProviderSessionStatus> { const from = it === undefined ? "new" : it.status; return Onto.step("ProviderSession", from, to, ProviderSessionStatusMoves(from)) }; export function ProviderSessionStatusIsTerminal(state: ProviderSessionStatus): boolean { return match (state) { when "starting": false; when "ready": false; when "running": false; when "waiting": false; when "stopped": false; when "error": false; } }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+export type AttachProviderSessionCause = "AlreadyExists"
+
+
+export type AttachProviderSessionInput = {}; export function decideAttachProviderSession(it: ProviderSession | undefined, input: AttachProviderSessionInput): Onto.Decision<"AttachProviderSession", undefined, "new", ProviderSessionStatus, AttachProviderSessionCause> { if (it !== undefined) return Onto.refused("AttachProviderSession", "AlreadyExists", "ProviderSession already exists."); const from = "new" as const; const targets = ProviderSessionStatusMoves(from).AttachProviderSession ?? []; return Onto.allowed({ action: "AttachProviderSession", object: it, from, targets, sets: [], emits: ["provider-session.attached"] }) }
+
+export type ReadyProviderSessionCause = "Missing" | "InvalidState"
+
+export type ReadyProviderSessionChanges = Pick<ProviderSession, "status">
+
+export type ReadyProviderSessionInput = {}; export function decideReadyProviderSession(it: ProviderSession | undefined, input: ReadyProviderSessionInput): Onto.Decision<"ReadyProviderSession", ProviderSession, ProviderSessionStatus, ProviderSessionStatus, ReadyProviderSessionCause> { if (it === undefined) return Onto.refused("ReadyProviderSession", "Missing", "ProviderSession was not found."); const from = it.status; const targets = ProviderSessionStatusMoves(from).ReadyProviderSession ?? []; if (targets.length === 0) return Onto.refused("ReadyProviderSession", "InvalidState", `ReadyProviderSession is not valid while ProviderSession is ${from}. Valid in: starting.`); return Onto.allowed({ action: "ReadyProviderSession", object: it, from, targets, sets: ["status"], emits: ["provider-session.updated"] }) }
+
+export type BeginProviderWorkCause = "Missing" | "InvalidState"
+
+export type BeginProviderWorkChanges = Pick<ProviderSession, "status">
+
+export type BeginProviderWorkInput = {}; export function decideBeginProviderWork(it: ProviderSession | undefined, input: BeginProviderWorkInput): Onto.Decision<"BeginProviderWork", ProviderSession, ProviderSessionStatus, ProviderSessionStatus, BeginProviderWorkCause> { if (it === undefined) return Onto.refused("BeginProviderWork", "Missing", "ProviderSession was not found."); const from = it.status; const targets = ProviderSessionStatusMoves(from).BeginProviderWork ?? []; if (targets.length === 0) return Onto.refused("BeginProviderWork", "InvalidState", `BeginProviderWork is not valid while ProviderSession is ${from}. Valid in: ready.`); return Onto.allowed({ action: "BeginProviderWork", object: it, from, targets, sets: ["status"], emits: ["provider-session.updated"] }) }
+
+export type PauseProviderWorkCause = "Missing" | "InvalidState"
+
+export type PauseProviderWorkChanges = Pick<ProviderSession, "status">
+
+export type PauseProviderWorkInput = {}; export function decidePauseProviderWork(it: ProviderSession | undefined, input: PauseProviderWorkInput): Onto.Decision<"PauseProviderWork", ProviderSession, ProviderSessionStatus, ProviderSessionStatus, PauseProviderWorkCause> { if (it === undefined) return Onto.refused("PauseProviderWork", "Missing", "ProviderSession was not found."); const from = it.status; const targets = ProviderSessionStatusMoves(from).PauseProviderWork ?? []; if (targets.length === 0) return Onto.refused("PauseProviderWork", "InvalidState", `PauseProviderWork is not valid while ProviderSession is ${from}. Valid in: running.`); return Onto.allowed({ action: "PauseProviderWork", object: it, from, targets, sets: ["status"], emits: ["provider-session.updated"] }) }
+
+export type ContinueProviderWorkCause = "Missing" | "InvalidState"
+
+export type ContinueProviderWorkChanges = Pick<ProviderSession, "status">
+
+export type ContinueProviderWorkInput = {}; export function decideContinueProviderWork(it: ProviderSession | undefined, input: ContinueProviderWorkInput): Onto.Decision<"ContinueProviderWork", ProviderSession, ProviderSessionStatus, ProviderSessionStatus, ContinueProviderWorkCause> { if (it === undefined) return Onto.refused("ContinueProviderWork", "Missing", "ProviderSession was not found."); const from = it.status; const targets = ProviderSessionStatusMoves(from).ContinueProviderWork ?? []; if (targets.length === 0) return Onto.refused("ContinueProviderWork", "InvalidState", `ContinueProviderWork is not valid while ProviderSession is ${from}. Valid in: waiting.`); return Onto.allowed({ action: "ContinueProviderWork", object: it, from, targets, sets: ["status"], emits: ["provider-session.updated"] }) }
+
+export type FinishProviderWorkCause = "Missing" | "InvalidState"
+
+export type FinishProviderWorkChanges = Pick<ProviderSession, "status">
+
+export type FinishProviderWorkInput = {}; export function decideFinishProviderWork(it: ProviderSession | undefined, input: FinishProviderWorkInput): Onto.Decision<"FinishProviderWork", ProviderSession, ProviderSessionStatus, ProviderSessionStatus, FinishProviderWorkCause> { if (it === undefined) return Onto.refused("FinishProviderWork", "Missing", "ProviderSession was not found."); const from = it.status; const targets = ProviderSessionStatusMoves(from).FinishProviderWork ?? []; if (targets.length === 0) return Onto.refused("FinishProviderWork", "InvalidState", `FinishProviderWork is not valid while ProviderSession is ${from}. Valid in: running, waiting.`); return Onto.allowed({ action: "FinishProviderWork", object: it, from, targets, sets: ["status"], emits: ["provider-session.updated"] }) }
+
+export type ReleaseProviderSessionCause = "Missing" | "InvalidState"
+
+
+export type ReleaseProviderSessionChanges = Pick<ProviderSession, "status">
+
+export type ReleaseProviderSessionInput = {}; export function decideReleaseProviderSession(it: ProviderSession | undefined, input: ReleaseProviderSessionInput): Onto.Decision<"ReleaseProviderSession", ProviderSession, ProviderSessionStatus, ProviderSessionStatus, ReleaseProviderSessionCause> { if (it === undefined) return Onto.refused("ReleaseProviderSession", "Missing", "ProviderSession was not found."); const from = it.status; const targets = ProviderSessionStatusMoves(from).ReleaseProviderSession ?? []; if (targets.length === 0) return Onto.refused("ReleaseProviderSession", "InvalidState", `ReleaseProviderSession is not valid while ProviderSession is ${from}. Valid in: starting, ready, running, waiting.`); return Onto.allowed({ action: "ReleaseProviderSession", object: it, from, targets, sets: ["status"], emits: ["provider-session.detached"] }) }
+
+export type FailProviderSessionCause = "Missing" | "InvalidState"
+
+export type FailProviderSessionChanges = Pick<ProviderSession, "status" | "lastError">
+
+export type FailProviderSessionInput = {}; export function decideFailProviderSession(it: ProviderSession | undefined, input: FailProviderSessionInput): Onto.Decision<"FailProviderSession", ProviderSession, ProviderSessionStatus, ProviderSessionStatus, FailProviderSessionCause> { if (it === undefined) return Onto.refused("FailProviderSession", "Missing", "ProviderSession was not found."); const from = it.status; const targets = ProviderSessionStatusMoves(from).FailProviderSession ?? []; if (targets.length === 0) return Onto.refused("FailProviderSession", "InvalidState", `FailProviderSession is not valid while ProviderSession is ${from}. Valid in: starting, ready, running, waiting.`); return Onto.allowed({ action: "FailProviderSession", object: it, from, targets, sets: ["status", "lastError"], emits: ["provider-session.updated"] }) }
+
+export type RestartProviderSessionCause = "Missing" | "InvalidState"
+
+export type RestartProviderSessionChanges = Pick<ProviderSession, "status" | "lastError">
+
+export type RestartProviderSessionInput = {}; export function decideRestartProviderSession(it: ProviderSession | undefined, input: RestartProviderSessionInput): Onto.Decision<"RestartProviderSession", ProviderSession, ProviderSessionStatus, ProviderSessionStatus, RestartProviderSessionCause> { if (it === undefined) return Onto.refused("RestartProviderSession", "Missing", "ProviderSession was not found."); const from = it.status; const targets = ProviderSessionStatusMoves(from).RestartProviderSession ?? []; if (targets.length === 0) return Onto.refused("RestartProviderSession", "InvalidState", `RestartProviderSession is not valid while ProviderSession is ${from}. Valid in: stopped, error.`); return Onto.allowed({ action: "RestartProviderSession", object: it, from, targets, sets: ["status", "lastError"], emits: ["provider-session.updated"] }) }
+
+export function isLive(it: ProviderSession): boolean { return it.status !== "stopped" && it.status !== "error" }
+
+// --- checkpoints: saved workspace files a thread can go back to ---------------------
+
+export const CheckpointStatusStates = ["ready", "missing", "error", "stale"] as const; export type CheckpointStatus = (typeof CheckpointStatusStates)[number]; type CheckpointStatus_matches_Checkpoint = Onto.Exact<Checkpoint["status"], CheckpointStatus>; export type CheckpointStatusAction = "CaptureCheckpoint" | "RollBackToCheckpoint" | "SupersedeCheckpoint"; export function CheckpointStatusMoves(state: CheckpointStatus | "new"): Onto.Moves<CheckpointStatusAction, CheckpointStatus> { return match (state) { when "new": Onto.moves<CheckpointStatusAction, CheckpointStatus>({ CaptureCheckpoint: ["ready"] }); when "ready": Onto.moves<CheckpointStatusAction, CheckpointStatus>({ RollBackToCheckpoint: ["ready"], SupersedeCheckpoint: ["stale"] }); when "missing": Onto.moves<CheckpointStatusAction, CheckpointStatus>({  }); when "error": Onto.moves<CheckpointStatusAction, CheckpointStatus>({  }); when "stale": Onto.moves<CheckpointStatusAction, CheckpointStatus>({  }); } }; export function CheckpointStatusStep(it: Checkpoint | undefined, to: CheckpointStatus): Onto.Step<CheckpointStatusAction, CheckpointStatus | "new", CheckpointStatus> { const from = it === undefined ? "new" : it.status; return Onto.step("Checkpoint", from, to, CheckpointStatusMoves(from)) }; export function CheckpointStatusIsTerminal(state: CheckpointStatus): boolean { return match (state) { when "ready": false; when "missing": false; when "error": false; when "stale": true; } }
+
+
+
+
+
+
+
+
+export type CaptureCheckpointCause = "AlreadyExists"
+
+
+export type CaptureCheckpointInput = {}; export function decideCaptureCheckpoint(it: Checkpoint | undefined, input: CaptureCheckpointInput): Onto.Decision<"CaptureCheckpoint", undefined, "new", CheckpointStatus, CaptureCheckpointCause> { if (it !== undefined) return Onto.refused("CaptureCheckpoint", "AlreadyExists", "Checkpoint already exists."); const from = "new" as const; const targets = CheckpointStatusMoves(from).CaptureCheckpoint ?? []; return Onto.allowed({ action: "CaptureCheckpoint", object: it, from, targets, sets: [], emits: ["checkpoint.captured"] }) }
+
+export type RollBackToCheckpointCause = "Missing" | "InvalidState"
+
+
+type RollBackToCheckpoint_input_checkpointId = { readonly checkpointId: CheckpointId }
+function RollBackToCheckpoint_missing(input: RollBackToCheckpointInput): string { return `Checkpoint ${input.checkpointId} cannot be restored.` }
+function RollBackToCheckpoint_invalid(it: Checkpoint, input: RollBackToCheckpointInput): string { return `Checkpoint ${input.checkpointId} cannot be restored.` }
+
+export type RollBackToCheckpointInput = RollBackToCheckpoint_input_checkpointId; export function decideRollBackToCheckpoint(it: Checkpoint | undefined, input: RollBackToCheckpointInput): Onto.Decision<"RollBackToCheckpoint", Checkpoint, CheckpointStatus, CheckpointStatus, RollBackToCheckpointCause> { if (it === undefined) return Onto.refused("RollBackToCheckpoint", "Missing", RollBackToCheckpoint_missing(input)); const from = it.status; const targets = CheckpointStatusMoves(from).RollBackToCheckpoint ?? []; if (targets.length === 0) return Onto.refused("RollBackToCheckpoint", "InvalidState", RollBackToCheckpoint_invalid(it, input)); return Onto.allowed({ action: "RollBackToCheckpoint", object: it, from, targets, sets: [], emits: ["thread.metadata-updated", "checkpoint.rollback-requested"] }) }
+
+export type SupersedeCheckpointCause = "Missing" | "InvalidState"
+
+export type SupersedeCheckpointChanges = Pick<Checkpoint, "status">
+
+export type SupersedeCheckpointInput = {}; export function decideSupersedeCheckpoint(it: Checkpoint | undefined, input: SupersedeCheckpointInput): Onto.Decision<"SupersedeCheckpoint", Checkpoint, CheckpointStatus, CheckpointStatus, SupersedeCheckpointCause> { if (it === undefined) return Onto.refused("SupersedeCheckpoint", "Missing", "Checkpoint was not found."); const from = it.status; const targets = CheckpointStatusMoves(from).SupersedeCheckpoint ?? []; if (targets.length === 0) return Onto.refused("SupersedeCheckpoint", "InvalidState", `SupersedeCheckpoint is not valid while Checkpoint is ${from}. Valid in: ready.`); return Onto.allowed({ action: "SupersedeCheckpoint", object: it, from, targets, sets: ["status"], emits: ["checkpoint.captured"] }) }
+export const ontology: Onto.Description = {"objects":[{"name":"Project","key":"id","backing":"ProjectContract","shapes":[],"properties":[{"name":"id","type":"ProjectId","optional":false,"key":true},{"name":"title","type":"string","optional":false,"key":false},{"name":"workspaceRoot","type":"string","optional":false,"key":false}],"lifecycle":null,"actions":[],"derived":[]},{"name":"Thread","key":"id","backing":"OrchestrationV2AppThread","shapes":[],"properties":[{"name":"id","type":"ThreadId","optional":false,"key":true},{"name":"projectId","type":"ProjectId","optional":false,"key":false},{"name":"providerInstanceId","type":"ProviderInstanceId","optional":false,"key":false},{"name":"activeProviderThreadId","type":"ProviderThreadId | null","optional":false,"key":false},{"name":"title","type":"string","optional":false,"key":false},{"name":"archivedAt","type":"DateTime.Utc | null","optional":false,"key":false},{"name":"deletedAt","type":"DateTime.Utc | null","optional":false,"key":false},{"name":"settledOverride","type":"\"settled\" | \"active\" | null","optional":false,"key":false}],"lifecycle":"ThreadPresence","actions":["CreateThread","ArchiveThread","UnarchiveThread","DeleteThread","UpdateThread"],"derived":["presence"]},{"name":"Run","key":"id","backing":"OrchestrationV2Run","shapes":["Started","InThread"],"properties":[{"name":"id","type":"RunId","optional":false,"key":true},{"name":"threadId","type":"ThreadId","optional":false,"key":false},{"name":"userMessageId","type":"MessageId","optional":false,"key":false},{"name":"activeAttemptId","type":"RunAttemptId | null","optional":false,"key":false},{"name":"checkpointId","type":"CheckpointId | null","optional":false,"key":false},{"name":"ordinal","type":"number","optional":false,"key":false},{"name":"status","type":"\"preparing\" | \"queued\" | \"starting\" | \"running\" | \"waiting\" | \"completed\" | \"interrupted\" | \"failed\" | \"cancelled\" | \"rolled_back\"","optional":false,"key":false},{"name":"startedAt","type":"DateTime.Utc | null","optional":false,"key":false},{"name":"completedAt","type":"DateTime.Utc | null","optional":false,"key":false}],"lifecycle":"RunStatus","actions":["DispatchMessage","StartQueuedRun","ReleaseQueuedRun","CancelQueuedRun","EditQueuedRun","ReportPreparedRunProgress","ReleasePreparedRun","FailPreparedRun","RetryPreparedRun","BeginRun","AwaitRun","ResumeRun","CompleteRun","FailRun","InterruptRun","RollBackRun"],"derived":["isBlocking","isQueued"]},{"name":"RunAttempt","key":"id","backing":"OrchestrationV2RunAttempt","shapes":["Started"],"properties":[{"name":"id","type":"RunAttemptId","optional":false,"key":true},{"name":"runId","type":"RunId","optional":false,"key":false},{"name":"providerThreadId","type":"ProviderThreadId","optional":false,"key":false},{"name":"reason","type":"\"initial\" | \"steering_restart\" | \"retry\" | \"provider_recovery\"","optional":false,"key":false},{"name":"startedAt","type":"DateTime.Utc | null","optional":false,"key":false},{"name":"completedAt","type":"DateTime.Utc | null","optional":false,"key":false}],"lifecycle":null,"actions":[],"derived":[]},{"name":"ExecutionNode","key":"id","backing":"OrchestrationV2ExecutionNode","shapes":["Started","InThread"],"properties":[{"name":"id","type":"NodeId","optional":false,"key":true},{"name":"threadId","type":"ThreadId","optional":false,"key":false},{"name":"runId","type":"RunId | null","optional":false,"key":false},{"name":"parentNodeId","type":"NodeId | null","optional":false,"key":false},{"name":"runtimeRequestId","type":"RuntimeRequestId | null","optional":false,"key":false},{"name":"startedAt","type":"DateTime.Utc | null","optional":false,"key":false},{"name":"completedAt","type":"DateTime.Utc | null","optional":false,"key":false}],"lifecycle":null,"actions":[],"derived":[]},{"name":"Message","key":"id","backing":"OrchestrationV2ConversationMessage","shapes":["InThread"],"properties":[{"name":"id","type":"MessageId","optional":false,"key":true},{"name":"threadId","type":"ThreadId","optional":false,"key":false},{"name":"runId","type":"RunId | null","optional":false,"key":false},{"name":"role","type":"\"user\" | \"assistant\" | \"system\"","optional":false,"key":false},{"name":"text","type":"string","optional":false,"key":false}],"lifecycle":null,"actions":[],"derived":[]},{"name":"TurnItem","key":"id","backing":"OrchestrationV2TurnItem","shapes":["InThread"],"properties":[{"name":"id","type":"TurnItemId","optional":false,"key":true},{"name":"threadId","type":"ThreadId","optional":false,"key":false},{"name":"runId","type":"RunId | null","optional":false,"key":false},{"name":"nodeId","type":"NodeId | null","optional":false,"key":false}],"lifecycle":null,"actions":[],"derived":[]},{"name":"ProviderSession","key":"id","backing":"OrchestrationV2ProviderSession","shapes":[],"properties":[{"name":"id","type":"ProviderSessionId","optional":false,"key":true},{"name":"providerInstanceId","type":"ProviderInstanceId","optional":false,"key":false},{"name":"status","type":"\"starting\" | \"ready\" | \"running\" | \"waiting\" | \"stopped\" | \"error\"","optional":false,"key":false},{"name":"lastError","type":"string | null","optional":false,"key":false}],"lifecycle":"ProviderSessionStatus","actions":["AttachProviderSession","ReadyProviderSession","BeginProviderWork","PauseProviderWork","ContinueProviderWork","FinishProviderWork","ReleaseProviderSession","FailProviderSession","RestartProviderSession"],"derived":["isLive"]},{"name":"ProviderThread","key":"id","backing":"OrchestrationV2ProviderThread","shapes":[],"properties":[{"name":"id","type":"ProviderThreadId","optional":false,"key":true},{"name":"providerSessionId","type":"ProviderSessionId | null","optional":false,"key":false},{"name":"appThreadId","type":"ThreadId | null","optional":false,"key":false}],"lifecycle":null,"actions":[],"derived":[]},{"name":"ProviderTurn","key":"id","backing":"OrchestrationV2ProviderTurn","shapes":["Started"],"properties":[{"name":"id","type":"ProviderTurnId","optional":false,"key":true},{"name":"providerThreadId","type":"ProviderThreadId","optional":false,"key":false},{"name":"nodeId","type":"NodeId","optional":false,"key":false},{"name":"runAttemptId","type":"RunAttemptId | null","optional":false,"key":false},{"name":"status","type":"\"pending\" | \"running\" | \"completed\" | \"interrupted\" | \"failed\" | \"cancelled\"","optional":false,"key":false},{"name":"startedAt","type":"DateTime.Utc | null","optional":false,"key":false},{"name":"completedAt","type":"DateTime.Utc | null","optional":false,"key":false}],"lifecycle":null,"actions":[],"derived":[]},{"name":"RuntimeRequest","key":"id","backing":"OrchestrationV2RuntimeRequest","shapes":[],"properties":[{"name":"id","type":"RuntimeRequestId","optional":false,"key":true},{"name":"nodeId","type":"NodeId","optional":false,"key":false},{"name":"providerTurnId","type":"ProviderTurnId | null","optional":false,"key":false},{"name":"kind","type":"\"command\" | \"file-read\" | \"file-change\" | \"mcp-elicitation\" | \"permission\" | \"dynamic_tool_call\" | \"user_input\" | \"auth_refresh\"","optional":false,"key":false},{"name":"status","type":"\"pending\" | \"resolved\" | \"expired\" | \"cancelled\"","optional":false,"key":false},{"name":"resolvedAt","type":"DateTime.Utc | null","optional":false,"key":false},{"name":"decision","type":"ProviderApprovalDecision | undefined","optional":true,"key":false},{"name":"feedback","type":"string | undefined","optional":true,"key":false}],"lifecycle":"RuntimeRequestStatus","actions":["OpenRuntimeRequest","RespondToRuntimeRequest","DismissUserInput","CancelRuntimeRequest","ExpireRuntimeRequest","DeliverRuntimeRequestResponse"],"derived":["isAnswerable","answerRoute"]},{"name":"CheckpointScope","key":"id","backing":"OrchestrationV2CheckpointScope","shapes":["InThread"],"properties":[{"name":"id","type":"CheckpointScopeId","optional":false,"key":true},{"name":"threadId","type":"ThreadId","optional":false,"key":false},{"name":"runId","type":"RunId | null","optional":false,"key":false}],"lifecycle":null,"actions":[],"derived":[]},{"name":"Checkpoint","key":"id","backing":"OrchestrationV2Checkpoint","shapes":["InThread"],"properties":[{"name":"id","type":"CheckpointId","optional":false,"key":true},{"name":"threadId","type":"ThreadId","optional":false,"key":false},{"name":"scopeId","type":"CheckpointScopeId","optional":false,"key":false},{"name":"runId","type":"RunId | null","optional":false,"key":false},{"name":"status","type":"\"ready\" | \"missing\" | \"error\" | \"stale\"","optional":false,"key":false}],"lifecycle":"CheckpointStatus","actions":["CaptureCheckpoint","RollBackToCheckpoint","SupersedeCheckpoint"],"derived":[]},{"name":"Subagent","key":"id","backing":"OrchestrationV2Subagent","shapes":["InThread"],"properties":[{"name":"id","type":"NodeId","optional":false,"key":true},{"name":"threadId","type":"ThreadId","optional":false,"key":false},{"name":"childThreadId","type":"ThreadId | null","optional":false,"key":false},{"name":"status","type":"\"idle\" | \"pending\" | \"running\" | \"waiting\" | \"completed\" | \"failed\" | \"cancelled\" | \"interrupted\"","optional":false,"key":false}],"lifecycle":null,"actions":[],"derived":[]}],"shapes":[{"name":"Started","properties":[{"name":"startedAt","type":"DateTime.Utc | null","optional":false,"key":false},{"name":"completedAt","type":"DateTime.Utc | null","optional":false,"key":false}]},{"name":"InThread","properties":[{"name":"threadId","type":"ThreadId","optional":false,"key":false}]}],"links":[{"name":"ThreadProject","from":"Thread","fromCardinality":"many","to":"Project","toCardinality":"one","via":"projectId","forward":{"helper":"project","reads":"belongs to"},"reverse":{"helper":"threads","reads":"holds"}},{"name":"RunThread","from":"Run","fromCardinality":"many","to":"Thread","toCardinality":"one","via":"threadId","forward":{"helper":"thread","reads":"runs in"},"reverse":{"helper":"runs","reads":"has"}},{"name":"RunMessage","from":"Run","fromCardinality":"one","to":"Message","toCardinality":"one","via":"userMessageId","forward":{"helper":"userMessage","reads":"answers"},"reverse":{"helper":"run","reads":"starts"}},{"name":"AttemptRun","from":"RunAttempt","fromCardinality":"many","to":"Run","toCardinality":"one","via":"runId","forward":{"helper":"run","reads":"tries"},"reverse":{"helper":"attempts","reads":"is tried by"}},{"name":"NodeRun","from":"ExecutionNode","fromCardinality":"many","to":"Run","toCardinality":"one","via":"runId","forward":{"helper":"run","reads":"is a step of"},"reverse":{"helper":"nodes","reads":"is made of"}},{"name":"NodeParent","from":"ExecutionNode","fromCardinality":"many","to":"ExecutionNode","toCardinality":"one","via":"parentNodeId","forward":{"helper":"parent","reads":"is under"},"reverse":{"helper":"children","reads":"contains"}},{"name":"MessageThread","from":"Message","fromCardinality":"many","to":"Thread","toCardinality":"one","via":"threadId","forward":{"helper":"thread","reads":"is said in"},"reverse":{"helper":"messages","reads":"contains"}},{"name":"TurnItemRun","from":"TurnItem","fromCardinality":"many","to":"Run","toCardinality":"one","via":"runId","forward":{"helper":"run","reads":"is shown in"},"reverse":{"helper":"turnItems","reads":"shows"}},{"name":"ProviderThreadSession","from":"ProviderThread","fromCardinality":"many","to":"ProviderSession","toCardinality":"one","via":"providerSessionId","forward":{"helper":"session","reads":"is loaded in"},"reverse":{"helper":"providerThreads","reads":"loads"}},{"name":"ProviderThreadThread","from":"ProviderThread","fromCardinality":"many","to":"Thread","toCardinality":"one","via":"appThreadId","forward":{"helper":"appThread","reads":"backs"},"reverse":{"helper":"providerThreads","reads":"is carried by"}},{"name":"ProviderTurnThread","from":"ProviderTurn","fromCardinality":"many","to":"ProviderThread","toCardinality":"one","via":"providerThreadId","forward":{"helper":"providerThread","reads":"happens on"},"reverse":{"helper":"turns","reads":"has"}},{"name":"ProviderTurnAttempt","from":"ProviderTurn","fromCardinality":"many","to":"RunAttempt","toCardinality":"one","via":"runAttemptId","forward":{"helper":"attempt","reads":"carries out"},"reverse":{"helper":"providerTurns","reads":"is carried out by"}},{"name":"RequestNode","from":"RuntimeRequest","fromCardinality":"one","to":"ExecutionNode","toCardinality":"one","via":"nodeId","forward":{"helper":"node","reads":"blocks"},"reverse":{"helper":"request","reads":"waits on"}},{"name":"RequestTurn","from":"RuntimeRequest","fromCardinality":"many","to":"ProviderTurn","toCardinality":"one","via":"providerTurnId","forward":{"helper":"providerTurn","reads":"was asked during"},"reverse":{"helper":"requests","reads":"asked"}},{"name":"CheckpointScopeOf","from":"Checkpoint","fromCardinality":"many","to":"CheckpointScope","toCardinality":"one","via":"scopeId","forward":{"helper":"scope","reads":"is captured in"},"reverse":{"helper":"checkpoints","reads":"captures"}},{"name":"CheckpointRun","from":"Checkpoint","fromCardinality":"many","to":"Run","toCardinality":"one","via":"runId","forward":{"helper":"run","reads":"saves files after"},"reverse":{"helper":"checkpoints","reads":"is saved by"}},{"name":"SubagentThread","from":"Subagent","fromCardinality":"many","to":"Thread","toCardinality":"one","via":"threadId","forward":{"helper":"parentThread","reads":"was delegated by"},"reverse":{"helper":"subagents","reads":"delegates to"}},{"name":"SubagentChildThread","from":"Subagent","fromCardinality":"one","to":"Thread","toCardinality":"one","via":"childThreadId","forward":{"helper":"childThread","reads":"works in"},"reverse":{"helper":"delegatedTask","reads":"is the work of"}}],"lifecycles":[{"name":"RuntimeRequestStatus","object":"RuntimeRequest","property":"status","states":["pending","resolved","expired","cancelled"],"initial":["pending"],"terminal":["resolved","expired","cancelled"],"transitions":[{"from":"new","to":"pending","action":"OpenRuntimeRequest","condition":null},{"from":"pending","to":"resolved","action":"RespondToRuntimeRequest","condition":"the user answers or decides"},{"from":"pending","to":"resolved","action":"DismissUserInput","condition":"the user dismisses a question the provider let go of"},{"from":"pending","to":"cancelled","action":"CancelRuntimeRequest","condition":null},{"from":"pending","to":"expired","action":"ExpireRuntimeRequest","condition":null},{"from":"resolved","to":"resolved","action":"DeliverRuntimeRequestResponse","condition":null}]},{"name":"ThreadPresence","object":"Thread","property":"presence","states":["active","archived","deleted"],"initial":["active"],"terminal":["deleted"],"transitions":[{"from":"new","to":"active","action":"CreateThread","condition":null},{"from":"active","to":"archived","action":"ArchiveThread","condition":null},{"from":"archived","to":"active","action":"UnarchiveThread","condition":null},{"from":"active","to":"deleted","action":"DeleteThread","condition":"the thread was live"},{"from":"archived","to":"deleted","action":"DeleteThread","condition":"the thread was archived"},{"from":"active","to":"active","action":"UpdateThread","condition":null},{"from":"archived","to":"archived","action":"UpdateThread","condition":null}]},{"name":"RunStatus","object":"Run","property":"status","states":["preparing","queued","starting","running","waiting","completed","interrupted","failed","cancelled","rolled_back"],"initial":["preparing","queued"],"terminal":["interrupted","cancelled","rolled_back"],"transitions":[{"from":"new","to":"queued","action":"DispatchMessage","condition":"the message can start or wait its turn"},{"from":"new","to":"preparing","action":"DispatchMessage","condition":"the workspace must be prepared first"},{"from":"queued","to":"starting","action":"StartQueuedRun","condition":"the user sends it now"},{"from":"queued","to":"starting","action":"ReleaseQueuedRun","condition":"the run ahead of it finished"},{"from":"queued","to":"cancelled","action":"CancelQueuedRun","condition":null},{"from":"queued","to":"queued","action":"EditQueuedRun","condition":null},{"from":"preparing","to":"preparing","action":"ReportPreparedRunProgress","condition":null},{"from":"preparing","to":"starting","action":"ReleasePreparedRun","condition":null},{"from":"preparing","to":"failed","action":"FailPreparedRun","condition":null},{"from":"failed","to":"preparing","action":"RetryPreparedRun","condition":null},{"from":"starting","to":"running","action":"BeginRun","condition":null},{"from":"running","to":"waiting","action":"AwaitRun","condition":null},{"from":"waiting","to":"running","action":"ResumeRun","condition":null},{"from":"running","to":"completed","action":"CompleteRun","condition":"the provider finished"},{"from":"waiting","to":"completed","action":"CompleteRun","condition":"the provider finished while waiting"},{"from":"starting","to":"failed","action":"FailRun","condition":"the provider never started"},{"from":"running","to":"failed","action":"FailRun","condition":"the provider failed"},{"from":"preparing","to":"interrupted","action":"InterruptRun","condition":"stopped while preparing"},{"from":"starting","to":"interrupted","action":"InterruptRun","condition":"stopped while starting"},{"from":"running","to":"interrupted","action":"InterruptRun","condition":"stopped while running"},{"from":"waiting","to":"interrupted","action":"InterruptRun","condition":"stopped while waiting"},{"from":"completed","to":"rolled_back","action":"RollBackRun","condition":null}]},{"name":"ProviderSessionStatus","object":"ProviderSession","property":"status","states":["starting","ready","running","waiting","stopped","error"],"initial":["starting"],"terminal":[],"transitions":[{"from":"new","to":"starting","action":"AttachProviderSession","condition":null},{"from":"starting","to":"ready","action":"ReadyProviderSession","condition":null},{"from":"ready","to":"running","action":"BeginProviderWork","condition":null},{"from":"running","to":"waiting","action":"PauseProviderWork","condition":null},{"from":"waiting","to":"running","action":"ContinueProviderWork","condition":null},{"from":"running","to":"ready","action":"FinishProviderWork","condition":"the turn ended"},{"from":"waiting","to":"ready","action":"FinishProviderWork","condition":"the turn ended while waiting"},{"from":"starting","to":"stopped","action":"ReleaseProviderSession","condition":"released before it was ready"},{"from":"ready","to":"stopped","action":"ReleaseProviderSession","condition":"idle timeout or shutdown"},{"from":"running","to":"stopped","action":"ReleaseProviderSession","condition":"shutdown during a turn"},{"from":"waiting","to":"stopped","action":"ReleaseProviderSession","condition":"shutdown while waiting"},{"from":"starting","to":"error","action":"FailProviderSession","condition":"it never started"},{"from":"ready","to":"error","action":"FailProviderSession","condition":"runtime error while idle"},{"from":"running","to":"error","action":"FailProviderSession","condition":"runtime error during a turn"},{"from":"waiting","to":"error","action":"FailProviderSession","condition":"runtime error while waiting"},{"from":"stopped","to":"starting","action":"RestartProviderSession","condition":"the thread is used again"},{"from":"error","to":"starting","action":"RestartProviderSession","condition":"recovery"}]},{"name":"CheckpointStatus","object":"Checkpoint","property":"status","states":["ready","missing","error","stale"],"initial":["ready","missing","error"],"terminal":["stale"],"transitions":[{"from":"new","to":"ready","action":"CaptureCheckpoint","condition":null},{"from":"ready","to":"ready","action":"RollBackToCheckpoint","condition":null},{"from":"ready","to":"stale","action":"SupersedeCheckpoint","condition":null}]}],"actions":[{"name":"OpenRuntimeRequest","object":"RuntimeRequest","actors":["provider"],"command":null,"creates":true,"inputs":[],"validIn":["new"],"refusals":[],"sets":[],"emits":["runtime-request.updated"],"builds":null},{"name":"RespondToRuntimeRequest","object":"RuntimeRequest","actors":["user"],"command":"runtime-request.respond","creates":false,"inputs":[{"name":"requestId","type":"RuntimeRequestId","optional":false,"key":false},{"name":"decision","type":"ProviderApprovalDecision | undefined","optional":true,"key":false},{"name":"feedback","type":"string | undefined","optional":true,"key":false}],"validIn":["pending"],"refusals":[{"cause":"NotResumable","when":"it.responseCapability.type === \"not_resumable\""},{"cause":"FeedbackNotAllowed","when":"input.feedback !== undefined && (it.responseCapability.type !== \"live\" || !it.responseCapability.supportsFeedback || it.kind === \"user_input\" || input.decision !== \"decline\" || !input.feedback.trim())"}],"sets":["status","resolvedAt","decision","feedback"],"emits":["runtime-request.updated","node.updated","turn-item.updated"],"builds":null},{"name":"DismissUserInput","object":"RuntimeRequest","actors":["user"],"command":"thread.user-input.dismiss","creates":false,"inputs":[],"validIn":["pending"],"refusals":[{"cause":"NeedsAnswer","when":"it.kind !== \"user_input\" || it.responseCapability.type !== \"message\""}],"sets":["status","resolvedAt","decision"],"emits":["runtime-request.updated"],"builds":null},{"name":"CancelRuntimeRequest","object":"RuntimeRequest","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["pending"],"refusals":[],"sets":["status"],"emits":["runtime-request.updated"],"builds":null},{"name":"ExpireRuntimeRequest","object":"RuntimeRequest","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["pending"],"refusals":[],"sets":["status"],"emits":["runtime-request.updated"],"builds":null},{"name":"DeliverRuntimeRequestResponse","object":"RuntimeRequest","actors":["system"],"command":null,"creates":false,"inputs":[{"name":"providerSessionId","type":"ProviderSessionId","optional":false,"key":false}],"validIn":["resolved"],"refusals":[{"cause":"NotResumable","when":"it.responseCapability.type !== \"live\" || it.responseCapability.providerSessionId !== input.providerSessionId"}],"sets":[],"emits":[],"builds":null},{"name":"CreateThread","object":"Thread","actors":["user","provider","system"],"command":"thread.create","creates":true,"inputs":[],"validIn":["new"],"refusals":[],"sets":[],"emits":["thread.created"],"builds":null},{"name":"ArchiveThread","object":"Thread","actors":["user"],"command":"thread.archive","creates":false,"inputs":[{"name":"threadId","type":"ThreadId","optional":false,"key":false}],"validIn":["active"],"refusals":[],"sets":["archivedAt"],"emits":["thread.archived"],"builds":null},{"name":"UnarchiveThread","object":"Thread","actors":["user"],"command":"thread.unarchive","creates":false,"inputs":[{"name":"threadId","type":"ThreadId","optional":false,"key":false}],"validIn":["archived"],"refusals":[],"sets":["archivedAt"],"emits":["thread.unarchived"],"builds":null},{"name":"DeleteThread","object":"Thread","actors":["user"],"command":"thread.delete","creates":false,"inputs":[],"validIn":["active","archived"],"refusals":[],"sets":["deletedAt"],"emits":["thread.deleted"],"builds":null},{"name":"UpdateThread","object":"Thread","actors":["user","system"],"command":null,"creates":false,"inputs":[{"name":"threadId","type":"ThreadId","optional":false,"key":false}],"validIn":["active","archived"],"refusals":[],"sets":["title","settledOverride"],"emits":["thread.metadata-updated"],"builds":null},{"name":"DispatchMessage","object":"Run","actors":["user","system"],"command":"message.dispatch","creates":true,"inputs":[],"validIn":["new"],"refusals":[],"sets":[],"emits":["message.updated","run.created"],"builds":null},{"name":"StartQueuedRun","object":"Run","actors":["user"],"command":"queued-run.start","creates":false,"inputs":[],"validIn":["queued"],"refusals":[],"sets":["status"],"emits":["run.updated"],"builds":null},{"name":"ReleaseQueuedRun","object":"Run","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["queued"],"refusals":[],"sets":["status"],"emits":["run.updated"],"builds":null},{"name":"CancelQueuedRun","object":"Run","actors":["user"],"command":"queued-run.cancel","creates":false,"inputs":[{"name":"runId","type":"RunId","optional":false,"key":false}],"validIn":["queued"],"refusals":[],"sets":["status","completedAt"],"emits":["run.updated"],"builds":null},{"name":"EditQueuedRun","object":"Run","actors":["user"],"command":"queued-run.edit","creates":false,"inputs":[{"name":"runId","type":"RunId","optional":false,"key":false}],"validIn":["queued"],"refusals":[],"sets":[],"emits":["message.updated","turn-item.updated"],"builds":null},{"name":"ReportPreparedRunProgress","object":"Run","actors":["system"],"command":"prepared-run.progress","creates":false,"inputs":[],"validIn":["preparing"],"refusals":[],"sets":[],"emits":["turn-item.updated"],"builds":null},{"name":"ReleasePreparedRun","object":"Run","actors":["system"],"command":"prepared-run.release","creates":false,"inputs":[],"validIn":["preparing"],"refusals":[],"sets":["status"],"emits":["run.updated"],"builds":null},{"name":"FailPreparedRun","object":"Run","actors":["system"],"command":"prepared-run.fail","creates":false,"inputs":[],"validIn":["preparing"],"refusals":[],"sets":["status","completedAt"],"emits":["run.updated"],"builds":null},{"name":"RetryPreparedRun","object":"Run","actors":["user"],"command":"prepared-run.retry","creates":false,"inputs":[],"validIn":["failed"],"refusals":[],"sets":["status"],"emits":["run.updated"],"builds":null},{"name":"BeginRun","object":"Run","actors":["provider"],"command":null,"creates":false,"inputs":[],"validIn":["starting"],"refusals":[],"sets":["status","startedAt"],"emits":["run.updated"],"builds":null},{"name":"AwaitRun","object":"Run","actors":["provider"],"command":null,"creates":false,"inputs":[],"validIn":["running"],"refusals":[],"sets":["status"],"emits":["run.updated"],"builds":null},{"name":"ResumeRun","object":"Run","actors":["provider"],"command":null,"creates":false,"inputs":[],"validIn":["waiting"],"refusals":[],"sets":["status"],"emits":["run.updated"],"builds":null},{"name":"CompleteRun","object":"Run","actors":["provider"],"command":null,"creates":false,"inputs":[],"validIn":["running","waiting"],"refusals":[],"sets":["status","completedAt","checkpointId"],"emits":["run.updated"],"builds":null},{"name":"FailRun","object":"Run","actors":["provider","system"],"command":null,"creates":false,"inputs":[],"validIn":["starting","running"],"refusals":[],"sets":["status","completedAt"],"emits":["run.updated"],"builds":null},{"name":"InterruptRun","object":"Run","actors":["user","system"],"command":"run.interrupt","creates":false,"inputs":[],"validIn":["preparing","starting","running","waiting"],"refusals":[],"sets":["status","completedAt"],"emits":["run.updated"],"builds":null},{"name":"RollBackRun","object":"Run","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["completed"],"refusals":[],"sets":["status"],"emits":["run.updated"],"builds":null},{"name":"AttachProviderSession","object":"ProviderSession","actors":["system"],"command":null,"creates":true,"inputs":[],"validIn":["new"],"refusals":[],"sets":[],"emits":["provider-session.attached"],"builds":null},{"name":"ReadyProviderSession","object":"ProviderSession","actors":["provider"],"command":null,"creates":false,"inputs":[],"validIn":["starting"],"refusals":[],"sets":["status"],"emits":["provider-session.updated"],"builds":null},{"name":"BeginProviderWork","object":"ProviderSession","actors":["provider"],"command":null,"creates":false,"inputs":[],"validIn":["ready"],"refusals":[],"sets":["status"],"emits":["provider-session.updated"],"builds":null},{"name":"PauseProviderWork","object":"ProviderSession","actors":["provider"],"command":null,"creates":false,"inputs":[],"validIn":["running"],"refusals":[],"sets":["status"],"emits":["provider-session.updated"],"builds":null},{"name":"ContinueProviderWork","object":"ProviderSession","actors":["provider"],"command":null,"creates":false,"inputs":[],"validIn":["waiting"],"refusals":[],"sets":["status"],"emits":["provider-session.updated"],"builds":null},{"name":"FinishProviderWork","object":"ProviderSession","actors":["provider"],"command":null,"creates":false,"inputs":[],"validIn":["running","waiting"],"refusals":[],"sets":["status"],"emits":["provider-session.updated"],"builds":null},{"name":"ReleaseProviderSession","object":"ProviderSession","actors":["user","system"],"command":"provider-session.detach","creates":false,"inputs":[],"validIn":["starting","ready","running","waiting"],"refusals":[],"sets":["status"],"emits":["provider-session.detached"],"builds":null},{"name":"FailProviderSession","object":"ProviderSession","actors":["provider","system"],"command":null,"creates":false,"inputs":[],"validIn":["starting","ready","running","waiting"],"refusals":[],"sets":["status","lastError"],"emits":["provider-session.updated"],"builds":null},{"name":"RestartProviderSession","object":"ProviderSession","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["stopped","error"],"refusals":[],"sets":["status","lastError"],"emits":["provider-session.updated"],"builds":null},{"name":"CaptureCheckpoint","object":"Checkpoint","actors":["system"],"command":null,"creates":true,"inputs":[],"validIn":["new"],"refusals":[],"sets":[],"emits":["checkpoint.captured"],"builds":null},{"name":"RollBackToCheckpoint","object":"Checkpoint","actors":["user"],"command":"checkpoint.rollback","creates":false,"inputs":[{"name":"checkpointId","type":"CheckpointId","optional":false,"key":false}],"validIn":["ready"],"refusals":[],"sets":[],"emits":["thread.metadata-updated","checkpoint.rollback-requested"],"builds":null},{"name":"SupersedeCheckpoint","object":"Checkpoint","actors":["system"],"command":null,"creates":false,"inputs":[],"validIn":["ready"],"refusals":[],"sets":["status"],"emits":["checkpoint.captured"],"builds":null}],"derived":[{"name":"isAnswerable","object":"RuntimeRequest","type":"boolean","expression":"it.status === \"pending\" && it.responseCapability.type !== \"not_resumable\""},{"name":"answerRoute","object":"RuntimeRequest","type":"\"provider\" | \"message\" | \"none\"","expression":"it.responseCapability.type === \"live\" ? \"provider\" : it.responseCapability.type === \"message\" ? \"message\" : \"none\""},{"name":"presence","object":"Thread","type":"\"active\" | \"archived\" | \"deleted\"","expression":"it.deletedAt !== null ? \"deleted\" : it.archivedAt !== null ? \"archived\" : \"active\""},{"name":"isBlocking","object":"Run","type":"boolean","expression":"it.status === \"preparing\" || it.status === \"starting\" || it.status === \"running\" || it.status === \"waiting\""},{"name":"isQueued","object":"Run","type":"boolean","expression":"it.status === \"queued\""},{"name":"isLive","object":"ProviderSession","type":"boolean","expression":"it.status !== \"stopped\" && it.status !== \"error\""}],"events":[]}
+import * as Onto from "@t3tools/onto/runtime"
