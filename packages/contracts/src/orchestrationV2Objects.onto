@@ -5,22 +5,40 @@
 import * as Schema from "effect/Schema"
 
 import {
+  AuthMcpClientAccess,
+} from "./auth.vibe"
+import {
   CheckpointId,
   CheckpointRef,
   CheckpointScopeId,
+  CommandId,
+  EnvironmentId,
+  EventId,
+  IsoDateTime,
+  MessageId,
   NodeId,
   NonNegativeInt,
   PositiveInt,
+  ProjectId,
   ProviderSessionId,
   ProviderThreadId,
   ProviderTurnId,
+  RawEventId,
   RunId,
   RuntimeRequestId,
   ThreadId,
   TrimmedNonEmptyString,
+  TurnItemId,
 } from "./baseSchemas.vibe"
-import { ProviderDriverKind } from "./providerInstance.vibe"
-import { ProviderApprovalDecision, ProviderRequestKind, ProviderUserInputAnswers } from "./providerPolicy.vibe"
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+} from "./providerInstance.vibe"
+import {
+  ProviderApprovalDecision,
+  ProviderRequestKind,
+  ProviderUserInputAnswers,
+} from "./providerPolicy.vibe"
 
 export const OrchestrationV2NativeRefStrength = Schema.Literals(["strong", "weak", "none"])
 export type OrchestrationV2NativeRefStrength = typeof OrchestrationV2NativeRefStrength.Type
@@ -88,4 +106,503 @@ wire OrchestrationV2Checkpoint {
   status: "ready" | "missing" | "error" | "stale"
   files: OrchestrationV2CheckpointFileSummary[]
   capturedAt: DateTime.Utc
+}
+
+export const OrchestrationV2Actor = Schema.Literals(["user", "agent", "system"])
+export type OrchestrationV2Actor = typeof OrchestrationV2Actor.Type
+
+export const OrchestrationV2CreationSource = Schema.Literals([
+  "web",
+  "mobile",
+  "mcp",
+  "provider",
+  "server",
+])
+export type OrchestrationV2CreationSource = typeof OrchestrationV2CreationSource.Type
+
+export const OrchestrationV2ThreadHistoryOrigin = Schema.Literals(["native", "v1_import"])
+export type OrchestrationV2ThreadHistoryOrigin = typeof OrchestrationV2ThreadHistoryOrigin.Type
+
+/**
+ * The linked environment whose agent started this work here: the MCP client
+ * session it signed in with, that session's label, and the access it was
+ * paired with. Set when the thread is created and never changed; work derived
+ * from it carries the same origin.
+ */
+wire OrchestrationV2LinkOrigin {
+  sessionId: TrimmedNonEmptyString
+  label: string
+  access?: AuthMcpClientAccess
+}
+
+/**
+ * The thread in a linked environment that delegated this one, when it did:
+ * this thread is that parent's subagent, run here instead of there.
+ */
+wire OrchestrationV2DelegatedFrom {
+  environmentId: EnvironmentId
+  threadId: ThreadId
+  title: string
+}
+
+wire OrchestrationV2AppThreadLineage {
+  parentThreadId: ThreadId | null
+  relationshipToParent: "fork" | "subagent" | null
+  rootThreadId: ThreadId
+}
+
+export const OrchestrationV2ContextTransferType = Schema.Literals([
+  "fork",
+  "provider_handoff",
+  "merge_back",
+  "subagent_spawn",
+  "subagent_result",
+])
+export type OrchestrationV2ContextTransferType = typeof OrchestrationV2ContextTransferType.Type
+
+wire OrchestrationV2ContextSourcePoint {
+  threadId: ThreadId
+  runId?: RunId
+  checkpointId?: CheckpointId
+  turnItemId?: TurnItemId
+  providerThreadRef?: OrchestrationV2ProviderRef
+  providerTurnRef?: OrchestrationV2ProviderRef
+}
+
+wire OrchestrationV2ProviderTurnTokenUsage {
+  usedTokens: NonNegativeInt
+  maxTokens?: NonNegativeInt | null
+  inputTokens?: NonNegativeInt
+  cachedInputTokens?: NonNegativeInt
+  outputTokens?: NonNegativeInt
+  reasoningOutputTokens?: NonNegativeInt
+  promptCacheTtlMs?: PositiveInt
+  autoCompactThreshold?: PositiveInt
+  promptCacheExpiresAt?: string
+  updatedAt: string
+}
+
+wire OrchestrationV2SessionCapabilities {
+  supportsMultipleProviderThreadsPerSession: boolean
+  supportsModelSwitchInSession: boolean
+  supportsProviderSwitchingViaHandoff: boolean
+  supportsRuntimeModeSwitchInSession: boolean
+  pendingRequestsSurviveRestart: boolean
+}
+
+wire OrchestrationV2ThreadCapabilities {
+  canCreateEmptyThread: boolean
+  canReadThreadSnapshot: boolean
+  canRollbackThread: boolean
+  canForkThread: boolean
+  canForkFromTurn: boolean
+  canForkFromSubagentThread: boolean
+  exposesNativeThreadId: boolean
+}
+
+wire OrchestrationV2StreamingCapabilities {
+  streamsAssistantText: boolean
+  streamsReasoning: boolean
+  streamsToolOutput: boolean
+  streamsPlanText: boolean
+  emitsMessageCompleted: boolean
+}
+
+wire OrchestrationV2ToolCapabilities {
+  exposesToolItemIds: boolean
+  emitsToolStarted: boolean
+  emitsToolCompleted: boolean
+  emitsToolOutput: boolean
+  supportsMcpTools: boolean
+  supportsDynamicToolCallbacks: boolean
+}
+
+wire OrchestrationV2ApprovalCapabilities {
+  supportsCommandApproval: boolean
+  supportsFileReadApproval: boolean
+  supportsFileChangeApproval: boolean
+  supportsApplyPatchApproval: boolean
+  approvalsHaveNativeRequestIds: boolean
+  approvalCallbacksAreLiveOnly: boolean
+  approvalsCanOriginateFromSubagents: boolean
+}
+
+wire OrchestrationV2PlanningCapabilities {
+  emitsPlanUpdated: boolean
+  emitsTodoList: boolean
+  emitsProposedPlan: boolean
+  supportsStructuredQuestions: boolean
+  planDeltasHaveItemIds: boolean
+}
+
+wire OrchestrationV2SubagentCapabilities {
+  supportsSubagents: boolean
+  exposesSubagentThreadIds: boolean
+  emitsSubagentLifecycle: boolean
+  canWaitForSubagents: boolean
+  canCloseSubagents: boolean
+  canForkSubagentThread: boolean
+}
+
+wire OrchestrationV2ContextCapabilities {
+  acceptsSystemContext: boolean
+  acceptsDeveloperContext: boolean
+  acceptsSyntheticUserContext: boolean
+  canGenerateSummaries: boolean
+  canConsumeHandoffSummaries: boolean
+  supportsDeltaHandoff: boolean
+  supportsFullThreadHandoff: boolean
+  maxRecommendedHandoffChars: PositiveInt | null
+}
+
+wire OrchestrationV2CheckpointCapabilities {
+  appCanCheckpointFilesystem: boolean
+  supportsNestedCheckpointScopes: boolean
+  providerCanRollbackConversation: boolean
+  providerRollbackReturnsSnapshot: boolean
+  providerCanReadConversationSnapshot: boolean
+}
+
+wire OrchestrationV2RuntimePolicyCapabilities {
+  enforcement: "native" | "client-boundary"
+}
+
+wire OrchestrationV2IdentityCapabilities {
+  nativeThreadIds: OrchestrationV2NativeRefStrength
+  nativeTurnIds: OrchestrationV2NativeRefStrength
+  nativeItemIds: OrchestrationV2NativeRefStrength
+  nativeRequestIds: OrchestrationV2NativeRefStrength
+}
+
+wire OrchestrationV2LimitRecovery {
+  requestId?: CommandId
+  runId: RunId
+  resetAt: IsoDateTime
+  autoResume: boolean
+  snooze?: boolean
+}
+
+export const OrchestrationV2RunStatus = Schema.Literals([
+  "preparing",
+  "queued",
+  "starting",
+  "running",
+  "waiting",
+  "completed",
+  "interrupted",
+  "failed",
+  "cancelled",
+  "rolled_back",
+])
+export type OrchestrationV2RunStatus = typeof OrchestrationV2RunStatus.Type
+
+export const OrchestrationV2DelegatedCompletionTaskDeliveryState = Schema.Literals([
+  "pending",
+  "claimed",
+  "acknowledged",
+  "delivered",
+  "disposed",
+])
+export type OrchestrationV2DelegatedCompletionTaskDeliveryState = typeof OrchestrationV2DelegatedCompletionTaskDeliveryState.Type
+
+wire OrchestrationV2DelegatedCompletionTaskDelivery {
+  state: OrchestrationV2DelegatedCompletionTaskDeliveryState
+  observedByRunId: RunId | null
+}
+
+wire OrchestrationV2DelegatedCompletionDelivery {
+  generation: PositiveInt
+  messageId: MessageId
+  taskIds: NodeId[]
+}
+
+wire OrchestrationV2DelegatedCompletionCohort {
+  disposition: "open" | "stopped" | "disposed"
+  nextGeneration: PositiveInt
+  delivery: OrchestrationV2DelegatedCompletionDelivery | null
+}
+
+/** Append-only: phases discovered at runtime join when they start. */
+wire OrchestrationV2WorkflowPhase {
+  index: NonNegativeInt
+  title: TrimmedNonEmptyString
+}
+
+/** Nested timestamps use epoch milliseconds; only top-level DateTimeUtc fields are remapped for JSON. */
+wire OrchestrationV2WorkflowAgent {
+  index: NonNegativeInt
+  label: TrimmedNonEmptyString
+  agentId?: TrimmedNonEmptyString
+  childThreadId?: ThreadId
+  state: "queued" | "running" | "completed" | "failed"
+  phaseIndex?: NonNegativeInt
+  phaseTitle?: TrimmedNonEmptyString
+  model?: TrimmedNonEmptyString
+  attempt?: NonNegativeInt
+  totalTokens?: NonNegativeInt
+  toolCalls?: NonNegativeInt
+  durationMs?: NonNegativeInt
+  queuedAt?: NonNegativeInt
+  startedAt?: NonNegativeInt
+  completedAt?: NonNegativeInt
+  prompt?: Schema.NonEmptyString
+  result?: Schema.NonEmptyString
+}
+
+wire OrchestrationV2WorkflowRunHandles {
+  runId?: TrimmedNonEmptyString
+  transcriptDir?: TrimmedNonEmptyString
+  scriptPath?: TrimmedNonEmptyString
+}
+
+wire OrchestrationV2SubagentWorkflow {
+  name?: TrimmedNonEmptyString
+  runHandles?: OrchestrationV2WorkflowRunHandles
+  phases: OrchestrationV2WorkflowPhase[]
+  agents: OrchestrationV2WorkflowAgent[]
+  totalTokens?: NonNegativeInt
+  toolCalls?: NonNegativeInt
+  durationMs?: NonNegativeInt
+}
+
+export const OrchestrationV2ProviderGoalStatus = Schema.Literals([
+  "active",
+  "paused",
+  "blocked",
+  "usage_limited",
+  "budget_limited",
+  "complete",
+])
+export type OrchestrationV2ProviderGoalStatus = typeof OrchestrationV2ProviderGoalStatus.Type
+
+wire OrchestrationV2ProviderGoal {
+  objective: TrimmedNonEmptyString
+  status: OrchestrationV2ProviderGoalStatus
+  tokensUsed?: NonNegativeInt
+  tokenBudget?: NonNegativeInt | null
+  timeUsedSeconds?: NonNegativeInt
+  checks?: NonNegativeInt
+  lastCheck?: string
+}
+
+wire OrchestrationV2HistoricalMessage {
+  role: "user" | "assistant"
+  text: string
+  runStatus?: string
+  threadId: ThreadId
+  runId: RunId | null
+  itemId: TurnItemId
+  providerThreadId: ProviderThreadId | null
+  status: string
+  kind: string
+}
+
+wire SubagentNotificationSource {
+  kind: "subagent"
+  childThreadId?: ThreadId
+}
+
+/** Why T3 Code compacted a thread on its own, on the `/compact` it sent. */
+export const OrchestrationV2IdleCompaction = Schema.Literals(["beforeCacheExpires", "onReturn"])
+export type OrchestrationV2IdleCompaction = typeof OrchestrationV2IdleCompaction.Type
+
+wire OrchestrationV2PlanStep {
+  id: TrimmedNonEmptyString
+  text: TrimmedNonEmptyString
+  status: "pending" | "running" | "completed"
+  durationAnchorAt?: IsoDateTime
+  durationMs?: NonNegativeInt
+}
+
+wire OrchestrationV2CheckpointRollbackRequest {
+  scopeId: CheckpointScopeId
+  checkpointId: CheckpointId
+  requestedAt: DateTime.Utc
+}
+
+export const OrchestrationV2TurnItemStatus = Schema.Literals([
+  "idle",
+  "pending",
+  "running",
+  "waiting",
+  "completed",
+  "failed",
+  "cancelled",
+  "interrupted",
+])
+export type OrchestrationV2TurnItemStatus = typeof OrchestrationV2TurnItemStatus.Type
+
+wire OrchestrationV2FileChangeDetail {
+  operation: TrimmedNonEmptyString
+  path: TrimmedNonEmptyString
+  oldPath?: TrimmedNonEmptyString
+  fileType?: TrimmedNonEmptyString
+  mimeType?: TrimmedNonEmptyString
+}
+
+export const OrchestrationV2ProviderFailureClass = Schema.Literals([
+  "usage_limit",
+  "provider_error",
+  "transport_error",
+  "permission_error",
+  "validation_error",
+  "unknown",
+])
+export type OrchestrationV2ProviderFailureClass = typeof OrchestrationV2ProviderFailureClass.Type
+
+wire OrchestrationV2ProviderRetry {
+  attempt: PositiveInt
+  maxAttempts: PositiveInt | null
+  retryDelayMs: NonNegativeInt | null
+}
+
+export const OrchestrationV2ProviderThreadDisposition = Schema.Literals(["reusable", "broken"])
+export type OrchestrationV2ProviderThreadDisposition = typeof OrchestrationV2ProviderThreadDisposition.Type
+
+export const OrchestrationV2UserMessageInputIntent = Schema.Literals([
+  "turn_start",
+  "queued_turn",
+  "steer",
+  "promoted_queued_to_steer",
+])
+export type OrchestrationV2UserMessageInputIntent = typeof OrchestrationV2UserMessageInputIntent.Type
+
+wire OrchestrationV2FileSearchResult {
+  fileName: TrimmedNonEmptyString
+  line?: PositiveInt
+  column?: PositiveInt
+  preview?: string
+}
+
+wire OrchestrationV2WebSearchResult {
+  title?: string
+  url?: TrimmedNonEmptyString
+  snippet?: string
+}
+
+export const OrchestrationV2SecretRequestStatus = Schema.Literals([
+  "pending",
+  "saved",
+  "declined",
+  "cancelled",
+])
+export type OrchestrationV2SecretRequestStatus = typeof OrchestrationV2SecretRequestStatus.Type
+
+export const OrchestrationV2LinkRequestStatus = Schema.Literals([
+  "pending",
+  "linked",
+  "declined",
+  "cancelled",
+  "failed",
+])
+export type OrchestrationV2LinkRequestStatus = typeof OrchestrationV2LinkRequestStatus.Type
+
+wire OrchestrationV2RawProviderEvent {
+  id: RawEventId
+  driver: ProviderDriverKind
+  providerInstanceId: ProviderInstanceId
+  providerSessionId: ProviderSessionId
+  sequence: PositiveInt
+  direction: "incoming" | "outgoing"
+  messageKind: "request" | "response" | "notification" | "error"
+  method: TrimmedNonEmptyString | null
+  jsonRpcId: Schema.Union([Schema.String, Schema.Number]) | null
+  payload: unknown
+  observedAt: DateTime.Utc
+}
+
+wire OrchestrationV2EventBase {
+  id: EventId
+  threadId: ThreadId
+  runId?: RunId
+  nodeId?: NodeId
+  driver?: ProviderDriverKind
+  providerInstanceId?: ProviderInstanceId
+  rawEventId?: RawEventId
+  occurredAt: DateTime.Utc
+}
+
+wire OrchestrationV2OlderSettledCount {
+  projectId: ProjectId
+  count: NonNegativeInt
+}
+
+/**
+ * Snapshots that leave out older settled threads (`omitOlderSettled`) name the cut and count, per
+ * project, every thread `isOlderSettledThreadShell` matches, sent or not. `asOfSequence` is the
+ * snapshot's own sequence: the counts are exact until a later change.
+ */
+wire OrchestrationV2OlderSettledThreads {
+  before: IsoDateTime
+  asOfSequence: NonNegativeInt
+  counts: OrchestrationV2OlderSettledCount[]
+}
+
+wire OrchestrationV2SubscribeCommandOutputInput {
+  threadId: ThreadId
+  itemId: TurnItemId
+}
+
+wire OrchestrationV2DispatchCommandResult {
+  sequence: NonNegativeInt
+}
+
+wire OrchestrationV2GetThreadProjectionInput {
+  threadId: ThreadId
+}
+
+wire OrchestrationV2GetThreadFamilyInput {
+  threadId: ThreadId
+}
+
+wire OrchestrationV2GetWorktreeThreadIdsInput {
+  worktreePath: TrimmedNonEmptyString
+}
+
+/** Where a page of older settled threads starts: below this settle time, then after this id. */
+wire OrchestrationV2OlderSettledCursor {
+  settledAt: IsoDateTime
+  threadId: Schema.optionalKey(ThreadId)
+}
+
+/** Active threads on a worktree path, including subagent children a shell may leave out. */
+wire OrchestrationV2WorktreeThreadIds {
+  threadIds: ThreadId[]
+}
+
+wire OrchestrationV2StopWorkflowInput {
+  threadId: ThreadId
+  subagentId: NodeId
+}
+
+wire OrchestrationV2GetWorkflowScriptInput {
+  threadId: ThreadId
+  scriptPath: TrimmedNonEmptyString
+}
+
+wire OrchestrationV2GetWorkflowScriptResult {
+  scriptPath: TrimmedNonEmptyString
+  contents: string
+  truncated: boolean
+}
+
+wire OrchestrationV2GetTurnItemInput {
+  threadId: ThreadId
+  itemId: TurnItemId
+  revision?: string
+}
+
+wire OrchestrationV2ThreadFindMatch {
+  entryId: TrimmedNonEmptyString
+  runId: RunId | null
+  occurrence: NonNegativeInt
+}
+
+wire ProviderReplayTranscriptHeader {
+  type: "transcript_start"
+  provider: TrimmedNonEmptyString
+  protocol: TrimmedNonEmptyString
+  version: TrimmedNonEmptyString
+  scenario: TrimmedNonEmptyString
+  metadata?: Schema.Record(Schema.String, Schema.Unknown)
 }
