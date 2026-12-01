@@ -28,6 +28,7 @@ import * as Schema from "effect/Schema"
 import * as SqlClient from "effect/sql/SqlClient"
 
 import { forkParked } from "../serverActivation.vibe"
+import { type OrchestrationEffectStatus, OrchestrationEffectStatusStates } from "./outbox.onto.vibe"
 
 module throwing {
   import * as Schema from "effect/Schema"
@@ -154,7 +155,9 @@ export const PROCESS_BOUND_EFFECT_TYPES = [
   "runtime-request.respond",
 ] as const satisfies ReadonlyArray<OrchestrationEffectRequestV2["type"]>
 
-export schema OrchestrationEffectStatusV2 = "pending" | "running" | "succeeded" | "failed" | "cancelled"
+/** The states of an outbox entry, from the OrchestrationEffectStatus lifecycle in outbox.onto. */
+export const OrchestrationEffectStatusV2 = Schema.Literals(OrchestrationEffectStatusStates)
+export type OrchestrationEffectStatusV2 = OrchestrationEffectStatus
 
 /** Receipts deduplicate retries, and restart re-enqueues need far less than a week. Retain failed rows to keep deleted-thread worktrees. */
 export const SETTLED_EFFECT_RETENTION = Duration.days(7)
