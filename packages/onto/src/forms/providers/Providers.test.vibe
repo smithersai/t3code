@@ -206,7 +206,7 @@ it("syntax errors name the valid lines", () => {
   ])
 })
 
-// --- the decider: a provider's snapshot against the lifecycle -------------------------
+// The decider: a provider's snapshot against the lifecycle.
 
 type State = "starting" | "ready" | "running" | "stopped"
 type Action = "AttachSession" | "ReadySession" | "BeginWork" | "FinishWork" | "StopSession"

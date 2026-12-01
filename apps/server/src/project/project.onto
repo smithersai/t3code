@@ -5,7 +5,7 @@
 import type { ProjectCloneSnapshot, ProjectId, ThreadId, WorktreeSetupSnapshot } from "@t3tools/contracts"
 use Project, Thread from "../ontology/t3code.onto"
 
-// --- cloning a repository into a project -----------------------------------------
+// Cloning a repository into a project.
 
 object ProjectClone backed by ProjectCloneSnapshot {
   key projectId: ProjectId
@@ -67,7 +67,7 @@ action WorkInClonedProject on ProjectClone {
   invalid says it.phase === "running" ? "The repository is still being cloned." : "The repository was not cloned. Retry the clone first."
 }
 
-// --- setting up a thread's worktree ------------------------------------------------
+// Setting up a thread's worktree.
 
 object WorktreeSetup backed by WorktreeSetupSnapshot {
   key threadId: ThreadId
