@@ -2,6 +2,13 @@ import type { EnvironmentRpcSubscriptionObservation } from "@t3tools/client-runt
 import { type BackgroundScope, type EnvironmentId, WS_METHODS } from "@t3tools/contracts"
 import * as Effect from "effect/Effect"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 interface RetainedScope {
   readonly environmentId: EnvironmentId
   readonly scope: BackgroundScope
@@ -23,14 +30,14 @@ function stableScopeKey(environmentId: EnvironmentId, scope: BackgroundScope): s
   switch (scope.type) {
     case "server-config":
     case "diagnostics":
-      return JSON.stringify([environmentId, scope.type])
+      return jsonStringify([environmentId, scope.type])
     case "provider-status":
-      return JSON.stringify([environmentId, scope.type, scope.instanceId ?? null])
+      return jsonStringify([environmentId, scope.type, scope.instanceId ?? null])
     case "vcs-status":
     case "git-refs":
-      return JSON.stringify([environmentId, scope.type, scope.cwd])
+      return jsonStringify([environmentId, scope.type, scope.cwd])
     case "thread":
-      return JSON.stringify([environmentId, scope.type, scope.threadId])
+      return jsonStringify([environmentId, scope.type, scope.threadId])
   }
 }
 

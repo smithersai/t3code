@@ -28,8 +28,23 @@ const RequestKey = Schema.fromJsonString(
     Schema.NullOr(Schema.String),
   ]),
 )
-const encodeRequestKey = Schema.encodeSync(RequestKey)
-const decodeRequestKey = Schema.decodeSync(RequestKey)
+
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync, encodeSync } from throwing
+
+const encodeRequestKey = encodeSync(RequestKey)
+const decodeRequestKey = decodeSync(RequestKey)
 
 /** A pure, stable key for a request: the same fields always give the same key. */
 export function branchCheckoutRequestKey(request: BranchCheckoutRequest): string {

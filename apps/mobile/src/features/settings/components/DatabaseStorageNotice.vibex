@@ -8,6 +8,14 @@ import type { SettingsTarget } from "../settings-environment-filter"
 import { SettingsActionRow } from "./SettingsActionRow"
 import { SettingsSection } from "./SettingsSection"
 
+module throwing {
+  export const toFixed = (value: number, fractionDigits?: number): string => value.toFixed(fractionDigits)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify, toFixed } from throwing
+
 /** Suggests `t3 doctor` on every machine whose database still holds at least 1 GiB of freed pages. */
 export function DatabaseStorageNotice({
   targets,
@@ -16,7 +24,7 @@ export function DatabaseStorageNotice({
 }) {
   const recommendations = useAtomValue(
     serverEnvironment.databaseCompactionRecommendations(
-      JSON.stringify(targets.map((target) => target.environmentId)),
+      jsonStringify(targets.map((target) => target.environmentId)),
     ),
   )
   const preferences = useAtomValue(mobilePreferencesAtom)
@@ -39,7 +47,7 @@ export function DatabaseStorageNotice({
           icon="doc.on.doc"
           label={targets.find((target) => target.environmentId === environmentId)?.label ?? ""}
           description={status.compactCommand}
-          detail={`${(status.reclaimableBytes / 1024 ** 3).toFixed(1)} GiB`}
+          detail={`${toFixed(status.reclaimableBytes / 1024 ** 3, 1)} GiB`}
           onPress={() => copyTextWithHaptic(status.compactCommand, { target: "command" })}
         />
       ))}

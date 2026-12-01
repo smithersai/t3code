@@ -3,6 +3,13 @@ import * as Schema from "effect/Schema"
 import { PullRequestReviewCommentDraft as CommentSchema } from "@t3tools/contracts"
 import type { PullRequestParams } from "./usePullRequestDiff.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export type PendingReviewComment = PullRequestReviewCommentDraft & {
   readonly id: string
   readonly headSha: string
@@ -15,7 +22,7 @@ export type ReviewDraft = {
 }
 export const EMPTY_REVIEW_DRAFT: ReviewDraft = { summary: "", comment: "", comments: [] }
 export function pullRequestReviewKey(params: PullRequestParams) {
-  return JSON.stringify([
+  return jsonStringify([
     params.environmentId,
     params.projectId,
     params.host ?? "",

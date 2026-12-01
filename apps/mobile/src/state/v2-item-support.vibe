@@ -10,6 +10,13 @@ import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts"
 
 import { environmentThreadDetails } from "./threads.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 interface ItemSupportTarget {
   readonly environmentId: EnvironmentId
   readonly threadId: ThreadId
@@ -17,7 +24,7 @@ interface ItemSupportTarget {
 }
 
 function supportKey(target: ItemSupportTarget): string {
-  return JSON.stringify(target)
+  return jsonStringify(target)
 }
 
 function parseSupportKey(key: string): ItemSupportTarget {
