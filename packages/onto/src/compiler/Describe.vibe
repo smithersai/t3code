@@ -13,6 +13,7 @@ import type {
   PropertyDescription,
 } from "./Model.vibe"
 import { builtEvent, NEW } from "./Model.vibe"
+import { describeRoles } from "../forms/roles/Role.vibe"
 
 function describeProperty(property: Property): PropertyDescription {
   return { name: property.name, type: property.type, optional: property.optional, key: property.key }
@@ -100,5 +101,6 @@ export function describe(ontology: Ontology): Description {
       carries: event.carries ?? null,
     })),
     ...describeContracts(ontology),
+    ...describeRoles(ontology),
   }
 }
