@@ -31,7 +31,7 @@ export type ProviderLifecycle = "ProviderSessionStatus" | "ProviderTurnStatus"
  * census of every replay fixture (ProviderLifecycleCensus) finds no refusal in it;
  * the others are observed, and their refusals are logged while the event flows on.
  */
-export const ENFORCED_PROVIDER_LIFECYCLES: ReadonlySet<ProviderLifecycle> = new Set<ProviderLifecycle>([])
+export const ENFORCED_PROVIDER_LIFECYCLES: ReadonlySet<ProviderLifecycle> = new Set<ProviderLifecycle>(["ProviderSessionStatus", "ProviderTurnStatus"])
 
 /** The lifecycle a move belongs to. */
 export function lifecycleOf(move: ProviderEventMove): ProviderLifecycle {

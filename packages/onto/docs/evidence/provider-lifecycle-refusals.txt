@@ -3,16 +3,15 @@ Written by apps/server/src/orchestration-v2/testkit/ProviderLifecycleCensus.inte
 (ONTO_WRITE_EVIDENCE=1 rewrites it; without it the test fails when the replays differ from this file).
 
 runs: 141
-ProviderSessionStatus: 2 refused, observed
-ProviderTurnStatus: 0 refused, observed
+ProviderSessionStatus: 0 refused, enforced
+ProviderTurnStatus: 0 refused, enforced
 
 # refused moves: lifecycle, event, from -> to, count, runs
-ProviderSessionStatus provider_session.updated ready -> stopped  x2  thread_rollback_after_stop/pi, turn_interrupt_mid_tool/pi
-    "provider_session.updated" cannot move ProviderSession from ready to stopped. From ready a provider may: BeginProviderWork (to running), FailProviderSession (to error).
 
 # declared moves taken: event, action, count
 provider_session.updated BeginProviderWork  x57
 provider_session.updated ContinueProviderWork  x11
+provider_session.updated EndProviderSession  x2
 provider_session.updated FinishProviderWork  x57
 provider_session.updated PauseProviderWork  x11
 provider_turn.updated CompleteProviderTurn  x215
