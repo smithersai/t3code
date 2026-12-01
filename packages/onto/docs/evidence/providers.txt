@@ -22,3 +22,10 @@ after:   Test Files  3 passed (3)   Tests  29 passed (29)
 
 # an adapter event with no translate line does not compile (plan.updated removed, then restored)
 providers.onto.vibe:11:338 - error TS2344: Type '"app_thread.created" | … | "plan.updated" | …' does not satisfy the constraint 'ProviderEventType'.
+
+# after rebasing onto vibe-ontology f967f393 (step tables, 101 actions), same five files
+$ vp test run src/orchestration-v2/testkit/{Codex,Claude,OpenCode,Muse}ReplayFixtures.integration.test.ts src/orchestration-v2/ProviderSessionManager.test.ts
+before (f967f393):          Test Files  5 passed (5)   Tests  137 passed (137)
+after (onto/providers):     Test Files  5 passed (5)   Tests  137 passed (137)
+$ cd packages/onto && vp test run      ->  Test Files  4 passed (4)   Tests  37 passed (37)
+$ cd apps/server && vibelang --noEmit  ->  exit 0 (before the rebase)
