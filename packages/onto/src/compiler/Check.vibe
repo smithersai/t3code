@@ -14,6 +14,7 @@ import type {
 } from "./Model.vibe"
 import { NEW } from "./Model.vibe"
 import { checkRoles } from "../forms/roles/Role.vibe"
+import { checkUses, usedObjects } from "../forms/use/Use.vibe"
 import { checkStorages } from "../forms/persistence/Storage.vibe"
 import { checkProjections } from "../forms/persistence/Projection.vibe"
 
@@ -78,7 +79,7 @@ function checkObject(object: ObjectType, ontology: Ontology, diagnostics: Array<
 }
 
 function checkLink(link: LinkType, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
-  const objects = ontology.objects.map((object) => object.name)
+  const objects = [...ontology.objects.map((object) => object.name), ...usedObjects(ontology).map((object) => object.name)]
   for (const end of [link.from, link.to]) {
     if (end !== undefined && !objects.includes(end.object)) {
       diagnostics.push({
@@ -357,6 +358,7 @@ function checkEvent(event: EventType, ontology: Ontology, diagnostics: Array<Dia
 export function check(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
   duplicates(ontology, diagnostics)
   checkRoles(ontology, diagnostics)
+  checkUses(ontology, diagnostics)
   checkContracts(ontology, diagnostics)
   for (const object of ontology.objects) checkObject(object, ontology, diagnostics)
   for (const link of ontology.links) checkLink(link, ontology, diagnostics)
