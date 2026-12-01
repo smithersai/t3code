@@ -2,25 +2,27 @@
 // to the T3 Code ontology. Written in onto (packages/onto); the lowered module
 // is providers.onto.vibe. Objects, lifecycles and actions come from
 // t3code.onto through its lowered module, so nothing here redeclares them.
-// "What does Codex sending X do" is one line of ProviderEvent below.
+// "What does Codex sending X do" is one line of ProviderEvent below: the
+// ontology action it causes, the stored event it becomes (`as`), where that is
+// filed (`at`), and the hand-written step it passes through (`through`).
 import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter"
 import * as T3 from "../ontology/t3code.onto.vibe"
 
 // --- what each provider event does -------------------------------------------
 
 translate ProviderEvent of ProviderAdapterV2Event in T3 {
-  "app_thread.created" records Thread with appThread causes CreateThread
-  "provider_session.updated" moves ProviderSession with providerSession
-  "provider_thread.updated" records ProviderThread with providerThread
-  "provider_turn.updated" moves ProviderTurn with providerTurn causes BeginRun, AdoptRun, ReopenRun
-  "node.updated" records ExecutionNode with node
-  "subagent.updated" moves Subagent with subagent
-  "message.updated" records Message with message
-  "turn_item.updated" records TurnItem with turnItem
-  "runtime_request.updated" records RuntimeRequest with runtimeRequest causes OpenRuntimeRequest, ReopenRuntimeRequest, AwaitRun, ResumeRun
-  "plan.updated" ignores "plans are not objects of the ontology; the server stores them as they come"
+  "app_thread.created" records Thread with appThread causes CreateThread through createOrRetitleThread
+  "provider_session.updated" moves ProviderSession with providerSession as "provider-session.updated"
+  "provider_thread.updated" records ProviderThread with providerThread as "provider-thread.updated" at thread providerThread.appThreadId through rollBackRewoundRuns
+  "provider_turn.updated" moves ProviderTurn with providerTurn causes BeginRun, AdoptRun, ReopenRun as "provider-turn.updated" at thread threadId, node providerTurn.nodeId through dismissInputsOfEndedTurn
+  "node.updated" records ExecutionNode with node as "node.updated" at thread node.threadId, run node.runId, node node.id through unlessStored
+  "subagent.updated" moves Subagent with subagent as "subagent.updated" at thread subagent.threadId, run subagent.runId, node subagent.id
+  "message.updated" records Message with message as "message.updated" at thread message.threadId, run message.runId, node message.nodeId
+  "turn_item.updated" records TurnItem with turnItem as "turn-item.updated" at thread turnItem.threadId, run turnItem.runId, node turnItem.nodeId through boundForStorage
+  "runtime_request.updated" records RuntimeRequest with runtimeRequest causes OpenRuntimeRequest, ReopenRuntimeRequest, AwaitRun, ResumeRun as "runtime-request.updated" at thread threadId, node runtimeRequest.nodeId
+  "plan.updated" ignores "plans are not objects of the ontology; the server stores them as they come" through planWithStepDurations
   "command_output.delta" ignores "live output goes to the command output hub and is never stored"
-  "turn.terminal" causes CompleteRun, FailRun
+  "turn.terminal" causes CompleteRun, FailRun through terminalTurn
 }
 
 // --- the providers -------------------------------------------------------------

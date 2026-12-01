@@ -168,7 +168,8 @@ it.prop(
       }
       if (move._tag === "Moved") {
         if (move.from !== held) return false;
-        if (!(T3.ProviderSessionStatusMoves(held)[move.action] ?? []).includes(move.to)) return false;
+        const allowed: Readonly<Record<string, ReadonlyArray<string> | undefined>> = T3.ProviderSessionStatusMoves(held);
+        if (!(allowed[move.action] ?? []).includes(move.to)) return false;
       }
       held = status;
     }
