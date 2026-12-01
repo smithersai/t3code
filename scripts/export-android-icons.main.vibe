@@ -9,6 +9,12 @@ import * as Path from "effect/Path"
 import * as Schema from "effect/Schema"
 import sharp from "sharp"
 
+module throwing {
+  export const toFixed = (value: number, digits?: number): string => value.toFixed(digits)
+}
+
+import { toFixed } from throwing
+
 module host {
   // @effect-diagnostics-next-line nodeBuiltinImport:off - dirnameOfUrl gives import.meta.dirname outside effect code
   import * as NodePath from "node:path"
@@ -44,7 +50,7 @@ const wordmarkTransform = (size: number) => {
   const scale = (size * WORDMARK_FRACTION) / TEXT.width
   const tx = (size - TEXT.width * scale) / 2 - TEXT.x * scale
   const ty = (size - TEXT.height * scale) / 2 - TEXT.y * scale
-  return `translate(${tx.toFixed(3)} ${ty.toFixed(3)}) scale(${scale.toFixed(4)})`
+  return `translate(${toFixed(tx, 3)} ${toFixed(ty, 3)}) scale(${toFixed(scale, 4)})`
 }
 
 const canvasSvg = (size: number, inner: string) =>
