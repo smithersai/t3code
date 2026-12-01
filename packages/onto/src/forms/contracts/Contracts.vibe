@@ -179,6 +179,13 @@ export function checkContracts(ontology: Ontology, diagnostics: Array<Diagnostic
   for (const message of forms.messages) claim(message.name, message.line)
   for (const union of new Set(forms.messages.map((message) => message.union))) claim(union, forms.messages.find((message) => message.union === union)?.line ?? 0)
   for (const api of forms.apis) claim(api.name, api.line)
+  // Lowering a field is also what finds a detail the grammar does not have.
+  for (const owner of [...forms.wires, ...forms.messages]) {
+    for (const field of owner.fields) wireSchema(field.type, field.line, diagnostics)
+  }
+  for (const message of forms.messages) {
+    if (message.carries !== undefined) wireSchema(message.carries, message.line, diagnostics)
+  }
   checkMessages(forms, ontology, diagnostics)
   checkApis(forms, ontology, diagnostics)
 }
