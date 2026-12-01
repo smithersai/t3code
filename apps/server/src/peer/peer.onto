@@ -10,6 +10,7 @@ import type {
   TurnItemId,
 } from "@t3tools/contracts"
 import * as DateTime from "effect/DateTime"
+use Thread from "../ontology/t3code.onto"
 
 type LinkRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "link_request" }>
 
@@ -50,6 +51,14 @@ object LinkRequest backed by LinkRequestItem {
   key id: TurnItemId
   threadId: ThreadId
   linkStatus: "pending" | "linked" | "declined" | "cancelled" | "failed"
+}
+
+link LinkRequestThread {
+  from LinkRequest many
+  to Thread one
+  via threadId
+  forward thread "was asked in"
+  reverse linkRequests "holds"
 }
 
 lifecycle LinkRequestStatus of LinkRequest.linkStatus {

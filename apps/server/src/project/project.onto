@@ -3,12 +3,21 @@
 // (packages/onto); the lowered module is project.onto.vibe. The trackers call
 // the deciders; they keep the doing: git, fibers, retention, streams.
 import type { ProjectCloneSnapshot, ProjectId, ThreadId, WorktreeSetupSnapshot } from "@t3tools/contracts"
+use Project, Thread from "../ontology/t3code.onto"
 
 // --- cloning a repository into a project -----------------------------------------
 
 object ProjectClone backed by ProjectCloneSnapshot {
   key projectId: ProjectId
   phase: "running" | "done" | "failed" | "cancelled"
+}
+
+link ProjectCloneProject {
+  from ProjectClone one
+  to Project one
+  via projectId
+  forward project "fills"
+  reverse clone "is being filled by"
 }
 
 lifecycle ProjectClonePhase of ProjectClone.phase {
@@ -57,6 +66,14 @@ action WorkInClonedProject on ProjectClone {
 object WorktreeSetup backed by WorktreeSetupSnapshot {
   key threadId: ThreadId
   phase: "running" | "done" | "failed" | "cancelled"
+}
+
+link WorktreeSetupThread {
+  from WorktreeSetup one
+  to Thread one
+  via threadId
+  forward thread "prepares the worktree of"
+  reverse worktreeSetup "waits on"
 }
 
 lifecycle WorktreeSetupPhase of WorktreeSetup.phase {
