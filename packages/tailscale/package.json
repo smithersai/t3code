@@ -15,13 +15,13 @@
   "dependencies": {
     "@t3tools/shared": "workspace:*",
     "effect": "catalog:",
-    "vibelang-runtime": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-runtime-0.0.14-pre.6279f9f9fbfc.tgz"
+    "vibelang-runtime": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-runtime-0.0.15.tgz"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/node": "catalog:",
-    "vibelang": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-0.0.14-pre.6279f9f9fbfc.tgz",
-    "vibelang-vite": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-vite-0.0.14-pre.6279f9f9fbfc.tgz",
+    "vibelang": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-0.0.15.tgz",
+    "vibelang-vite": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-vite-0.0.15.tgz",
     "vite-plus": "catalog:"
   }
 }
