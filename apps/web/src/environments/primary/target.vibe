@@ -13,7 +13,7 @@ module throwing {
     type PrimaryEnvironmentTarget,
     type PrimaryEnvironmentTargetSource,
     type PrimaryEnvironmentUrlKind,
-  } from "./target.vibe"
+  } from "./targetModel.vibe"
 
   function getDesktopLocalEnvironmentBootstrap(): DesktopEnvironmentBootstrap | null {
     const bootstraps = window.desktopBridge?.getLocalEnvironmentBootstraps() ?? []
@@ -226,104 +226,11 @@ module throwing {
 }
 
 export { readPrimaryEnvironmentTarget, resolvePrimaryEnvironmentHttpUrl } from throwing
-
-import * as Schema from "effect/Schema"
-
-const PrimaryEnvironmentTargetSource = Schema.Literals([
-  "configured",
-  "window-origin",
-  "desktop-managed",
-])
-export type PrimaryEnvironmentTargetSource = typeof PrimaryEnvironmentTargetSource.Type
-
-const PrimaryEnvironmentUrlKind = Schema.Literals([
-  "http-base-url",
-  "websocket-base-url",
-  "development-server-url",
-  "window-location-url",
-])
-export type PrimaryEnvironmentUrlKind = typeof PrimaryEnvironmentUrlKind.Type
-
-export class PrimaryEnvironmentUrlInvalidError extends Schema.TaggedError<PrimaryEnvironmentUrlInvalidError>()(
-  "PrimaryEnvironmentUrlInvalidError",
-  {
-    source: PrimaryEnvironmentTargetSource,
-    urlKind: PrimaryEnvironmentUrlKind,
-    cause: Schema.Defect(),
-  },
-) {
-  override get message(): string {
-    return `Could not parse ${this.urlKind} for the ${this.source} primary environment target.`
-  }
-}
-
-export class PrimaryEnvironmentProtocolUnsupportedError
-  extends Schema.TaggedError<PrimaryEnvironmentProtocolUnsupportedError>()(
-    "PrimaryEnvironmentProtocolUnsupportedError",
-    {
-      source: PrimaryEnvironmentTargetSource,
-      protocol: Schema.String,
-    },
-  )
-{
-  override get message(): string {
-    return `The ${this.source} primary environment target uses unsupported protocol ${this.protocol}.`
-  }
-}
-
-export class DesktopEnvironmentBootstrapIncompleteError
-  extends Schema.TaggedError<DesktopEnvironmentBootstrapIncompleteError>()(
-    "DesktopEnvironmentBootstrapIncompleteError",
-    {
-      hasHttpBaseUrl: Schema.Boolean,
-      hasWsBaseUrl: Schema.Boolean,
-    },
-  )
-{
-  override get message(): string {
-    const missing = [
-      ...(this.hasHttpBaseUrl ? [] : ["httpBaseUrl"]),
-      ...(this.hasWsBaseUrl ? [] : ["wsBaseUrl"]),
-    ]
-    return `Desktop bootstrap is missing ${missing.join(" and ")} for the local environment.`
-  }
-}
-
-export class PrimaryEnvironmentDisabledError extends Schema.TaggedError<PrimaryEnvironmentDisabledError>()(
-  "PrimaryEnvironmentDisabledError",
-  {},
-) {
-  override get message(): string {
-    return "The local environment is disabled."
-  }
-}
-
-export interface PrimaryEnvironmentTarget {
-  readonly source: PrimaryEnvironmentTargetSource
-  readonly target: {
-    readonly httpBaseUrl: string
-    readonly wsBaseUrl: string
-  }
-}
-
-const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "::1", "localhost"])
-
-function normalizeHostname(hostname: string): string {
-  return hostname
-    .trim()
-    .toLowerCase()
-    .replace(/^\[(.*)\]$/, "$1")
-}
-
-export function isLoopbackHostname(hostname: string): boolean {
-  return LOOPBACK_HOSTNAMES.has(normalizeHostname(hostname))
-}
-
-/** The build's primary environment URLs, read when asked so a test's stubbed env applies. */
-export function readPrimaryEnvironmentEnv() {
-  return {
-    devServerUrl: import.meta.env.VITE_DEV_SERVER_URL as string | undefined,
-    httpUrl: import.meta.env.VITE_HTTP_URL as string | undefined,
-    wsUrl: import.meta.env.VITE_WS_URL as string | undefined,
-  }
-}
+export {
+  DesktopEnvironmentBootstrapIncompleteError,
+  isLoopbackHostname,
+  PrimaryEnvironmentDisabledError,
+  PrimaryEnvironmentProtocolUnsupportedError,
+  PrimaryEnvironmentUrlInvalidError,
+  type PrimaryEnvironmentTarget,
+} from "./targetModel.vibe"
