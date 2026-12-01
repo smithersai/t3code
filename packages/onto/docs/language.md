@@ -21,8 +21,9 @@ link-line   := ("from" | "to") Name ("one" | "many")
 
 lifecycle   := "lifecycle" Name "of" Name "." name "{" life-line* "}"
 life-line   := ("states" | "initial" | "terminal") name ("," name)*
-             | (name | "new") "->" name "by" Name ("when" string)?
-             | "stay" name ("," name)* "by" Name
+             | (state | "new") "->" state "by" Name ("when" string)?
+             | "stay" state ("," state)* "by" Name
+state       := name, and may hold hyphens: a state is a string literal ("up-to-date")
 
 action      := "action" Name "on" Name "{" action-line* "}"
 action-line := "by" actor ("," actor)*            actor := "user" | "provider" | "system" | role-name
