@@ -29,6 +29,8 @@ import { parseContracts } from "../forms/contracts/Contracts.vibe"
 import { parseProjection } from "../forms/persistence/Projection.vibe"
 
 const NAME = "[A-Za-z_$][\\w$]*"
+// A state is a string literal of its property's type, so it may hold hyphens ("up-to-date").
+const STATE = "[A-Za-z_$][\\w$-]*"
 const PROPERTY = new RegExp(`^(key[ \\t]+)?(${NAME})(\\?)?[ \\t]*:[ \\t]*(.+)$`)
 
 function names(text: string): ReadonlyArray<string> {
@@ -165,7 +167,7 @@ export function parseLink(block: Block, diagnostics: Array<Diagnostic>): LinkTyp
 }
 
 const TRANSITION = new RegExp(
-  `^(${NAME})[ \\t]*->[ \\t]*(${NAME})[ \\t]+by[ \\t]+(${NAME})(?:[ \\t]+when[ \\t]+"([^"]*)")?$`,
+  `^(${STATE})[ \\t]*->[ \\t]*(${STATE})[ \\t]+by[ \\t]+(${NAME})(?:[ \\t]+when[ \\t]+"([^"]*)")?$`,
 )
 const STAY = new RegExp(`^stay[ \\t]+(.+?)[ \\t]+by[ \\t]+(${NAME})$`)
 
