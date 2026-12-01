@@ -65,7 +65,7 @@ export const decodeStoredThreadSnapshot = effect (raw: string) =>
       const threadId = projection.thread.id
       let previousPosition = -1
       const visibleIds = new Set<string>()
-      const validRows = projection.visibleTurnItems.every((row) => {
+      const validRows = try Effect.orDie(Effect.try({ try: () => projection.visibleTurnItems.every((row) => {
         const identity = JSON.stringify([row.sourceThreadId, row.sourceItemId])
         const valid = row.sourceItemId === row.item.id
           && (row.sourceThreadId === row.item.threadId
@@ -79,7 +79,7 @@ export const decodeStoredThreadSnapshot = effect (raw: string) =>
         previousPosition = row.position
         visibleIds.add(identity)
         return valid
-      })
+      }), catch: (e) => e }))
       const restored = turnItemsOmitLocalVisible
         ? try Effect.orDie(Effect.try({ try: () => restoreLocalVisibleTurnItems(projection), catch: (e) => e }))
         : projection

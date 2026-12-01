@@ -15,6 +15,13 @@ import * as ManagedRelay from "#vibelang/emitted/src/relay/managedRelay"
 import { relayProtectedErrorMessage } from "./errorPresentation.ts"
 import { parseAtomFamilyKey } from "../state/atomFamilyKey.ts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const DEFAULT_STALE_TIME_MS = 15_000
 const DEFAULT_IDLE_TTL_MS = 5 * 60_000
 const CLERK_TOKEN_EXPIRY_SKEW_MS = 5_000
@@ -219,7 +226,7 @@ function statusKey(input: {
   readonly accountId: string
   readonly environment: RelayClientEnvironmentRecord
 }): string {
-  return JSON.stringify(input)
+  return jsonStringify(input)
 }
 
 function parseStatusKey(key: string): {

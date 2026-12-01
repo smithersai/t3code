@@ -8,6 +8,15 @@ import type {
   SupervisorConnectionState,
 } from "./model.vibe"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 export type ConnectionHopResult = "ok" | "failed" | "unchecked"
 
 export interface ConnectionDiagnosisHop {
@@ -311,7 +320,7 @@ export function presentConnectionDiagnosis(
     "Next retry",
     input.state.retryAt === null
       ? null
-      : DateTime.formatIso(DateTime.makeUnsafe(input.state.retryAt)),
+      : DateTime.formatIso(makeUnsafe(input.state.retryAt)),
   )
   add("Route", relayPath ? "T3 Connect" : "Direct")
   add("App version", input.clientVersion)

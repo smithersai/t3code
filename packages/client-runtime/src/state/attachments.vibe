@@ -17,6 +17,12 @@ import {
   type AtomCommand,
 } from "./runtime.vibe"
 
+module throwing {
+  export const toFixed = (value: number, fractionDigits?: number): string => value.toFixed(fractionDigits)
+}
+
+import { toFixed } from throwing
+
 export function createAttachmentEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ): infer _ {
@@ -195,7 +201,7 @@ export function clampFileAttachmentUploadBytes(advertisedMaxUploadBytes: number)
 
 export function formatAttachmentSize(sizeBytes: number): string {
   return sizeBytes >= 1024 * 1024
-    ? `${(sizeBytes / (1024 * 1024)).toFixed(1)} MB`
+    ? `${toFixed(sizeBytes / (1024 * 1024), 1)} MB`
     : `${Math.max(1, Math.ceil(sizeBytes / 1024))} KB`
 }
 

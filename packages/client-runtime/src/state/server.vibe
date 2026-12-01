@@ -61,6 +61,13 @@ import {
   withoutEnvironmentThemes,
 } from "#vibelang/emitted/src/state/serverConfigProjection"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export type { ServerConfigProjection } from "./serverConfigProjection.vibe"
 
 export type ServerUpdateStage = "downloading" | "installing" | "resuming"
@@ -1038,7 +1045,7 @@ export function createServerEnvironmentAtoms<R, E>(
       const overrides = get(settingsValueAtom(environmentId))?.usagePriceOverrides ?? {}
       // Only changed prices should trigger another transcript scan. Settings
       // snapshots can recreate the same mapping in a different property order.
-      return JSON.stringify(
+      return jsonStringify(
         Object.keys(overrides)
           .sort()
           .map((model) => {
@@ -1058,7 +1065,7 @@ export function createServerEnvironmentAtoms<R, E>(
     Atom.make((get) => {
       const settings = get(settingsValueAtom(environmentId))
       const aliases = settings?.usageModelAliases ?? {}
-      return JSON.stringify([
+      return jsonStringify([
         get(usagePricesAtom(environmentId)),
         Object.keys(aliases)
           .sort()
@@ -1160,7 +1167,7 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.providerAuthStart,
       concurrency: {
         mode: "singleFlight",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
+        key: ({ environmentId, input }) => jsonStringify([environmentId, input]),
       },
     }),
     respondProviderAuth: createEnvironmentRpcCommand(runtime, {
@@ -1314,7 +1321,7 @@ export function createServerEnvironmentAtoms<R, E>(
       concurrency: {
         mode: "singleFlight",
         // Both ids are free-form strings; a delimiter could collide.
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input]),
+        key: ({ environmentId, input }) => jsonStringify([environmentId, input]),
       },
     }),
     refreshProviders: createEnvironmentRpcCommand(runtime, {
@@ -1343,7 +1350,7 @@ export function createServerEnvironmentAtoms<R, E>(
       concurrency: {
         mode: "singleFlight",
         key: ({ environmentId, input }) =>
-          JSON.stringify([
+          jsonStringify([
             environmentId,
             input.instanceId ?? null,
             input.cwd ?? null,
@@ -1502,7 +1509,7 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.secretsAnswerRequest,
       concurrency: {
         mode: "singleFlight",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId, input.turnItemId]),
+        key: ({ environmentId, input }) => jsonStringify([environmentId, input.threadId, input.turnItemId]),
       },
     }),
     // Like a secret card's answer: off the config lane, one per card at a time.
@@ -1511,7 +1518,7 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.peerLinksAnswerRequest,
       concurrency: {
         mode: "singleFlight",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId, input.turnItemId]),
+        key: ({ environmentId, input }) => jsonStringify([environmentId, input.threadId, input.turnItemId]),
       },
     }),
     refreshUsageRates: createEnvironmentRpcCommand(runtime, {

@@ -8,6 +8,15 @@ import type {
 } from "@t3tools/contracts"
 import { isOrchestrationV2WorkActive, isProviderNativeSubagentThread } from "@t3tools/contracts"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 export type RuntimeSubagentStatus =
   | "pending"
   | "running"
@@ -121,7 +130,7 @@ function workflowUsage(source: {
 }
 
 function isoFromEpochMillis(value: number | undefined): string | null {
-  return value === undefined ? null : DateTime.formatIso(DateTime.makeUnsafe(value))
+  return value === undefined ? null : DateTime.formatIso(makeUnsafe(value))
 }
 
 function workflowMembersToRuntime(

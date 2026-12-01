@@ -7,6 +7,13 @@ import * as Stream from "effect/Stream"
 import type { ConnectionCatalogEntry } from "./catalog.vibe"
 import { ConnectionBlockedError, type ConnectionAttemptError } from "./model.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export schema PullRequestRoutingPermission = "off" | "read" | "read-write"
 export schema StoredPullRequestRoutingPermission {
   readonly environmentId: EnvironmentId
@@ -29,7 +36,7 @@ export function pullRequestRoutingConnectionKey(entry: ConnectionCatalogEntry): 
   })
   if (routes.length === 1) return routeConnectionKey(routes[0]!.target, routes[0]!.profile)
   const keys = routes.map((route) => routeConnectionKey(route.target, route.profile))
-  return keys.every((key) => key !== null) ? JSON.stringify([...keys].sort()) : null
+  return keys.every((key) => key !== null) ? jsonStringify([...keys].sort()) : null
 }
 
 function routeConnectionKey(
@@ -38,13 +45,13 @@ function routeConnectionKey(
 ): string | null {
   const entry = { profile: routeProfile }
   if (target._tag === "RelayConnectionTarget") {
-    return JSON.stringify([target._tag, target.environmentId])
+    return jsonStringify([target._tag, target.environmentId])
   }
   const profile = Option.getOrNull(entry.profile)
   if (target._tag === "SshConnectionTarget") {
     if (profile?._tag !== "SshConnectionProfile") return null
     const { alias, hostname, username, port } = profile.target
-    return JSON.stringify([target._tag, target.environmentId, alias, hostname, username, port])
+    return jsonStringify([target._tag, target.environmentId, alias, hostname, username, port])
   }
   const baseUrls = target._tag === "PrimaryConnectionTarget"
     ? [target.httpBaseUrl, target.wsBaseUrl]
