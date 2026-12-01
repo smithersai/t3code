@@ -188,7 +188,7 @@ it.effect("every declared storage is the table the migrations build", () =>
               primaryKey,
             }))
             .toSorted((a, b) => a.column.localeCompare(b.column)),
-          primaryKey: declared.primaryKey,
+          primaryKey: [...declared.primaryKey],
           indexes: declared.indexes
             .map(({ name, unique, columns, where }) => ({
               name,
