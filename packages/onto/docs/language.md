@@ -287,6 +287,50 @@ export function RunStatusStep(it: Run | undefined, to: RunStatus): Onto.Step<Run
 
 It answers "which action moves this object to that state". The result is `Declared` with the action, or `Undeclared` with a message that names the declared moves: `Run has no declared move from completed to running. From completed: rolled_back by RollBackRun.`
 
+### translate and provider
+
+What a coding agent's adapter sends, and what each thing it sends does to an ontology. Both forms live in their own file and read another ontology through an ordinary Vibe import of its lowered module; `in T3` names that import. From `apps/server/src/provider/providers.onto`:
+
+```onto
+import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter"
+import * as T3 from "../ontology/t3code.onto.vibe"
+
+translate ProviderEvent of ProviderAdapterV2Event in T3 {
+  "provider_session.updated" moves ProviderSession with providerSession
+  "provider_turn.updated" moves ProviderTurn with providerTurn causes BeginRun
+  "node.updated" records ExecutionNode with node
+  "command_output.delta" ignores "live output goes to the command output hub and is never stored"
+  "turn.terminal" causes CompleteRun, FailRun
+}
+
+provider Codex {
+  driver "codex"
+  speaks ProviderEvent
+  sends "provider_turn.updated", "node.updated", "command_output.delta", "turn.terminal"
+}
+```
+
+```
+translate   := "translate" Name "of" Type "in" Alias "{" rule* "}"
+rule        := string ("moves" | "records") Name "with" name ("causes" Name ("," Name)*)?
+             | string "causes" Name ("," Name)*
+             | string "ignores" string
+provider    := "provider" Name "{" ("driver" string | "speaks" Name | "sends" string ("," string)*)* "}"
+```
+
+One line per event. `moves` says the event carries a snapshot of an object with a lifecycle, and the snapshot's state decides the action; `records` stores a snapshot of an object without deciding a move; `causes` names further actions the event leads to; `ignores` says why the event changes nothing. It lowers to:
+
+```vibe
+export type ProviderEventType = "provider_session.updated" | "provider_turn.updated" | …; type ProviderEvent_maps_every_event = Onto.Exact<ProviderAdapterV2Event["type"], ProviderEventType>
+type ProviderEvent_ProviderTurnUpdated_carries_ProviderTurn = Onto.Exact<Extract<ProviderAdapterV2Event, { readonly type: "provider_turn.updated" }>["providerTurn"], T3.ProviderTurn>; export const decideProviderTurnUpdatedActions: ReadonlyArray<T3.ProviderTurnStatusAction> = ["OpenProviderTurn", …]; export function decideProviderTurnUpdated(stored: T3.ProviderTurn | undefined, next: T3.ProviderTurn): Onto.EventMove<T3.ProviderTurnStatusAction, T3.ProviderTurnStatus> { … }
+export const ProviderEvent: { readonly [E in ProviderEventType]: Onto.EventRule } = {"provider_turn.updated":{"does":"moves","object":"ProviderTurn","field":"providerTurn","causes":["OpenProviderTurn", …, "BeginRun"],"reason":null}, …}
+export const CodexProvider: Onto.ProviderDeclaration<ProviderEventType> = { name: "Codex", driver: "codex", speaks: "ProviderEvent", sends: Codex_sends }
+```
+
+A `decide<Event>` decider takes the stored object (`undefined` before it exists, which is the state `new`) and the snapshot, and returns `Unchanged` when the state is the same, `Moved` with the provider action of the lifecycle that makes the move, or `Refused` with cause `NoMove` and a message that names what a provider may do from there. `ProviderEvent["provider_turn.updated"]` answers "what does a provider sending this do".
+
+What fails to compile, in Vibe: an event of the union with no line, or a line for an event the union does not have (`Onto.Exact`); a `with` field that does not carry the named object; a `sends` entry that is not a mapped event. What `onto check` refuses: a `translate` whose `in` alias is not an imported `.onto.vibe` module; an object the used ontology does not declare; `moves` on an object without a lifecycle; `causes` naming an action that does not exist or is not `by provider`; an action `by provider` without a `command` that no event causes (through a `moves` line on its object or a `causes`; an action with a command reaches the server as that command); a mapped event no provider sends; a provider that sends an unmapped event, has no `driver` or `speaks`, or repeats another provider's driver; the same event mapped twice. `onto compile` and `onto check` load each `import * as Alias from "./name.onto.vibe"` from the `name.onto` beside it; `lower(source, { uses: { Alias: description } })` does the same in code.
+
 ## Contract forms: wire, message and api
 
 Three more forms declare what crosses the wire. They live in `src/forms/contracts/` and are used by `packages/contracts/src/orchestrationV2Objects.onto`. A file that declares none of them lowers exactly as before.
@@ -472,7 +516,7 @@ which is one declaration instead of two, and the brand's name comes from the dec
 
 - A declaration body is line-based: one statement per line, and the body ends at the first line that is only `}`.
 - A link holds one key. Model many-to-many as an object with two links.
-- One ontology per file; declarations do not refer across files.
+- One ontology per file; declarations do not refer across files, except `translate`, which reads the ontology it names with `in`.
 - `api` records the surface and its typed method names. It does not lower to an RPC group, and its `takes` and `returns` types are recorded, not checked.
 - A wire field is one line, so a struct too long for one line belongs in its own `wire`.
 - Vibe has no loader hook for project file types, so the lowered `.onto.vibe` file is written next to the source. It is generated on demand and never committed; other modules import `./x.onto.vibe`. VIP-83 (`docs/design/vips/0083-project-file-types.md` on vibelang `alpha/t3-ontology`) proposes the hook.
