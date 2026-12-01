@@ -1,0 +1,58 @@
+// What the web app's screens offer on one object, asked of the ontology.
+// Each function hands the object to the deciders its screen declares in
+// web.onto and returns, per action, whether the control is enabled and the
+// ontology's own sentence when it is not. Components read these; they do not
+// look at an object's state to decide what may be done to it.
+
+import type { RuntimeRequestId } from "@t3tools/contracts"
+import { offer, type Offer } from "@t3tools/onto/web"
+
+import type { Run, RuntimeRequest } from "./t3code.onto.vibe"
+import * as Web from "./web.onto.vibe"
+
+export interface QueuedRunOffers {
+  /** Send the queued message now. */
+  readonly start: Offer
+  /** Rewrite the queued message in the composer. */
+  readonly edit: Offer
+  /** Take the message out of the queue. */
+  readonly cancel: Offer
+}
+
+// A row the user has just queued has no run yet: there is no object to ask about.
+const UNSAVED: Offer = { enabled: false, reason: "This message is still being saved.", cause: "Missing" }
+const UNSAVED_QUEUED_RUN: QueuedRunOffers = { start: UNSAVED, edit: UNSAVED, cancel: UNSAVED }
+
+/** What the queue offers on one of its rows. `run` is `null` until the server has saved the row's run. */
+export function queuedRunOffers(run: Run | null): QueuedRunOffers {
+  if (run === null) return UNSAVED_QUEUED_RUN
+  const decide = Web.QueuedRuns.decide
+  return {
+    start: offer(decide.StartQueuedRun(run, {})),
+    edit: offer(decide.EditQueuedRun(run, { runId: run.id })),
+    cancel: offer(decide.CancelQueuedRun(run, { runId: run.id })),
+  }
+}
+
+export interface PendingRequestOffers {
+  /** Answer the question or decide the approval. */
+  readonly respond: Offer
+  /** Dismiss a question the provider no longer waits on. */
+  readonly dismiss: Offer
+}
+
+/** What the pending-requests panel offers on one runtime request of the open thread. */
+export function pendingRequestOffers(
+  requests: Iterable<RuntimeRequest>,
+  requestId: RuntimeRequestId,
+): PendingRequestOffers {
+  let request: RuntimeRequest | undefined
+  for (const candidate of requests) {
+    if (candidate.id === requestId) request = candidate
+  }
+  const decide = Web.PendingRequests.decide
+  return {
+    respond: offer(decide.RespondToRuntimeRequest(request, { requestId })),
+    dismiss: offer(decide.DismissUserInput(request, {})),
+  }
+}

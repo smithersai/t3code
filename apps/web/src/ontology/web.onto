@@ -1,0 +1,54 @@
+// The web app's screens, written in onto (packages/onto): which objects of the
+// T3 Code ontology each screen shows and which actions it offers. The objects
+// and actions are declared in apps/server/src/ontology/t3code.onto; this file
+// is compiled with `--with` that file, so a screen that offers an action the
+// ontology does not declare, or a user action that no screen offers, fails to
+// compile here. The lowered module is web.onto.vibe; never edit it.
+//
+//   onto compile apps/web/src/ontology/web.onto --with apps/server/src/ontology/t3code.onto
+//
+// A component asks its screen whether an action may run on an object now:
+// `Web.QueuedRuns.decide.CancelQueuedRun(run, { runId })`. It never reads the
+// object's state to decide that itself.
+
+// The sidebar: projects and their threads.
+screen Sidebar {
+  shows Project, Thread
+  offers CreateThread, UpdateThread, ArchiveThread, DeleteThread
+}
+
+// Settings, archived threads.
+screen ArchivedThreads {
+  shows Thread
+  offers UnarchiveThread, DeleteThread
+}
+
+// The composer under a thread: send a message, stop the run that answers it.
+screen Composer {
+  shows Thread, Run
+  offers DispatchMessage, InterruptRun
+}
+
+// The queue above the composer: messages waiting for the active run.
+screen QueuedRuns {
+  shows Run
+  offers StartQueuedRun, EditQueuedRun, CancelQueuedRun
+}
+
+// Approvals and questions the provider is waiting on.
+screen PendingRequests {
+  shows RuntimeRequest
+  offers RespondToRuntimeRequest, DismissUserInput
+}
+
+// The timeline of a thread: its runs, and the saved files it can go back to.
+screen Timeline {
+  shows Run, Message, Checkpoint
+  offers RollBackToCheckpoint, RetryPreparedRun
+}
+
+// The relationships control: the provider session that carries a thread.
+screen ThreadRelationships {
+  shows Thread, ProviderSession
+  offers ReleaseProviderSession
+}

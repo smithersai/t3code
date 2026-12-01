@@ -1,0 +1,58 @@
+// The web app's screens, written in onto (packages/onto): which objects of the
+// T3 Code ontology each screen shows and which actions it offers. The objects
+// and actions are declared in apps/server/src/ontology/t3code.onto; this file
+// is compiled with `--with` that file, so a screen that offers an action the
+// ontology does not declare, or a user action that no screen offers, fails to
+// compile here. The lowered module is web.onto.vibe; never edit it.
+//
+//   onto compile apps/web/src/ontology/web.onto --with apps/server/src/ontology/t3code.onto
+//
+// A component asks its screen whether an action may run on an object now:
+// `Web.QueuedRuns.decide.CancelQueuedRun(run, { runId })`. It never reads the
+// object's state to decide that itself.
+
+// The sidebar: projects and their threads.
+export type SidebarObject = "Project" | "Thread"; export type SidebarAction = "CreateThread" | "UpdateThread" | "ArchiveThread" | "DeleteThread"
+type Sidebar_shows_Project = Base.Project; type Sidebar_shows_Thread = Base.Thread
+type Sidebar_offers_CreateThread = typeof Base.decideCreateThread; type Sidebar_offers_UpdateThread = typeof Base.decideUpdateThread; type Sidebar_offers_ArchiveThread = typeof Base.decideArchiveThread; type Sidebar_offers_DeleteThread = typeof Base.decideDeleteThread
+export const Sidebar = { name: "Sidebar", route: null, shows: ["Project", "Thread"], offers: ["CreateThread", "UpdateThread", "ArchiveThread", "DeleteThread"], decide: { CreateThread: Base.decideCreateThread, UpdateThread: Base.decideUpdateThread, ArchiveThread: Base.decideArchiveThread, DeleteThread: Base.decideDeleteThread } } as const
+
+// Settings, archived threads.
+export type ArchivedThreadsObject = "Thread"; export type ArchivedThreadsAction = "UnarchiveThread" | "DeleteThread"
+type ArchivedThreads_shows_Thread = Base.Thread
+type ArchivedThreads_offers_UnarchiveThread = typeof Base.decideUnarchiveThread; type ArchivedThreads_offers_DeleteThread = typeof Base.decideDeleteThread
+export const ArchivedThreads = { name: "ArchivedThreads", route: null, shows: ["Thread"], offers: ["UnarchiveThread", "DeleteThread"], decide: { UnarchiveThread: Base.decideUnarchiveThread, DeleteThread: Base.decideDeleteThread } } as const
+
+// The composer under a thread: send a message, stop the run that answers it.
+export type ComposerObject = "Thread" | "Run"; export type ComposerAction = "DispatchMessage" | "InterruptRun"
+type Composer_shows_Thread = Base.Thread; type Composer_shows_Run = Base.Run
+type Composer_offers_DispatchMessage = typeof Base.decideDispatchMessage; type Composer_offers_InterruptRun = typeof Base.decideInterruptRun
+export const Composer = { name: "Composer", route: null, shows: ["Thread", "Run"], offers: ["DispatchMessage", "InterruptRun"], decide: { DispatchMessage: Base.decideDispatchMessage, InterruptRun: Base.decideInterruptRun } } as const
+
+// The queue above the composer: messages waiting for the active run.
+export type QueuedRunsObject = "Run"; export type QueuedRunsAction = "StartQueuedRun" | "EditQueuedRun" | "CancelQueuedRun"
+type QueuedRuns_shows_Run = Base.Run
+type QueuedRuns_offers_StartQueuedRun = typeof Base.decideStartQueuedRun; type QueuedRuns_offers_EditQueuedRun = typeof Base.decideEditQueuedRun; type QueuedRuns_offers_CancelQueuedRun = typeof Base.decideCancelQueuedRun
+export const QueuedRuns = { name: "QueuedRuns", route: null, shows: ["Run"], offers: ["StartQueuedRun", "EditQueuedRun", "CancelQueuedRun"], decide: { StartQueuedRun: Base.decideStartQueuedRun, EditQueuedRun: Base.decideEditQueuedRun, CancelQueuedRun: Base.decideCancelQueuedRun } } as const
+
+// Approvals and questions the provider is waiting on.
+export type PendingRequestsObject = "RuntimeRequest"; export type PendingRequestsAction = "RespondToRuntimeRequest" | "DismissUserInput"
+type PendingRequests_shows_RuntimeRequest = Base.RuntimeRequest
+type PendingRequests_offers_RespondToRuntimeRequest = typeof Base.decideRespondToRuntimeRequest; type PendingRequests_offers_DismissUserInput = typeof Base.decideDismissUserInput
+export const PendingRequests = { name: "PendingRequests", route: null, shows: ["RuntimeRequest"], offers: ["RespondToRuntimeRequest", "DismissUserInput"], decide: { RespondToRuntimeRequest: Base.decideRespondToRuntimeRequest, DismissUserInput: Base.decideDismissUserInput } } as const
+
+// The timeline of a thread: its runs, and the saved files it can go back to.
+export type TimelineObject = "Run" | "Message" | "Checkpoint"; export type TimelineAction = "RollBackToCheckpoint" | "RetryPreparedRun"
+type Timeline_shows_Run = Base.Run; type Timeline_shows_Message = Base.Message; type Timeline_shows_Checkpoint = Base.Checkpoint
+type Timeline_offers_RollBackToCheckpoint = typeof Base.decideRollBackToCheckpoint; type Timeline_offers_RetryPreparedRun = typeof Base.decideRetryPreparedRun
+export const Timeline = { name: "Timeline", route: null, shows: ["Run", "Message", "Checkpoint"], offers: ["RollBackToCheckpoint", "RetryPreparedRun"], decide: { RollBackToCheckpoint: Base.decideRollBackToCheckpoint, RetryPreparedRun: Base.decideRetryPreparedRun } } as const
+
+// The relationships control: the provider session that carries a thread.
+export type ThreadRelationshipsObject = "Thread" | "ProviderSession"; export type ThreadRelationshipsAction = "ReleaseProviderSession"
+type ThreadRelationships_shows_Thread = Base.Thread; type ThreadRelationships_shows_ProviderSession = Base.ProviderSession
+type ThreadRelationships_offers_ReleaseProviderSession = typeof Base.decideReleaseProviderSession
+export const ThreadRelationships = { name: "ThreadRelationships", route: null, shows: ["Thread", "ProviderSession"], offers: ["ReleaseProviderSession"], decide: { ReleaseProviderSession: Base.decideReleaseProviderSession } } as const
+export const ontology: Onto.Description = {"objects":[],"shapes":[],"links":[],"lifecycles":[],"actions":[],"derived":[],"events":[]}
+import * as Onto from "@t3tools/onto/runtime"
+export const screens = [{"name":"Sidebar","route":null,"shows":["Project","Thread"],"offers":["CreateThread","UpdateThread","ArchiveThread","DeleteThread"],"omits":[]},{"name":"ArchivedThreads","route":null,"shows":["Thread"],"offers":["UnarchiveThread","DeleteThread"],"omits":[]},{"name":"Composer","route":null,"shows":["Thread","Run"],"offers":["DispatchMessage","InterruptRun"],"omits":[]},{"name":"QueuedRuns","route":null,"shows":["Run"],"offers":["StartQueuedRun","EditQueuedRun","CancelQueuedRun"],"omits":[]},{"name":"PendingRequests","route":null,"shows":["RuntimeRequest"],"offers":["RespondToRuntimeRequest","DismissUserInput"],"omits":[]},{"name":"Timeline","route":null,"shows":["Run","Message","Checkpoint"],"offers":["RollBackToCheckpoint","RetryPreparedRun"],"omits":[]},{"name":"ThreadRelationships","route":null,"shows":["Thread","ProviderSession"],"offers":["ReleaseProviderSession"],"omits":[]}] as const
+import * as Base from "./t3code.onto.vibe"
