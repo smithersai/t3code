@@ -79,11 +79,10 @@ it.effect("puts every partial decider on the action's closing line, beside the f
 
 const PROPERTIES = ["archivedAt", "closedAt", "owner", "title"] as const
 
-// The class of input that broke the merged server (auth.onto): a lifecycle over a
-// derived value that reads some properties, uses `it` whole, or reads nothing at
-// all (`= "held"`), and an action whose refusals read some properties. The
-// partial decider passes its `Reads` to the derived function, so `Reads` must
-// carry everything that function's parameter asks for.
+// The class of input that broke the merged server (auth.onto): a lifecycle over a derived
+// value that reads some properties, uses `it` whole or reads nothing (`= "held"`), and an
+// action whose refusals read some. The partial decider passes `Reads` to the derived
+// function, so `Reads` must carry everything that function's parameter asks for.
 it.prop(
   "an action's Reads always fits the derived value its lifecycle tracks",
   {
