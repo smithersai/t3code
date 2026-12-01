@@ -10,4 +10,7 @@ export default function onto(source: string, path: string): string;
  * The `.onto` sources of each workspace under the parent directories, as knip
  * entries relative to the workspace: `{ "apps/web": ["src/ontology/web.onto"] }`.
  */
-export function ontoEntries(root: string, parents: ReadonlyArray<string>): Record<string, Array<string>>;
+export function ontoEntries(
+  root: string,
+  parents: ReadonlyArray<string>,
+): Record<string, Array<string>>;

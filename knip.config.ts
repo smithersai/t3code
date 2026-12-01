@@ -169,7 +169,9 @@ const workspaces = config.workspaces as Record<string, Workspace>;
 
 // Other modules import an ontology as the Vibe it lowers to, ./x.onto.vibe, which is generated and
 // ignored by git: each .onto source is an entry of its workspace. packages/onto names its own above.
-for (const [workspace, sources] of Object.entries(ontoEntries(import.meta.dirname, ["apps", "packages", "infra"]))) {
+for (const [workspace, sources] of Object.entries(
+  ontoEntries(import.meta.dirname, ["apps", "packages", "infra"]),
+)) {
   if (workspace === "packages/onto") continue;
   const own = workspaces[workspace] ?? { ...workspaces[`${workspace.split("/")[0]}/*`] };
   workspaces[workspace] = { ...own, entry: [...(own.entry ?? []), ...sources] };
@@ -178,7 +180,13 @@ for (const [workspace, sources] of Object.entries(ontoEntries(import.meta.dirnam
 export default {
   ...config,
   compilers: { vibe: vibelang, vibex: vibelang, onto },
-  ignore: [...[config.ignore ?? []].flat(), "**/*.d.vibe.ts", "**/*.d.vibex.ts", ".vibelang/**", "**/.vibelang/js/**"],
+  ignore: [
+    ...[config.ignore ?? []].flat(),
+    "**/*.d.vibe.ts",
+    "**/*.d.vibex.ts",
+    ".vibelang/**",
+    "**/.vibelang/js/**",
+  ],
   ignoreDependencies: [
     ...[config.ignoreDependencies ?? []].flat(),
     "vibelang",

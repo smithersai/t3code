@@ -14,26 +14,46 @@ it.effect("guest.onto.vibe is exactly what guest.onto lowers to", () =>
     const fs = yield* FileSystem.FileSystem;
     const source = yield* fs.readFileString(`${import.meta.dirname}/guest.onto`);
     const lowered = yield* lower(source);
-    assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/guest.onto.vibe`));
+    assert.strictEqual(
+      lowered.code,
+      yield* fs.readFileString(`${import.meta.dirname}/guest.onto.vibe`),
+    );
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it("a guest may redeem an invite, and only a joined guest may use the share", () => {
   const names = (state: string, actor: string) =>
-    Onto.validActions(GuestOntology.ontology, "GuestShare", state, actor).map((action) => action.name);
+    Onto.validActions(GuestOntology.ontology, "GuestShare", state, actor).map(
+      (action) => action.name,
+    );
   assert.deepStrictEqual(names("invited", "guest"), ["RedeemGuestInvite"]);
-  assert.deepStrictEqual(names("joined", "guest"), ["RedeemGuestInvite", "UseGuestSession", "SubmitGuestMessage"]);
+  assert.deepStrictEqual(names("joined", "guest"), [
+    "RedeemGuestInvite",
+    "UseGuestSession",
+    "SubmitGuestMessage",
+  ]);
   assert.deepStrictEqual(names("new", "user"), ["OpenGuestShare"]);
   assert.deepStrictEqual(names("joined", "user"), []);
-  assert.deepStrictEqual(GuestOntology.guestRole.may, ["RedeemGuestInvite", "UseGuestSession", "SubmitGuestMessage"]);
+  assert.deepStrictEqual(GuestOntology.guestRole.may, [
+    "RedeemGuestInvite",
+    "UseGuestSession",
+    "SubmitGuestMessage",
+  ]);
 });
 
 const NOW = Date.parse("2026-12-01T00:00:00.000Z");
-const share = (id: string, guestName: string | null, host: string, expiresInMs: number): ThreadGuestShare => ({
+const share = (
+  id: string,
+  guestName: string | null,
+  host: string,
+  expiresInMs: number,
+): ThreadGuestShare => ({
   id: id as GuestShareId,
   host: host as ThreadGuestShare["host"],
   createdAt: DateTime.formatIso(DateTime.makeUnsafe(NOW - 1000)) as ThreadGuestShare["createdAt"],
-  expiresAt: DateTime.formatIso(DateTime.makeUnsafe(NOW + expiresInMs)) as ThreadGuestShare["expiresAt"],
+  expiresAt: DateTime.formatIso(
+    DateTime.makeUnsafe(NOW + expiresInMs),
+  ) as ThreadGuestShare["expiresAt"],
   guestName: guestName as ThreadGuestShare["guestName"],
   messages: [],
 });
@@ -48,14 +68,14 @@ const handWrittenInactive = (input: {
   readonly deleted: boolean;
   readonly connectHost: string | null;
 }) =>
-  !input.sharingEnabled
-  || !input.share
-  || input.share.id !== input.claimedShareId
-  || input.archived
-  || input.deleted
-  || NOW >= Date.parse(input.share.expiresAt)
-  || (input.kind === "session" && input.share.guestName === null)
-  || input.connectHost !== input.share.host;
+  !input.sharingEnabled ||
+  !input.share ||
+  input.share.id !== input.claimedShareId ||
+  input.archived ||
+  input.deleted ||
+  NOW >= Date.parse(input.share.expiresAt) ||
+  (input.kind === "session" && input.share.guestName === null) ||
+  input.connectHost !== input.share.host;
 
 it.prop(
   "the guest deciders refuse exactly the shares the hand-written guard refused",
@@ -74,7 +94,12 @@ it.prop(
   },
   (generated) => {
     const current = generated.present
-      ? share(generated.id, generated.guestName === "" ? null : generated.guestName, generated.host, generated.expiresInMs)
+      ? share(
+          generated.id,
+          generated.guestName === "" ? null : generated.guestName,
+          generated.host,
+          generated.expiresInMs,
+        )
       : undefined;
     const connectHost = generated.connectHost === "" ? null : generated.connectHost;
     const access = {
@@ -84,9 +109,10 @@ it.prop(
       now: NOW,
       host: connectHost,
     };
-    const decision = generated.kind === "invite"
-      ? GuestOntology.decideRedeemGuestInvite(current, access)
-      : GuestOntology.decideUseGuestSession(current, access);
+    const decision =
+      generated.kind === "invite"
+        ? GuestOntology.decideRedeemGuestInvite(current, access)
+        : GuestOntology.decideUseGuestSession(current, access);
     const expected = handWrittenInactive({ ...generated, share: current, connectHost });
     assert.strictEqual(decision._tag === "Refused", expected);
   },
@@ -103,19 +129,40 @@ it("submitting checks the page's share and an empty message after access", () =>
     host: "one.t3.dev",
   };
   const submit = (pageShareId: string, text: string, uploads: number) =>
-    GuestOntology.decideSubmitGuestMessage(joined, { ...access, pageShareId: pageShareId as GuestShareId, text, uploads });
+    GuestOntology.decideSubmitGuestMessage(joined, {
+      ...access,
+      pageShareId: pageShareId as GuestShareId,
+      text,
+      uploads,
+    });
   assert.strictEqual(submit("share-a", "hi", 0)._tag, "Allowed");
   assert.strictEqual(submit("share-a", "", 1)._tag, "Allowed");
   assert.deepInclude(submit("share-b", "hi", 0), { cause: "StalePage" });
   assert.deepInclude(submit("share-a", "", 0), { cause: "Empty" });
   assert.deepInclude(
-    GuestOntology.decideSubmitGuestMessage(joined, { ...access, sharingEnabled: false, pageShareId: "share-b" as GuestShareId, text: "", uploads: 0 }),
+    GuestOntology.decideSubmitGuestMessage(joined, {
+      ...access,
+      sharingEnabled: false,
+      pageShareId: "share-b" as GuestShareId,
+      text: "",
+      uploads: 0,
+    }),
     { cause: "SharingOff" },
   );
 });
 
 it("opening a link needs sharing on and a T3 Connect host", () => {
-  assert.strictEqual(GuestOntology.decideOpenGuestShare(undefined, { sharingEnabled: true, host: "one.t3.dev" })._tag, "Allowed");
-  assert.deepInclude(GuestOntology.decideOpenGuestShare(undefined, { sharingEnabled: false, host: null }), { cause: "Disabled" });
-  assert.deepInclude(GuestOntology.decideOpenGuestShare(undefined, { sharingEnabled: true, host: null }), { cause: "ConnectUnavailable" });
+  assert.strictEqual(
+    GuestOntology.decideOpenGuestShare(undefined, { sharingEnabled: true, host: "one.t3.dev" })
+      ._tag,
+    "Allowed",
+  );
+  assert.deepInclude(
+    GuestOntology.decideOpenGuestShare(undefined, { sharingEnabled: false, host: null }),
+    { cause: "Disabled" },
+  );
+  assert.deepInclude(
+    GuestOntology.decideOpenGuestShare(undefined, { sharingEnabled: true, host: null }),
+    { cause: "ConnectUnavailable" },
+  );
 });
