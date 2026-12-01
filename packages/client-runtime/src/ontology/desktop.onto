@@ -3,7 +3,6 @@
 // @t3tools/contracts fails to compile here.
 import type { DesktopUpdateState } from "@t3tools/contracts"
 
-
 // One per installed app: the app's own update.
 object DesktopUpdate backed by DesktopUpdateState {
   singleton
@@ -39,7 +38,6 @@ object PreparedRemoteUpdate backed by PreparedRemoteUpdateRecord {
   expiresAt: number
 }
 
-
 lifecycle UpdateStatus of DesktopUpdate.status {
   states disabled, idle, checking, up-to-date, available, downloading, downloaded, error
   initial disabled, idle
@@ -72,7 +70,6 @@ lifecycle UpdateStatus of DesktopUpdate.status {
   downloaded -> error by ReportUpdaterError
   error -> error by ReportUpdaterError when "the updater failed again"
 }
-
 
 action CheckForUpdate on DesktopUpdate {
   by user, system
@@ -174,7 +171,6 @@ action FailRemoteUpdate on PreparedRemoteUpdate {
   input reason: string
   sets status, failureReason
 }
-
 
 derive hasDownloadedUpdate on DesktopUpdate: boolean = it.downloadedVersion !== null
 derive hasKnownVersion on DesktopUpdate: boolean = it.availableVersion !== null || it.downloadedVersion !== null

@@ -5,7 +5,12 @@
 export type JobState =
   | { readonly status: "idle" }
   | { readonly status: "running"; readonly stage: "fetching" | "applying"; readonly target: string }
-  | { readonly status: "failed"; readonly stage: "fetching" | "applying"; readonly target: string; readonly message: string }
+  | {
+    readonly status: "failed"
+    readonly stage: "fetching" | "applying"
+    readonly target: string
+    readonly message: string
+  }
 
 variant Job backed by JobState on status {
   singleton
