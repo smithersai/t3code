@@ -1,0 +1,36 @@
+      const runtimeRequest = context.request
+      if (runtimeRequest === undefined) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Runtime request ${command.requestId} was not found.`,
+        })
+      }
+      if (runtimeRequest.status !== "pending") {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: `Runtime request ${command.requestId} is ${runtimeRequest.status}.`,
+        })
+      }
+      if (runtimeRequest.responseCapability.type === "not_resumable") {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: runtimeRequest.responseCapability.reason,
+        })
+      }
+      if (
+        command.feedback !== undefined
+        && (runtimeRequest.responseCapability.type !== "live"
+          || !runtimeRequest.responseCapability.supportsFeedback
+          || runtimeRequest.kind === "user_input"
+          || command.decision !== "decline"
+          || !command.feedback.trim())
+      ) {
+        return yield* new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: "Feedback requires a live approval that supports it and a decline decision.",
+        })
+      }

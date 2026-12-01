@@ -1,0 +1,29 @@
+# The Vibe toolchain this branch pins is VibeLang 0.0.15 built from vibelang 21ea9941.
+# Put its four tarballs in .vibelang-toolchain/0.0.15-21ea99419129/tarballs/ first (see docs/operations/development.md).
+pnpm install
+node scripts/build-vibelang-declarations.mjs
+
+# The language: type-check it and run its tests (18 tests)
+cd packages/onto && vibelang --noEmit && vp test run && cd ../..
+
+# The ontology
+O="node --import vibelang/register packages/onto/src/cli/Main.vibe"
+F=apps/server/src/ontology/t3code.onto
+$O check $F                                   # sound? and the counts
+$O compile $F                                 # writes t3code.onto.vibe, line for line
+$O explain $F RuntimeRequest                  # one object or action, in sentences
+$O can $F RespondToRuntimeRequest resolved    # is this allowed in this state? exit code 2 when not
+$O describe $F --out packages/onto/docs/t3code-ontology.json
+$O graph $F --out packages/onto/docs/t3code-ontology.svg
+$O doc $F                                     # every object, link, lifecycle and action as tables
+
+# The server on the ontology: the ten test files that touch the rewired commands (231 tests)
+cd apps/server && vp test run src/orchestration-v2/Orchestrator.control-reads.test.ts \
+  src/orchestration-v2/RuntimeRequestService.test.ts src/orchestration-v2/runtimeLayer.test.ts \
+  src/orchestration-v2/ThreadStop.test.ts src/orchestration-v2/ThreadMessageIntake.test.ts \
+  src/orchestration-v2/EffectWorker.test.ts src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts \
+  src/orchestration-v2/GuestShare.test.ts src/orchestration-v2/DelegatedCompletionDelivery.test.ts \
+  src/orchestration-v2/ThreadManagementService.test.ts
+
+# This page
+python3 -I packages/onto/docs/build-explainer.py

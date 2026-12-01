@@ -1,0 +1,8 @@
+object Ticket {
+  key id: string
+  status: "open" | "closed"
+}
+action CloseTicket on Ticket {
+  by admin
+  colour "blue"
+}

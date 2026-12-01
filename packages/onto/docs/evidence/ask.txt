@@ -1,0 +1,26 @@
+$ onto can apps/server/src/ontology/t3code.onto RespondToRuntimeRequest pending
+Yes. RespondToRuntimeRequest moves RuntimeRequest from pending to resolved (when the user answers or decides). Run by: user. It is still refused with NotResumable, FeedbackNotAllowed when those conditions hold.
+
+$ onto can apps/server/src/ontology/t3code.onto RespondToRuntimeRequest resolved
+No. RespondToRuntimeRequest is not valid while RuntimeRequest is resolved. Valid in: pending.
+
+$ onto can apps/server/src/ontology/t3code.onto InterruptRun waiting
+Yes. InterruptRun moves Run from waiting to interrupted (when stopped while waiting). Run by: user, system.
+
+$ onto can apps/server/src/ontology/t3code.onto ArchiveThread deleted
+No. ArchiveThread is not valid while Thread is deleted. Valid in: active.
+
+$ onto explain apps/server/src/ontology/t3code.onto CancelQueuedRun
+CancelQueuedRun is an action on Run. user may run it. Its command is "queued-run.cancel".
+It is valid while Run is queued.
+It moves queued to cancelled.
+Inputs: runId: RunId.
+It sets status and completedAt.
+It emits run.updated.
+
+$ onto explain apps/server/src/ontology/t3code.onto RunThread
+RunThread is a link. Many Run runs in one Thread; one Thread has many Run. It is stored in Run.threadId.
+
+$ onto check apps/server/src/ontology/t3code.onto
+apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 5 lifecycles, 39 actions, 6 derived, 2 shapes.
+

@@ -1,0 +1,13 @@
+$ cd apps/server && vp test run src/orchestration-v2/Orchestrator.control-reads.test.ts src/orchestration-v2/RuntimeRequestService.test.ts src/orchestration-v2/runtimeLayer.test.ts src/orchestration-v2/ThreadStop.test.ts src/orchestration-v2/ThreadMessageIntake.test.ts src/orchestration-v2/EffectWorker.test.ts src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts src/orchestration-v2/GuestShare.test.ts src/orchestration-v2/DelegatedCompletionDelivery.test.ts src/orchestration-v2/ThreadManagementService.test.ts
+
+# before (vibe-alpha 72b811f7 plus the characterization test 349dd745)
+ Test Files  10 passed (10)
+      Tests  231 passed (231)
+
+# after (deciders from t3code.onto)
+ Test Files  10 passed (10)
+      Tests  231 passed (231)
+
+$ cd packages/onto && vp test run
+ Test Files  2 passed (2)
+      Tests  18 passed (18)
