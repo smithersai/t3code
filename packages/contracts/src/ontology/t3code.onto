@@ -930,6 +930,7 @@ lifecycle RunStatus of Run.status {
   stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by AttachDelegatedTask
   stay completed, waiting, failed, interrupted, cancelled by ForkFromRun
   stay completed, waiting by MergeBackFromRun
+  stay interrupted, cancelled by AttachCheckpointToStoppedRun
 }
 
 action DispatchMessage on Run {
@@ -1101,6 +1102,13 @@ action MergeBackFromRun on Run {
   refuse NotAFork when !input.forkOfTarget says `Thread ${input.sourceThreadId} is not a fork of ${input.targetThreadId}.`
   refuse NoForkTransfer when !input.hasForkTransfer says `No fork transfer exists between ${input.targetThreadId} and ${input.sourceThreadId}.`
   emits "context-transfer.updated", "context-transfer.created"
+}
+
+// A stopped run's checkpoint is the next message's rollback point; the run stays stopped.
+action AttachCheckpointToStoppedRun on Run {
+  by system
+  sets checkpointId
+  emits "run.updated"
 }
 
 // The run of a child thread remembers the task of the parent that asked for it.
