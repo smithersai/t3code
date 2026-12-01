@@ -8,7 +8,7 @@ The model is Palantir's ontology: object types with properties and a key, link t
 
 ```
 file        := (declaration | vibe-line)*
-declaration := object | shape | link | lifecycle | action | derive | event
+declaration := object | shape | link | lifecycle | action | derive | event | role
 
 object      := "object" Name ("backed by" Type)? ("is" Name ("," Name)*)? "{" property* "}"
 shape       := "shape" Name "{" property* "}"
@@ -25,7 +25,7 @@ life-line   := ("states" | "initial" | "terminal") name ("," name)*
              | "stay" name ("," name)* "by" Name
 
 action      := "action" Name "on" Name "{" action-line* "}"
-action-line := "by" actor ("," actor)*            actor := "user" | "provider" | "system"
+action-line := "by" actor ("," actor)*            actor := "user" | "provider" | "system" | role-name
              | "command" string
              | "input" name "?"? ":" Type
              | ("missing" | "invalid") "says" Expression
@@ -36,6 +36,7 @@ action-line := "by" actor ("," actor)*            actor := "user" | "provider" |
 derive      := "derive" name "on" Name ":" Type "=" Expression
 
 event       := "event" Name string "in" Type ("carries" Name)?
+role        := "role" name string
 
 storage     := "storage" Name "in" sql-name "{" storage-line* "}"
 storage-line := "column" name sql-type "null"? ("as" sql-name)?     sql-type := "TEXT" | "INTEGER" | "REAL" | "BLOB" | "NUMERIC"
@@ -297,6 +298,24 @@ export function RunStatusStep(it: Run | undefined, to: RunStatus): Onto.Step<Run
 ```
 
 It answers "which action moves this object to that state". The result is `Declared` with the action, or `Undeclared` with a message that names the declared moves: `Run has no declared move from completed to running. From completed: rolled_back by RollBackRun.`
+
+### role
+
+A kind of actor beyond the built-in `user`, `provider` and `system`: a guest a thread's owner invited, a linked peer environment. One line, a lowercase name and one sentence that says who it is. An action names the roles that may run it with `by`, beside the built-in actors.
+
+```onto
+role guest "someone a thread's owner invited through a share link"
+
+action SubmitGuestMessage on GuestShare {
+  by guest
+}
+```
+
+```vibe
+export const guestRole = { name: "guest", says: "someone a thread's owner invited through a share link", may: ["RedeemGuestInvite", "UseGuestSession", "SubmitGuestMessage"] } as const
+```
+
+`may` lists every action whose `by` names the role, in declaration order. The description gains `roles` (absent when a file declares none), and `Onto.validActions(ontology, "GuestShare", "joined", "guest")` answers what a guest may do right now. The compiler refuses a `by` that names neither a built-in actor nor a declared role (the message lists both), a role named like a built-in actor, and a role that runs no action. The form lives in `src/forms/roles/`.
 
 ### storage
 

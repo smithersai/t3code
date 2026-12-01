@@ -13,6 +13,7 @@ import type {
   Transition,
 } from "./Model.vibe"
 import { NEW } from "./Model.vibe"
+import { checkRoles } from "../forms/roles/Role.vibe"
 import { checkStorages } from "../forms/persistence/Storage.vibe"
 import { checkProjections } from "../forms/persistence/Projection.vibe"
 
@@ -284,7 +285,7 @@ function checkAction(action: ActionType, ontology: Ontology, diagnostics: Array<
   if (action.actors.length === 0) {
     diagnostics.push({
       line: action.line,
-      message: `action ${action.name} does not say who may run it. Add \`by user\`, \`by provider\` or \`by system\`.`,
+      message: `action ${action.name} does not say who may run it. Add \`by user\`, \`by provider\`, \`by system\` or \`by <role>\`.`,
     })
   }
   const moves = ontology.lifecycles.flatMap((lifecycle) => lifecycle.transitions).filter((move) =>
@@ -355,6 +356,7 @@ function checkEvent(event: EventType, ontology: Ontology, diagnostics: Array<Dia
 /** Runs every ontology rule and appends what it finds to `diagnostics`. */
 export function check(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
   duplicates(ontology, diagnostics)
+  checkRoles(ontology, diagnostics)
   checkContracts(ontology, diagnostics)
   for (const object of ontology.objects) checkObject(object, ontology, diagnostics)
   for (const link of ontology.links) checkLink(link, ontology, diagnostics)

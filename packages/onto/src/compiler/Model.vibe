@@ -13,15 +13,19 @@ export interface Diagnostic {
   readonly message: string
 }
 
+import type { Role, RoleDescription } from "../forms/roles/Role.vibe"
+export type { Role, RoleDescription }
+
 export error OntoErrors {
   diagnostics: ReadonlyArray<Diagnostic>
 }
 
-export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event", "wire", "message", "api", "translate", "provider", "storage", "projection"] as const
+export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event", "wire", "message", "api", "translate", "provider", "storage", "projection", "role"] as const
 export type Kind = (typeof KINDS)[number]
 
 export const ACTORS = ["user", "provider", "system"] as const
-export type Actor = (typeof ACTORS)[number]
+/** A built-in actor or a declared `role` (see forms/roles). */
+export type Actor = string
 
 export const CARDINALITIES = ["one", "many"] as const
 export type Cardinality = (typeof CARDINALITIES)[number]
@@ -145,6 +149,7 @@ export interface Ontology {
   readonly actions: ReadonlyArray<ActionType>
   readonly derived: ReadonlyArray<Derived>
   readonly events: ReadonlyArray<EventType>
+  readonly roles?: ReadonlyArray<Role>
   readonly contracts?: ContractForms
   readonly storages: ReadonlyArray<Storage>
   readonly projections: ReadonlyArray<Projection>
@@ -242,4 +247,5 @@ export interface Description extends ContractDescription {
   readonly actions: ReadonlyArray<ActionDescription>
   readonly derived: ReadonlyArray<DerivedDescription>
   readonly events: ReadonlyArray<EventDescription>
+  readonly roles?: ReadonlyArray<RoleDescription>
 }
