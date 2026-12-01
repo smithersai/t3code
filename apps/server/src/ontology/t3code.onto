@@ -1,8 +1,8 @@
 // The ontology of T3 Code: what exists on the server, how the things relate,
-// what may change them, and when. Written in onto (packages/onto); the lowered
-// module is t3code.onto.vibe. Every object is backed by its contract type, so
+// what may change them, and when. Every object is backed by its contract type:
 // a property or state that drifts from @t3tools/contracts fails to compile on
 // the line that names it.
+
 import type {
   OrchestrationV2AppThread,
   OrchestrationV2Checkpoint,
@@ -37,7 +37,7 @@ import type {
 } from "@t3tools/contracts"
 import type * as DateTime from "effect/DateTime"
 
-// --- shapes ------------------------------------------------------------------
+// Shapes.
 
 shape Started {
   startedAt: DateTime.Utc | null
@@ -48,7 +48,7 @@ shape InThread {
   threadId: ThreadId
 }
 
-// --- objects -----------------------------------------------------------------
+// Objects.
 
 object Project backed by ProjectContract {
   key id: ProjectId
@@ -182,7 +182,7 @@ object Subagent backed by OrchestrationV2Subagent is InThread {
   status: "idle" | "pending" | "running" | "waiting" | "completed" | "failed" | "cancelled" | "interrupted"
 }
 
-// --- links -------------------------------------------------------------------
+// Links.
 
 link ThreadProject {
   from Thread many
@@ -328,7 +328,7 @@ link SubagentChildThread {
   reverse delegatedTask "is the work of"
 }
 
-// --- events: what the server records when an action runs --------------------------
+// Events: what the server records when an action runs.
 // Each is one member of the contract's event union. `carries` names the object
 // its payload is, which is what lets an action build it (emit<Action>).
 
@@ -374,7 +374,7 @@ event CheckpointScopeCreated "checkpoint-scope.created" in OrchestrationV2Domain
 event ContextTransferCreated "context-transfer.created" in OrchestrationV2DomainEvent
 event ContextTransferUpdated "context-transfer.updated" in OrchestrationV2DomainEvent
 
-// --- runtime requests: approvals and questions ---------------------------------
+// Runtime requests: approvals and questions.
 
 lifecycle RuntimeRequestStatus of RuntimeRequest.status {
   states pending, resolved, expired, cancelled
@@ -456,7 +456,7 @@ action FailRuntimeRequestDelivery on RuntimeRequest {
 derive isAnswerable on RuntimeRequest: boolean = it.status === "pending" && it.responseCapability.type !== "not_resumable"
 derive answerRoute on RuntimeRequest: "provider" | "message" | "none" = it.responseCapability.type === "live" ? "provider" : it.responseCapability.type === "message" ? "message" : "none"
 
-// --- threads -------------------------------------------------------------------
+// Threads.
 
 derive presence on Thread: "active" | "archived" | "deleted" = it.deletedAt !== null ? "deleted" : it.archivedAt !== null ? "archived" : "active"
 
@@ -848,7 +848,7 @@ action SettleBackgroundWork on Thread {
   emits "provider-turn.updated", "run-attempt.updated", "provider-thread.updated", "message.updated", "runtime-request.updated", "turn-item.updated"
 }
 
-// --- runs: one user message answered by a provider ---------------------------------
+// Runs: one user message answered by a provider.
 
 lifecycle RunStatus of Run.status {
   states preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back
@@ -1108,7 +1108,7 @@ action RollBackRun on Run {
 derive isBlocking on Run: boolean = it.status === "preparing" || it.status === "starting" || it.status === "running" || it.status === "waiting"
 derive isQueued on Run: boolean = it.status === "queued"
 
-// --- subagents: work a run hands to a child ------------------------------------------
+// Subagents: work a run hands to a child.
 
 lifecycle SubagentStatus of Subagent.status {
   states idle, pending, running, waiting, completed, failed, cancelled, interrupted
@@ -1187,7 +1187,7 @@ action StopRemoteDelegatedTask on Subagent {
   emits "subagent.updated"
 }
 
-// --- provider sessions: one running provider process ------------------------------
+// Provider sessions: one running provider process.
 
 lifecycle ProviderSessionStatus of ProviderSession.status {
   states starting, ready, running, waiting, stopped, error
@@ -1276,7 +1276,7 @@ action RestartProviderSession on ProviderSession {
 
 derive isLive on ProviderSession: boolean = it.status !== "stopped" && it.status !== "error"
 
-// --- checkpoints: saved workspace files a thread can go back to ---------------------
+// Checkpoints: saved workspace files a thread can go back to.
 
 lifecycle CheckpointStatus of Checkpoint.status {
   states ready, missing, error, stale
