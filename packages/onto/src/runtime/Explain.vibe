@@ -11,9 +11,9 @@ function sentenceList(values: ReadonlyArray<string>): string {
 
 function explainObject(object: ObjectDescription, description: Description): string {
   const lines = [
-    `${object.name} is an object. Its key is \`${object.key}\`.${
-      object.backing === null ? "" : ` It is backed by ${object.backing}.`
-    }`,
+    `${object.name} is an object. ${
+      object.singleton === true ? `There is exactly one ${object.name}.` : `Its key is \`${object.key}\`.`
+    }${object.backing === null ? "" : ` It is backed by ${object.backing}.`}`,
     `Properties: ${
       sentenceList(object.properties.map((property) => `${property.name}${property.optional ? "?" : ""}`))
     }.`,

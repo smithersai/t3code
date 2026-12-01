@@ -24,6 +24,7 @@ function describeObject(object: ObjectType, ontology: Ontology): ObjectDescripti
   return {
     name: object.name,
     key: object.properties.find((property) => property.key)?.name ?? "",
+    ...(object.singleton === true ? { singleton: true } : {}),
     backing: object.backing ?? null,
     shapes: object.shapes,
     properties: object.properties.map(describeProperty),

@@ -67,7 +67,14 @@ export function format(source: string): string {
       continue
     }
     lines[first] = header(lines[first] ?? "")
-    for (let index = first + 1; index < last; index += 1) lines[index] = statement(lines[index] ?? "")
+    // In a variant, the fields after a `case` belong to it and sit one level deeper.
+    let inCase = false
+    for (let index = first + 1; index < last; index += 1) {
+      const code = parts(lines[index] ?? "").code
+      if (block.kind === "variant" && code.startsWith("case ")) inCase = true
+      const nested = inCase && code !== "" && !code.startsWith("case ")
+      lines[index] = nested ? INDENT + statement(lines[index] ?? "") : statement(lines[index] ?? "")
+    }
     const closing = parts(lines[last] ?? "")
     // A form the scanner could not close runs to the end of the file: its last line is a statement.
     lines[last] = closing.code === "}" ? withComment("}", closing.comment) : statement(lines[last] ?? "")
