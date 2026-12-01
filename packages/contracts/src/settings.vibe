@@ -42,6 +42,16 @@ import {
 import { ProviderDriverKind, ProviderInstanceConfig, ProviderInstanceId } from "./providerInstance.vibe"
 import { PullRequestMergeMethod } from "./pullRequest.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+
+  // The defaults below decode at module load, as Schema.decodeSync does in TypeScript.
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S) =>
+    (input: S["Encoded"]): S["Type"] => Schema.decodeSync(schema)(input)
+}
+
+import { decodeSync } from throwing
+
 export schema TimestampFormat = "locale" | "12-hour" | "24-hour"
 const DEFAULT_TIMESTAMP_FORMAT: TimestampFormat = "locale"
 
@@ -451,7 +461,7 @@ export const ClientSettingsSchema = Schema.Struct({
 })
 export type ClientSettings = typeof ClientSettingsSchema.Type
 
-export const DEFAULT_CLIENT_SETTINGS: ClientSettings = Schema.decodeSync(ClientSettingsSchema)({})
+export const DEFAULT_CLIENT_SETTINGS: ClientSettings = decodeSync(ClientSettingsSchema)({})
 
 const UsageModelTokenPrice = Schema.Number.check(
   Schema.isFinite(),
@@ -1053,7 +1063,7 @@ export const ServerSettings = Schema.Struct({
   ),
   worktreeCleanup: WorktreeCleanup.pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   storageCleanup: StorageCleanupSettings.pipe(
-    Schema.withDecodingDefault(Effect.succeed(Schema.decodeSync(StorageCleanupSettings)({}))),
+    Schema.withDecodingDefault(Effect.succeed(decodeSync(StorageCleanupSettings)({}))),
   ),
 
   worktreesDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
@@ -1218,7 +1228,7 @@ export const ServerSettings = Schema.Struct({
 })
 export type ServerSettings = typeof ServerSettings.Type
 
-export const DEFAULT_SERVER_SETTINGS: ServerSettings = Schema.decodeSync(ServerSettings)({})
+export const DEFAULT_SERVER_SETTINGS: ServerSettings = decodeSync(ServerSettings)({})
 
 export const providerInstanceConfigEnabledFlag = (config: unknown): boolean | undefined => {
   if (config === null || typeof config !== "object" || Array.isArray(config)) {
