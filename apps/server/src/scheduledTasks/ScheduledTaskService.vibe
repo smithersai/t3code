@@ -50,6 +50,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as SecretRequests from "../secrets/SecretRequests.vibe"
 import * as Scheduler from "../scheduling/Scheduler.vibe"
 import { isMissedFixedTimeRun, isSameSchedule, nextScheduledRunAt } from "./Schedule.vibe"
+import * as TaskOntology from "./scheduledTasks.onto.vibe"
 import { redactHeaders, redactQuery, renderWebhookPrompt, type WebhookRequest } from "./webhookTemplate.ts"
 import {
   acceptWebhookDedupe,
@@ -770,25 +771,17 @@ export const layer = Layer.effect(
         ) {
           return { task: { ...active, lastRunStatus: "succeeded" as const }, threadId: null }
         }
-        const parsedNextRunAt = active.nextRunAt === null ? Option.none() : DateTime.make(active.nextRunAt)
         if (
           trigger === "scheduled"
-          && (!active.enabled
-            || Option.isNone(parsedNextRunAt)
-            || DateTime.toEpochMillis(parsedNextRunAt.value) > DateTime.toEpochMillis(startedAt))
+          && TaskOntology.decideRunDueScheduledTask(active, { now: DateTime.toEpochMillis(startedAt) })._tag
+            === "Refused"
         ) {
           return { task: active, threadId: null }
         }
         // Reject queued deliveries after pause, same-id recreation or trigger changes.
         if (webhook !== undefined) {
-          const reason = active.createdAt !== task.createdAt
-            ? "The task was replaced before this delivery ran."
-            : active.schedule.type !== "webhook"
-            ? "The task's trigger changed before this delivery ran."
-            : !active.enabled
-            ? "The task was paused before this delivery ran."
-            : null
-          if (reason !== null) return yield* new WebhookDeliverySkipped({ reason })
+          const delivery = TaskOntology.decideDeliverScheduledWebhook(active, { queuedCreatedAt: task.createdAt })
+          if (delivery._tag === "Refused") return yield* new WebhookDeliverySkipped({ reason: delivery.message })
         }
 
         if (webhook === undefined) yield* markRunning(active.id, startedAtIso)
@@ -1163,7 +1156,11 @@ export const layer = Layer.effect(
       "ScheduledTaskService.setEnabled",
     )(function*(input) {
       const existing = yield* loadTask(input.id)
-      if (existing.enabled === input.enabled) return { task: existing }
+      const change = input.enabled
+        ? TaskOntology.decideResumeScheduledTask(existing, {})
+        : TaskOntology.decidePauseScheduledTask(existing, {})
+      // Pausing a paused task or resuming an active one is a no-op, not an error.
+      if (change._tag === "Refused") return { task: existing }
       const now = yield* localNow
       const next = nextRunAt({ enabled: input.enabled, schedule: existing.schedule }, now)
       // RETURNING so a task deleted between the load and this UPDATE is a
