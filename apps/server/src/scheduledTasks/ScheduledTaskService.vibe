@@ -60,7 +60,7 @@ import {
   decodePendingRequest,
   dedupeError,
 } from "./webhookDedupe.vibe"
-import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookFilter.ts"
+import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookFilter.vibe"
 import { constantTimeEquals, verifyWebhookSignature } from "./webhookVerification.ts"
 
 module throwing {

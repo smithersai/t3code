@@ -1,7 +1,7 @@
 import { ProviderInstanceId, ThreadId, type ServerProvider } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 
-import { type AgentThread, agentToolProperties, handoffSettings } from "./ProviderDimensions.ts";
+import { type AgentThread, agentToolProperties, handoffSettings } from "./ProviderDimensions.vibe";
 
 const provider = (
   instanceId: string,

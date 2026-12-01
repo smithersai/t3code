@@ -1,6 +1,6 @@
 import { assert, describe, it } from "@effect/vitest";
 
-import { findFailedWebhookFilter } from "./webhookFilter.ts";
+import { findFailedWebhookFilter } from "./webhookFilter.vibe";
 import type { WebhookRequest } from "./webhookTemplate.ts";
 
 const issueComment: WebhookRequest = {

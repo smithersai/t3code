@@ -15,7 +15,7 @@ import * as Option from "effect/Option"
 import * as Orchestrator from "../../../orchestration-v2/Orchestrator.vibe"
 import * as ProjectService from "../../../project/ProjectService.vibe"
 import * as PullRequestReviewGuideService from "../../../pullRequest/PullRequestReviewGuideService.vibe"
-import { pullRequestSyncKey } from "../../../pullRequest/pullRequestSyncKey.ts"
+import { pullRequestSyncKey } from "../../../pullRequest/pullRequestSyncKey.vibe"
 import { sourceControlDefinitions } from "../../../sourceControl/sourceControlDefinitions.ts"
 import {
   normalizeThreadPullRequestKey,
