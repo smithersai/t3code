@@ -120,6 +120,44 @@ describe("what the queue offers on a row", () => {
   });
 });
 
+describe("states this client's ontology does not know", () => {
+  // Found by QueuedRunsControl.browser.test.tsx: a run whose status is not one
+  // of the lowered lifecycle's states made the decider's `match` throw during
+  // render. Property: for any status at all, asking for offers never throws;
+  // a known state gets the lifecycle's answer and an unknown one is left to
+  // the server (enabled, no reason).
+  const anyStatus = fc.oneof(
+    fc.constantFrom<unknown>(...Ontology.RunStatusStates),
+    fc.string(),
+    fc.constantFrom<unknown>(undefined, null, 0, {}, "idle", "paused"),
+  );
+
+  it("never throws for a run in any state, and leaves an unknown state to the server", () => {
+    fc.assert(
+      fc.property(anyStatus, (status) => {
+        const offers = queuedRunOffers({ id: "run-1", status } as unknown as Ontology.Run);
+        const known = (Ontology.RunStatusStates as ReadonlyArray<unknown>).includes(status);
+        assert.strictEqual(offers.cancel.enabled, known ? status === "queued" : true);
+        assert.strictEqual(offers.start.enabled, offers.cancel.enabled);
+        if (!known) assert.strictEqual(offers.cancel.reason, null);
+      }),
+      { seed: 20261201, numRuns: 500 },
+    );
+  });
+
+  it("never throws for a request in any state, and leaves an unknown state to the server", () => {
+    fc.assert(
+      fc.property(anyStatus, (status) => {
+        const item = { ...request("pending", "live"), status } as unknown as Ontology.RuntimeRequest;
+        const offers = pendingRequestOffers([item], "request-1" as RuntimeRequestId);
+        const known = (Ontology.RuntimeRequestStatusStates as ReadonlyArray<unknown>).includes(status);
+        assert.strictEqual(offers.respond.enabled, known ? status === "pending" : true);
+      }),
+      { seed: 20261201, numRuns: 500 },
+    );
+  });
+});
+
 describe("what the pending-requests panel offers on a request", () => {
   it("refuses a request that is not in the thread", () => {
     assert.deepStrictEqual(pendingRequestOffers([], "request-9" as RuntimeRequestId).respond, {
