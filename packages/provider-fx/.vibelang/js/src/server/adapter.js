@@ -14,8 +14,9 @@ import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
 import { ProviderAdapterDriverCreateError, } from "@t3tools/provider-core/server/adapterDriver";
 import { AcpProviderCapabilitiesV2, makeAcpAdapterV2, } from "@t3tools/provider-acp/server/adapter";
+import { decodeSync } from "./adapter.vibe.throwing.js";
 export { FX_DRIVER_KIND } from "./acpSupport.js";
-const DEFAULT_FX_SETTINGS = Schema.decodeSync(FxSettings)({});
+const DEFAULT_FX_SETTINGS = decodeSync(FxSettings)({});
 const FxProviderCapabilitiesV2 = {
     ...AcpProviderCapabilitiesV2,
     sessions: {

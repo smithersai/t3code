@@ -1,0 +1,97 @@
+import { assert, it } from "@effect/vitest"
+import { describe } from "../../compiler/Describe.vibe"
+import { analyze, lower } from "../../compiler/Lower.vibe"
+
+const SOURCE = `object Task {
+  key id: string
+  status: "active" | "paused"
+}
+
+lifecycle TaskStatus of Task.status {
+  states active, paused
+  initial active, paused
+  active -> paused by Pause
+  paused -> active by Resume
+  stay active by Peek
+}
+
+action Pause on Task {
+  by user
+  rpc "tasks.setEnabled"
+  requires "orchestration:operate"
+}
+
+action Resume on Task {
+  by user
+  rpc "tasks.setEnabled"
+  requires "orchestration:operate"
+}
+
+action Peek on Task {
+  by user
+  rpc "tasks.peek"
+  requires "orchestration:read"
+}
+`
+
+const check = (source: string) =>
+  analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+
+it("accepts one method run by two actions that require the same scope", () => {
+  assert.deepStrictEqual(check(SOURCE), [])
+})
+
+it("describes each action's rpc and scope", () => {
+  const actions = describe(analyze(SOURCE).ontology).actions
+  assert.deepStrictEqual(
+    actions.map((action) => [action.name, action.rpc, action.requires]),
+    [
+      ["Pause", "tasks.setEnabled", "orchestration:operate"],
+      ["Resume", "tasks.setEnabled", "orchestration:operate"],
+      ["Peek", "tasks.peek", "orchestration:read"],
+    ],
+  )
+})
+
+it.effect("lowers each requires line and one method-to-scope table", effect () => {
+  const { code } = try lower(SOURCE)
+  const lines = code.split("\n")
+  try Effect.try(() => {
+    assert.strictEqual(lines[16], "export const PauseRequires = \"orchestration:operate\" as const")
+    assert.strictEqual(lines[28], "export const PeekRequires = \"orchestration:read\" as const")
+    assert.ok(
+      lines[29]?.endsWith(
+        "export const rpcScopes = { \"tasks.setEnabled\": \"orchestration:operate\", \"tasks.peek\": \"orchestration:read\" } as const",
+      ),
+    )
+  })
+})
+
+it("refuses an rpc without a scope, and one method with two scopes", () => {
+  assert.deepStrictEqual(check(SOURCE.replace("  requires \"orchestration:read\"\n", "")), [
+    "28: action Peek is called over rpc \"tasks.peek\" and requires no scope. Add `requires \"<area>:<verb>\"`.",
+  ])
+  assert.deepStrictEqual(
+    check(
+      SOURCE.replace(
+        "  rpc \"tasks.setEnabled\"\n  requires \"orchestration:operate\"\n}\n\naction Peek",
+        "  rpc \"tasks.setEnabled\"\n  requires \"orchestration:read\"\n}\n\naction Peek",
+      ),
+    ),
+    [
+      "23: rpc \"tasks.setEnabled\" runs Pause, which requires \"orchestration:operate\", and Resume, which requires \"orchestration:read\". One method has one scope.",
+    ],
+  )
+})
+
+it("refuses a malformed or repeated rpc or requires line", () => {
+  assert.deepStrictEqual(check(SOURCE.replace("requires \"orchestration:read\"", "requires orchestration")), [
+    "29: Write `requires \"<area>:<verb>\"`, for example `requires \"orchestration:operate\"`.",
+  ])
+  assert.deepStrictEqual(
+    check(SOURCE.replace("  rpc \"tasks.peek\"\n", "  rpc \"tasks.peek\"\n  rpc \"tasks.look\"\n")),
+    [
+      "29: This action already names its rpc on line 28. One action, one method.",
+    ],
+  )
+})

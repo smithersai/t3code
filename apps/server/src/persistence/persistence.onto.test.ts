@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as Projections from "../orchestration-v2/projections.onto.vibe";
 import { runMigrations } from "./Migrations.vibe";
 import * as Persistence from "./persistence.onto.vibe";
 
@@ -22,14 +23,77 @@ interface DeclaredTable {
     readonly name: string;
     readonly unique: boolean;
     readonly columns: ReadonlyArray<string>;
+    readonly where?: string;
   }>;
   readonly unique: ReadonlyArray<ReadonlyArray<string>>;
   readonly withoutRowid: boolean;
 }
 
-const declaredTables: ReadonlyArray<DeclaredTable> = Object.entries(Persistence)
+const declaredTables: ReadonlyArray<DeclaredTable> = [
+  ...Object.entries(Persistence),
+  ...Object.entries(Projections),
+]
   .filter(([name]) => name.endsWith("Table"))
   .map(([, table]) => table as DeclaredTable);
+
+/**
+ * Tables no storage declares, and why: the migrations' own bookkeeping, and the
+ * FTS5 message search index, which SQLite builds and its triggers fill.
+ */
+const UNDECLARED: Readonly<Record<string, string>> = {
+  effect_sql_migrations: "the migrator's ledger",
+  sqlite_sequence: "SQLite's AUTOINCREMENT counters",
+  orchestration_v2_message_search: "FTS5 virtual table",
+  orchestration_v2_message_search_config: "FTS5 shadow table",
+  orchestration_v2_message_search_data: "FTS5 shadow table",
+  orchestration_v2_message_search_docsize: "FTS5 shadow table",
+  orchestration_v2_message_search_idx: "FTS5 shadow table",
+};
+
+/** One SQL fragment in a canonical spacing, so DDL and declarations compare. */
+const canonical = (text: string) =>
+  text
+    .replace(/\s+/g, " ")
+    .replace(/\(\s+/g, "(")
+    .replace(/\s+\)/g, ")")
+    .replace(/\s+(asc|desc)$/i, (order) => order.toUpperCase())
+    .trim();
+
+/** Splits at commas outside parentheses and quotes. */
+const topLevel = (text: string) => {
+  const parts: Array<string> = [];
+  let depth = 0;
+  let quote = "";
+  let current = "";
+  for (const character of text) {
+    if (quote !== "") {
+      if (character === quote) quote = "";
+    } else if (character === "'" || character === '"') quote = character;
+    else if (character === "(") depth += 1;
+    else if (character === ")") depth -= 1;
+    else if (character === "," && depth === 0) {
+      parts.push(current);
+      current = "";
+      continue;
+    }
+    current += character;
+  }
+  return [...parts, current].map(canonical).filter((part) => part !== "");
+};
+
+/** The terms and WHERE of `CREATE [UNIQUE] INDEX name ON table (terms) [WHERE condition]`. */
+const indexDefinition = (ddl: string) => {
+  const open = ddl.indexOf("(", ddl.search(/\sON\s/i));
+  let depth = 0;
+  let close = open;
+  for (; close < ddl.length; close += 1) {
+    if (ddl[close] === "(") depth += 1;
+    if (ddl[close] === ")" && --depth === 0) break;
+  }
+  const rest = ddl.slice(close + 1).trim();
+  const where = /^WHERE\s/i.test(rest) ? canonical(rest.slice(5)) : undefined;
+  return { columns: topLevel(ddl.slice(open + 1, close)), ...(where === undefined ? {} : { where }) };
+};
 
 interface ColumnInfo {
   readonly name: string;
@@ -49,7 +113,12 @@ const builtShape = (table: string) =>
     const sql = yield* SqlClient.SqlClient;
     const columns = yield* sql.unsafe<ColumnInfo>(`PRAGMA table_info(${table})`);
     const indexes = yield* sql.unsafe<IndexInfo>(`PRAGMA index_list(${table})`);
-    const created: Array<{ name: string; unique: boolean; columns: ReadonlyArray<string> }> = [];
+    const created: Array<{
+      name: string;
+      unique: boolean;
+      columns: ReadonlyArray<string>;
+      where?: string;
+    }> = [];
     const unique: Array<ReadonlyArray<string>> = [];
     for (const index of indexes.filter((candidate) => candidate.origin === "u")) {
       const parts = yield* sql.unsafe<{ readonly name: string }>(
@@ -58,13 +127,13 @@ const builtShape = (table: string) =>
       unique.push(parts.map((part) => part.name));
     }
     for (const index of indexes.filter((candidate) => candidate.origin === "c")) {
-      const parts = yield* sql.unsafe<{ readonly name: string }>(
-        `PRAGMA index_info(${index.name})`,
-      );
+      const [definition] = yield* sql<{ readonly sql: string }>`
+        SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ${index.name}
+      `;
       created.push({
         name: index.name,
         unique: index.unique === 1,
-        columns: parts.map((part) => part.name),
+        ...indexDefinition(definition?.sql ?? ""),
       });
     }
     const [master] = yield* sql<{ readonly sql: string }>`
@@ -119,9 +188,14 @@ it.effect("every declared storage is the table the migrations build", () =>
               primaryKey,
             }))
             .toSorted((a, b) => a.column.localeCompare(b.column)),
-          primaryKey: declared.primaryKey,
+          primaryKey: [...declared.primaryKey],
           indexes: declared.indexes
-            .map(({ name, unique, columns }) => ({ name, unique, columns }))
+            .map(({ name, unique, columns, where }) => ({
+              name,
+              unique,
+              columns: columns.map(canonical),
+              ...(where === undefined ? {} : { where: canonical(where) }),
+            }))
             .toSorted((a, b) => a.name.localeCompare(b.name)),
           unique: [...declared.unique].toSorted((a, b) => a.join().localeCompare(b.join())),
           withoutRowid: declared.withoutRowid,
@@ -130,6 +204,26 @@ it.effect("every declared storage is the table the migrations build", () =>
         `storage of ${declared.table} differs from what the migrations build`,
       );
     }
+  }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
+);
+
+it.effect("every table the migrations build is declared, or listed with the reason it is not", () =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* runMigrations();
+    const built = yield* sql<{ readonly name: string }>`
+      SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name
+    `;
+    const declared = new Set(declaredTables.map((table) => table.table));
+    assert.strictEqual(declared.size, declaredTables.length, "a table is declared twice");
+    assert.deepStrictEqual(
+      built.map((table) => table.name).filter((name) => !declared.has(name)),
+      Object.keys(UNDECLARED).toSorted(),
+    );
+    assert.deepStrictEqual(
+      [...declared].filter((name) => !built.some((table) => table.name === name)),
+      [],
+    );
   }).pipe(Effect.provide(NodeSqliteClient.layer({ filename: ":memory:" }))),
 );
 

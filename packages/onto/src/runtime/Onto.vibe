@@ -34,12 +34,17 @@ export interface Allowed<
   readonly builds?: Event
 }
 
-/** The action may not run. `cause` is one of the action's declared causes; `message` is for people. */
-export interface Refused<Action extends string, Cause extends string> {
+/**
+ * The action may not run. `cause` is one of the action's declared causes; `message` is for people.
+ * `object` is the object it refused, when there was one: absent for `Missing`, present for
+ * `InvalidState` and for a declared refusal of an object that exists.
+ */
+export interface Refused<Action extends string, Cause extends string, Object = unknown> {
   readonly _tag: "Refused"
   readonly action: Action
   readonly cause: Cause
   readonly message: string
+  readonly object?: Object
 }
 
 export type Decision<
@@ -51,7 +56,7 @@ export type Decision<
   Event extends string = never,
 > =
   | Allowed<Action, Object, From, To, Event>
-  | Refused<Action, Cause>
+  | Refused<Action, Cause, Object>
 
 export function allowed<
   Action extends string,
@@ -65,12 +70,29 @@ export function allowed<
   return { _tag: "Allowed", ...decision }
 }
 
-export function refused<Action extends string, Cause extends string>(
+/** A refusal. The `object` key is present only when an object is given. */
+export function refused<Action extends string, Cause extends string, Object = never>(
   action: Action,
   cause: Cause,
   message: string,
-): Refused<Action, Cause> {
-  return { _tag: "Refused", action, cause, message }
+  object?: Object,
+): Refused<Action, Cause, Object> {
+  return object === undefined ? { _tag: "Refused", action, cause, message } : {
+    _tag: "Refused",
+    action,
+    cause,
+    message,
+    object,
+  }
+}
+
+/** The refusal, if any, carrying the object it refused. A decider wraps each declared refusal in it. */
+export function refusing<Action extends string, Cause extends string, Object>(
+  refusal: Refused<Action, Cause> | undefined,
+  object: Object,
+): Refused<Action, Cause, Object> | undefined {
+  if (refusal === undefined) return undefined
+  return refused(refusal.action, refusal.cause, refusal.message, object)
 }
 
 /** The moves out of one state: for each action valid there, the states it can lead to. */

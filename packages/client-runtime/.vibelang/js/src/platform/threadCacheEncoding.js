@@ -53,21 +53,21 @@ export const decodeStoredThreadSnapshot = (raw) => {
         const threadId = projection.thread.id;
         let previousPosition = -1;
         const visibleIds = new Set();
-        const validRows = projection.visibleTurnItems.every((row) => {
-            const identity = JSON.stringify([row.sourceThreadId, row.sourceItemId]);
-            const valid = row.sourceItemId === row.item.id
-                && (row.sourceThreadId === row.item.threadId
-                    || (row.item.type === "fork"
-                        && row.item.source.type === "run"
-                        && row.sourceThreadId === row.item.source.threadId))
-                && (row.visibility !== "local" || row.sourceThreadId === threadId)
-                && (row.visibility !== "inherited" || row.sourceThreadId !== threadId)
-                && row.position > previousPosition
-                && !visibleIds.has(identity);
-            previousPosition = row.position;
-            visibleIds.add(identity);
-            return valid;
-        });
+        const validRows = yield* Effect.orDie(Effect.try({ try: () => projection.visibleTurnItems.every((row) => {
+                const identity = JSON.stringify([row.sourceThreadId, row.sourceItemId]);
+                const valid = row.sourceItemId === row.item.id
+                    && (row.sourceThreadId === row.item.threadId
+                        || (row.item.type === "fork"
+                            && row.item.source.type === "run"
+                            && row.sourceThreadId === row.item.source.threadId))
+                    && (row.visibility !== "local" || row.sourceThreadId === threadId)
+                    && (row.visibility !== "inherited" || row.sourceThreadId !== threadId)
+                    && row.position > previousPosition
+                    && !visibleIds.has(identity);
+                previousPosition = row.position;
+                visibleIds.add(identity);
+                return valid;
+            }), catch: (e) => e }));
         const restored = turnItemsOmitLocalVisible
             ? yield* Effect.orDie(Effect.try({ try: () => restoreLocalVisibleTurnItems(projection), catch: (e) => e })) : projection;
         const itemIds = new Set();

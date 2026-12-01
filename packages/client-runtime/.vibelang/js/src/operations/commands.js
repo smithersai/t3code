@@ -722,24 +722,29 @@ export const retryWorkspacePreparation = (input) => {
         });
     }), "EnvironmentCommands.retryWorkspacePreparation"); });
 };
-export const editQueuedRun = Effect.fn("EnvironmentCommands.editQueuedRun")(function* (input) {
-    const attachments = input.edit === undefined
-        ? undefined
-        : yield* persistAttachments(input.threadId, input.edit.messageId, input.edit.attachments);
-    return yield* dispatch({
-        type: "queued-run.edit",
-        commandId: yield* allocateCommandId(input),
-        threadId: input.threadId,
-        runId: input.runId,
-        text: input.text,
-        ...(attachments === undefined ? {} : { attachments }),
-        ...(input.edit?.context && attachments
-            ? {
-                context: remapComposerContextAttachments(input.edit.context, input.edit.attachments, attachments),
-            }
-            : {}),
-    });
-});
+export const editQueuedRun = (input) => {
+    return Effect_1.gen(function* editQueuedRun() { return yield* withSpan(Effect_1.gen(function* () {
+        const attachments = input.edit === undefined
+            ? undefined
+            : yield* persistAttachments(input.threadId, input.edit.messageId, input.edit.attachments);
+        return yield* dispatch({
+            type: "queued-run.edit",
+            commandId: yield* allocateCommandId(input),
+            threadId: input.threadId,
+            runId: input.runId,
+            text: input.text,
+            ...(attachments === undefined ? {} : { attachments }),
+            ...(yield* Effect.orDie(Effect.try({
+                try: () => input.edit?.context && attachments
+                    ? {
+                        context: remapComposerContextAttachments(input.edit.context, input.edit.attachments, attachments),
+                    }
+                    : {},
+                catch: (e) => e,
+            }))),
+        });
+    }), "EnvironmentCommands.editQueuedRun"); });
+};
 export const linkThreadPullRequest = (input) => {
     return Effect_1.gen(function* linkThreadPullRequest() { return yield* withSpan(Effect_1.gen(function* () {
         return yield* dispatch({

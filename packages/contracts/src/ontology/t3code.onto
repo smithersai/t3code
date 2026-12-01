@@ -1257,6 +1257,8 @@ lifecycle ProviderSessionStatus of ProviderSession.status {
   ready -> error by FailProviderSession when "runtime error while idle"
   running -> error by FailProviderSession when "runtime error during a turn"
   waiting -> error by FailProviderSession when "runtime error while waiting"
+  ready -> stopped by EndProviderSession when "the provider ended after the server asked it to stop"
+  error -> stopped by EndProviderSession when "the provider ended after failing while the server asked it to stop"
   stopped -> starting by RestartProviderSession when "the thread is used again"
   error -> starting by RestartProviderSession when "recovery"
   stopped -> ready by ReattachProviderSession when "the thread is used again and the provider is ready at once"
@@ -1314,6 +1316,14 @@ action ReattachProviderSession on ProviderSession {
 
 action FailProviderSession on ProviderSession {
   by provider, system
+  sets status, lastError
+  emits "provider-session.updated"
+}
+
+// The provider reports its own end: Pi does, after a stop the server asked for
+// (packages/provider-pi adapter, the transport-closed branch with stopRequested).
+action EndProviderSession on ProviderSession {
+  by provider
   sets status, lastError
   emits "provider-session.updated"
 }

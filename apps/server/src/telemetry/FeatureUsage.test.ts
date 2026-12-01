@@ -6,7 +6,7 @@ import {
 import { expect, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 
-import { commandFeatureUsage, featureUsage } from "./FeatureUsage.ts";
+import { commandFeatureUsage, featureUsage } from "./FeatureUsage.vibe";
 
 const command = Schema.decodeUnknownSync(OrchestrationV2Command);
 const ids = { commandId: "command-private", threadId: "thread-private" };

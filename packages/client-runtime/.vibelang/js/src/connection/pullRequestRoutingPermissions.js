@@ -11,6 +11,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { ConnectionBlockedError } from "./model.js";
+import { jsonStringify } from "./pullRequestRoutingPermissions.vibe.throwing.js";
 export const PullRequestRoutingPermission = Schema_1.Literals(["off", "read", "read-write"]);
 export const StoredPullRequestRoutingPermission = Schema_1.Struct({
     environmentId: EnvironmentId,
@@ -33,19 +34,19 @@ export function pullRequestRoutingConnectionKey(entry) {
     if (routes.length === 1)
         return routeConnectionKey(routes[0].target, routes[0].profile);
     const keys = routes.map((route) => routeConnectionKey(route.target, route.profile));
-    return keys.every((key) => key !== null) ? JSON.stringify([...keys].sort()) : null;
+    return keys.every((key) => key !== null) ? jsonStringify([...keys].sort()) : null;
 }
 function routeConnectionKey(target, routeProfile) {
     const entry = { profile: routeProfile };
     if (target._tag === "RelayConnectionTarget") {
-        return JSON.stringify([target._tag, target.environmentId]);
+        return jsonStringify([target._tag, target.environmentId]);
     }
     const profile = Option.getOrNull(entry.profile);
     if (target._tag === "SshConnectionTarget") {
         if (profile?._tag !== "SshConnectionProfile")
             return null;
         const { alias, hostname, username, port } = profile.target;
-        return JSON.stringify([target._tag, target.environmentId, alias, hostname, username, port]);
+        return jsonStringify([target._tag, target.environmentId, alias, hostname, username, port]);
     }
     const baseUrls = target._tag === "PrimaryConnectionTarget"
         ? [target.httpBaseUrl, target.wsBaseUrl]

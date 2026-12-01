@@ -13,7 +13,11 @@ $ rm src/ontology/t3code.onto.vibe && vp test run src/ontology/t3code.onto.test.
 $ cd apps/server && pnpm run typecheck
 lowered apps/server/src/ontology/t3code.onto
 src/ontology/t3code.onto(343,193): error TS2339: Property 'noSuchProperty' does not exist on type '{ readonly id: string & Brand<"RuntimeRequestId">; ...
-# The line is the source's. The column is the lowered line's: lowering keeps lines, not columns.
+# The line is the source's. That run printed the lowered line's column. Since then the column is mapped too:
+# packages/onto/examples/board.onto, line 47, with `it.noSuchProperty === 1 ||` added after `when`:
+$ cd packages/onto && pnpm run typecheck
+examples/board.onto(47,29): error TS2339: Property 'noSuchProperty' does not exist on type '{ readonly id: string & Brand<"TicketId">; ...
+# Column 29 is where `noSuchProperty` stands in board.onto; in the lowered line it stands at column 145.
 
 # So is a lint report: ESLint read the lowered Vibe, and the report names the source.
 $ pnpm run lint

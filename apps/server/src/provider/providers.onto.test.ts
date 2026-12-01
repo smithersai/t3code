@@ -5,8 +5,13 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 
-import * as T3 from "../ontology/t3code.onto.vibe";
-import { decideProviderEventMove, providerMoveMemory } from "./ProviderEventMoves.vibe";
+import * as T3 from "@t3tools/contracts/ontology";
+import {
+  decideProviderEventMove,
+  ENFORCED_PROVIDER_LIFECYCLES,
+  isEnforcedRefusal,
+  providerMoveMemory,
+} from "./ProviderEventMoves.vibe";
 import * as Providers from "./providers.onto.vibe";
 
 const SESSION_STATES = T3.ProviderSessionStatusStates;
@@ -115,7 +120,8 @@ it.prop(
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
 
-// Any sequence of turn snapshots: remembering them gives the same decisions as deciding each pair directly.
+// Any sequence of turn snapshots: remembering them gives the same decisions as deciding each pair directly
+// from the last snapshot the lifecycle allowed.
 it.prop(
   "a run of turn snapshots is decided pair by pair",
   { statuses: Schema.Array(Schema.Literals(TURN_STATES)) },
@@ -129,10 +135,56 @@ it.prop(
         driver: "codex",
         providerTurn: next,
       } as never);
-      if (JSON.stringify(remembered) !== JSON.stringify(Providers.decideProviderTurnUpdated(previous, next))) return false;
-      previous = next;
+      const direct = Providers.decideProviderTurnUpdated(previous, next);
+      if (JSON.stringify(remembered) !== JSON.stringify(direct)) return false;
+      // An enforced lifecycle forgets a snapshot it refuses.
+      if (!isEnforcedRefusal(direct)) previous = next;
     }
     return true;
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
+
+// Any run of session snapshots under enforcement: the remembered session only ever takes a declared provider
+// move, so every Moved decision chains from the state the one before it reached, and a refused snapshot is
+// forgotten (the next one is decided from the state the session really holds).
+it.prop(
+  "an enforced lifecycle remembers only the moves it allows",
+  { statuses: Schema.Array(Schema.Literals(SESSION_STATES)) },
+  ({ statuses }) => {
+    if (!ENFORCED_PROVIDER_LIFECYCLES.has("ProviderSessionStatus")) return true;
+    const memory = providerMoveMemory(session("ready"));
+    let held: T3.ProviderSessionStatus = "ready";
+    for (const status of statuses) {
+      const move = decideProviderEventMove(memory, {
+        type: "provider_session.updated",
+        driver: "pi",
+        providerSession: session(status),
+      } as never);
+      if (move === undefined) return false;
+      if (move._tag === "Refused") {
+        if (!isEnforcedRefusal(move) || move.from !== held) return false;
+        continue;
+      }
+      if (move._tag === "Moved") {
+        if (move.from !== held) return false;
+        const allowed: Readonly<Record<string, ReadonlyArray<string> | undefined>> = T3.ProviderSessionStatusMoves(held);
+        if (!(allowed[move.action] ?? []).includes(move.to)) return false;
+      }
+      held = status;
+    }
+    return memory.sessions.get("session-1")?.status === held;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
+it("lets Pi end its own session from ready, the move the replays make", () => {
+  assert.deepStrictEqual(Providers.decideProviderSessionUpdated(session("ready"), session("stopped")), {
+    _tag: "Moved",
+    event: "provider_session.updated",
+    action: "EndProviderSession",
+    from: "ready",
+    to: "stopped",
+  });
+  assert.strictEqual(Providers.decideProviderSessionUpdated(session("running"), session("stopped"))._tag, "Refused");
+});

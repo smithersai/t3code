@@ -57,7 +57,7 @@ action RevokePairingLink on PairingLink {
 // --- seeded grants: held in memory for startup and desktop pairing ------------
 
 object SeededPairingGrant backed by StoredBootstrapGrant {
-  key subject: string                       // the store keys grants by credential; the subject names the grant
+  key subject: string // the store keys grants by credential; the subject names the grant
   scopes: ReadonlyArray<AuthEnvironmentScope>
   proofKeyThumbprint?: string
   expiresAt: DateTime.DateTime
@@ -106,6 +106,9 @@ lifecycle AuthSessionStanding of AuthSession.sessionStanding {
   new -> active by IssueSession
   active -> revoked by RevokeSession
   stay active by UseSession
+  stay active by VerifyDevSessionToken
+  stay active by VerifySessionToken
+  stay active, revoked by VerifyWebSocketToken
 }
 
 action IssueSession on AuthSession {
@@ -123,4 +126,29 @@ action UseSession on AuthSession {
   input now: DateTime.Utc
   input connected: boolean
   refuse Expired when !input.connected && it.expiresAt.epochMilliseconds <= input.now.epochMilliseconds says "The session expired."
+}
+
+// The three session credentials. The server (SessionStore) parses and signs each
+// token and runs these on every request. They say whether the session behind the
+// token may be used; a refusal carries the session, so the error names revokedAt
+// or expiresAt.
+
+// The reusable dev token names its session directly: revoked is refused before expired.
+action VerifyDevSessionToken on AuthSession {
+  by system
+  input now: DateTime.Utc
+  refuse Expired when it.expiresAt.epochMilliseconds <= input.now.epochMilliseconds says "The session expired."
+}
+
+// A signed session token: its own exp claim is checked before the session is read.
+action VerifySessionToken on AuthSession {
+  by system
+}
+
+// A WebSocket ticket: the session's expiry is checked before its revocation.
+action VerifyWebSocketToken on AuthSession {
+  by system
+  input now: DateTime.Utc
+  refuse Expired when it.expiresAt.epochMilliseconds <= input.now.epochMilliseconds says "The session expired."
+  refuse Revoked when it.revokedAt !== null says "The session was revoked."
 }

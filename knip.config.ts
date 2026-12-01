@@ -1,6 +1,6 @@
 import vibelang from "vibelang/knip";
 // Lowers every .onto file when this configuration loads, then reads each as its lowered Vibe.
-import onto from "./packages/onto/knip.mjs";
+import onto, { ontoEntries } from "./packages/onto/knip.mjs";
 
 // Knip reads .vibe files through VibeLang's compiler. The declaration
 // sidecars vibelang writes beside them, x.d.vibe.ts, are its output.
@@ -53,8 +53,6 @@ const config = {
         "src/provider/testFixtures/*.mjs",
         // graphqlgen reads its config.
         "graphql.config.ts",
-        // Other modules import the ontology as the Vibe it lowers to, ./x.onto.vibe, which is generated.
-        "src/**/*.onto",
       ],
       // The generated operations export every selection's class.
       ignoreIssues: { "**/*.graphql.ts": ["exports", "types", "namespaceMembers"] },
@@ -166,10 +164,21 @@ const config = {
   },
 } as { ignore?: string | string[] };
 
+type Workspace = { entry?: string[]; includeEntryExports?: boolean };
+const workspaces = config.workspaces as Record<string, Workspace>;
+
+// Other modules import an ontology as the Vibe it lowers to, ./x.onto.vibe, which is generated and
+// ignored by git: each .onto source is an entry of its workspace. packages/onto names its own above.
+for (const [workspace, sources] of Object.entries(ontoEntries(import.meta.dirname, ["apps", "packages", "infra"]))) {
+  if (workspace === "packages/onto") continue;
+  const own = workspaces[workspace] ?? { ...workspaces[`${workspace.split("/")[0]}/*`] };
+  workspaces[workspace] = { ...own, entry: [...(own.entry ?? []), ...sources] };
+}
+
 export default {
   ...config,
   compilers: { vibe: vibelang, vibex: vibelang, onto },
-  ignore: [...[config.ignore ?? []].flat(), "**/*.d.vibe.ts", "**/*.d.vibex.ts", ".vibelang/**"],
+  ignore: [...[config.ignore ?? []].flat(), "**/*.d.vibe.ts", "**/*.d.vibex.ts", ".vibelang/**", "**/.vibelang/js/**"],
   ignoreDependencies: [
     ...[config.ignoreDependencies ?? []].flat(),
     "vibelang",

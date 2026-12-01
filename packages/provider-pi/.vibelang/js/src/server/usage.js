@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion";
 import { parseTimestampMs, tokenCount, totalTokens, } from "@t3tools/provider-core/server/usage";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { jsonStringify } from "./usage.vibe.throwing.js";
 const PiScanState = Schema_1.Struct({
     sessionId: Schema_1.mutableKey(Schema_1.String),
 });
@@ -94,7 +95,7 @@ function parseRecord(parsed, state) {
             reportedCostUsd,
             speed: "standard",
             // Forks preserve IDs/timestamps; short random IDs need timestamp/model to avoid cross-session collisions.
-            dedupeKey: JSON.stringify(["pi", entry.id, entry.timestamp, model]),
+            dedupeKey: jsonStringify(["pi", entry.id, entry.timestamp, model]),
         },
     ];
 }

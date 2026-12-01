@@ -203,13 +203,13 @@ export function createPullRequestRouter() {
             const sourceEntry = entries.get(origin.target.environmentId);
             const used = routedReads.get(registry) ?? new Map();
             routedReads.set(registry, used);
-            const refKey = encodeKey([
-                origin.target.environmentId,
-                ref.projectId,
-                ref.host?.toLowerCase() ?? null,
-                ref.repository.toLowerCase(),
-                String(ref.number),
-            ]);
+            const refKey = yield* Effect.orDie(Effect.try({ try: () => encodeKey([
+                    origin.target.environmentId,
+                    ref.projectId,
+                    ref.host?.toLowerCase() ?? null,
+                    ref.repository.toLowerCase(),
+                    String(ref.number),
+                ]), catch: (e) => e }));
             const invalidateReaders = Effect.suspend(() => {
                 if (!writes.has(tag) || used.size === 0)
                     return Effect.void;
@@ -264,7 +264,7 @@ export function createPullRequestRouter() {
             }
             const identityProbe = Effect.catchCause(Effect.timeout(request(WS_METHODS.pullRequestsRouting, ref), "2 seconds"), (cause) => Cause.hasInterrupts(cause) ? Effect.interrupt : Effect.succeed(null));
             const identity = yield* (reads.has(tag)
-                ? shareMetadataRead(pendingRouting, encodeKey([ref.projectId, ref.host?.toLowerCase() ?? null, ref.repository.toLowerCase()]), identityProbe)
+                ? shareMetadataRead(pendingRouting, yield* Effect.orDie(Effect.try({ try: () => encodeKey([ref.projectId, ref.host?.toLowerCase() ?? null, ref.repository.toLowerCase()]), catch: (e) => e })), identityProbe)
                 : identityProbe);
             // The source server answers only for a host whose account it can verify.
             if (identity === null)

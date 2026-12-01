@@ -2,6 +2,7 @@
 import { WS_METHODS } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 import { createAtomCommandScheduler, createEnvironmentRpcCommand, createEnvironmentRpcSubscriptionAtomFamily, } from "./runtime.js";
+import { jsonStringify } from "./device.vibe.throwing.js";
 export function createDeviceEnvironmentAtoms(runtime) {
     const scheduler = createAtomCommandScheduler();
     const concurrency = {
@@ -14,7 +15,7 @@ export function createDeviceEnvironmentAtoms(runtime) {
     // part of the lane too.
     const openConcurrency = {
         mode: "serial",
-        key: ({ environmentId, input, }) => JSON.stringify([environmentId, "open", input.threadId, input.hostId ?? null, input.deviceId]),
+        key: ({ environmentId, input, }) => jsonStringify([environmentId, "open", input.threadId, input.hostId ?? null, input.deviceId]),
     };
     return {
         state: createEnvironmentRpcSubscriptionAtomFamily(runtime, {

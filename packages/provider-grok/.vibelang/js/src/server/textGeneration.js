@@ -2,7 +2,10 @@
 import * as Option from "effect/Option";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import { withSpan } from "effect/Effect";
+import { $provideService } from "vibelang-runtime/internal";
 import * as Effect_1 from "effect/Effect";
+import * as runtime_1 from "vibelang-runtime/internal";
 import * as Crypto from "@t3tools/shared/Crypto";
 import * as Effect from "effect/Effect";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
@@ -13,77 +16,107 @@ import { applyGrokAcpModelSelection, currentGrokModelIdFromSessionSetup, current
 import { $process_env } from "./textGeneration.vibe.platform.js";
 const GROK_TIMEOUT_MS = 180_000;
 const isTextGenerationError = Schema.is(TextGenerationError);
-export const makeGrokTextGeneration = Effect.fn("makeGrokTextGeneration")(function* (grokSettings, environment = $process_env()) {
-    const crypto = yield* Crypto.Crypto;
-    const commandSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const runGrokJson = Effect.fn("GrokTextGeneration.runGrokJson")(function* (request) {
-        const { operation, cwd, prompt, modelSelection } = request;
-        const outputRef = yield* Ref.make("");
-        const runtime = yield* makeGrokAcpRuntime({
-            grokSettings,
-            environment,
-            cwd,
-            clientInfo: { name: "t3-code-git-text", version: "0.0.0" },
-        }).pipe(Effect.provideService(Crypto.Crypto, crypto), Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, commandSpawner));
-        yield* runtime.handleSessionUpdate((notification) => {
-            const update = notification.update;
-            if (update.sessionUpdate !== "agent_message_chunk") {
-                return Effect.void;
-            }
-            const content = update.content;
-            if (content.type !== "text") {
-                return Effect.void;
-            }
-            return Ref.update(outputRef, (current) => current + content.text);
-        });
-        const promptResult = yield* Effect.mapError(Effect.flatMap(Effect.timeoutOption(Effect_1.gen(function* () {
-            const resolvedModel = resolveGrokAcpBaseModelId(modelSelection.model);
-            const started = yield* runtime.start();
-            const requestedReasoningEffort = getModelSelectionStringOptionValue(modelSelection, "reasoningEffort");
-            yield* applyGrokAcpModelSelection({
-                runtime,
-                currentModelId: currentGrokModelIdFromSessionSetup(started.sessionSetupResult),
-                currentReasoningEffort: currentGrokReasoningEffortFromSessionSetup(started.sessionSetupResult),
-                requestedModelId: resolvedModel,
-                requestedReasoningEffort,
-                mapError: (cause) => new TextGenerationError({
-                    operation,
-                    detail: "Failed to set Grok ACP base model for text generation.",
-                    cause,
-                }),
-            });
-            return yield* runtime.prompt({
-                prompt: [{ type: "text", text: prompt }],
-            });
-        }), GROK_TIMEOUT_MS), Option.match({
-            onNone: () => Effect.fail(new TextGenerationError({ operation, detail: "Grok ACP request timed out." })),
-            onSome: (value) => Effect.succeed(value),
-        })), (cause) => isTextGenerationError(cause)
-            ? cause
-            : new TextGenerationError({
-                operation,
-                detail: "Grok ACP request failed.",
-                cause,
-            }));
-        const trimmed = (yield* Ref.get(outputRef)).trim();
-        if (!trimmed) {
-            return yield* new TextGenerationError({
-                operation,
-                detail: promptResult.stopReason === "cancelled"
-                    ? "Grok ACP request was cancelled."
-                    : "Grok Agent returned empty output.",
-            });
-        }
-        return yield* TextGenerationOperations.decodeJsonReply(request, "Grok Agent", trimmed);
-    }, (effect, request) => {
-        const { operation } = request;
-        return effect.pipe(Effect.mapError((cause) => isTextGenerationError(cause)
-            ? cause
-            : new TextGenerationError({
-                operation,
-                detail: "Grok ACP text generation failed.",
-                cause,
-            })), Effect.scoped);
-    });
-    return TextGenerationOperations.fromRunner("GrokTextGeneration", TextGenerationOperations.withoutInvestigation("Grok", runGrokJson));
-});
+export const makeGrokTextGeneration = (arg_1, ...args_1) => {
+    try {
+        return ((grokSettings, environment = undefined) => Effect_1.gen(function* makeGrokTextGeneration() { return yield* withSpan(Effect_1.gen(function* () {
+            const resolvedEnvironment = environment === undefined ? $process_env() : environment;
+            const crypto = yield* Crypto.Crypto;
+            const commandSpawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+            const runGrokJson = (request) => {
+                return Effect_1.gen(function* runGrokJson() { return yield* withSpan(((effect, request) => {
+                    const { operation } = request;
+                    return Effect.scoped(Effect.mapError(effect, (cause) => isTextGenerationError(cause)
+                        ? cause
+                        : new TextGenerationError({
+                            operation,
+                            detail: "Grok ACP text generation failed.",
+                            cause,
+                        })));
+                })(Effect_1.gen(function* () {
+                    const { operation, cwd, prompt, modelSelection } = request;
+                    const outputRef = yield* Ref.make("");
+                    const runtime = yield* Effect_1.gen(function* () {
+                        let completion_1 = runtime_1.$normal;
+                        yield* runtime_1.$provideEntries(Effect_1.fnUntraced(function* () {
+                            {
+                                completion_1 = { kind: "return", value: yield* Effect_1.gen(function* () {
+                                        let completion_2 = runtime_1.$normal;
+                                        yield* runtime_1.$provideEntries(Effect_1.fnUntraced(function* () {
+                                            {
+                                                completion_2 = { kind: "return", value: yield* makeGrokAcpRuntime({
+                                                        grokSettings,
+                                                        environment: resolvedEnvironment,
+                                                        cwd,
+                                                        clientInfo: { name: "t3-code-git-text", version: "0.0.0" },
+                                                    }) };
+                                                return completion_2.value;
+                                            }
+                                        })(), [$provideService(Crypto.Crypto, "Crypto", crypto)]);
+                                        if (completion_2.kind === "return")
+                                            return completion_2.value;
+                                    }) };
+                                return completion_1.value;
+                            }
+                        })(), [$provideService(ChildProcessSpawner.ChildProcessSpawner, "ChildProcessSpawner", commandSpawner)]);
+                        if (completion_1.kind === "return")
+                            return completion_1.value;
+                    });
+                    yield* runtime.handleSessionUpdate((notification) => {
+                        const update = notification.update;
+                        if (update.sessionUpdate !== "agent_message_chunk") {
+                            return Effect.void;
+                        }
+                        const content = update.content;
+                        if (content.type !== "text") {
+                            return Effect.void;
+                        }
+                        return Ref.update(outputRef, (current) => current + content.text);
+                    });
+                    const promptResult = yield* (Effect.mapError(Effect.flatMap(Effect.timeoutOption(Effect_1.gen(function* () {
+                        const resolvedModel = resolveGrokAcpBaseModelId(modelSelection.model);
+                        const started = yield* runtime.start();
+                        const requestedReasoningEffort = getModelSelectionStringOptionValue(modelSelection, "reasoningEffort");
+                        yield* applyGrokAcpModelSelection({
+                            runtime,
+                            currentModelId: currentGrokModelIdFromSessionSetup(started.sessionSetupResult),
+                            currentReasoningEffort: currentGrokReasoningEffortFromSessionSetup(started.sessionSetupResult),
+                            requestedModelId: resolvedModel,
+                            requestedReasoningEffort,
+                            mapError: (cause) => new TextGenerationError({
+                                operation,
+                                detail: "Failed to set Grok ACP base model for text generation.",
+                                cause,
+                            }),
+                        });
+                        return yield* runtime.prompt({
+                            prompt: [{ type: "text", text: prompt }],
+                        });
+                    }), GROK_TIMEOUT_MS), Option.match({
+                        onNone: () => Effect.fail(new TextGenerationError({ operation, detail: "Grok ACP request timed out." })),
+                        onSome: (value) => Effect.succeed(value),
+                    })), (cause) => isTextGenerationError(cause)
+                        ? cause
+                        : new TextGenerationError({
+                            operation,
+                            detail: "Grok ACP request failed.",
+                            cause,
+                        })));
+                    const trimmed = (yield* Ref.get(outputRef)).trim();
+                    if (!trimmed) {
+                        return yield* Effect_1.fail(new TextGenerationError({
+                            operation,
+                            detail: promptResult.stopReason === "cancelled"
+                                ? "Grok ACP request was cancelled."
+                                : "Grok Agent returned empty output.",
+                        }));
+                    }
+                    return yield* TextGenerationOperations.decodeJsonReply(request, "Grok Agent", trimmed);
+                }), request), "GrokTextGeneration.runGrokJson"); });
+            };
+            return TextGenerationOperations.fromRunner("GrokTextGeneration", TextGenerationOperations.withoutInvestigation("Grok", runGrokJson));
+        }), "makeGrokTextGeneration"); }))(arg_1, ...runtime_1.$spreadItems(args_1));
+    }
+    catch (e_1) {
+        return Effect_1.die(e_1);
+    }
+};

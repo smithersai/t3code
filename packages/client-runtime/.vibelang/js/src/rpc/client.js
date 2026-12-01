@@ -58,21 +58,18 @@ export const getInitialServerConfig = () => {
 /** Installed by the shared command boundary. A missing boundary denies protected writes. */
 export class RpcPermissionGuard extends Context.Reference("@t3tools/client-runtime/rpc/RpcPermissionGuard", {
     defaultValue: () => ({
-        authorize: (_environmentId, method, input) => {
-            const scope = clientRpcRequiredScopes(method, input)[0];
-            return scope === undefined
-                ? Effect.void
-                : Effect.fail(new EnvironmentAuthorizationError({
-                    ...authScopeRequiredResponse(scope),
-                    message: `This connection requires ${scope}.`,
-                }));
-        },
+        authorize: (_environmentId, method, input) => Effect.flatMap(Effect.orDie(Effect.try({ try: () => clientRpcRequiredScopes(method, input)[0], catch: (e) => e })), (scope) => scope === undefined
+            ? Effect.void
+            : Effect.fail(new EnvironmentAuthorizationError({
+                ...authScopeRequiredResponse(scope),
+                message: `This connection requires ${scope}.`,
+            }))),
     }),
 }) {
 }
 const authorizeRequest = (method, input) => {
     return Effect_1.gen(function* authorizeRequest() { return yield* withSpan(Effect_1.gen(function* () {
-        if (clientRpcRequiredScopes(method, input).length === 0)
+        if ((yield* Effect.orDie(Effect.try({ try: () => clientRpcRequiredScopes(method, input), catch: (e) => e }))).length === 0)
             return;
         const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
         const guard = yield* RpcPermissionGuard;

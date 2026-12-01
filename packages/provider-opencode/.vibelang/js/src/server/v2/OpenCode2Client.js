@@ -21,6 +21,7 @@ import * as Stream from "effect/Stream";
 import * as Sse from "effect/encoding/Sse";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientError from "effect/http/HttpClientError";
+import { redactedValue } from "./OpenCode2Client.vibe.throwing.js";
 /** OpenCode 2 accepts only HTTP Basic auth, always with this user name. */
 const OPENCODE_USERNAME = "opencode";
 const EXECUTION_ENDS = [
@@ -84,7 +85,7 @@ const readEvents = Effect_1.gen(function* readEvents() {
 });
 // OpenCode requires UTF-8 Basic credentials; HttpClientRequest.basicAuth uses Latin-1.
 const basicAuthorization = (password) => {
-    const plain = Redacted.isRedacted(password) ? Redacted.value(password) : password;
+    const plain = Redacted.isRedacted(password) ? redactedValue(password) : password;
     return `Basic ${Base64.encode(new TextEncoder().encode(`${OPENCODE_USERNAME}:${plain}`))}`;
 };
 /** @public */

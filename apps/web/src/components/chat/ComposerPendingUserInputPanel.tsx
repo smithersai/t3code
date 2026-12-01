@@ -83,9 +83,8 @@ const ComposerPendingUserInputCard = memo(function ComposerPendingUserInputCard(
   onAdvance: () => void;
   onDismiss: (requestId: RuntimeRequestId) => void;
 }) {
-  // Message-mode requests remain answerable after their provider turn ends.
-  const canRespond = prompt.responseCapability !== "not_resumable";
-  const responseDisabled = disabled || isResponding || !canRespond;
+  // `isResponding` is also true while the ontology refuses an answer (usePendingThreadRequests).
+  const responseDisabled = disabled || isResponding;
   const autoAdvanceTimerRef = useRef<number | null>(null);
   const advance = useStableCallback(onAdvance);
   const [optimisticSingleSelect, setOptimisticSingleSelect] = useState<{

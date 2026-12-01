@@ -27,7 +27,11 @@ export const EMPTY_TERMINAL_SESSION_STATE = Object.freeze({
     lifecycleVersion: 0,
 });
 let terminalAttachGeneration = 0;
-/** A reinstalled attach stream must not reuse an old renderer's output cursor. */
+/**
+ * A reinstalled attach stream must not reuse an old renderer's output cursor.
+ *
+ * @throws {never}
+ */
 export function nextTerminalAttachSeedState() {
     return {
         ...EMPTY_TERMINAL_BUFFER_STATE,
@@ -66,6 +70,7 @@ export function combineTerminalSessionState(summary, buffer) {
         lifecycleVersion: buffer.lifecycleVersion,
     };
 }
+/** @throws {never} */
 export function applyTerminalAttachStreamEvent(current, event, maxBufferBytes = DEFAULT_MAX_TERMINAL_BUFFER_BYTES) {
     switch (event.type) {
         case "snapshot":
@@ -118,6 +123,7 @@ export function applyTerminalAttachStreamEvent(current, event, maxBufferBytes = 
             return current;
     }
 }
+/** @throws {never} */
 export function applyTerminalMetadataStreamEvent(current, event) {
     if (event.type === "snapshot") {
         return event.terminals;

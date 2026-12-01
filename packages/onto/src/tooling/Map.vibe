@@ -1,15 +1,53 @@
 // Tools that read the lowered `x.onto.vibe` report against it. Lowering keeps
-// every line where it was, so this module rewrites such a report to name
-// `x.onto` on the same line. A line past the source's end belongs to the
-// appended description and is reported on the source's last line.
+// every line where it was, so a report is rewritten to name `x.onto` on the
+// same line, at the column of the same text. A line past the source's end is
+// the appended description and is reported on the source's last line.
 
 /** Says how many lines a `.onto` source has, or `undefined` when it cannot be read. */
 export type LineCount = (path: string) => number | undefined
 
-const LOWERED = /([^\s:()'"`]+\.onto)\.vibe(?:(:)(\d+)|(\()(\d+))?/g
+/** One line of a `.onto` source and the line lowered from it. */
+export interface LinePair {
+  readonly source: string
+  readonly lowered: string
+}
 
-/** Rewrites every `x.onto.vibe`, `x.onto.vibe:L` and `x.onto.vibe(L` in the text to name `x.onto`. */
-export function mapText(text: string, lineCount: LineCount): string {
+/** The pair for a line of a source, or `undefined` when either text cannot be read. */
+export type LinePairs = (path: string, line: number) => LinePair | undefined
+
+const LOWERED = /([^\s:()'"`]+\.onto)\.vibe(?:(:)(\d+)(?::(\d+))?|(\()(\d+)(?:,(\d+))?)?/g
+
+/** The shortest copied text that places a column: shorter runs recur by chance in generated code. */
+const COPIED = 3
+
+function firstColumn(source: string): number {
+  return source.length - source.trimStart().length + 1
+}
+
+/**
+ * The column in the source line of what stands at a column of the lowered
+ * line. Lowering copies a declaration's Vibe expressions character for
+ * character, so the column is found through the longest copied text around
+ * it. A column in code the lowering wrote itself is the line's first.
+ */
+export function mapColumn(pair: LinePair, column: number): number {
+  if (pair.source === pair.lowered) return column
+  const at = column - 1
+  if (at < 0 || at >= pair.lowered.length) return firstColumn(pair.source)
+  let from = at
+  let to = at + 1
+  while (to < pair.lowered.length && pair.source.includes(pair.lowered.slice(from, to + 1))) to += 1
+  while (from > 0 && pair.source.includes(pair.lowered.slice(from - 1, to))) from -= 1
+  const found = pair.source.indexOf(pair.lowered.slice(from, to))
+  if (found === -1 || to - from < COPIED) return firstColumn(pair.source)
+  return found + (at - from) + 1
+}
+
+/**
+ * Rewrites every `x.onto.vibe`, `x.onto.vibe:L`, `x.onto.vibe:L:C`, `x.onto.vibe(L` and
+ * `x.onto.vibe(L,C` in the text to name `x.onto`, a line it has and the column in that line.
+ */
+export function mapText(text: string, lineCount: LineCount, pairs: LinePairs = () => undefined): string {
   return text.replace(
     LOWERED,
     (
@@ -17,15 +55,26 @@ export function mapText(text: string, lineCount: LineCount): string {
       path: string,
       colon: string | undefined,
       colonLine: string | undefined,
+      colonColumn: string | undefined,
       paren: string | undefined,
       parenLine: string | undefined,
+      parenColumn: string | undefined,
     ) => {
       const separator = colon ?? paren
       const line = colonLine ?? parenLine
       if (separator === undefined || line === undefined) return path
+      const column = colonColumn ?? parenColumn
       const last = lineCount(path)
       const mapped = last === undefined ? Number(line) : Math.max(1, Math.min(Number(line), last))
-      return `${path}${separator}${mapped}`
+      if (column === undefined) return `${path}${separator}${mapped}`
+      const pair = pairs(path, mapped)
+      // A line past the source's end is the appended description: the report is about the whole last line.
+      const mappedColumn = mapped !== Number(line)
+        ? 1
+        : pair === undefined
+        ? Number(column)
+        : mapColumn(pair, Number(column))
+      return `${path}${separator}${mapped}${separator === ":" ? ":" : ","}${mappedColumn}`
     },
   )
 }
@@ -38,16 +87,38 @@ export function countLines(source: string): number {
 }
 
 /**
- * Looks a reported path up in the line counts of the project's sources, which
- * are keyed by absolute path. A tool may print the path from any directory, so
- * a relative path matches the one source whose path ends with it.
+ * Looks a reported path up among the project's sources, which are keyed by
+ * absolute path. A tool may print the path from any directory, so a relative
+ * path matches the one source whose path ends with it.
  */
-export function lineCountIn(counts: ReadonlyMap<string, number>): LineCount {
+export function sourceIn<Value>(sources: ReadonlyMap<string, Value>): (path: string) => Value | undefined {
   return (path) => {
-    const exact = counts.get(path)
+    const exact = sources.get(path)
     if (exact !== undefined) return exact
     const tail = "/" + path.split("\\").join("/").replace(/^(?:\.\/)+/, "")
-    const matches = [...counts].filter(([file]) => file.split("\\").join("/").endsWith(tail))
+    const matches = [...sources].filter(([file]) => file.split("\\").join("/").endsWith(tail))
     return matches.length === 1 ? matches[0]?.[1] : undefined
+  }
+}
+
+/** Looks a reported path up in the line counts of the project's sources. */
+export function lineCountIn(counts: ReadonlyMap<string, number>): LineCount {
+  return sourceIn(counts)
+}
+
+/** The texts of a source and of its lowered file, each split into lines. */
+export interface Texts {
+  readonly source: ReadonlyArray<string>
+  readonly lowered: ReadonlyArray<string>
+}
+
+/** Looks a reported path and line up in the texts of the project's sources. */
+export function linePairsIn(texts: ReadonlyMap<string, Texts>): LinePairs {
+  const find = sourceIn(texts)
+  return (path, line) => {
+    const found = find(path)
+    const source = found?.source[line - 1]
+    const lowered = found?.lowered[line - 1]
+    return source === undefined || lowered === undefined ? undefined : { source, lowered }
   }
 }

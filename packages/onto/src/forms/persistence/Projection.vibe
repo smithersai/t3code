@@ -15,8 +15,12 @@ export interface ProjectionCase {
 
 export interface Projection {
   readonly name: string
-  /** The read model's type. */
+  /** The read model's type; empty for an effect projection. */
   readonly model: string
+  /** An effect projection's parameters, e.g. `sql: SqlClient.SqlClient`: its cases are effects. */
+  readonly parameters?: string
+  /** Events after which an effect projection's `touch` does not run. */
+  readonly untouched?: { readonly events: ReadonlyArray<string>; readonly line: number }
   /** The type of the events it folds. */
   readonly event: string
   readonly line: number
@@ -26,16 +30,24 @@ export interface Projection {
 }
 
 const HEADER = /^of[ \t]+(.+?)[ \t]+from[ \t]+(.+)$/
+const EFFECT_HEADER = /^effect[ \t]*\((.*)\)[ \t]+from[ \t]+(.+)$/
+const UNTOUCHED = /^untouched[ \t]+((?:"[^"\\]*"[ \t]*,[ \t]*)*"[^"\\]*")$/
 const TOUCH = /^touch[ \t]*=[ \t]*(.+)$/
 const ON = /^on[ \t]+((?:"[^"\\]*"[ \t]*,[ \t]*)*"[^"\\]*")[ \t]*=[ \t]*(.+)$/
 const STATEMENTS = "`touch = <expression>`, `on \"<event type>\", … = <expression>`"
+const EFFECT_STATEMENTS = `${STATEMENTS}, \`untouched \"<event type>\", …\``
 
 /** Parses one `projection <Name> of <Model> from <Event> {` block. */
 export function parseProjection(block: Block, diagnostics: Array<Diagnostic>): Projection {
-  const header = block.header.match(HEADER)
-  if (header === null) {
-    diagnostics.push({ line: block.line, message: `Write \`projection ${block.name} of <ReadModel> from <Event> {\`.` })
+  const effectHeader = block.header.match(EFFECT_HEADER)
+  const header = effectHeader === null ? block.header.match(HEADER) : null
+  if (header === null && effectHeader === null) {
+    diagnostics.push({
+      line: block.line,
+      message: `Write \`projection ${block.name} of <ReadModel> from <Event> {\`.`,
+    })
   }
+  let untouched: { readonly events: ReadonlyArray<string>; readonly line: number } | undefined = undefined
   const cases: Array<ProjectionCase> = []
   let touch: { readonly expression: string; readonly line: number } | undefined = undefined
   for (const statement of block.statements) {
@@ -54,6 +66,11 @@ export function parseProjection(block: Block, diagnostics: Array<Diagnostic>): P
       } else touch = { expression: (touched[1] ?? "").trim(), line: statement.line }
       continue
     }
+    const notTouched = statement.text.match(UNTOUCHED)
+    if (notTouched !== null && effectHeader !== null) {
+      untouched = { events: eventTypes(notTouched[1] ?? ""), line: statement.line }
+      continue
+    }
     const on = statement.text.match(ON)
     if (on !== null) {
       cases.push({ events: eventTypes(on[1] ?? ""), expression: (on[2] ?? "").trim(), line: statement.line })
@@ -61,13 +78,17 @@ export function parseProjection(block: Block, diagnostics: Array<Diagnostic>): P
     }
     diagnostics.push({
       line: statement.line,
-      message: `\`${statement.text}\` is not a projection statement. Statements: ${STATEMENTS}.`,
+      message: `\`${statement.text}\` is not a projection statement. Statements: ${
+        effectHeader === null ? STATEMENTS : EFFECT_STATEMENTS
+      }.`,
     })
   }
   return {
     name: block.name,
     model: (header?.[1] ?? "").trim(),
-    event: (header?.[2] ?? "").trim(),
+    event: (effectHeader?.[2] ?? header?.[2] ?? "").trim(),
+    ...(effectHeader === null ? {} : { parameters: (effectHeader[1] ?? "").trim() }),
+    ...(untouched === undefined ? {} : { untouched }),
     line: block.line,
     endLine: block.endLine,
     ...(touch === undefined ? {} : { touch }),
@@ -96,6 +117,21 @@ export function checkProjections(ontology: Ontology, diagnostics: Array<Diagnost
         message: `projection ${projection.name} handles no event. Add \`on "<event type>" = <expression>\`.`,
       })
     }
+    const handledTypes = projection.cases.flatMap((handled) => handled.events)
+    for (const type of projection.untouched?.events ?? []) {
+      if (!handledTypes.includes(type)) {
+        diagnostics.push({
+          line: projection.untouched?.line ?? projection.line,
+          message: `projection ${projection.name} leaves "${type}" untouched, but no \`on\` handles it.`,
+        })
+      }
+    }
+    if (projection.untouched !== undefined && projection.touch === undefined) {
+      diagnostics.push({
+        line: projection.untouched.line,
+        message: `projection ${projection.name} says \`untouched\` but has no \`touch\`.`,
+      })
+    }
     const seen = new Map<string, number>()
     for (const handled of projection.cases) {
       for (const type of handled.events) {
@@ -112,9 +148,44 @@ export function checkProjections(ontology: Ontology, diagnostics: Array<Diagnost
   }
 }
 
+/**
+ * Lowers an effect projection to `apply<Name>(<parameters>, event)`: each case
+ * returns its effect, followed by `touch` unless the event is `untouched`, and
+ * an event type no case handles leaves `event` not `never`, which fails to compile.
+ */
+function emitEffectProjection(projection: Projection, parameters: string, put: (line: number, code: string) => void): void {
+  const { name, event } = projection
+  put(projection.line, `export function apply${name}(${parameters === "" ? "" : `${parameters}, `}event: ${event}) {`)
+  const untouched = projection.untouched?.events ?? []
+  const touch = projection.touch
+  projection.cases.forEach((handled, index) => {
+    const cases = handled.events.map((type) => `case ${quote(type)}:`).join(" ")
+    const touches = touch !== undefined && handled.events.some((type) => !untouched.includes(type))
+    if (touches && handled.events.some((type) => untouched.includes(type))) {
+      // One line, some events touched and some not: split at run time on the type.
+      const skip = handled.events.filter((type) => untouched.includes(type)).map((type) => `event.type === ${quote(type)}`)
+      put(handled.line, `  ${index === 0 ? "switch (event.type) { " : ""}${cases} return ${skip.join(" || ")} ? ${handled.expression} : Effect.andThen(${handled.expression}, () => ${touch.expression})`)
+      return
+    }
+    const body = touches ? `Effect.andThen(${handled.expression}, () => ${touch.expression})` : handled.expression
+    put(handled.line, `  ${index === 0 ? "switch (event.type) { " : ""}${cases} return ${body}`)
+  })
+  const events = projection.cases.flatMap((handled) => handled.events)
+  put(
+    projection.endLine,
+    `${projection.cases.length === 0 ? "" : "} "}const unhandled: never = event; return unhandled }; export const ${name}Events = [${
+      events.map(quote).join(", ")
+    }] as const`,
+  )
+}
+
 /** Lowers each projection to `apply<Name>(it, event)` on the lines it occupied. */
 export function emitProjections(ontology: Ontology, put: (line: number, code: string) => void): void {
   for (const projection of ontology.projections) {
+    if (projection.parameters !== undefined) {
+      emitEffectProjection(projection, projection.parameters, put)
+      continue
+    }
     const { name, model, event } = projection
     put(projection.line, `export function apply${name}(it: ${model}, event: ${event}): ${model} {`)
     if (projection.touch !== undefined) {

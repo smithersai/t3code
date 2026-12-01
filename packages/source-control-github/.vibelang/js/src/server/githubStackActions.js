@@ -190,7 +190,7 @@ export const runGitHubStackAction = (input) => {
             const poll = yield* api.rest({
                 host: input.host,
                 operation: "runGitHubStackAction",
-                path: `${endpoint}/pulls/${input.number}/merge-async/${encodeURIComponent(uuid)}`,
+                path: `${endpoint}/pulls/${input.number}/merge-async/${yield* Effect.orDie(Effect.try({ try: () => encodeURIComponent(uuid), catch: (e) => e }))}`,
             });
             result = yield* decode(poll.body);
         }

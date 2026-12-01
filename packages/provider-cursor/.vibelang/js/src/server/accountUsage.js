@@ -18,6 +18,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as HttpClient from "effect/http/HttpClient";
 import * as Schema from "effect/Schema";
 import * as CursorKeychain from "./CursorKeychain.js";
+import { jsonStringify } from "./accountUsage.vibe.throwing.js";
 function object(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value)
         ? value
@@ -42,8 +43,8 @@ class CursorAccountUsageInvalidError extends Schema_1.TaggedError()("CursorAccou
 }
 const invalid = (reason) => Effect.fail(new CursorAccountUsageInvalidError({ reason }));
 const decodeJson = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
-const pageRequestBody = (page, pageSize, sinceMs, endDate) => JSON.stringify({ page, pageSize, startDate: String(sinceMs), endDate: String(endDate) });
-const billedEventIdentity = (...fields) => JSON.stringify(fields);
+const pageRequestBody = (page, pageSize, sinceMs, endDate) => jsonStringify({ page, pageSize, startDate: String(sinceMs), endDate: String(endDate) });
+const billedEventIdentity = (...fields) => jsonStringify(fields);
 const textEncoder = new TextEncoder();
 const accountHash = (value) => {
     return Effect_1.gen(function* accountHash() { return yield* withSpan(Effect_1.gen(function* () {
@@ -57,10 +58,10 @@ function canonicalJson(value) {
     if (value !== null && typeof value === "object") {
         return `{${Object.entries(value)
             .sort(([a], [b]) => a.localeCompare(b))
-            .map(([key, entry]) => `${JSON.stringify(key)}:${canonicalJson(entry)}`)
+            .map(([key, entry]) => `${jsonStringify(key)}:${canonicalJson(entry)}`)
             .join(",")}}`;
     }
-    return JSON.stringify(value) ?? "null";
+    return jsonStringify(value) ?? "null";
 }
 function boundaryOverlap(previous, current) {
     const sequence = [...current, "", ...previous];
@@ -149,7 +150,7 @@ export const readCursorAccountUsage = (arg_1, arg_2, arg_3, ...args_1) => {
                             const response = yield* (Effect.mapError(Effect.provideService(httpClient
                                 .execute(HttpClientRequest.post(DASHBOARD_USAGE_URL).pipe(HttpClientRequest.setHeaders({
                                 Origin: "https://cursor.com",
-                                Cookie: `WorkosCursorSessionToken=${encodeURIComponent(`${userId}::${accessToken}`)}`,
+                                Cookie: `WorkosCursorSessionToken=${yield* Effect.orDie(Effect.try({ try: () => encodeURIComponent(`${userId}::${accessToken}`), catch: (e) => e }))}`,
                             }), HttpClientRequest.bodyText(pageRequestBody(page, pageSize, sinceMs, endDate), "application/json"))), FetchHttpClient.RequestInit, NO_REDIRECT), () => new CursorAccountUsageInvalidError({ reason: "Account usage request failed" })));
                             if (response.status === 401 || response.status === 403) {
                                 return {

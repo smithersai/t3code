@@ -33,12 +33,25 @@ export const fetchEnvironmentShellSnapshot = (input) => {
             method: "GET",
             url: (urls) => urls.shellSnapshot(endpoint),
             timeoutMs: input.timeoutMs ?? DEFAULT_SHELL_SNAPSHOT_TIMEOUT_MS,
-            request: ({ client, headers }) => Effect.flatMap(client
-                .shellSnapshot({
-                headers: withOrchestrationProtocolHeader(headers),
-                ...endpoint,
-                responseMode: "response-only",
-            }), decodeShellSnapshotResponse),
+            request: (arg_1, ...args_1) => {
+                try {
+                    return (({ client, headers }) => Effect_1.gen(function* request() {
+                        const program = yield* Effect.orDie(Effect.try({
+                            try: () => (Effect.flatMap(client
+                                .shellSnapshot({
+                                headers: withOrchestrationProtocolHeader(headers),
+                                ...endpoint,
+                                responseMode: "response-only",
+                            }), decodeShellSnapshotResponse)),
+                            catch: (cause) => cause,
+                        }));
+                        return yield* program;
+                    }))(arg_1, ...runtime.$spreadItems(args_1));
+                }
+                catch (e_1) {
+                    return Effect_1.die(e_1);
+                }
+            },
         });
     }), "clientRuntime.state.fetchEnvironmentShellSnapshot"); });
 };

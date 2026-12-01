@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { extractIcnsPng } from "./icns.ts";
+import { extractIcnsPng } from "./icns.vibe";
 
 function pngHeader(size: number): Uint8Array {
   const png = new Uint8Array(24);

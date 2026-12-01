@@ -28,6 +28,8 @@ lifecycle GuestShareStage of GuestShare.stage {
 
 action OpenGuestShare on GuestShare {
   by user
+  rpc "guestShare.create"
+  requires "access:write"
   input sharingEnabled: boolean
   input host: string | null
   refuse Disabled when !input.sharingEnabled says "Guest links are off."

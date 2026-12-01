@@ -2,7 +2,7 @@
 // actions it offers. A screen that offers an action nobody declared does not
 // compile, and neither does a user action that no screen offers.
 
-import type { ActionType, Diagnostic, ObjectType, Ontology } from "../../compiler/Model.vibe"
+import type { Description, Diagnostic, Ontology } from "../../compiler/Model.vibe"
 import type { Block } from "../../compiler/Scan.vibe"
 import { quote } from "../../compiler/Text.vibe"
 
@@ -27,12 +27,11 @@ export interface Screen {
   readonly omits: ReadonlyArray<Omission>
 }
 
-/** The declarations of another `.onto` file that this file's screens may refer to. */
-export interface Base {
-  readonly ontology: Ontology
-  /** The module the lowered base ontology is imported from. */
-  readonly module: string
-}
+/**
+ * The ontologies this file's screens may refer to, by the alias the file imports
+ * each lowered module as (`import * as T3 from "@t3tools/contracts/ontology"`).
+ */
+export type Uses = { readonly [alias: string]: Description }
 
 export interface ScreenDescription {
   readonly name: string
@@ -41,9 +40,6 @@ export interface ScreenDescription {
   readonly offers: ReadonlyArray<string>
   readonly omits: ReadonlyArray<{ readonly action: string; readonly reason: string }>
 }
-
-/** The namespace the lowered file imports the base ontology as. */
-export const BASE_ALIAS = "Base"
 
 const STRING = /^"((?:[^"\\]|\\.)*)"$/
 const OMITS = /^([A-Za-z_$][\w$]*)[ \t]+"((?:[^"\\]|\\.)*)"$/
@@ -90,29 +86,54 @@ export function parseScreens(blocks: ReadonlyArray<Block>, diagnostics: Array<Di
   return blocks.filter((block) => block.kind === "screen").map((block) => parseScreen(block, diagnostics))
 }
 
+/** An object a screen can show: declared in this file (`alias` null) or in a used ontology. */
+interface SeenObject {
+  readonly name: string
+  readonly alias: string | null
+}
+
+/** An action a screen can offer, with where it is declared. `line` is set for this file's own. */
+interface SeenAction extends SeenObject {
+  readonly object: string
+  readonly actors: ReadonlyArray<string>
+  readonly line: number | null
+}
+
 interface Visible {
-  readonly objects: ReadonlyArray<ObjectType>
-  readonly actions: ReadonlyArray<ActionType>
-  readonly userActions: ReadonlyArray<ActionType>
+  readonly objects: ReadonlyArray<SeenObject>
+  readonly actions: ReadonlyArray<SeenAction>
+  readonly userActions: ReadonlyArray<SeenAction>
   readonly names: ReadonlyArray<string>
 }
 
-function visible(ontology: Ontology, base: Base | undefined): Visible {
-  const objects = [...(base?.ontology.objects ?? []), ...ontology.objects]
-  const actions = [...(base?.ontology.actions ?? []), ...ontology.actions]
-  const all = [ontology, ...(base === undefined ? [] : [base.ontology])].flatMap((each) => [
-    ...each.objects,
-    ...each.shapes,
-    ...each.links,
-    ...each.lifecycles,
-    ...each.actions,
-    ...each.derived,
-  ])
+/** This file's declarations first, then each used ontology's in the order the aliases are given. */
+function visible(ontology: Ontology, uses: Uses): Visible {
+  const used = Object.entries(uses)
+  const objects: ReadonlyArray<SeenObject> = [
+    ...ontology.objects.map((object) => ({ name: object.name, alias: null })),
+    ...used.flatMap(([alias, each]) => each.objects.map((object) => ({ name: object.name, alias }))),
+  ]
+  const actions: ReadonlyArray<SeenAction> = [
+    ...ontology.actions.map((action) => ({ name: action.name, alias: null, object: action.object, actors: action.actors, line: action.line })),
+    ...used.flatMap(([alias, each]) =>
+      each.actions.map((action) => ({ name: action.name, alias, object: action.object, actors: action.actors, line: null }))
+    ),
+  ]
+  const local = [...ontology.objects, ...ontology.shapes, ...ontology.links, ...ontology.lifecycles, ...ontology.actions, ...ontology.derived]
+  const foreign = used.flatMap(([, each]) => [...each.objects, ...each.shapes, ...each.links, ...each.lifecycles, ...each.actions, ...each.derived])
   return {
     objects,
     actions,
     userActions: actions.filter((action) => action.actors.includes("user")),
-    names: all.map((declaration) => declaration.name),
+    names: [...local, ...foreign].map((declaration) => declaration.name),
+  }
+}
+
+/** A name two used ontologies both declare cannot be referred to: the screen would not say which it means. */
+function checkAmbiguity(screen: Screen, entry: Named, among: ReadonlyArray<SeenObject>, diagnostics: Array<Diagnostic>): void {
+  const aliases = among.filter((candidate) => candidate.name === entry.name).map((candidate) => candidate.alias ?? "this file")
+  if (aliases.length > 1) {
+    diagnostics.push({ line: entry.line, message: `screen ${screen.name} names \`${entry.name}\`, which ${aliases.join(" and ")} both declare. A screen refers to names that one ontology declares.` })
   }
 }
 
@@ -139,6 +160,8 @@ function checkScreen(screen: Screen, seen: Visible, diagnostics: Array<Diagnosti
     if (listed.has(entry.name)) diagnostics.push({ line: entry.line, message: `screen ${screen.name} lists \`${entry.name}\` twice.` })
     listed.add(entry.name)
   }
+  for (const shown of screen.shows) checkAmbiguity(screen, shown, seen.objects, diagnostics)
+  for (const offer of screen.offers) checkAmbiguity(screen, offer, seen.actions, diagnostics)
   for (const shown of screen.shows) {
     if (!seen.objects.some((object) => object.name === shown.name)) {
       diagnostics.push({ line: shown.line, message: `screen ${screen.name} shows \`${shown.name}\`, which is not a declared object. Objects: ${list(seen.objects.map((object) => object.name))}.` })
@@ -156,7 +179,7 @@ function checkScreen(screen: Screen, seen: Visible, diagnostics: Array<Diagnosti
 }
 
 /** Every user action must be offered by a screen, or left out by name with a reason, and never both. */
-function checkCoverage(screens: ReadonlyArray<Screen>, ontology: Ontology, seen: Visible, diagnostics: Array<Diagnostic>): void {
+function checkCoverage(screens: ReadonlyArray<Screen>, seen: Visible, diagnostics: Array<Diagnostic>): void {
   const offered = new Set(screens.flatMap((screen) => screen.offers.map((offer) => offer.name)))
   for (const omitted of screens.flatMap((screen) => screen.omits)) {
     if (offered.has(omitted.name)) {
@@ -167,18 +190,17 @@ function checkCoverage(screens: ReadonlyArray<Screen>, ontology: Ontology, seen:
   const first = screens[0]?.line ?? 1
   for (const action of seen.userActions) {
     if (offered.has(action.name)) continue
-    const local = ontology.actions.some((candidate) => candidate === action)
     diagnostics.push({
-      line: local ? action.line : first,
+      line: action.line ?? first,
       message: `action ${action.name} may be run by a user, and no screen offers it. Add \`offers ${action.name}\` to a screen that shows ${action.object}, or \`omits ${action.name} "why"\`.`,
     })
   }
 }
 
-/** Runs the screen rules against this file's declarations and the base ontology's. */
-export function checkScreens(screens: ReadonlyArray<Screen>, ontology: Ontology, base: Base | undefined, diagnostics: Array<Diagnostic>): void {
+/** Runs the screen rules against this file's declarations and those of the ontologies it uses. */
+export function checkScreens(screens: ReadonlyArray<Screen>, ontology: Ontology, uses: Uses, diagnostics: Array<Diagnostic>): void {
   if (screens.length === 0) return
-  const seen = visible(ontology, base)
+  const seen = visible(ontology, uses)
   const names = new Set(seen.names)
   for (const screen of screens) {
     if (names.has(screen.name)) {
@@ -187,7 +209,7 @@ export function checkScreens(screens: ReadonlyArray<Screen>, ontology: Ontology,
     names.add(screen.name)
     checkScreen(screen, seen, diagnostics)
   }
-  checkCoverage(screens, ontology, seen, diagnostics)
+  checkCoverage(screens, seen, diagnostics)
 }
 
 function union(values: ReadonlyArray<string>): string {
@@ -203,11 +225,13 @@ function put(lines: Map<number, string>, line: number, code: string): void {
  * Lowers each screen on the lines it occupied: the names it shows and offers
  * as types, a compile-time check per line that the object and the decider
  * exist, and on the closing line the screen itself with a decider per offer.
+ * A name from a used ontology is written through the alias the file imports it as.
  */
-export function emitScreens(screens: ReadonlyArray<Screen>, ontology: Ontology, lines: Map<number, string>): void {
-  const scope = (name: string, local: boolean) => (local ? name : `${BASE_ALIAS}.${name}`)
-  const object = (name: string) => scope(name, ontology.objects.some((candidate) => candidate.name === name))
-  const decider = (name: string) => scope(`decide${name}`, ontology.actions.some((candidate) => candidate.name === name))
+export function emitScreens(screens: ReadonlyArray<Screen>, ontology: Ontology, uses: Uses, lines: Map<number, string>): void {
+  const seen = visible(ontology, uses)
+  const scope = (name: string, alias: string | null | undefined) => (alias === null || alias === undefined ? name : `${alias}.${name}`)
+  const object = (name: string) => scope(name, seen.objects.find((candidate) => candidate.name === name)?.alias)
+  const decider = (name: string) => scope(`decide${name}`, seen.actions.find((candidate) => candidate.name === name)?.alias)
   for (const screen of screens) {
     const name = screen.name
     put(lines, screen.line, `export type ${name}Object = ${union(screen.shows.map((shown) => shown.name))}`)
