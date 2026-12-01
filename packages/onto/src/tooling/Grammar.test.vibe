@@ -1,0 +1,46 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, layer } from "@effect/vitest"
+import { scan } from "../compiler/Scan.vibe"
+
+interface Rule {
+  readonly begin?: string
+  readonly end?: string
+  readonly match?: string
+  readonly patterns?: ReadonlyArray<Rule>
+}
+
+function expressions(rule: Rule): ReadonlyArray<string> {
+  const own = [rule.begin, rule.end, rule.match].filter((text): text is string => text !== undefined)
+  return [...own, ...(rule.patterns ?? []).flatMap(expressions)]
+}
+
+layer(NodeServices.layer)("the TextMate grammar", (it) => {
+  it.effect("opens a form on every line the scanner starts a declaration on, and on no other", effect () => {
+    const fs = try FileSystem.FileSystem
+    const path = try Path.Path
+    const here = import.meta.dirname
+    const text = try fs.readFileString(path.join(here, "../../editor/syntaxes/onto.tmLanguage.json"))
+    const grammar = try Effect.try(() => JSON.parse(text) as { readonly scopeName: string; readonly repository: Readonly<Record<string, Rule>> })
+    const all = Object.values(grammar.repository).flatMap(expressions)
+    const compiled = try Effect.try(() => all.map((expression) => new RegExp(expression)))
+    const form = try Effect.try(() => new RegExp(grammar.repository["form"]?.begin ?? "$^"))
+    const derive = try Effect.try(() => new RegExp(grammar.repository["derive"]?.begin ?? "$^"))
+    for (const file of ["../../examples/board.onto", "../../../../apps/server/src/ontology/t3code.onto"]) {
+      const source = try fs.readFileString(path.join(here, file))
+      const starts = new Map(scan(source, []).map((block) => [block.line, block.kind]))
+      const lines = source.split("\n")
+      try Effect.try(() => {
+        assert.isAbove(starts.size, 5)
+        lines.forEach((line, index) => {
+          const kind = starts.get(index + 1)
+          assert.strictEqual(form.test(line), kind !== undefined && kind !== "derive", `${file}:${index + 1}`)
+          assert.strictEqual(derive.test(line), kind === "derive", `${file}:${index + 1}`)
+        })
+      })
+    }
+    try Effect.try(() => {
+      assert.strictEqual(grammar.scopeName, "source.onto")
+      assert.isAbove(compiled.length, 15)
+    })
+  })
+})
