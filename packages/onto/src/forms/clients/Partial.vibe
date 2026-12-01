@@ -54,6 +54,8 @@ export function readsType(action: ActionType, lifecycle: Lifecycle, ontology: On
 
 /** Whether `decide<Action>Partial` exists: the action is on a lifecycle and does not create its object. */
 export function hasPartial(action: string, ontology: Ontology): boolean {
-  const moves = ontology.lifecycles.flatMap((lifecycle) => lifecycle.transitions).filter((move) => move.action === action)
+  const moves = ontology.lifecycles.flatMap((lifecycle) => lifecycle.transitions).filter((move) =>
+    move.action === action
+  )
   return moves.some((move) => move.from !== NEW)
 }

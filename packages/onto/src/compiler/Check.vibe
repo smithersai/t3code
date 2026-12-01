@@ -88,7 +88,10 @@ function checkObject(object: ObjectType, ontology: Ontology, diagnostics: Array<
 }
 
 function checkLink(link: LinkType, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
-  const objects = [...ontology.objects.map((object) => object.name), ...usedObjects(ontology).map((object) => object.name)]
+  const objects = [
+    ...ontology.objects.map((object) => object.name),
+    ...usedObjects(ontology).map((object) => object.name),
+  ]
   for (const end of [link.from, link.to]) {
     if (end !== undefined && !objects.includes(end.object)) {
       diagnostics.push({
@@ -314,7 +317,8 @@ function checkAction(action: ActionType, ontology: Ontology, diagnostics: Array<
   if (action.actors.length === 0) {
     diagnostics.push({
       line: action.line,
-      message: `action ${action.name} does not say who may run it. Add \`by user\`, \`by provider\`, \`by system\` or \`by <role>\`.`,
+      message:
+        `action ${action.name} does not say who may run it. Add \`by user\`, \`by provider\`, \`by system\` or \`by <role>\`.`,
     })
   }
   const moves = ontology.lifecycles.flatMap((lifecycle) => lifecycle.transitions).filter((move) =>
