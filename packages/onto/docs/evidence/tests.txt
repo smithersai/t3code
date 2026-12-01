@@ -11,3 +11,10 @@ $ cd apps/server && vp test run src/orchestration-v2/Orchestrator.control-reads.
 $ cd packages/onto && vp test run
  Test Files  2 passed (2)
       Tests  18 passed (18)
+
+# final state of the branch: the same ten files plus src/ontology/t3code.onto.test.ts
+ Test Files  11 passed (11)
+      Tests  234 passed (234)
+
+$ cd apps/server && vibelang --noEmit
+exit code 0
