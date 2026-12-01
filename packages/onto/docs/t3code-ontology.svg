@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 1438" role="img" aria-label="Ontology diagram" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1250 1453" role="img" aria-label="Ontology diagram" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">
 <path d="M 465 348.5 Q 323 194.75 145 41" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
 <text x="314" y="194.75" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">belongs to</text>
 <path d="M 785 251 Q 652 299.75 465 348.5" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
@@ -19,22 +19,22 @@
 <text x="647.5" y="947.75" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">is loaded in</text>
 <path d="M 145 1045 Q 359 696.75 465 348.5" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
 <text x="332" y="696.75" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">backs</text>
-<path d="M 465 1045 Q 305 1006 145 1045" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
-<text x="305" y="1025.5" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">happens on</text>
-<path d="M 465 1045 Q 812 543 1105 41" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
-<text x="798.5" y="543" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">carries out</text>
-<path d="M 785 1105 Q 501 936.5 145 768" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
-<text x="483" y="936.5" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">blocks</text>
-<path d="M 785 1105 Q 670 1075 465 1045" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
-<text x="647.5" y="1075" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">was asked during</text>
-<path d="M 145 1314.5 Q 679 1179.75 1105 1045" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
-<text x="652" y="1179.75" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">is captured in</text>
-<path d="M 145 1314.5 Q 483 782.75 785 251" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
-<text x="474" y="782.75" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">saves files after</text>
-<path d="M 465 1337 Q 492 842.75 465 348.5" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
-<text x="478.5" y="842.75" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">was delegated by</text>
-<path d="M 465 1337 Q 501 842.75 465 348.5" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
-<text x="483" y="842.75" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">works in</text>
+<path d="M 465 1097.5 Q 323 1071.25 145 1045" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
+<text x="314" y="1071.25" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">happens on</text>
+<path d="M 465 1097.5 Q 812 569.25 1105 41" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
+<text x="798.5" y="569.25" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">carries out</text>
+<path d="M 785 1112.5 Q 501 940.25 145 768" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
+<text x="483" y="940.25" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">blocks</text>
+<path d="M 785 1112.5 Q 670 1105 465 1097.5" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
+<text x="647.5" y="1105" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">was asked during</text>
+<path d="M 145 1329.5 Q 679 1187.25 1105 1045" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
+<text x="652" y="1187.25" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">is captured in</text>
+<path d="M 145 1329.5 Q 483 790.25 785 251" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
+<text x="474" y="790.25" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">saves files after</text>
+<path d="M 465 1352 Q 492 850.25 465 348.5" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
+<text x="478.5" y="850.25" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">was delegated by</text>
+<path d="M 465 1352 Q 501 850.25 465 348.5" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>
+<text x="483" y="850.25" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">works in</text>
 <rect x="20" y="20" width="250" height="42" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>
 <text x="32" y="42" font-weight="700" font-size="14" fill="currentColor">Project</text>
 <rect x="340" y="20" width="250" height="657" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>
@@ -133,35 +133,43 @@
 <text x="992" y="939" fill="currentColor" fill-opacity="0.9">▸ RestartProviderSession</text>
 <rect x="20" y="1024" width="250" height="42" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>
 <text x="32" y="1046" font-weight="700" font-size="14" fill="currentColor">ProviderThread</text>
-<rect x="340" y="1024" width="250" height="42" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>
+<rect x="340" y="1024" width="250" height="147" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>
 <text x="352" y="1046" font-weight="700" font-size="14" fill="currentColor">ProviderTurn</text>
-<rect x="660" y="1024" width="250" height="162" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>
+<text x="352" y="1066" fill="currentColor" fill-opacity="0.6">status: 6 states</text>
+<text x="352" y="1081" fill="currentColor" fill-opacity="0.9">▸ OpenProviderTurn</text>
+<text x="352" y="1096" fill="currentColor" fill-opacity="0.9">▸ StartProviderTurn</text>
+<text x="352" y="1111" fill="currentColor" fill-opacity="0.9">▸ CompleteProviderTurn</text>
+<text x="352" y="1126" fill="currentColor" fill-opacity="0.9">▸ InterruptProviderTurn</text>
+<text x="352" y="1141" fill="currentColor" fill-opacity="0.9">▸ FailProviderTurn</text>
+<text x="352" y="1156" fill="currentColor" fill-opacity="0.9">▸ CancelProviderTurn</text>
+<rect x="660" y="1024" width="250" height="177" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>
 <text x="672" y="1046" font-weight="700" font-size="14" fill="currentColor">RuntimeRequest</text>
 <text x="672" y="1066" fill="currentColor" fill-opacity="0.6">status: 4 states</text>
 <text x="672" y="1081" fill="currentColor" fill-opacity="0.9">▸ OpenRuntimeRequest</text>
 <text x="672" y="1096" fill="currentColor" fill-opacity="0.9">▸ RespondToRuntimeRequest</text>
 <text x="672" y="1111" fill="currentColor" fill-opacity="0.9">▸ DismissUserInput</text>
-<text x="672" y="1126" fill="currentColor" fill-opacity="0.9">▸ CancelRuntimeRequest</text>
-<text x="672" y="1141" fill="currentColor" fill-opacity="0.9">▸ ExpireRuntimeRequest</text>
-<text x="672" y="1156" fill="currentColor" fill-opacity="0.9">▸ DeliverRuntimeRequestResponse</text>
-<text x="672" y="1171" fill="currentColor" fill-opacity="0.9">▸ FailRuntimeRequestDelivery</text>
+<text x="672" y="1126" fill="currentColor" fill-opacity="0.9">▸ ReopenRuntimeRequest</text>
+<text x="672" y="1141" fill="currentColor" fill-opacity="0.9">▸ CancelRuntimeRequest</text>
+<text x="672" y="1156" fill="currentColor" fill-opacity="0.9">▸ ExpireRuntimeRequest</text>
+<text x="672" y="1171" fill="currentColor" fill-opacity="0.9">▸ DeliverRuntimeRequestResponse</text>
+<text x="672" y="1186" fill="currentColor" fill-opacity="0.9">▸ FailRuntimeRequestDelivery</text>
 <rect x="980" y="1024" width="250" height="42" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>
 <text x="992" y="1046" font-weight="700" font-size="14" fill="currentColor">CheckpointScope</text>
-<rect x="20" y="1256" width="250" height="117" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>
-<text x="32" y="1278" font-weight="700" font-size="14" fill="currentColor">Checkpoint</text>
-<text x="32" y="1298" fill="currentColor" fill-opacity="0.6">status: 4 states</text>
-<text x="32" y="1313" fill="currentColor" fill-opacity="0.9">▸ CaptureCheckpoint</text>
-<text x="32" y="1328" fill="currentColor" fill-opacity="0.9">▸ RollBackToCheckpoint</text>
-<text x="32" y="1343" fill="currentColor" fill-opacity="0.9">▸ RecaptureCheckpoint</text>
-<text x="32" y="1358" fill="currentColor" fill-opacity="0.9">▸ SupersedeCheckpoint</text>
-<rect x="340" y="1256" width="250" height="162" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>
-<text x="352" y="1278" font-weight="700" font-size="14" fill="currentColor">Subagent</text>
-<text x="352" y="1298" fill="currentColor" fill-opacity="0.6">status: 8 states</text>
-<text x="352" y="1313" fill="currentColor" fill-opacity="0.9">▸ StopSubagent</text>
-<text x="352" y="1328" fill="currentColor" fill-opacity="0.9">▸ SetDelegatedTaskWakePolicy</text>
-<text x="352" y="1343" fill="currentColor" fill-opacity="0.9">▸ AcknowledgeCompletionDelivery</text>
-<text x="352" y="1358" fill="currentColor" fill-opacity="0.9">▸ DisposeCompletionDelivery</text>
-<text x="352" y="1373" fill="currentColor" fill-opacity="0.9">▸ CompleteRemoteDelegatedTask</text>
-<text x="352" y="1388" fill="currentColor" fill-opacity="0.9">▸ ReportSubagentState</text>
-<text x="352" y="1403" fill="currentColor" fill-opacity="0.9">▸ StopRemoteDelegatedTask</text>
+<rect x="20" y="1271" width="250" height="117" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>
+<text x="32" y="1293" font-weight="700" font-size="14" fill="currentColor">Checkpoint</text>
+<text x="32" y="1313" fill="currentColor" fill-opacity="0.6">status: 4 states</text>
+<text x="32" y="1328" fill="currentColor" fill-opacity="0.9">▸ CaptureCheckpoint</text>
+<text x="32" y="1343" fill="currentColor" fill-opacity="0.9">▸ RollBackToCheckpoint</text>
+<text x="32" y="1358" fill="currentColor" fill-opacity="0.9">▸ RecaptureCheckpoint</text>
+<text x="32" y="1373" fill="currentColor" fill-opacity="0.9">▸ SupersedeCheckpoint</text>
+<rect x="340" y="1271" width="250" height="162" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>
+<text x="352" y="1293" font-weight="700" font-size="14" fill="currentColor">Subagent</text>
+<text x="352" y="1313" fill="currentColor" fill-opacity="0.6">status: 8 states</text>
+<text x="352" y="1328" fill="currentColor" fill-opacity="0.9">▸ StopSubagent</text>
+<text x="352" y="1343" fill="currentColor" fill-opacity="0.9">▸ SetDelegatedTaskWakePolicy</text>
+<text x="352" y="1358" fill="currentColor" fill-opacity="0.9">▸ AcknowledgeCompletionDelivery</text>
+<text x="352" y="1373" fill="currentColor" fill-opacity="0.9">▸ DisposeCompletionDelivery</text>
+<text x="352" y="1388" fill="currentColor" fill-opacity="0.9">▸ CompleteRemoteDelegatedTask</text>
+<text x="352" y="1403" fill="currentColor" fill-opacity="0.9">▸ ReportSubagentState</text>
+<text x="352" y="1418" fill="currentColor" fill-opacity="0.9">▸ StopRemoteDelegatedTask</text>
 </svg>

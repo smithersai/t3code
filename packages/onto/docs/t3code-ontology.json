@@ -193,13 +193,18 @@
         "RecordCreatedThread",
         "SettleBackgroundWork"
       ],
-      "derived": ["presence"]
+      "derived": [
+        "presence"
+      ]
     },
     {
       "name": "Run",
       "key": "id",
       "backing": "OrchestrationV2Run",
-      "shapes": ["Started", "InThread"],
+      "shapes": [
+        "Started",
+        "InThread"
+      ],
       "properties": [
         {
           "name": "id",
@@ -298,13 +303,18 @@
         "ReopenRun",
         "RollBackRun"
       ],
-      "derived": ["isBlocking", "isQueued"]
+      "derived": [
+        "isBlocking",
+        "isQueued"
+      ]
     },
     {
       "name": "RunAttempt",
       "key": "id",
       "backing": "OrchestrationV2RunAttempt",
-      "shapes": ["Started"],
+      "shapes": [
+        "Started"
+      ],
       "properties": [
         {
           "name": "id",
@@ -351,7 +361,10 @@
       "name": "ExecutionNode",
       "key": "id",
       "backing": "OrchestrationV2ExecutionNode",
-      "shapes": ["Started", "InThread"],
+      "shapes": [
+        "Started",
+        "InThread"
+      ],
       "properties": [
         {
           "name": "id",
@@ -404,7 +417,9 @@
       "name": "Message",
       "key": "id",
       "backing": "OrchestrationV2ConversationMessage",
-      "shapes": ["InThread"],
+      "shapes": [
+        "InThread"
+      ],
       "properties": [
         {
           "name": "id",
@@ -445,7 +460,9 @@
       "name": "TurnItem",
       "key": "id",
       "backing": "OrchestrationV2TurnItem",
-      "shapes": ["InThread"],
+      "shapes": [
+        "InThread"
+      ],
       "properties": [
         {
           "name": "id",
@@ -526,7 +543,9 @@
         "FailProviderSession",
         "RestartProviderSession"
       ],
-      "derived": ["isLive"]
+      "derived": [
+        "isLive"
+      ]
     },
     {
       "name": "ProviderThread",
@@ -561,7 +580,9 @@
       "name": "ProviderTurn",
       "key": "id",
       "backing": "OrchestrationV2ProviderTurn",
-      "shapes": ["Started"],
+      "shapes": [
+        "Started"
+      ],
       "properties": [
         {
           "name": "id",
@@ -606,8 +627,15 @@
           "key": false
         }
       ],
-      "lifecycle": null,
-      "actions": [],
+      "lifecycle": "ProviderTurnStatus",
+      "actions": [
+        "OpenProviderTurn",
+        "StartProviderTurn",
+        "CompleteProviderTurn",
+        "InterruptProviderTurn",
+        "FailProviderTurn",
+        "CancelProviderTurn"
+      ],
       "derived": []
     },
     {
@@ -670,18 +698,24 @@
         "OpenRuntimeRequest",
         "RespondToRuntimeRequest",
         "DismissUserInput",
+        "ReopenRuntimeRequest",
         "CancelRuntimeRequest",
         "ExpireRuntimeRequest",
         "DeliverRuntimeRequestResponse",
         "FailRuntimeRequestDelivery"
       ],
-      "derived": ["isAnswerable", "answerRoute"]
+      "derived": [
+        "isAnswerable",
+        "answerRoute"
+      ]
     },
     {
       "name": "CheckpointScope",
       "key": "id",
       "backing": "OrchestrationV2CheckpointScope",
-      "shapes": ["InThread"],
+      "shapes": [
+        "InThread"
+      ],
       "properties": [
         {
           "name": "id",
@@ -710,7 +744,9 @@
       "name": "Checkpoint",
       "key": "id",
       "backing": "OrchestrationV2Checkpoint",
-      "shapes": ["InThread"],
+      "shapes": [
+        "InThread"
+      ],
       "properties": [
         {
           "name": "id",
@@ -756,7 +792,9 @@
       "name": "Subagent",
       "key": "id",
       "backing": "OrchestrationV2Subagent",
-      "shapes": ["InThread"],
+      "shapes": [
+        "InThread"
+      ],
       "properties": [
         {
           "name": "id",
@@ -1121,9 +1159,19 @@
       "name": "RuntimeRequestStatus",
       "object": "RuntimeRequest",
       "property": "status",
-      "states": ["pending", "resolved", "expired", "cancelled"],
-      "initial": ["pending"],
-      "terminal": ["resolved", "expired", "cancelled"],
+      "states": [
+        "pending",
+        "resolved",
+        "expired",
+        "cancelled"
+      ],
+      "initial": [
+        "pending"
+      ],
+      "terminal": [
+        "expired",
+        "cancelled"
+      ],
       "transitions": [
         {
           "from": "new",
@@ -1162,6 +1210,12 @@
           "condition": null
         },
         {
+          "from": "resolved",
+          "to": "pending",
+          "action": "ReopenRuntimeRequest",
+          "condition": null
+        },
+        {
           "from": "pending",
           "to": "pending",
           "action": "FailRuntimeRequestDelivery",
@@ -1191,9 +1245,17 @@
       "name": "ThreadPresence",
       "object": "Thread",
       "property": "presence",
-      "states": ["active", "archived", "deleted"],
-      "initial": ["active"],
-      "terminal": ["deleted"],
+      "states": [
+        "active",
+        "archived",
+        "deleted"
+      ],
+      "initial": [
+        "active"
+      ],
+      "terminal": [
+        "deleted"
+      ],
       "transitions": [
         {
           "from": "new",
@@ -1627,8 +1689,14 @@
         "cancelled",
         "rolled_back"
       ],
-      "initial": ["preparing", "queued", "starting"],
-      "terminal": ["rolled_back"],
+      "initial": [
+        "preparing",
+        "queued",
+        "starting"
+      ],
+      "terminal": [
+        "rolled_back"
+      ],
       "transitions": [
         {
           "from": "new",
@@ -2174,7 +2242,11 @@
         "cancelled",
         "interrupted"
       ],
-      "initial": ["idle", "pending", "running"],
+      "initial": [
+        "idle",
+        "pending",
+        "running"
+      ],
       "terminal": [],
       "transitions": [
         {
@@ -2482,6 +2554,24 @@
           "to": "cancelled",
           "action": "ReportSubagentState",
           "condition": "the child was cancelled"
+        },
+        {
+          "from": "running",
+          "to": "pending",
+          "action": "ReportSubagentState",
+          "condition": "it goes back to waiting its turn"
+        },
+        {
+          "from": "completed",
+          "to": "running",
+          "action": "ReportSubagentState",
+          "condition": "a follow-up wakes a finished child"
+        },
+        {
+          "from": "cancelled",
+          "to": "running",
+          "action": "ReportSubagentState",
+          "condition": "a follow-up wakes a cancelled child"
         }
       ]
     },
@@ -2489,8 +2579,17 @@
       "name": "ProviderSessionStatus",
       "object": "ProviderSession",
       "property": "status",
-      "states": ["starting", "ready", "running", "waiting", "stopped", "error"],
-      "initial": ["starting"],
+      "states": [
+        "starting",
+        "ready",
+        "running",
+        "waiting",
+        "stopped",
+        "error"
+      ],
+      "initial": [
+        "starting"
+      ],
       "terminal": [],
       "transitions": [
         {
@@ -2616,11 +2715,111 @@
       ]
     },
     {
+      "name": "ProviderTurnStatus",
+      "object": "ProviderTurn",
+      "property": "status",
+      "states": [
+        "pending",
+        "running",
+        "completed",
+        "interrupted",
+        "failed",
+        "cancelled"
+      ],
+      "initial": [
+        "pending",
+        "running"
+      ],
+      "terminal": [
+        "completed",
+        "interrupted",
+        "failed",
+        "cancelled"
+      ],
+      "transitions": [
+        {
+          "from": "new",
+          "to": "pending",
+          "action": "OpenProviderTurn",
+          "condition": "the provider queued it"
+        },
+        {
+          "from": "new",
+          "to": "running",
+          "action": "OpenProviderTurn",
+          "condition": "the provider started it at once"
+        },
+        {
+          "from": "pending",
+          "to": "running",
+          "action": "StartProviderTurn",
+          "condition": null
+        },
+        {
+          "from": "pending",
+          "to": "completed",
+          "action": "CompleteProviderTurn",
+          "condition": "it finished before it was seen running"
+        },
+        {
+          "from": "running",
+          "to": "completed",
+          "action": "CompleteProviderTurn",
+          "condition": "it finished"
+        },
+        {
+          "from": "pending",
+          "to": "interrupted",
+          "action": "InterruptProviderTurn",
+          "condition": "stopped before it ran"
+        },
+        {
+          "from": "running",
+          "to": "interrupted",
+          "action": "InterruptProviderTurn",
+          "condition": "stopped while running"
+        },
+        {
+          "from": "pending",
+          "to": "failed",
+          "action": "FailProviderTurn",
+          "condition": "it never ran"
+        },
+        {
+          "from": "running",
+          "to": "failed",
+          "action": "FailProviderTurn",
+          "condition": "it failed while running"
+        },
+        {
+          "from": "pending",
+          "to": "cancelled",
+          "action": "CancelProviderTurn",
+          "condition": "cancelled before it ran"
+        },
+        {
+          "from": "running",
+          "to": "cancelled",
+          "action": "CancelProviderTurn",
+          "condition": "cancelled while running"
+        }
+      ]
+    },
+    {
       "name": "CheckpointStatus",
       "object": "Checkpoint",
       "property": "status",
-      "states": ["ready", "missing", "error", "stale"],
-      "initial": ["ready", "missing", "error"],
+      "states": [
+        "ready",
+        "missing",
+        "error",
+        "stale"
+      ],
+      "initial": [
+        "ready",
+        "missing",
+        "error"
+      ],
       "terminal": [],
       "transitions": [
         {
@@ -2666,20 +2865,28 @@
     {
       "name": "OpenRuntimeRequest",
       "object": "RuntimeRequest",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": null,
       "creates": true,
       "inputs": [],
-      "validIn": ["new"],
+      "validIn": [
+        "new"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["runtime-request.updated"],
+      "emits": [
+        "runtime-request.updated"
+      ],
       "builds": "emitOpenRuntimeRequest"
     },
     {
       "name": "RespondToRuntimeRequest",
       "object": "RuntimeRequest",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "runtime-request.respond",
       "creates": false,
       "inputs": [
@@ -2702,7 +2909,9 @@
           "key": false
         }
       ],
-      "validIn": ["pending"],
+      "validIn": [
+        "pending"
+      ],
       "refusals": [
         {
           "cause": "NotResumable",
@@ -2713,58 +2922,118 @@
           "when": "input.feedback !== undefined && (it.responseCapability.type !== \"live\" || !it.responseCapability.supportsFeedback || it.kind === \"user_input\" || input.decision !== \"decline\" || !input.feedback.trim())"
         }
       ],
-      "sets": ["status", "resolvedAt", "decision", "feedback"],
-      "emits": ["runtime-request.updated", "node.updated", "turn-item.updated"],
+      "sets": [
+        "status",
+        "resolvedAt",
+        "decision",
+        "feedback"
+      ],
+      "emits": [
+        "runtime-request.updated",
+        "node.updated",
+        "turn-item.updated"
+      ],
       "builds": "emitRespondToRuntimeRequest"
     },
     {
       "name": "DismissUserInput",
       "object": "RuntimeRequest",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.user-input.dismiss",
       "creates": false,
       "inputs": [],
-      "validIn": ["pending"],
+      "validIn": [
+        "pending"
+      ],
       "refusals": [
         {
           "cause": "NeedsAnswer",
           "when": "it.kind !== \"user_input\" || it.responseCapability.type !== \"message\""
         }
       ],
-      "sets": ["status", "resolvedAt", "decision"],
-      "emits": ["runtime-request.updated"],
+      "sets": [
+        "status",
+        "resolvedAt",
+        "decision"
+      ],
+      "emits": [
+        "runtime-request.updated"
+      ],
       "builds": "emitDismissUserInput"
+    },
+    {
+      "name": "ReopenRuntimeRequest",
+      "object": "RuntimeRequest",
+      "actors": [
+        "provider"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "resolved"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "resolvedAt",
+        "decision"
+      ],
+      "emits": [
+        "runtime-request.updated"
+      ],
+      "builds": "emitReopenRuntimeRequest"
     },
     {
       "name": "CancelRuntimeRequest",
       "object": "RuntimeRequest",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["pending"],
+      "validIn": [
+        "pending"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["runtime-request.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "runtime-request.updated"
+      ],
       "builds": "emitCancelRuntimeRequest"
     },
     {
       "name": "ExpireRuntimeRequest",
       "object": "RuntimeRequest",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["pending"],
+      "validIn": [
+        "pending"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["runtime-request.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "runtime-request.updated"
+      ],
       "builds": "emitExpireRuntimeRequest"
     },
     {
       "name": "DeliverRuntimeRequestResponse",
       "object": "RuntimeRequest",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [
@@ -2775,7 +3044,9 @@
           "key": false
         }
       ],
-      "validIn": ["resolved"],
+      "validIn": [
+        "resolved"
+      ],
       "refusals": [
         {
           "cause": "NotResumable",
@@ -2789,33 +3060,52 @@
     {
       "name": "FailRuntimeRequestDelivery",
       "object": "RuntimeRequest",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "runtime-request.delivery.fail",
       "creates": false,
       "inputs": [],
-      "validIn": ["pending", "resolved", "expired", "cancelled"],
+      "validIn": [
+        "pending",
+        "resolved",
+        "expired",
+        "cancelled"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["turn-item.updated"],
+      "emits": [
+        "turn-item.updated"
+      ],
       "builds": null
     },
     {
       "name": "CreateThread",
       "object": "Thread",
-      "actors": ["user", "provider", "system"],
+      "actors": [
+        "user",
+        "provider",
+        "system"
+      ],
       "command": "thread.create",
       "creates": true,
       "inputs": [],
-      "validIn": ["new"],
+      "validIn": [
+        "new"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["thread.created"],
+      "emits": [
+        "thread.created"
+      ],
       "builds": "emitCreateThread"
     },
     {
       "name": "ArchiveThread",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.archive",
       "creates": false,
       "inputs": [
@@ -2826,16 +3116,25 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [],
-      "sets": ["archivedAt", "updatedAt"],
-      "emits": ["thread.archived"],
+      "sets": [
+        "archivedAt",
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.archived"
+      ],
       "builds": "emitArchiveThread"
     },
     {
       "name": "UnarchiveThread",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.unarchive",
       "creates": false,
       "inputs": [
@@ -2846,29 +3145,48 @@
           "key": false
         }
       ],
-      "validIn": ["archived"],
+      "validIn": [
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["archivedAt", "updatedAt"],
-      "emits": ["thread.unarchived"],
+      "sets": [
+        "archivedAt",
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.unarchived"
+      ],
       "builds": "emitUnarchiveThread"
     },
     {
       "name": "DeleteThread",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.delete",
       "creates": false,
       "inputs": [],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["deletedAt"],
-      "emits": ["thread.deleted"],
+      "sets": [
+        "deletedAt"
+      ],
+      "emits": [
+        "thread.deleted"
+      ],
       "builds": "emitDeleteThread"
     },
     {
       "name": "SettleThread",
       "object": "Thread",
-      "actors": ["user", "system"],
+      "actors": [
+        "user",
+        "system"
+      ],
       "command": "thread.settle",
       "creates": false,
       "inputs": [
@@ -2879,7 +3197,9 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [],
       "sets": [
         "settledOverride",
@@ -2892,13 +3212,17 @@
         "snoozedAt",
         "updatedAt"
       ],
-      "emits": ["thread.settled"],
+      "emits": [
+        "thread.settled"
+      ],
       "builds": "emitSettleThread"
     },
     {
       "name": "UnsettleThread",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.unsettle",
       "creates": false,
       "inputs": [
@@ -2909,16 +3233,27 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [],
-      "sets": ["settledOverride", "settledAt", "unsettledAt", "updatedAt"],
-      "emits": ["thread.unsettled"],
+      "sets": [
+        "settledOverride",
+        "settledAt",
+        "unsettledAt",
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.unsettled"
+      ],
       "builds": "emitUnsettleThread"
     },
     {
       "name": "SnoozeThread",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.snooze",
       "creates": false,
       "inputs": [
@@ -2929,16 +3264,27 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [],
-      "sets": ["snoozedUntil", "snoozedAt", "updatedAt"],
-      "emits": ["thread.snoozed"],
+      "sets": [
+        "snoozedUntil",
+        "snoozedAt",
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.snoozed"
+      ],
       "builds": "emitSnoozeThread"
     },
     {
       "name": "UnsnoozeThread",
       "object": "Thread",
-      "actors": ["user", "system"],
+      "actors": [
+        "user",
+        "system"
+      ],
       "command": "thread.unsnooze",
       "creates": false,
       "inputs": [
@@ -2949,16 +3295,27 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [],
-      "sets": ["snoozedUntil", "snoozedAt", "lastSnoozeWakeAt", "updatedAt"],
-      "emits": ["thread.unsnoozed"],
+      "sets": [
+        "snoozedUntil",
+        "snoozedAt",
+        "lastSnoozeWakeAt",
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.unsnoozed"
+      ],
       "builds": "emitUnsnoozeThread"
     },
     {
       "name": "SetThreadAutoSettle",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.auto-settle.set",
       "creates": false,
       "inputs": [
@@ -2969,16 +3326,25 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [],
-      "sets": ["autoSettleDisabledAt", "updatedAt"],
-      "emits": ["thread.auto-settle-set"],
+      "sets": [
+        "autoSettleDisabledAt",
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.auto-settle-set"
+      ],
       "builds": "emitSetThreadAutoSettle"
     },
     {
       "name": "PinThread",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.pin",
       "creates": false,
       "inputs": [
@@ -2989,7 +3355,9 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [],
       "sets": [
         "pinnedAt",
@@ -3001,13 +3369,17 @@
         "lastSnoozeWakeAt",
         "updatedAt"
       ],
-      "emits": ["thread.pinned"],
+      "emits": [
+        "thread.pinned"
+      ],
       "builds": "emitPinThread"
     },
     {
       "name": "UnpinThread",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.unpin",
       "creates": false,
       "inputs": [
@@ -3018,16 +3390,26 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [],
-      "sets": ["pinnedAt", "pinOrderKey", "updatedAt"],
-      "emits": ["thread.unpinned"],
+      "sets": [
+        "pinnedAt",
+        "pinOrderKey",
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.unpinned"
+      ],
       "builds": "emitUnpinThread"
     },
     {
       "name": "ReorderPinnedThread",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.pin.reorder",
       "creates": false,
       "inputs": [
@@ -3038,21 +3420,30 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [
         {
           "cause": "NotPinned",
           "when": "it.pinnedAt == null"
         }
       ],
-      "sets": ["pinOrderKey", "updatedAt"],
-      "emits": ["thread.pin-reordered"],
+      "sets": [
+        "pinOrderKey",
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.pin-reordered"
+      ],
       "builds": "emitReorderPinnedThread"
     },
     {
       "name": "ReorderActiveThread",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.active.reorder",
       "creates": false,
       "inputs": [
@@ -3063,21 +3454,29 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [
         {
           "cause": "NotActive",
           "when": "it.pinnedAt != null || it.settledOverride === \"settled\""
         }
       ],
-      "sets": ["activeOrderKey"],
-      "emits": ["thread.active-reordered"],
+      "sets": [
+        "activeOrderKey"
+      ],
+      "emits": [
+        "thread.active-reordered"
+      ],
       "builds": "emitReorderActiveThread"
     },
     {
       "name": "SyncThreadPullRequest",
       "object": "Thread",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "thread.pull-request.sync",
       "creates": false,
       "inputs": [
@@ -3088,16 +3487,24 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [],
-      "sets": ["updatedAt"],
-      "emits": ["thread.pull-request-synced"],
+      "sets": [
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.pull-request-synced"
+      ],
       "builds": "emitSyncThreadPullRequest"
     },
     {
       "name": "VisitThread",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.visit",
       "creates": false,
       "inputs": [
@@ -3108,16 +3515,25 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["lastVisitedAt"],
-      "emits": ["thread.visited"],
+      "sets": [
+        "lastVisitedAt"
+      ],
+      "emits": [
+        "thread.visited"
+      ],
       "builds": "emitVisitThread"
     },
     {
       "name": "MarkThreadUnread",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.mark-unread",
       "creates": false,
       "inputs": [
@@ -3128,16 +3544,26 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["lastVisitedAt"],
-      "emits": ["thread.marked-unread"],
+      "sets": [
+        "lastVisitedAt"
+      ],
+      "emits": [
+        "thread.marked-unread"
+      ],
       "builds": "emitMarkThreadUnread"
     },
     {
       "name": "UpdateThreadMetadata",
       "object": "Thread",
-      "actors": ["user", "system"],
+      "actors": [
+        "user",
+        "system"
+      ],
       "command": "thread.metadata.update",
       "creates": false,
       "inputs": [
@@ -3148,16 +3574,26 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["title", "updatedAt"],
-      "emits": ["thread.metadata-updated"],
+      "sets": [
+        "title",
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.metadata-updated"
+      ],
       "builds": "emitUpdateThreadMetadata"
     },
     {
       "name": "CompleteThreadTitleRegeneration",
       "object": "Thread",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "thread.title.regeneration.complete",
       "creates": false,
       "inputs": [
@@ -3168,16 +3604,27 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["title", "updatedAt"],
-      "emits": ["thread.metadata-updated"],
+      "sets": [
+        "title",
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.metadata-updated"
+      ],
       "builds": "emitCompleteThreadTitleRegeneration"
     },
     {
       "name": "LinkThreadPullRequest",
       "object": "Thread",
-      "actors": ["user", "provider"],
+      "actors": [
+        "user",
+        "provider"
+      ],
       "command": "thread.pull-request.link",
       "creates": false,
       "inputs": [
@@ -3188,16 +3635,26 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["updatedAt"],
-      "emits": ["thread.pull-request-synced"],
+      "sets": [
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.pull-request-synced"
+      ],
       "builds": "emitLinkThreadPullRequest"
     },
     {
       "name": "UnlinkThreadPullRequest",
       "object": "Thread",
-      "actors": ["user", "provider"],
+      "actors": [
+        "user",
+        "provider"
+      ],
       "command": "thread.pull-request.unlink",
       "creates": false,
       "inputs": [
@@ -3208,16 +3665,25 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["updatedAt"],
-      "emits": ["thread.pull-request-synced"],
+      "sets": [
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.pull-request-synced"
+      ],
       "builds": "emitUnlinkThreadPullRequest"
     },
     {
       "name": "SyncThreadPullRequestLink",
       "object": "Thread",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "thread.pull-request-link.sync",
       "creates": false,
       "inputs": [
@@ -3228,16 +3694,24 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["thread.pull-request-link-updated"],
+      "emits": [
+        "thread.pull-request-link-updated"
+      ],
       "builds": null
     },
     {
       "name": "WatchThreadPullRequest",
       "object": "Thread",
-      "actors": ["user", "provider"],
+      "actors": [
+        "user",
+        "provider"
+      ],
       "command": "thread.pull-request.watch",
       "creates": false,
       "inputs": [
@@ -3248,16 +3722,25 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["updatedAt"],
-      "emits": ["thread.pull-request-synced"],
+      "sets": [
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.pull-request-synced"
+      ],
       "builds": "emitWatchThreadPullRequest"
     },
     {
       "name": "SyncThreadPullRequestWatch",
       "object": "Thread",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "thread.pull-request-watch.sync",
       "creates": false,
       "inputs": [
@@ -3268,16 +3751,23 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["thread.pull-request-link-updated"],
+      "emits": [
+        "thread.pull-request-link-updated"
+      ],
       "builds": null
     },
     {
       "name": "SetThreadRuntimeMode",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.runtime-mode.set",
       "creates": false,
       "inputs": [
@@ -3288,16 +3778,25 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["updatedAt"],
-      "emits": ["thread.runtime-mode-updated"],
+      "sets": [
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.runtime-mode-updated"
+      ],
       "builds": "emitSetThreadRuntimeMode"
     },
     {
       "name": "SetThreadInteractionMode",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.interaction-mode.set",
       "creates": false,
       "inputs": [
@@ -3308,16 +3807,25 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["updatedAt"],
-      "emits": ["thread.interaction-mode-updated"],
+      "sets": [
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.interaction-mode-updated"
+      ],
       "builds": "emitSetThreadInteractionMode"
     },
     {
       "name": "SetThreadModelSelection",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.model-selection.set",
       "creates": false,
       "inputs": [
@@ -3328,16 +3836,27 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["providerInstanceId", "updatedAt"],
-      "emits": ["thread.model-selection-updated", "thread.provider-switched"],
+      "sets": [
+        "providerInstanceId",
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.model-selection-updated",
+        "thread.provider-switched"
+      ],
       "builds": "emitSetThreadModelSelection"
     },
     {
       "name": "SwitchThreadProvider",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "provider.switch",
       "creates": false,
       "inputs": [
@@ -3348,16 +3867,26 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["providerInstanceId", "updatedAt"],
-      "emits": ["thread.provider-switched"],
+      "sets": [
+        "providerInstanceId",
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.provider-switched"
+      ],
       "builds": "emitSwitchThreadProvider"
     },
     {
       "name": "OpenGuestShare",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.guest-share.open",
       "creates": false,
       "inputs": [
@@ -3368,16 +3897,25 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["updatedAt"],
-      "emits": ["thread.guest-share-updated"],
+      "sets": [
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.guest-share-updated"
+      ],
       "builds": "emitOpenGuestShare"
     },
     {
       "name": "RedeemGuestShare",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.guest-share.redeem",
       "creates": false,
       "inputs": [
@@ -3388,16 +3926,25 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["updatedAt"],
-      "emits": ["thread.guest-share-updated"],
+      "sets": [
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.guest-share-updated"
+      ],
       "builds": "emitRedeemGuestShare"
     },
     {
       "name": "CloseGuestShare",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.guest-share.close",
       "creates": false,
       "inputs": [
@@ -3408,16 +3955,25 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["updatedAt"],
-      "emits": ["thread.guest-share-updated"],
+      "sets": [
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.guest-share-updated"
+      ],
       "builds": "emitCloseGuestShare"
     },
     {
       "name": "SubmitGuestMessage",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.guest-message.submit",
       "creates": false,
       "inputs": [
@@ -3428,16 +3984,25 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["updatedAt"],
-      "emits": ["thread.guest-share-updated"],
+      "sets": [
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.guest-share-updated"
+      ],
       "builds": "emitSubmitGuestMessage"
     },
     {
       "name": "DismissGuestMessage",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.guest-message.dismiss",
       "creates": false,
       "inputs": [
@@ -3448,16 +4013,25 @@
           "key": false
         }
       ],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
-      "sets": ["updatedAt"],
-      "emits": ["thread.guest-share-updated"],
+      "sets": [
+        "updatedAt"
+      ],
+      "emits": [
+        "thread.guest-share-updated"
+      ],
       "builds": "emitDismissGuestMessage"
     },
     {
       "name": "AutoSettleThread",
       "object": "Thread",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "thread.auto-settle",
       "creates": false,
       "inputs": [
@@ -3468,16 +4042,22 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["thread.settled"],
+      "emits": [
+        "thread.settled"
+      ],
       "builds": "emitAutoSettleThread"
     },
     {
       "name": "ResumeQueue",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "queue.resume",
       "creates": false,
       "inputs": [
@@ -3488,20 +4068,30 @@
           "key": false
         }
       ],
-      "validIn": ["active"],
+      "validIn": [
+        "active"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["run.updated", "thread.metadata-updated"],
+      "emits": [
+        "run.updated",
+        "thread.metadata-updated"
+      ],
       "builds": "emitResumeQueue"
     },
     {
       "name": "StopThread",
       "object": "Thread",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "thread.stop",
       "creates": false,
       "inputs": [],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
       "sets": [],
       "emits": [
@@ -3517,63 +4107,104 @@
     {
       "name": "FailCheckpointRollback",
       "object": "Thread",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "checkpoint.rollback.fail",
       "creates": false,
       "inputs": [],
-      "validIn": ["active", "archived"],
+      "validIn": [
+        "active",
+        "archived"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["thread.metadata-updated"],
+      "emits": [
+        "thread.metadata-updated"
+      ],
       "builds": "emitFailCheckpointRollback"
     },
     {
       "name": "ForkThread",
       "object": "Thread",
-      "actors": ["user", "provider"],
+      "actors": [
+        "user",
+        "provider"
+      ],
       "command": "thread.fork",
       "creates": false,
       "inputs": [],
-      "validIn": ["active", "archived", "deleted"],
+      "validIn": [
+        "active",
+        "archived",
+        "deleted"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["thread.created", "context-transfer.created"],
+      "emits": [
+        "thread.created",
+        "context-transfer.created"
+      ],
       "builds": "emitForkThread"
     },
     {
       "name": "MergeBackThread",
       "object": "Thread",
-      "actors": ["user", "provider"],
+      "actors": [
+        "user",
+        "provider"
+      ],
       "command": "thread.merge_back",
       "creates": false,
       "inputs": [],
-      "validIn": ["active", "archived", "deleted"],
+      "validIn": [
+        "active",
+        "archived",
+        "deleted"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["context-transfer.updated", "context-transfer.created"],
+      "emits": [
+        "context-transfer.updated",
+        "context-transfer.created"
+      ],
       "builds": null
     },
     {
       "name": "RecordCreatedThread",
       "object": "Thread",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": "thread.created.record",
       "creates": false,
       "inputs": [],
-      "validIn": ["active", "archived", "deleted"],
+      "validIn": [
+        "active",
+        "archived",
+        "deleted"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["turn-item.updated"],
+      "emits": [
+        "turn-item.updated"
+      ],
       "builds": null
     },
     {
       "name": "SettleBackgroundWork",
       "object": "Thread",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "thread.background-work.settle",
       "creates": false,
       "inputs": [],
-      "validIn": ["active", "archived", "deleted"],
+      "validIn": [
+        "active",
+        "archived",
+        "deleted"
+      ],
       "refusals": [],
       "sets": [],
       "emits": [
@@ -3589,63 +4220,106 @@
     {
       "name": "DispatchMessage",
       "object": "Run",
-      "actors": ["user", "system"],
+      "actors": [
+        "user",
+        "system"
+      ],
       "command": "message.dispatch",
       "creates": true,
       "inputs": [],
-      "validIn": ["new"],
+      "validIn": [
+        "new"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["run.created", "message.updated"],
+      "emits": [
+        "run.created",
+        "message.updated"
+      ],
       "builds": "emitDispatchMessage"
     },
     {
       "name": "StartQueuedRun",
       "object": "Run",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "queued-run.start",
       "creates": false,
       "inputs": [],
-      "validIn": ["queued"],
+      "validIn": [
+        "queued"
+      ],
       "refusals": [],
-      "sets": ["queueHeld"],
-      "emits": ["run.updated"],
+      "sets": [
+        "queueHeld"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitStartQueuedRun"
     },
     {
       "name": "PromoteQueuedRunToSteer",
       "object": "Run",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "queued-message.promote-to-steer",
       "creates": false,
       "inputs": [],
-      "validIn": ["queued"],
+      "validIn": [
+        "queued"
+      ],
       "refusals": [],
-      "sets": ["status", "completedAt", "queuePosition"],
-      "emits": ["run.updated", "run-attempt.updated", "node.updated"],
+      "sets": [
+        "status",
+        "completedAt",
+        "queuePosition"
+      ],
+      "emits": [
+        "run.updated",
+        "run-attempt.updated",
+        "node.updated"
+      ],
       "builds": "emitPromoteQueuedRunToSteer"
     },
     {
       "name": "ReorderQueuedRun",
       "object": "Run",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "queued-run.reorder",
       "creates": false,
       "inputs": [],
-      "validIn": ["queued"],
+      "validIn": [
+        "queued"
+      ],
       "refusals": [],
-      "sets": ["queuePosition"],
-      "emits": ["run.updated"],
+      "sets": [
+        "queuePosition"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitReorderQueuedRun"
     },
     {
       "name": "RequestDelegatedTask",
       "object": "Run",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": "delegated_task.request",
       "creates": false,
       "inputs": [],
-      "validIn": ["preparing", "starting", "running", "waiting"],
+      "validIn": [
+        "preparing",
+        "starting",
+        "running",
+        "waiting"
+      ],
       "refusals": [],
       "sets": [],
       "emits": [
@@ -3660,20 +4334,33 @@
     {
       "name": "RequestRemoteDelegatedTask",
       "object": "Run",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "delegated_task.remote.request",
       "creates": false,
       "inputs": [],
-      "validIn": ["preparing", "starting", "running", "waiting"],
+      "validIn": [
+        "preparing",
+        "starting",
+        "running",
+        "waiting"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["node.updated", "subagent.updated", "turn-item.updated"],
+      "emits": [
+        "node.updated",
+        "subagent.updated",
+        "turn-item.updated"
+      ],
       "builds": null
     },
     {
       "name": "AcceptNotificationDelivery",
       "object": "Run",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "notification.delivery.accept",
       "creates": false,
       "inputs": [],
@@ -3691,13 +4378,19 @@
       ],
       "refusals": [],
       "sets": [],
-      "emits": ["subagent.updated", "run.updated", "thread.metadata-updated"],
+      "emits": [
+        "subagent.updated",
+        "run.updated",
+        "thread.metadata-updated"
+      ],
       "builds": "emitAcceptNotificationDelivery"
     },
     {
       "name": "RecordSecretRequest",
       "object": "Run",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "secret_request.record",
       "creates": false,
       "inputs": [],
@@ -3715,13 +4408,17 @@
       ],
       "refusals": [],
       "sets": [],
-      "emits": ["turn-item.updated"],
+      "emits": [
+        "turn-item.updated"
+      ],
       "builds": null
     },
     {
       "name": "RecordLinkRequest",
       "object": "Run",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "link_request.record",
       "creates": false,
       "inputs": [],
@@ -3739,26 +4436,38 @@
       ],
       "refusals": [],
       "sets": [],
-      "emits": ["turn-item.updated"],
+      "emits": [
+        "turn-item.updated"
+      ],
       "builds": null
     },
     {
       "name": "ReleaseQueuedRun",
       "object": "Run",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["queued"],
+      "validIn": [
+        "queued"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitReleaseQueuedRun"
     },
     {
       "name": "CancelQueuedRun",
       "object": "Run",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "queued-run.cancel",
       "creates": false,
       "inputs": [
@@ -3769,16 +4478,26 @@
           "key": false
         }
       ],
-      "validIn": ["queued"],
+      "validIn": [
+        "queued"
+      ],
       "refusals": [],
-      "sets": ["status", "completedAt", "queuePosition"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status",
+        "completedAt",
+        "queuePosition"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitCancelQueuedRun"
     },
     {
       "name": "EditQueuedRun",
       "object": "Run",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "queued-run.edit",
       "creates": false,
       "inputs": [
@@ -3789,16 +4508,23 @@
           "key": false
         }
       ],
-      "validIn": ["queued"],
+      "validIn": [
+        "queued"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["message.updated", "turn-item.updated"],
+      "emits": [
+        "message.updated",
+        "turn-item.updated"
+      ],
       "builds": null
     },
     {
       "name": "ReportPreparedRunProgress",
       "object": "Run",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "prepared-run.progress",
       "creates": false,
       "inputs": [
@@ -3809,16 +4535,22 @@
           "key": false
         }
       ],
-      "validIn": ["preparing"],
+      "validIn": [
+        "preparing"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["turn-item.updated"],
+      "emits": [
+        "turn-item.updated"
+      ],
       "builds": null
     },
     {
       "name": "ReleasePreparedRun",
       "object": "Run",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "prepared-run.release",
       "creates": false,
       "inputs": [
@@ -3829,16 +4561,24 @@
           "key": false
         }
       ],
-      "validIn": ["preparing"],
+      "validIn": [
+        "preparing"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitReleasePreparedRun"
     },
     {
       "name": "FailPreparedRun",
       "object": "Run",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "prepared-run.fail",
       "creates": false,
       "inputs": [
@@ -3849,16 +4589,25 @@
           "key": false
         }
       ],
-      "validIn": ["preparing"],
+      "validIn": [
+        "preparing"
+      ],
       "refusals": [],
-      "sets": ["status", "completedAt"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitFailPreparedRun"
     },
     {
       "name": "RetryPreparedRun",
       "object": "Run",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "prepared-run.retry",
       "creates": false,
       "inputs": [
@@ -3869,159 +4618,284 @@
           "key": false
         }
       ],
-      "validIn": ["failed"],
+      "validIn": [
+        "failed"
+      ],
       "refusals": [],
-      "sets": ["status", "completedAt"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitRetryPreparedRun"
     },
     {
       "name": "BeginRun",
       "object": "Run",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["starting"],
+      "validIn": [
+        "starting"
+      ],
       "refusals": [],
-      "sets": ["status", "startedAt"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status",
+        "startedAt"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitBeginRun"
     },
     {
       "name": "AwaitRun",
       "object": "Run",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["running", "starting"],
+      "validIn": [
+        "running",
+        "starting"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitAwaitRun"
     },
     {
       "name": "ResumeRun",
       "object": "Run",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["waiting"],
+      "validIn": [
+        "waiting"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitResumeRun"
     },
     {
       "name": "CompleteRun",
       "object": "Run",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["running", "waiting", "starting", "preparing"],
+      "validIn": [
+        "running",
+        "waiting",
+        "starting",
+        "preparing"
+      ],
       "refusals": [],
-      "sets": ["status", "completedAt", "checkpointId"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status",
+        "completedAt",
+        "checkpointId"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitCompleteRun"
     },
     {
       "name": "FailRun",
       "object": "Run",
-      "actors": ["provider", "system"],
+      "actors": [
+        "provider",
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["starting", "running", "queued", "interrupted", "cancelled"],
+      "validIn": [
+        "starting",
+        "running",
+        "queued",
+        "interrupted",
+        "cancelled"
+      ],
       "refusals": [],
-      "sets": ["status", "completedAt"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitFailRun"
     },
     {
       "name": "InterruptRun",
       "object": "Run",
-      "actors": ["user", "system"],
+      "actors": [
+        "user",
+        "system"
+      ],
       "command": "run.interrupt",
       "creates": false,
       "inputs": [],
-      "validIn": ["preparing", "starting", "running", "waiting", "completed"],
+      "validIn": [
+        "preparing",
+        "starting",
+        "running",
+        "waiting",
+        "completed"
+      ],
       "refusals": [],
-      "sets": ["status", "completedAt"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitInterruptRun"
     },
     {
       "name": "AdoptRun",
       "object": "Run",
-      "actors": ["provider", "system"],
+      "actors": [
+        "provider",
+        "system"
+      ],
       "command": null,
       "creates": true,
       "inputs": [],
-      "validIn": ["new"],
+      "validIn": [
+        "new"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["run.created"],
+      "emits": [
+        "run.created"
+      ],
       "builds": "emitAdoptRun"
     },
     {
       "name": "CancelRun",
       "object": "Run",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["preparing", "starting", "running", "waiting"],
+      "validIn": [
+        "preparing",
+        "starting",
+        "running",
+        "waiting"
+      ],
       "refusals": [],
-      "sets": ["status", "completedAt", "queuePosition"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status",
+        "completedAt",
+        "queuePosition"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitCancelRun"
     },
     {
       "name": "RestartRun",
       "object": "Run",
-      "actors": ["user", "system"],
+      "actors": [
+        "user",
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["running"],
+      "validIn": [
+        "running"
+      ],
       "refusals": [],
-      "sets": ["status", "activeAttemptId"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status",
+        "activeAttemptId"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitRestartRun"
     },
     {
       "name": "ReopenRun",
       "object": "Run",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["completed", "failed"],
+      "validIn": [
+        "completed",
+        "failed"
+      ],
       "refusals": [],
-      "sets": ["status", "completedAt"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitReopenRun"
     },
     {
       "name": "RollBackRun",
       "object": "Run",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["completed", "interrupted"],
+      "validIn": [
+        "completed",
+        "interrupted"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["run.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "run.updated"
+      ],
       "builds": "emitRollBackRun"
     },
     {
       "name": "StopSubagent",
       "object": "Subagent",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "subagent.stop",
       "creates": false,
       "inputs": [],
@@ -4036,14 +4910,22 @@
         "interrupted"
       ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["subagent.updated", "node.updated", "turn-item.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "subagent.updated",
+        "node.updated",
+        "turn-item.updated"
+      ],
       "builds": "emitStopSubagent"
     },
     {
       "name": "SetDelegatedTaskWakePolicy",
       "object": "Subagent",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": "delegated_task.wake-policy",
       "creates": false,
       "inputs": [],
@@ -4059,13 +4941,20 @@
       ],
       "refusals": [],
       "sets": [],
-      "emits": ["subagent.updated", "run.updated", "message.updated"],
+      "emits": [
+        "subagent.updated",
+        "run.updated",
+        "message.updated"
+      ],
       "builds": "emitSetDelegatedTaskWakePolicy"
     },
     {
       "name": "AcknowledgeCompletionDelivery",
       "object": "Subagent",
-      "actors": ["user", "system"],
+      "actors": [
+        "user",
+        "system"
+      ],
       "command": "delegated_task.completion-delivery.acknowledge",
       "creates": false,
       "inputs": [],
@@ -4081,13 +4970,20 @@
       ],
       "refusals": [],
       "sets": [],
-      "emits": ["subagent.updated", "run.updated", "message.updated"],
+      "emits": [
+        "subagent.updated",
+        "run.updated",
+        "message.updated"
+      ],
       "builds": "emitAcknowledgeCompletionDelivery"
     },
     {
       "name": "DisposeCompletionDelivery",
       "object": "Subagent",
-      "actors": ["user", "system"],
+      "actors": [
+        "user",
+        "system"
+      ],
       "command": "delegated_task.completion-delivery.dispose",
       "creates": false,
       "inputs": [],
@@ -4103,19 +4999,29 @@
       ],
       "refusals": [],
       "sets": [],
-      "emits": ["subagent.updated", "run.updated", "message.updated"],
+      "emits": [
+        "subagent.updated",
+        "run.updated",
+        "message.updated"
+      ],
       "builds": "emitDisposeCompletionDelivery"
     },
     {
       "name": "CompleteRemoteDelegatedTask",
       "object": "Subagent",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "delegated_task.remote.complete",
       "creates": false,
       "inputs": [],
-      "validIn": ["running"],
+      "validIn": [
+        "running"
+      ],
       "refusals": [],
-      "sets": ["status"],
+      "sets": [
+        "status"
+      ],
       "emits": [
         "subagent.updated",
         "run.updated",
@@ -4128,176 +5034,439 @@
     {
       "name": "ReportSubagentState",
       "object": "Subagent",
-      "actors": ["provider", "system"],
+      "actors": [
+        "provider",
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["idle", "pending", "completed", "running", "waiting"],
+      "validIn": [
+        "idle",
+        "pending",
+        "completed",
+        "running",
+        "waiting",
+        "cancelled"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["subagent.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "subagent.updated"
+      ],
       "builds": "emitReportSubagentState"
     },
     {
       "name": "StopRemoteDelegatedTask",
       "object": "Subagent",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": "delegated_task.remote.stop",
       "creates": false,
       "inputs": [],
-      "validIn": ["completed", "failed", "cancelled", "interrupted"],
+      "validIn": [
+        "completed",
+        "failed",
+        "cancelled",
+        "interrupted"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["subagent.updated"],
+      "emits": [
+        "subagent.updated"
+      ],
       "builds": "emitStopRemoteDelegatedTask"
     },
     {
       "name": "AttachProviderSession",
       "object": "ProviderSession",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": null,
       "creates": true,
       "inputs": [],
-      "validIn": ["new"],
+      "validIn": [
+        "new"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["provider-session.attached"],
+      "emits": [
+        "provider-session.attached"
+      ],
       "builds": "emitAttachProviderSession"
     },
     {
       "name": "ReadyProviderSession",
       "object": "ProviderSession",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["starting"],
+      "validIn": [
+        "starting"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["provider-session.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "provider-session.updated"
+      ],
       "builds": "emitReadyProviderSession"
     },
     {
       "name": "BeginProviderWork",
       "object": "ProviderSession",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["ready"],
+      "validIn": [
+        "ready"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["provider-session.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "provider-session.updated"
+      ],
       "builds": "emitBeginProviderWork"
     },
     {
       "name": "PauseProviderWork",
       "object": "ProviderSession",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["running"],
+      "validIn": [
+        "running"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["provider-session.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "provider-session.updated"
+      ],
       "builds": "emitPauseProviderWork"
     },
     {
       "name": "ContinueProviderWork",
       "object": "ProviderSession",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["waiting"],
+      "validIn": [
+        "waiting"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["provider-session.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "provider-session.updated"
+      ],
       "builds": "emitContinueProviderWork"
     },
     {
       "name": "FinishProviderWork",
       "object": "ProviderSession",
-      "actors": ["provider"],
+      "actors": [
+        "provider"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["running", "waiting"],
+      "validIn": [
+        "running",
+        "waiting"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["provider-session.updated"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "provider-session.updated"
+      ],
       "builds": "emitFinishProviderWork"
     },
     {
       "name": "ReleaseProviderSession",
       "object": "ProviderSession",
-      "actors": ["user", "system"],
+      "actors": [
+        "user",
+        "system"
+      ],
       "command": "provider-session.detach",
       "creates": false,
       "inputs": [],
-      "validIn": ["starting", "ready", "running", "waiting", "error"],
+      "validIn": [
+        "starting",
+        "ready",
+        "running",
+        "waiting",
+        "error"
+      ],
       "refusals": [],
-      "sets": ["status", "lastError", "updatedAt"],
-      "emits": ["provider-session.detached", "provider-session.updated"],
+      "sets": [
+        "status",
+        "lastError",
+        "updatedAt"
+      ],
+      "emits": [
+        "provider-session.detached",
+        "provider-session.updated"
+      ],
       "builds": "emitReleaseProviderSession"
     },
     {
       "name": "ReattachProviderSession",
       "object": "ProviderSession",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["stopped", "error"],
+      "validIn": [
+        "stopped",
+        "error"
+      ],
       "refusals": [],
-      "sets": ["status", "lastError"],
-      "emits": ["provider-session.attached"],
+      "sets": [
+        "status",
+        "lastError"
+      ],
+      "emits": [
+        "provider-session.attached"
+      ],
       "builds": "emitReattachProviderSession"
     },
     {
       "name": "FailProviderSession",
       "object": "ProviderSession",
-      "actors": ["provider", "system"],
+      "actors": [
+        "provider",
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["starting", "ready", "running", "waiting"],
+      "validIn": [
+        "starting",
+        "ready",
+        "running",
+        "waiting"
+      ],
       "refusals": [],
-      "sets": ["status", "lastError"],
-      "emits": ["provider-session.updated"],
+      "sets": [
+        "status",
+        "lastError"
+      ],
+      "emits": [
+        "provider-session.updated"
+      ],
       "builds": "emitFailProviderSession"
     },
     {
       "name": "RestartProviderSession",
       "object": "ProviderSession",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["stopped", "error"],
+      "validIn": [
+        "stopped",
+        "error"
+      ],
       "refusals": [],
-      "sets": ["status", "lastError"],
-      "emits": ["provider-session.updated"],
+      "sets": [
+        "status",
+        "lastError"
+      ],
+      "emits": [
+        "provider-session.updated"
+      ],
       "builds": "emitRestartProviderSession"
+    },
+    {
+      "name": "OpenProviderTurn",
+      "object": "ProviderTurn",
+      "actors": [
+        "provider",
+        "system"
+      ],
+      "command": null,
+      "creates": true,
+      "inputs": [],
+      "validIn": [
+        "new"
+      ],
+      "refusals": [],
+      "sets": [],
+      "emits": [
+        "provider-turn.updated"
+      ],
+      "builds": "emitOpenProviderTurn"
+    },
+    {
+      "name": "StartProviderTurn",
+      "object": "ProviderTurn",
+      "actors": [
+        "provider"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "pending"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "startedAt"
+      ],
+      "emits": [
+        "provider-turn.updated"
+      ],
+      "builds": "emitStartProviderTurn"
+    },
+    {
+      "name": "CompleteProviderTurn",
+      "object": "ProviderTurn",
+      "actors": [
+        "provider"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "pending",
+        "running"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "provider-turn.updated"
+      ],
+      "builds": "emitCompleteProviderTurn"
+    },
+    {
+      "name": "InterruptProviderTurn",
+      "object": "ProviderTurn",
+      "actors": [
+        "provider",
+        "system"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "pending",
+        "running"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "provider-turn.updated"
+      ],
+      "builds": "emitInterruptProviderTurn"
+    },
+    {
+      "name": "FailProviderTurn",
+      "object": "ProviderTurn",
+      "actors": [
+        "provider"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "pending",
+        "running"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "provider-turn.updated"
+      ],
+      "builds": "emitFailProviderTurn"
+    },
+    {
+      "name": "CancelProviderTurn",
+      "object": "ProviderTurn",
+      "actors": [
+        "provider",
+        "system"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "pending",
+        "running"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "provider-turn.updated"
+      ],
+      "builds": "emitCancelProviderTurn"
     },
     {
       "name": "CaptureCheckpoint",
       "object": "Checkpoint",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": null,
       "creates": true,
       "inputs": [],
-      "validIn": ["new"],
+      "validIn": [
+        "new"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["checkpoint.captured"],
+      "emits": [
+        "checkpoint.captured"
+      ],
       "builds": "emitCaptureCheckpoint"
     },
     {
       "name": "RollBackToCheckpoint",
       "object": "Checkpoint",
-      "actors": ["user"],
+      "actors": [
+        "user"
+      ],
       "command": "checkpoint.rollback",
       "creates": false,
       "inputs": [
@@ -4308,36 +5477,59 @@
           "key": false
         }
       ],
-      "validIn": ["ready"],
+      "validIn": [
+        "ready"
+      ],
       "refusals": [],
       "sets": [],
-      "emits": ["thread.metadata-updated", "checkpoint.rollback-requested"],
+      "emits": [
+        "thread.metadata-updated",
+        "checkpoint.rollback-requested"
+      ],
       "builds": null
     },
     {
       "name": "RecaptureCheckpoint",
       "object": "Checkpoint",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["stale", "missing"],
+      "validIn": [
+        "stale",
+        "missing"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["checkpoint.captured"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "checkpoint.captured"
+      ],
       "builds": "emitRecaptureCheckpoint"
     },
     {
       "name": "SupersedeCheckpoint",
       "object": "Checkpoint",
-      "actors": ["system"],
+      "actors": [
+        "system"
+      ],
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["ready", "error"],
+      "validIn": [
+        "ready",
+        "error"
+      ],
       "refusals": [],
-      "sets": ["status"],
-      "emits": ["checkpoint.captured"],
+      "sets": [
+        "status"
+      ],
+      "emits": [
+        "checkpoint.captured"
+      ],
       "builds": "emitSupersedeCheckpoint"
     }
   ],
