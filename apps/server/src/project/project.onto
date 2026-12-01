@@ -1,0 +1,87 @@
+// A project's workspace getting ready: cloning a repository into a new
+// project, and setting up a thread's worktree. Written in onto
+// (packages/onto); the lowered module is project.onto.vibe. The trackers call
+// the deciders; they keep the doing: git, fibers, retention, streams.
+import type { ProjectCloneSnapshot, ProjectId, ThreadId, WorktreeSetupSnapshot } from "@t3tools/contracts"
+
+// --- cloning a repository into a project -----------------------------------------
+
+object ProjectClone backed by ProjectCloneSnapshot {
+  key projectId: ProjectId
+  phase: "running" | "done" | "failed" | "cancelled"
+}
+
+lifecycle ProjectClonePhase of ProjectClone.phase {
+  states running, done, failed, cancelled
+  initial running
+  terminal done
+  new -> running by StartProjectClone
+  running -> done by FinishProjectClone when "git finished the checkout"
+  running -> failed by FinishProjectClone when "git failed"
+  running -> cancelled by CancelProjectClone
+  failed -> running by RetryProjectClone
+  cancelled -> running by RetryProjectClone
+  stay done by WorkInClonedProject
+}
+
+action StartProjectClone on ProjectClone {
+  by user
+}
+
+action FinishProjectClone on ProjectClone {
+  by system
+  sets phase
+}
+
+// Cancel interrupts the clone's fiber; a clone past the point of no return has none.
+action CancelProjectClone on ProjectClone {
+  by user
+  input cancellable: boolean
+  refuse Uncancellable when !input.cancellable says "The clone can no longer be cancelled."
+  sets phase
+}
+
+action RetryProjectClone on ProjectClone {
+  by user
+  sets phase
+}
+
+// Threads may start in a cloned project only once its checkout is complete.
+action WorkInClonedProject on ProjectClone {
+  by user, provider
+  invalid says it.phase === "running" ? "The repository is still being cloned." : "The repository was not cloned. Retry the clone first."
+}
+
+// --- setting up a thread's worktree ------------------------------------------------
+
+object WorktreeSetup backed by WorktreeSetupSnapshot {
+  key threadId: ThreadId
+  phase: "running" | "done" | "failed" | "cancelled"
+}
+
+lifecycle WorktreeSetupPhase of WorktreeSetup.phase {
+  states running, done, failed, cancelled
+  initial running
+  terminal done, failed, cancelled
+  new -> running by StartWorktreeSetup
+  running -> done by FinishWorktreeSetup when "every stage finished"
+  running -> failed by FinishWorktreeSetup when "a stage failed"
+  running -> cancelled by CancelWorktreeSetup
+}
+
+action StartWorktreeSetup on WorktreeSetup {
+  by system
+}
+
+action FinishWorktreeSetup on WorktreeSetup {
+  by system
+  sets phase
+}
+
+// Cancel interrupts the setup's fiber; once the worktree is handed to the thread there is none.
+action CancelWorktreeSetup on WorktreeSetup {
+  by user
+  input cancellable: boolean
+  refuse Uncancellable when !input.cancellable says "The worktree setup can no longer be cancelled."
+  sets phase
+}
