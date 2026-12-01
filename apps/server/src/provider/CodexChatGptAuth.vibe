@@ -29,6 +29,13 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.vibe"
 import * as ServerSettings from "../serverSettings.vibe"
 import * as ServerEnvironment from "../environment/ServerEnvironment.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   // @effect-diagnostics nodeBuiltinImport:off - OAuth loopback listener and PKCE use Node APIs.
   import * as NodeCrypto from "node:crypto"
@@ -748,7 +755,7 @@ export const makeCodexChatGptAuth = Effect.fn("makeCodexChatGptAuth")(function*(
       .digest(
         "SHA-256",
         new TextEncoder().encode(
-          JSON.stringify([record.clientId, record.subject, record.idToken ?? null]),
+          jsonStringify([record.clientId, record.subject, record.idToken ?? null]),
         ),
       )
       .pipe(Effect.map(Hex.encode), Effect.orDie)

@@ -23,6 +23,14 @@ import * as ServerConfig from "../config.vibe"
 import { expandHomePath, resolveBaseDir } from "../os-jank.vibe"
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.vibe"
 
+module throwing {
+  import * as Redacted from "effect/Redacted"
+
+  export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
+}
+
+import { redactedValue } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
@@ -173,9 +181,9 @@ const EnvServerConfig = Config.all({
 })
 
 const DevAuthTokenConfig = Config.Redacted("T3CODE_DEV_AUTH_TOKEN").pipe(
-  Config.map((token) => Redacted.make(Redacted.value(token).trim())),
+  Config.map((token) => Redacted.make(redactedValue(token).trim())),
   Config.mapEffect((token) =>
-    Redacted.value(token).length === 0 || Redacted.value(token).length >= 32
+    redactedValue(token).length === 0 || redactedValue(token).length >= 32
       ? Effect.succeed(token)
       : Effect.fail(
         new Config.ConfigError(
@@ -188,7 +196,7 @@ const DevAuthTokenConfig = Config.Redacted("T3CODE_DEV_AUTH_TOKEN").pipe(
       )
   ),
   Config.option,
-  Config.map(Option.filter((token) => Redacted.value(token).length > 0)),
+  Config.map(Option.filter((token) => redactedValue(token).length > 0)),
   Config.map(Option.getOrUndefined),
 )
 

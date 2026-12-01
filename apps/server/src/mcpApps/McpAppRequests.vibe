@@ -216,7 +216,7 @@ const make = effect {
           texts.push(block.text)
         }
         if (input.structuredContent !== undefined) {
-          texts.push(encodeJson(input.structuredContent))
+          texts.push(try Effect.orDie(Effect.try({ try: () => encodeJson(input.structuredContent), catch: (e) => e })))
         }
         const text = texts.join("\n")
         if (utf8.encode(text).byteLength > McpAppModelContext.MCP_APP_MODEL_CONTEXT_MAX_BYTES) {

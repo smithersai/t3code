@@ -18,6 +18,15 @@ import { codexRateLimitsToLimits } from "../provider/codexUsageLimits.vibe"
 import { claudeUsageResponseToLimits } from "../provider/claudeUsageLimits.vibe"
 import { makeUnavailableUsageLimits } from "@t3tools/provider-core/server/usageLimits"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 const AuthFile = Schema.Struct({
   id: Schema.String,
   auth_index: Schema.String,
@@ -343,7 +352,7 @@ export const makeCliproxyApi = Effect.gen(function*() {
                 ...(next
                   ? {
                     nextCreditId: next.id,
-                    nextExpiresAt: DateTime.formatIso(DateTime.makeUnsafe(next.expires_at)),
+                    nextExpiresAt: DateTime.formatIso(makeUnsafe(next.expires_at)),
                   }
                   : {}),
               },

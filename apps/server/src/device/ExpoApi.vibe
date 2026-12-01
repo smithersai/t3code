@@ -1,3 +1,11 @@
+
+module throwing {
+  import * as Redacted from "effect/Redacted"
+
+  export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
+}
+
+import { redactedValue } from throwing
 /**
  * Expo's GraphQL API for EAS Simulator sessions. The operations in
  * `ExpoApi.graphql` are the ones eas-cli's `simulator:*` commands send; their
@@ -187,7 +195,7 @@ const toExpoApiError = (
       && (status >= 400 || reason._tag === "ResponseError"))
   // Expo's own messages are the reason the user acts on, but nothing promises
   // they never echo a request: the credential is cut out, and they are bounded.
-  const secret = Redacted.value(credential.header.value)
+  const secret = redactedValue(credential.header.value)
   const token = secret.replace(/^Bearer /, "")
   const scrub = (text: string) => text.replaceAll(secret, "[redacted]").replaceAll(token, "[redacted]").slice(0, 300)
   const failure = (detail: string) =>
@@ -249,7 +257,7 @@ export const makeExpoApi = (http: HttpClient.HttpClient, credential: ExpoCredent
               headers: Headers.set(
                 request.headers,
                 credential.header.name,
-                Redacted.value(credential.header.value),
+                redactedValue(credential.header.value),
               ),
             })
           ),

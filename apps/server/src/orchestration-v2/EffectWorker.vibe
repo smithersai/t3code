@@ -29,6 +29,15 @@ import * as ThreadManagementService from "./ThreadManagementService.vibe"
 import * as ServerSettings from "../serverSettings.vibe"
 import { continueRestartedRun } from "./RestartContinuation.vibe"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
@@ -171,7 +180,7 @@ export const layerExecutor: Layer.Layer<
                   : {
                     subagent: {
                       ...request.subagent,
-                      requestedAt: DateTime.makeUnsafe(effect.createdAt),
+                      requestedAt: makeUnsafe(effect.createdAt),
                     },
                   }),
               })
@@ -204,7 +213,7 @@ export const layerExecutor: Layer.Layer<
                         : {
                           subagent: {
                             id: request.subagent.id,
-                            stoppedAt: DateTime.makeUnsafe(effect.createdAt),
+                            stoppedAt: makeUnsafe(effect.createdAt),
                             outcome,
                           },
                         }),
@@ -750,8 +759,8 @@ export const layerWithOptions = (
           const cancelledBeforeExecution = yield* Effect.gen(function*() {
             const claimedAt = DateTime.toEpochMillis(yield* DateTime.now)
             const eligibleAt = Math.max(
-              DateTime.toEpochMillis(DateTime.makeUnsafe(effect.createdAt)),
-              DateTime.toEpochMillis(DateTime.makeUnsafe(effect.availableAt)),
+              DateTime.toEpochMillis(makeUnsafe(effect.createdAt)),
+              DateTime.toEpochMillis(makeUnsafe(effect.availableAt)),
             )
             yield* Metric.update(
               Metric.withAttributes(

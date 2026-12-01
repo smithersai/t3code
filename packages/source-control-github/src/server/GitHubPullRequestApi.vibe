@@ -106,6 +106,13 @@ import type {
   ProviderListCursor,
 } from "@t3tools/source-control-core/server/PullRequestProvider"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 const GitHubPullRequestReadErrorCauseField: Schema.Defect = Schema.Defect()
 export schema error GitHubPullRequestReadError {
   readonly cwd: string
@@ -1253,7 +1260,7 @@ export const make = effect {
                   .split("/")
                   .map(encodeURIComponent)
                   .join("/")
-              }?ref=${encodeURIComponent(revision)}`,
+              }?ref=${encodeUriComponent(revision)}`,
               maxResponseBytes: DIFF_FILE_MAX_OUTPUT_BYTES,
               timeout: DIFF_TIMEOUT,
             })
@@ -1459,8 +1466,8 @@ export const make = effect {
             cwd: input.cwd,
             host: input.host,
             operation: "listWorkflowRunsRequiringApproval",
-            path: `repos/${owner}/${name}/actions/runs?head_sha=${encodeURIComponent(input.headSha)}&branch=${
-              encodeURIComponent(input.headBranch)
+            path: `repos/${owner}/${name}/actions/runs?head_sha=${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(input.headSha), catch: (e) => e }))}&branch=${
+              try Effect.orDie(Effect.try({ try: () => encodeURIComponent(input.headBranch), catch: (e) => e }))
             }&event=pull_request&status=action_required&per_page=100&page=${page}`,
             decode: decodeWorkflowRunsJson,
           }) catch effect (error) => {
@@ -2273,7 +2280,7 @@ export const make = effect {
             host: input.host,
             operation: "setLabels",
             method: "DELETE",
-            path: `${issue}/${encodeURIComponent(label)}`,
+            path: `${issue}/${encodeUriComponent(label)}`,
           }),
         { concurrency: 1, discard: true },
       )

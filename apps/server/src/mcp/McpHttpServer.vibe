@@ -70,6 +70,28 @@ import * as HtmlHandlers from "./toolkits/html/handlers.vibe"
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.vibe"
 import * as RequestUrl from "../RequestUrl.vibe"
 
+module throwing {
+  import { HttpServerResponse } from "effect/http"
+  export const jsonUnsafe = (
+    body: unknown,
+    options?: HttpServerResponse.Options.WithContentType | undefined,
+  ): HttpServerResponse.HttpServerResponse => HttpServerResponse.jsonUnsafe(body, options)
+
+  import * as Context from "effect/Context"
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+  export const contextGetUnsafe = <Services, I, S>(self: Context.Context<Services>, service: Context.Key<I, S>): S =>
+    Context.getUnsafe(self, service)
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { contextGetUnsafe, encodeSync, jsonStringify, jsonUnsafe } from throwing
+
 module platform {
   /** @throws {never} */
   export function utf8ByteLength(text: string): number {
@@ -107,7 +129,7 @@ const unauthorized = (input: {
   ]
     .filter((part) => part.length > 0)
     .join(" ")
-  return HttpServerResponse.jsonUnsafe(
+  return jsonUnsafe(
     {
       error: "invalid_mcp_credential",
       message: "A valid T3 Code MCP credential is required.",
@@ -160,7 +182,7 @@ const parseModeLimit = (value: string) => {
   return rest.length === 0 ? decodeModeLimit({ runtimeMode, interactionMode }) : Option.none()
 }
 
-const invalidModeLimit = HttpServerResponse.jsonUnsafe(
+const invalidModeLimit = jsonUnsafe(
   {
     error: "invalid_mode_limit",
     message: "T3-Mode-Limit must be <runtimeMode>/<interactionMode>, e.g. auto/default.",
@@ -182,7 +204,7 @@ const withModeLimit = (
 }
 
 // The Linked environments beta is off here: links wait until it is on again.
-const linkedEnvironmentsOff = HttpServerResponse.jsonUnsafe(
+const linkedEnvironmentsOff = jsonUnsafe(
   {
     error: "linked_environments_off",
     message: "Linked environments is off on this machine. Turn it on in its Settings → Labs.",
@@ -244,7 +266,7 @@ const MAX_SNAPSHOT_LOG_ENTRIES = 40
 const MAX_SNAPSHOT_LOG_TEXT_CHARS = 500
 const MAX_SNAPSHOT_IDENTIFIER_CHARS = 2_048
 
-const encodeJsonText = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeJsonText = encodeSync(Schema.fromJsonString(Schema.Unknown))
 const utf8Length = (text: string) => utf8ByteLength(text)
 const cutText = (text: string, max: number) => text.length > max ? `${text.slice(0, max)}…` : text
 
@@ -510,7 +532,7 @@ const registerPreviewSnapshot = Effect.fn("McpHttpServer.registerPreviewSnapshot
     annotations: tool.annotations,
     handle: (payload) =>
       Effect.withFiber((fiber) => {
-        const invocation = Context.getUnsafe(
+        const invocation = contextGetUnsafe(
           fiber.context,
           McpInvocationContext.McpInvocationContext,
         )
@@ -685,7 +707,7 @@ const registerImageTool = Effect.fn("McpHttpServer.registerImageTool")(function*
     annotations: tool.annotations,
     handle: (payload) =>
       Effect.withFiber((fiber) => {
-        const invocation = Context.getUnsafe(
+        const invocation = contextGetUnsafe(
           fiber.context,
           McpInvocationContext.McpInvocationContext,
         )
@@ -710,7 +732,7 @@ const registerImageTool = Effect.fn("McpHttpServer.registerImageTool")(function*
                   isError: false,
                   structuredContent: metadata,
                   content: [
-                    { type: "text", text: JSON.stringify(metadata) },
+                    { type: "text", text: jsonStringify(metadata) },
                     ...(includeImage
                       ? [
                         {

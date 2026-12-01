@@ -7,6 +7,12 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import { parse as parseYamlDocument } from "yaml"
 
+module throwing {
+  export const encodeUri = (uri: string): string => encodeURI(uri)
+}
+
+import { encodeUri } from throwing
+
 module platform {
   /** @throws {never} */
   export function concatSkillChunks(chunks: ReadonlyArray<Uint8Array>): Buffer {
@@ -109,7 +115,7 @@ function parseSkillFrontmatter(contents: string, fileName: string) {
 
 /** The native loader orders child paths with Go's URL.EscapedPath encoding. */
 function skillPathSortKey(entry: string) {
-  return encodeURI(entry).replace(
+  return encodeUri(entry).replace(
     /[!'()*?#]/g,
     (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
   )

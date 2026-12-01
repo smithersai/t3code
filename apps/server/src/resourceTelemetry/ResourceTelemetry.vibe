@@ -33,6 +33,15 @@ import {
 } from "./ResourceTelemetryHistory.vibe"
 import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.vibe"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
@@ -290,7 +299,7 @@ export const make = Effect.fn("resourceTelemetry.resourceTelemetry.make")(functi
           counters: current.counters,
           updatePrevious: input.updatePrevious,
         })
-        const readAt = DateTime.makeUnsafe(merged.sampledAtMs)
+        const readAt = makeUnsafe(merged.sampledAtMs)
         const snapshot: ResourceTelemetrySnapshot = {
           readAt,
           sampleIntervalMs: nativeHealth.sampleIntervalMs,

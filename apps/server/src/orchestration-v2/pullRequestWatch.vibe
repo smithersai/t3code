@@ -6,6 +6,15 @@ import type {
   ThreadPullRequestWatch,
 } from "@t3tools/contracts"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 /** Bounds consecutive comment-only wakes to stop bot reply loops; check, conflict, or push news resets it. */
 export const PULL_REQUEST_WATCH_WAKE_LIMIT = 10
 /** How long a head may go without any check before the agent is told none reported. */
@@ -92,7 +101,7 @@ export function evaluatePullRequestWatch(
   let checksAwaitedSince = watch.checksAwaitedSince
   if (detail.capabilities.checksAlwaysReport === true) {
     const awaitedBefore = headMoved
-      ? DateTime.formatIso(DateTime.makeUnsafe(now))
+      ? DateTime.formatIso(makeUnsafe(now))
       : (watch.checksAwaitedSince ?? null)
     checksAwaitedSince = detail.checks.length > 0 ? null : awaitedBefore
     const awaitedMs = checksAwaitedSince === null ? 0 : now - Date.parse(checksAwaitedSince)

@@ -33,6 +33,15 @@ import * as Stream from "effect/Stream"
 
 import { bufferLatestLiveStream } from "./LiveStreamBudget.vibe"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 type ShellDelta = Extract<OrchestrationV2ShellStreamItem, { readonly sequence: number }>
 
 /** Snapshots, synchronization, and enrichment markers must bypass full-state coalescing. */
@@ -161,7 +170,7 @@ export function omitOlderSettledShells(input: {
   return {
     threads,
     olderSettled: {
-      before: DateTime.formatIso(DateTime.makeUnsafe(beforeMs)),
+      before: DateTime.formatIso(makeUnsafe(beforeMs)),
       asOfSequence: input.snapshotSequence,
       counts: Array.from(counts, ([projectId, count]) => ({ projectId, count })),
     },

@@ -1,3 +1,19 @@
+
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync, encodeSync, encodeUriComponent } from throwing
 /**
  * Records an fx ACP replay transcript through the real orchestrator and
  * FxAdapterV2, teeing only the protocol logger. Run from apps/server with
@@ -122,7 +138,7 @@ module host {
 import { makeTeedRuntime, makeWireTee, readArgValues, readEnv, throwError, type WireMessage } from host
 
 const wallClock = Clock.Clock.defaultValue()
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeJson = encodeSync(Schema.fromJsonString(Schema.Unknown))
 const HOME_PLACEHOLDER = "/home/fx-replay"
 const FX_INSTANCE_ID = ProviderInstanceId.make("fx")
 const T3_INSTRUCTIONS_BODY = /<t3_code_instructions>\n[\s\S]*?\n<\/t3_code_instructions>/u
@@ -315,7 +331,7 @@ function normalizeEntries(input: {
       (id, index) => [id, `fx-session-${String(index + 1).padStart(2, "0")}`] as const,
     ),
     [input.workspace, "<workspace>"],
-    [encodeURIComponent(input.workspace), "%3Cworkspace%3E"],
+    [encodeUriComponent(input.workspace), "%3Cworkspace%3E"],
     [input.home, HOME_PLACEHOLDER],
     ...input.skillNames.flatMap((name, index) => {
       const token = `skill-${index + 1}`
@@ -351,7 +367,7 @@ function normalizeEntries(input: {
   })
 }
 
-const DEFAULT_FX_SETTINGS = Schema.decodeSync(FxSettings)({})
+const DEFAULT_FX_SETTINGS = decodeSync(FxSettings)({})
 
 const recordScenario = Effect.fn("recordFxScenario")(function*(fixtureName: string) {
   const fixture = ORCHESTRATOR_REPLAY_FIXTURES.find((candidate) => candidate.name === fixtureName)

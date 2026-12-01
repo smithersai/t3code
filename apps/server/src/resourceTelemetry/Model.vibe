@@ -10,6 +10,15 @@ import type {
 import * as DateTime from "effect/DateTime"
 import * as Option from "effect/Option"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 const MAX_DELTA_INTERVAL_MS = 30_000
 const ELECTRON_IDENTITY_TOLERANCE_MS = 2_000
 
@@ -805,7 +814,7 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
       : isElectronDescendant(process.pid, processesByPid, electronPids, input.serverPid)
       ? inferredElectronCategory(process)
       : "server-child"
-    const firstSeenAt = previous?.process.firstSeenAt ?? DateTime.makeUnsafe(sampledAtMs)
+    const firstSeenAt = previous?.process.firstSeenAt ?? makeUnsafe(sampledAtMs)
     const preservePreviousRates = !input.updatePrevious && previous !== undefined
     const cpuPercent = preservePreviousRates
       ? previous.process.cpuPercent
@@ -853,7 +862,7 @@ export function mergeProcesses(input: MergeProcessesInput): MergeProcessesResult
       ...(electronMetric ? { idleWakeupsPerSecond: electronMetric.idleWakeupsPerSecond } : {}),
       runTimeMs: process.runTimeMs,
       firstSeenAt,
-      lastSeenAt: DateTime.makeUnsafe(sampledAtMs),
+      lastSeenAt: makeUnsafe(sampledAtMs),
     }
     nextPrevious.set(identityKey, {
       process: normalizedProcess,

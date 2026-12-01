@@ -36,6 +36,12 @@ import * as HeadlessChrome from "./headlessChrome.vibe"
 import * as PreviewBrowser from "../preview/PreviewBrowser.vibe"
 import * as PreviewBrowserHost from "../preview/PreviewBrowserHost.vibe"
 
+module throwing {
+  export const toFixed = (value: number, fractionDigits?: number): string => value.toFixed(fractionDigits)
+}
+
+import { toFixed } from throwing
+
 module platform {
   /** @throws {never} */
   export function utf8ByteLength(text: string): number {
@@ -53,7 +59,7 @@ import { bytesToBase64, utf8ByteLength } from platform
 const MIB = 1024 * 1024
 const MAX_IMAGE_BYTES = 10 * MIB
 const MAX_PAGE_BYTES = 25 * MIB
-const formatMib = (bytes: number) => `${(bytes / MIB).toFixed(1)} MiB`
+const formatMib = (bytes: number) => `${toFixed(bytes / MIB, 1)} MiB`
 
 export class HtmlRenderImagesNotFoundError extends Schema.TaggedError<HtmlRenderImagesNotFoundError>()(
   "HtmlRenderImagesNotFoundError",

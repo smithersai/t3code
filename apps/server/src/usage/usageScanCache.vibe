@@ -4,6 +4,13 @@ import type { TranscriptUsageFormat, UsageRecord, UsageSpeed } from "@t3tools/pr
 import { CLAUDE_SYNTHETIC_MODEL } from "../provider/Drivers/claudeUsage.vibe"
 import { GUARD_LENGTH, type TranscriptParsePosition } from "./usageTranscriptReader.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const USAGE_SCAN_CACHE_VERSION = 9 as const
 const SPEED_COMPATIBLE_SINCE_VERSION = 4
 
@@ -151,13 +158,13 @@ export function makeScanCacheWriter(): (
     for (const [path, entry] of cache) {
       let fragment = fragments.get(entry)
       if (fragment === undefined) {
-        fragment = JSON.stringify(serializeFile(entry, tables))
+        fragment = jsonStringify(serializeFile(entry, tables))
         fragments.set(entry, fragment)
       }
-      files.push(`${JSON.stringify(path)}:${fragment}`)
+      files.push(`${jsonStringify(path)}:${fragment}`)
     }
     // Encoded after the files, which may have added to the intern tables.
-    const head = JSON.stringify({
+    const head = jsonStringify({
       ...extra,
       version: USAGE_SCAN_CACHE_VERSION,
       models: tables.models,

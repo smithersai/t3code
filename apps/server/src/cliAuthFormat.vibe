@@ -2,6 +2,13 @@ import type { AuthClientMetadata, AuthClientSession, AuthPairingLink } from "@t3
 
 import type { IssuedBearerSession, IssuedPairingLink } from "./auth/EnvironmentAuth.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const newline = "\n"
 
 function serializeOptionalFields(values: ReadonlyArray<string | null | undefined>) {
@@ -41,7 +48,7 @@ export function formatIssuedPairingCredential(
 
   if (options?.json) {
     return `${
-      JSON.stringify(
+      jsonStringify(
         {
           id: credential.id,
           credential: credential.credential,
@@ -74,7 +81,7 @@ export function formatPairingCredentialList(
 ): string {
   if (options?.json) {
     return `${
-      JSON.stringify(
+      jsonStringify(
         credentials.map((credential) => ({
           id: credential.id,
           ...(credential.label ? { label: credential.label } : {}),
@@ -119,7 +126,7 @@ export function formatIssuedSession(
 
   if (options?.json) {
     return `${
-      JSON.stringify(
+      jsonStringify(
         {
           sessionId: session.sessionId,
           token: session.token,
@@ -155,7 +162,7 @@ export function formatSessionList(
 ): string {
   if (options?.json) {
     return `${
-      JSON.stringify(
+      jsonStringify(
         sessions.map((session) => ({
           sessionId: session.sessionId,
           method: session.method,

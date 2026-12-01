@@ -32,6 +32,13 @@ import * as GitWorkflowService from "../git/GitWorkflowService.vibe"
 import * as ProjectStore from "../orchestration-v2/ProjectStore.vibe"
 import * as ServerSettings from "../serverSettings.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const VCS_STATUS_REFRESH_FAILURE_BASE_DELAY = Duration.seconds(30)
 const VCS_STATUS_REFRESH_FAILURE_MAX_DELAY = Duration.minutes(15)
 const MAX_FAILURE_DIAGNOSTIC_VALUES = 8
@@ -222,7 +229,7 @@ export service VcsStatusBroadcaster: {
 }
 
 function fingerprintStatusPart(status: unknown): string {
-  return JSON.stringify(status)
+  return jsonStringify(status)
 }
 
 const normalizeCwd = (cwd: string) =>

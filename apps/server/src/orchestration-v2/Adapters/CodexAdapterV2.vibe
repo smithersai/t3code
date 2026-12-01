@@ -137,6 +137,22 @@ import {
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator"
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync, jsonStringify, makeUnsafe } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
   import type * as DateTime from "effect/DateTime"
@@ -224,7 +240,7 @@ export function codexProviderTurnTokenUsage(
     updatedAt,
   }
 }
-const DEFAULT_CODEX_SETTINGS = Schema.decodeSync(CodexSettings)({})
+const DEFAULT_CODEX_SETTINGS = decodeSync(CodexSettings)({})
 const CODEX_ASSISTANT_DELTA_FLUSH_INTERVAL_MS = 50
 // Plan flushes store three copies; use the client's assistant-text cadence.
 const CODEX_PLAN_DELTA_FLUSH_INTERVAL_MS = 400
@@ -364,7 +380,7 @@ function normalizeCodexCause(error: unknown): unknown {
 function codexTimestamp(seconds: number | null | undefined): DateTime.Utc {
   return seconds === null || seconds === undefined
     ? DateTime.nowUnsafe()
-    : DateTime.makeUnsafe(seconds * 1000)
+    : makeUnsafe(seconds * 1000)
 }
 
 function codexUserMessageText(
@@ -633,7 +649,7 @@ function answerValueToStrings(value: unknown): ReadonlyArray<string> {
   if (typeof value === "number" || typeof value === "boolean") {
     return [String(value)]
   }
-  return [JSON.stringify(value)]
+  return [jsonStringify(value)]
 }
 
 function toCodexUserInputAnswers(
@@ -3294,7 +3310,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function*(
           stream: "summary" | "content",
           index: number,
         ) => {
-          const key = JSON.stringify([turnId, nativeItemId, stream, index])
+          const key = jsonStringify([turnId, nativeItemId, stream, index])
           reasoningParts.set(key, { turnId, nativeItemId, stream, index })
           return key
         }
@@ -4662,7 +4678,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function*(
                 context,
                 payload.item.id,
                 "running",
-                DateTime.makeUnsafe(payload.startedAtMs),
+                makeUnsafe(payload.startedAtMs),
               )
               return
             }
@@ -4671,7 +4687,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function*(
               yield* emitSubagentUserMessage(
                 context,
                 payload.item,
-                DateTime.makeUnsafe(payload.startedAtMs),
+                makeUnsafe(payload.startedAtMs),
               )
               return
             }
@@ -4690,7 +4706,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function*(
               yield* resolveItemPosition(
                 context,
                 payload.item.id,
-                DateTime.makeUnsafe(payload.startedAtMs),
+                makeUnsafe(payload.startedAtMs),
               )
             }
 
@@ -4826,7 +4842,7 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function*(
                   context,
                   payload.item.id,
                   "completed",
-                  DateTime.makeUnsafe(payload.completedAtMs),
+                  makeUnsafe(payload.completedAtMs),
                 )
                 return
               }

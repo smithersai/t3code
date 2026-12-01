@@ -23,6 +23,17 @@ import type {
   ProviderDiffSlice,
 } from "@t3tools/source-control-core/server/PullRequestProvider"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify, makeUnsafe } from throwing
+
 const Actor = Schema.Union([
   Schema.Struct({
     kind: Schema.Literal("local"),
@@ -539,7 +550,7 @@ export function toActivity(input: {
     commits: input.commits.items.map((commit) => ({
       oid: commit.oid,
       messageHeadline: commit.summary,
-      committedDate: DateTime.formatIso(DateTime.makeUnsafe(commit.time * 1_000)),
+      committedDate: DateTime.formatIso(makeUnsafe(commit.time * 1_000)),
     })),
     ...(reactions === undefined ? {} : { reactions: reactions.reactions }),
   }
@@ -682,7 +693,7 @@ export function toChecks(checks: typeof GitCafeChecks.Type): ReadonlyArray<PullR
       kept.push(check)
       continue
     }
-    const key = JSON.stringify([check.provider ?? null, check.githubApp ?? null, check.name])
+    const key = jsonStringify([check.provider ?? null, check.githubApp ?? null, check.name])
     const newest = newestByKey.get(key)
     if (newest === undefined) {
       newestByKey.set(key, { index: kept.length, order })

@@ -32,6 +32,13 @@ import {
   type ServiceState,
 } from "./serviceProtocol.ts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const BOOT_SERVICE_NAME = "t3code"
 export const BOOT_SERVICE_UNIT_FILE = `${BOOT_SERVICE_NAME}.service`
 // `.service` suffix keeps the label distinct from the desktop app's bundle id
@@ -831,7 +838,7 @@ export const make = Effect.fn("cloud.boot_service.make")(function*(input: {
         statePath,
         // @effect-diagnostics-next-line preferSchemaOverJson:off - fixed launcher-owned document.
         `${
-          JSON.stringify(
+          jsonStringify(
             {
               protocol: SERVICE_LAUNCHER_PROTOCOL,
               activeVersion: input.cliVersion,

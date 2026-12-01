@@ -17,6 +17,17 @@ import { collectUint8StreamText } from "@t3tools/provider-core/server/collectStr
 import type * as AcpSessionRuntime from "@t3tools/provider-acp/server/AcpSessionRuntime"
 import { antigravityUserSkillDirectories, resolveAntigravityUserHome } from "./Drivers/AntigravitySkills.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync } from throwing
+
 module platform {
   // @effect-diagnostics-next-line nodeBuiltinImport:off - Effect's symlink has no type argument, and Windows needs a junction to link without elevation.
   import * as NodeFSP from "node:fs/promises"
@@ -62,7 +73,7 @@ const ProfileSettingsFile = Schema.Struct({
     }),
   ),
 })
-const encodeProfileSettings = Schema.encodeSync(Schema.fromJsonString(ProfileSettingsFile))
+const encodeProfileSettings = encodeSync(Schema.fromJsonString(ProfileSettingsFile))
 const isAcpRequestError = Schema.is(AcpErrors.AcpRequestError)
 const isAcpTransportError = Schema.is(AcpErrors.AcpTransportError)
 

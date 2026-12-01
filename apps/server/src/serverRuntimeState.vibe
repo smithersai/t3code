@@ -9,6 +9,13 @@ import packageJson from "../package.json" with { type: "json" }
 import type * as ServerConfig from "./config.vibe"
 import { formatHostForUrl, isWildcardHost } from "./startupAccess.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   /** @throws {never} */
   export function readProcessId(): number {
@@ -91,7 +98,7 @@ export const persistServerRuntimeState = (input: {
 }) =>
   writeFileStringAtomically({
     filePath: input.path,
-    contents: `${JSON.stringify(input.state)}\n`,
+    contents: `${jsonStringify(input.state)}\n`,
   }).pipe(
     Effect.mapError(
       (cause) =>

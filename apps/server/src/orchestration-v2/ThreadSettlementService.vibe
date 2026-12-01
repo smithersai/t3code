@@ -36,6 +36,17 @@ import { sourceControlDefinitions } from "../sourceControl/sourceControlDefiniti
 import * as Orchestrator from "./Orchestrator.vibe"
 import * as ProjectionStore from "./ProjectionStore.vibe"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { jsonStringify, makeUnsafe } from throwing
+
 export interface SettlementPullRequest {
   readonly state: "open" | "closed" | "merged"
   readonly closedAt?: string | null
@@ -221,7 +232,7 @@ export function resolveAutoSettlementAt(input: {
     toMillis(thread.latestRunCompletedAt),
   ]) ?? DateTime.toEpochMillis(thread.createdAt)
   if (pullRequest !== null && pullRequestSettles(thread, pullRequest, input.autoSettleOnMerge)) {
-    return DateTime.makeUnsafe(activityAtMs)
+    return makeUnsafe(activityAtMs)
   }
   const hasPullRequest = hasOpenLink
     || pullRequest !== null
@@ -233,7 +244,7 @@ export function resolveAutoSettlementAt(input: {
   const timerWakeAtMs = snoozedUntilMs !== null && snoozedUntilMs <= input.nowMs ? snoozedUntilMs : null
   const inactivityAtMs = latestMillis([activityAtMs, toMillis(thread.lastSnoozeWakeAt), timerWakeAtMs]) ?? activityAtMs
   return inactivityAtMs < input.nowMs - input.autoSettleAfterDays * DAY_MS
-    ? DateTime.makeUnsafe(inactivityAtMs)
+    ? makeUnsafe(inactivityAtMs)
     : null
 }
 
@@ -260,7 +271,7 @@ function autoSettlementConfigured(settings: import("@t3tools/contracts").ServerS
 export function autoSettlementSettingsKey(
   settings: import("@t3tools/contracts").ServerSettings,
 ): string {
-  return JSON.stringify([
+  return jsonStringify([
     settings.sidebarAutoSettleOnMerge,
     settings.sidebarAutoSettleAfterDays,
     settings.sidebarAutoSettleKeepPullRequests,
@@ -391,7 +402,7 @@ export const make = Effect.gen(function*() {
     const lookupKey = (thread: (typeof lookupCandidates)[number]) => {
       const reference = thread.linkedPullRequest ?? thread.branchPullRequest
       if (reference != null) {
-        return JSON.stringify([
+        return jsonStringify([
           "linked",
           reference.projectId,
           reference.repository,
@@ -400,9 +411,9 @@ export const make = Effect.gen(function*() {
           thread.branch,
         ])
       }
-      if (thread.branch === null) return JSON.stringify(["none", thread.id])
+      if (thread.branch === null) return jsonStringify(["none", thread.id])
       const cwd = lookupCwdByThreadId.get(thread.id)
-      return JSON.stringify(
+      return jsonStringify(
         cwd === undefined ? ["missing-project", thread.id] : ["branch", cwd, thread.branch],
       )
     }

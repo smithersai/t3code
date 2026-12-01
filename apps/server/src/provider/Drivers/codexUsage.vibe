@@ -16,6 +16,13 @@ import type { UsageTokenTotals } from "@t3tools/contracts"
 import * as CodexUsageHistory from "../../usage/CodexUsageHistory.vibe"
 import { resolveCodexHomeLayout } from "./CodexHomeLayout.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const TokenCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 const CodexTokenUsage = Schema.Struct({
   input_tokens: TokenCount,
@@ -189,7 +196,7 @@ function parseCodexRecord(parsed: unknown, state: CodexScanState): UsageRecord |
     if (timestampMs - state.forkCopyAnchorMs < FORK_COPY_MAX_GAP_MS) {
       state.forkCopyAnchorMs = timestampMs
       // Copied history is already billed in the parent, but establishes the child's baseline.
-      const signature = last === null ? null : JSON.stringify(last)
+      const signature = last === null ? null : jsonStringify(last)
       if (cumulative !== null) state.lastCumulativeUsage = cumulative
       else if (!hasCumulative && last !== null && signature !== state.lastUsageSignature) {
         state.lastCumulativeUsage = advanceCodexUsage(state.lastCumulativeUsage, last)
@@ -229,7 +236,7 @@ function parseCodexRecord(parsed: unknown, state: CodexScanState): UsageRecord |
     return null
   }
 
-  const signature = JSON.stringify(last)
+  const signature = jsonStringify(last)
   if (cumulative !== null) {
     // A session resumed in a new Codex process restarts its cumulative counters at this request.
     const restarted = CODEX_USAGE_FIELDS.every((key) => cumulative[key] === last[key])

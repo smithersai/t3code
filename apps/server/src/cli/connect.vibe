@@ -54,6 +54,17 @@ import { markProcessFailed, readAlertColorEnabled } from platform
 import { resolveCliCommand } from "./invocation.vibe"
 import * as CliService from "./service.vibe"
 
+module throwing {
+  export const repeat = (value: string, count: number): string => value.repeat(count)
+
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { encodeUriComponent, jsonStringify, repeat } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
@@ -193,7 +204,7 @@ function formatRelayClientStatus(executable: RelayClient.RelayClientStatus): Rea
 
 function formatCloudStatus(status: CloudCliStatus, options?: { readonly json?: boolean }): string {
   if (options?.json) {
-    return JSON.stringify(status, null, 2)
+    return jsonStringify(status, null, 2)
   }
 
   const provisioned = status.revoked
@@ -362,9 +373,9 @@ function formatAlertBox(text: string): string {
   const color = readAlertColorEnabled()
   const red = (line: string) => (color ? `\x1b[1;31m${line}\x1b[0m` : line)
   return [
-    `┌${"─".repeat(width + 2)}┐`,
+    `┌${repeat("─", width + 2)}┐`,
     ...lines.map((line) => `│ ${line.padEnd(width)} │`),
-    `└${"─".repeat(width + 2)}┘`,
+    `└${repeat("─", width + 2)}┘`,
   ]
     .map(red)
     .join("\n")
@@ -431,7 +442,7 @@ const unlinkRelayEnvironment = Effect.fn("cloud.cli.unlink_relay_environment")(f
   const relayUrl = yield* relayUrlConfig
   const httpClient = yield* HttpClient.HttpClient
   const response = yield* HttpClientRequest.delete(
-    `${relayUrl}/v1/client/environment-links/${encodeURIComponent(environmentId)}`,
+    `${relayUrl}/v1/client/environment-links/${encodeUriComponent(environmentId)}`,
   ).pipe(
     HttpClientRequest.bearerToken(token.value.accessToken),
     httpClient.execute,

@@ -51,6 +51,12 @@ import {
 import type { ProviderListCursor } from "@t3tools/source-control-core/server/PullRequestProvider"
 
 module throwing {
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+
   import type { PullRequestAction, PullRequestMergeMethod } from "@t3tools/contracts"
 
   export function actionArgs(
@@ -93,7 +99,7 @@ module throwing {
   }
 }
 
-import { actionArgs } from throwing
+import { actionArgs, encodeUriComponent, jsonStringify } from throwing
 
 const GitLabMergeRequestReadErrorCauseField: Schema.Defect = Schema.Defect()
 export schema error GitLabMergeRequestReadError {
@@ -382,7 +388,7 @@ export service GitLabPullRequestCli: {
   static readonly key = "@t3tools/source-control-gitlab/server/GitLabPullRequestCli"
 }
 function projectPath(repository: string): string {
-  return encodeURIComponent(repository.trim())
+  return encodeUriComponent(repository.trim())
 }
 function gitLabReviewPositionLines(
   position: PullRequestReviewPosition,
@@ -461,7 +467,7 @@ function searchParams(search: string | undefined): ReadonlyArray<readonly [strin
   return trimmed.length === 0 ? [] : [["search", trimmed]]
 }
 function query(params: ReadonlyArray<readonly [string, string]>): string {
-  return params.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join("&")
+  return params.map(([key, value]) => `${key}=${encodeUriComponent(value)}`).join("&")
 }
 /** @public */
 export const make = effect {
@@ -891,7 +897,7 @@ export const make = effect {
     const mergeRequest = `projects/${projectPath(input.repository)}/merge_requests/${input.number}`
     return input.noteId === undefined
       ? `${mergeRequest}/award_emoji`
-      : `${mergeRequest}/notes/${encodeURIComponent(input.noteId)}/award_emoji`
+      : `${mergeRequest}/notes/${encodeUriComponent(input.noteId)}/award_emoji`
   }
 
   const awardsPage = (input: {
@@ -912,7 +918,7 @@ export const make = effect {
       cwd: input.cwd,
       path: "graphql",
       method: "POST",
-      stdin: JSON.stringify({
+      stdin: jsonStringify({
         query: AWARD_EMOJI_GRAPHQL_QUERY,
         variables: {
           fullPath: input.repository,
@@ -963,7 +969,7 @@ export const make = effect {
       cwd: input.cwd,
       path: "graphql",
       method: "POST",
-      stdin: JSON.stringify({
+      stdin: jsonStringify({
         query: REPOSITORY_BLOBS_GRAPHQL_QUERY,
         variables: { fullPath: input.repository, ref: input.ref, paths: input.paths },
       }),
@@ -1170,10 +1176,10 @@ export const make = effect {
             api({
               cwd: input.cwd,
               path: `projects/${projectPath(input.repository)}/repository/files/${
-                encodeURIComponent(
+                encodeUriComponent(
                   filePath,
                 )
-              }/raw?ref=${encodeURIComponent(revision)}`,
+              }/raw?ref=${encodeUriComponent(revision)}`,
               maxOutputBytes: DIFF_FILE_MAX_OUTPUT_BYTES,
               timeoutMs: DIFF_TIMEOUT_MS,
             })
@@ -1299,7 +1305,7 @@ export const make = effect {
             cwd: input.cwd,
             path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}`,
             method: "PUT",
-            stdin: JSON.stringify({ reviewer_ids: [...ids] }),
+            stdin: jsonStringify({ reviewer_ids: [...ids] }),
           })
         })
         |> Effect.asVoid(%)
@@ -1347,7 +1353,7 @@ export const make = effect {
         path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}`,
         method: "PUT",
         // Omitted fields remain unchanged; empty values clear them.
-        stdin: JSON.stringify({
+        stdin: jsonStringify({
           ...(input.title === undefined ? {} : { title: input.title }),
           ...(input.description === undefined ? {} : { description: input.description }),
         }),
@@ -1361,7 +1367,7 @@ export const make = effect {
           path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/notes`,
           method: "POST",
           // JSON avoids glab's coercion of numeric/boolean comment bodies.
-          stdin: JSON.stringify({ body: input.body }),
+          stdin: jsonStringify({ body: input.body }),
         }) |> Effect.asVoid(%)
       },
     ),
@@ -1370,12 +1376,12 @@ export const make = effect {
       return api({
         cwd: input.cwd,
         path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/notes/${
-          encodeURIComponent(
+          encodeUriComponent(
             input.noteId,
           )
         }`,
         method: "PUT",
-        stdin: JSON.stringify({ body: input.body }),
+        stdin: jsonStringify({ body: input.body }),
       }) |> Effect.asVoid(%)
     }),
 
@@ -1401,7 +1407,7 @@ export const make = effect {
                   cwd: input.cwd,
                   path: `${mergeRequest}/discussions`,
                   method: "POST",
-                  stdin: JSON.stringify({
+                  stdin: jsonStringify({
                     body: comment.body,
                     position: {
                       base_sha: refs.baseSha,
@@ -1425,7 +1431,7 @@ export const make = effect {
               cwd: input.cwd,
               path: `${mergeRequest}/notes`,
               method: "POST",
-              stdin: JSON.stringify({ body: input.body }),
+              stdin: try Effect.orDie(Effect.try({ try: () => JSON.stringify({ body: input.body }), catch: (e) => e })),
             })
           }
           if (input.verdict === "approve") {
@@ -1439,12 +1445,12 @@ export const make = effect {
       return api({
         cwd: input.cwd,
         path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/discussions/${
-          encodeURIComponent(
+          encodeUriComponent(
             input.discussionId,
           )
         }/notes`,
         method: "POST",
-        stdin: JSON.stringify({ body: input.body }),
+        stdin: jsonStringify({ body: input.body }),
       }) |> Effect.asVoid(%)
     }),
 
@@ -1453,12 +1459,12 @@ export const make = effect {
         return api({
           cwd: input.cwd,
           path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/discussions/${
-            encodeURIComponent(
+            encodeUriComponent(
               input.discussionId,
             )
           }`,
           method: "PUT",
-          stdin: JSON.stringify({ resolved: input.resolved }),
+          stdin: jsonStringify({ resolved: input.resolved }),
         }) |> Effect.asVoid(%)
       },
     ),

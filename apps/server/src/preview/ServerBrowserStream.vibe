@@ -20,6 +20,19 @@ import * as PreviewBrowserHost from "./PreviewBrowserHost.vibe"
 import * as ServerBrowser from "./ServerBrowser.vibe"
 import * as RequestUrl from "../RequestUrl.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { encodeSync, jsonStringify } from throwing
+
 module platform {
   /** @throws {never} */
   export function utf8ByteLength(text: string): number {
@@ -173,7 +186,7 @@ const makeHandler = Effect.fnUntraced(function*(browser: ServerBrowser.ServerBro
             case "pointer":
             case "probe": {
               const { _tag: type, ...data } = output
-              return write(JSON.stringify({ type, ...data }))
+              return write(jsonStringify({ type, ...data }))
             }
             case "gone":
               return gone.pipe(Effect.andThen(Effect.interrupt))
@@ -228,7 +241,7 @@ const hostSetup = (cause: unknown): PreviewStreamHostSetup | undefined =>
     : undefined
 const isSandboxError = Schema.is(PreviewBrowserHost.PreviewBrowserSandboxError)
 const isLibrariesError = Schema.is(PreviewBrowserHost.PreviewBrowserLibrariesError)
-const encodeHostSetup = Schema.encodeSync(Schema.fromJsonString(PreviewStreamHostSetup))
+const encodeHostSetup = encodeSync(Schema.fromJsonString(PreviewStreamHostSetup))
 
 // The request span already covers this download route.
 const serveDownload = Effect.fnUntraced(function*(

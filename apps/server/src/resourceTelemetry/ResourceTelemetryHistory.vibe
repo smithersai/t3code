@@ -12,6 +12,15 @@ import * as Option from "effect/Option"
 
 import { emptyTelemetryCounters, mergeProcesses, processIdentityKey, type ProcessState } from "./Model.vibe"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 const MAX_HISTORY_WINDOW_MS = 60 * 60_000
 
 export function normalizeResourceTelemetryHistoryInput(input: {
@@ -123,8 +132,8 @@ function buildBuckets(input: {
     )
     const cpuTotal = samples.reduce((total, sample) => total + sample.cpuPercent, 0)
     buckets.push({
-      startedAt: DateTime.makeUnsafe(startedAtMs),
-      endedAt: DateTime.makeUnsafe(endedAtMs),
+      startedAt: makeUnsafe(startedAtMs),
+      endedAt: makeUnsafe(endedAtMs),
       avgCpuPercent: samples.length === 0 ? 0 : cpuTotal / samples.length,
       maxCpuPercent: samples.length === 0 ? 0 : Math.max(...samples.map((sample) => sample.cpuPercent)),
       maxRssBytes: samples.length === 0 ? 0 : Math.max(...samples.map((sample) => sample.rssBytes)),

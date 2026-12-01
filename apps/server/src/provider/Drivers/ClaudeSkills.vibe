@@ -13,6 +13,13 @@ import { parse as parseYamlDocument } from "yaml"
 
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
@@ -82,7 +89,7 @@ function parseSkillFrontmatter(contents: string): SkillFrontmatter {
         if (!/:[ \t]/.test(scalar) || /^(?:["'[\]{}|>&*!#%@`]|[-?:](?:[ \t]|$))/.test(scalar)) {
           return line
         }
-        return `${prefix}${JSON.stringify(scalar)}${value.slice(scalar.length)}`
+        return `${prefix}${jsonStringify(scalar)}${value.slice(scalar.length)}`
       },
     )
     try {

@@ -53,6 +53,13 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.vibe"
 import * as ProjectionStore from "./ProjectionStore.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
@@ -296,7 +303,7 @@ function providerThreadLoadKey(input: {
   readonly modelSelection?: ModelSelection
   readonly runtimePolicy?: ProviderAdapter.ProviderAdapterV2RuntimePolicy
 }): string {
-  return JSON.stringify({
+  return jsonStringify({
     providerThread: providerThreadRuntimeKey(input.providerThread),
     modelSelection: input.modelSelection ?? null,
     runtimePolicy: input.runtimePolicy ?? null,

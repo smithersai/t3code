@@ -17,6 +17,15 @@ import {
 } from "@t3tools/provider-core/server/collectStreamText"
 import { concatBytes, utf8ByteLength } from platform
 
+module throwing {
+  import * as Duration from "effect/Duration"
+
+  export const durationFromInputUnsafe = (input: Duration.Input): Duration.Duration =>
+    Duration.fromInputUnsafe(input)
+}
+
+import { durationFromInputUnsafe } from throwing
+
 export interface ProcessRunInput {
   readonly command: string
   readonly args: ReadonlyArray<string>
@@ -243,7 +252,7 @@ function finalizeRunProcess<R>(
   effect: Effect.Effect<ProcessRunOutput, ProcessRunError, R | Scope.Scope>,
   input: ProcessRunInput,
 ): Effect.Effect<ProcessRunOutput, ProcessRunError, Exclude<R, Scope.Scope>> {
-  const timeout = Duration.fromInputUnsafe(input.timeout ?? DEFAULT_TIMEOUT)
+  const timeout = durationFromInputUnsafe(input.timeout ?? DEFAULT_TIMEOUT)
   const timeoutBehavior = input.timeoutBehavior ?? "error"
 
   return effect.pipe(

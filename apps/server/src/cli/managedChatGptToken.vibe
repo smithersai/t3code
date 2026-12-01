@@ -3,6 +3,17 @@ import * as Exit from "effect/Exit"
 import * as Schema from "effect/Schema"
 import * as Protocol from "../provider/CodexManagedTokenProtocol.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync } from throwing
+
 module platform {
   // @effect-diagnostics nodeBuiltinImport:off - Lean self-invoked local IPC client; no auth/store graph.
   import * as NodeNet from "node:net"
@@ -32,7 +43,7 @@ const decodeArguments = Schema.decodeUnknownEffect(
     Protocol.Request.fields.profileKey,
   ]),
 )
-const encodeRequest = Schema.encodeSync(Schema.fromJsonString(Protocol.Request))
+const encodeRequest = encodeSync(Schema.fromJsonString(Protocol.Request))
 const decodeResponse = Schema.decodeUnknownEffect(Schema.fromJsonString(Protocol.Response), {
   onExcessProperty: "error",
 })
