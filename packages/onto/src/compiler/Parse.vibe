@@ -22,6 +22,7 @@ import type {
 } from "./Model.vibe"
 import { ACTORS, CARDINALITIES } from "./Model.vibe"
 import type { Block, Statement } from "./Scan.vibe"
+import { parseStorage } from "../forms/persistence/Storage.vibe"
 import { parseContracts } from "../forms/contracts/Contracts.vibe"
 
 const NAME = "[A-Za-z_$][\\w$]*"
@@ -362,5 +363,6 @@ export function parse(blocks: ReadonlyArray<Block>, diagnostics: Array<Diagnosti
     derived: pick("derive").map((block) => parseDerived(block, diagnostics)),
     events: pick("event").map((block) => parseEvent(block, diagnostics)),
     contracts: parseContracts(blocks, diagnostics),
+    storages: pick("storage").map((block) => parseStorage(block, diagnostics)),
   }
 }

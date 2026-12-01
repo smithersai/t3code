@@ -17,6 +17,7 @@ import type {
 } from "./Model.vibe"
 import { builtEvent, NEW } from "./Model.vibe"
 import { quote } from "./Text.vibe"
+import { emitStorages } from "../forms/persistence/Storage.vibe"
 
 /** Lowered code by 1-based source line. */
 export type Lines = Map<number, string>
@@ -353,5 +354,6 @@ export function emit(ontology: Ontology): Lines {
   for (const derived of ontology.derived) emitDerived(derived, lines)
   for (const event of ontology.events) emitEvent(event, lines)
   emitContracts(ontology, lines)
+  emitStorages(ontology, (line, code) => put(lines, line, code))
   return lines
 }
