@@ -7,6 +7,13 @@ import type { ChatMessage } from "../../types"
 import { collectUserMessageBlobPreviewUrls } from "../ChatView.logic"
 import { parseAtomFamilyKey } from "../../lib/atomFamilyKey"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function callURLRevokeObjectURL(...args: Parameters<typeof URL.revokeObjectURL>) {
     return URL.revokeObjectURL(...args)
@@ -194,7 +201,7 @@ export const loadedHandoffMessageIdsAtom = Atom.family((key: string) => {
   const preloads = parseAtomFamilyKey(key) as Array<[MessageId, string[], string[]]>
   return Atom.make((get) =>
     preloads.flatMap(([messageId, serverUrls, blobUrls]) =>
-      AsyncResult.isSuccess(get(handoffPreloadAtom(JSON.stringify([serverUrls, blobUrls]))))
+      AsyncResult.isSuccess(get(handoffPreloadAtom(jsonStringify([serverUrls, blobUrls]))))
         ? [messageId]
         : []
     )

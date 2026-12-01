@@ -44,6 +44,12 @@ import {
 } from "./types"
 import { shallow } from "zustand/vanilla/shallow"
 
+module throwing {
+  export const toFixed = (value: number, fractionDigits?: number): string => value.toFixed(fractionDigits)
+}
+
+import { toFixed } from throwing
+
 export { formatDuration } from "@t3tools/shared/orchestrationTiming"
 export {
   workEntryDisplayIndicatesToolFailure,
@@ -382,7 +388,7 @@ export function providerErrorPresentation(
   const retryDelay = item.status === "running" && item.retry.retryDelayMs !== null && item.retry.retryDelayMs > 0
     ? item.retry.retryDelayMs < 1_000
       ? ` Retrying in ${item.retry.retryDelayMs}ms.`
-      : ` Retrying in ${(item.retry.retryDelayMs / 1_000).toFixed(1).replace(/\.0$/u, "")}s.`
+      : ` Retrying in ${toFixed(item.retry.retryDelayMs / 1_000, 1).replace(/\.0$/u, "")}s.`
     : ""
   return {
     label,

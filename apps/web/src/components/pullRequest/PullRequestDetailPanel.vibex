@@ -137,6 +137,13 @@ import { PullRequestGuideTab } from "./PullRequestGuideTab"
 import { guideRunKey, useGuideRunStore } from "./guide/guideRunStore"
 import { useReviewGuideWriter } from "./guide/useReviewGuideWriter.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function callWindowAddEventListener<K extends keyof WindowEventMap>(
     type: K,
@@ -1852,7 +1859,7 @@ export function PullRequestDetailPanel({
         ? (
           <div className="absolute right-4 bottom-3 z-20">
           <PullRequestComposer
-              key={JSON.stringify([
+              key={jsonStringify([
                 environmentId,
                 reference.projectId,
                 reference.host,

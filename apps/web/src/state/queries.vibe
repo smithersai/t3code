@@ -38,6 +38,13 @@ import { useEnvironmentQuery } from "./query.vibe"
 import { vcsEnvironment } from "./vcs"
 import { parseAtomFamilyKey } from "../lib/atomFamilyKey"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function callWindowSetTimeout(...args: Parameters<typeof window.setTimeout>) {
     return window.setTimeout(...args)
@@ -122,7 +129,7 @@ export function useThreadSearch(
   // A pasted wall of text searches by its start rather than failing the request.
   const normalizedQuery = query.trim().slice(0, THREAD_SEARCH_QUERY_MAX_LENGTH).trim()
   const debouncedQuery = useDebouncedValue(normalizedQuery, THREAD_SEARCH_DEBOUNCE_MS)
-  const anyOlderSettled = useAtomValue(anyOlderSettledAtom(JSON.stringify(environmentIds)))
+  const anyOlderSettled = useAtomValue(anyOlderSettledAtom(jsonStringify(environmentIds)))
   // Messages need a word of three or more letters; older settled titles match from two.
   const canSearch = environmentIds.length > 0
     && ((scope.titlesOnly !== true && messageSearchTokens(normalizedQuery).long.length > 0)
@@ -207,9 +214,9 @@ export function usePaginatedBranches(target: VcsRefTarget) {
   })
   const { environmentId, cwd } = target
   const query = target.query?.trim() ?? ""
-  const targetKey = environmentId !== null && cwd !== null ? JSON.stringify([environmentId, cwd, query]) : null
+  const targetKey = environmentId !== null && cwd !== null ? jsonStringify([environmentId, cwd, query]) : null
   const cursors = pagination.targetKey === targetKey ? pagination.cursors : INITIAL_BRANCH_CURSORS
-  const pagesKey = targetKey === null ? null : JSON.stringify([targetKey, cursors])
+  const pagesKey = targetKey === null ? null : jsonStringify([targetKey, cursors])
   const results = useAtomValue(
     pagesKey === null ? EMPTY_VCS_REF_PAGES_ATOM : vcsRefPagesAtom(pagesKey),
   )

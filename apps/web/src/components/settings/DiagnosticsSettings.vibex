@@ -35,6 +35,12 @@ import { useAtomCommand } from "../../state/use-atom-command.vibe"
 import { useSettingsScope } from "./SettingsScopeContext"
 import { TelemetryExportSettings } from "./TelemetryExportSettings.vibex"
 
+module throwing {
+  export const toFixed = (value: number, fractionDigits?: number): string => value.toFixed(fractionDigits)
+}
+
+import { toFixed } from throwing
+
 const NUMBER_FORMAT = new Intl.NumberFormat()
 
 function formatCount(value: number): string {
@@ -43,7 +49,7 @@ function formatCount(value: number): string {
 
 function formatDuration(value: number): string {
   if (value < 1_000) return `${Math.round(value)} ms`
-  return `${(value / 1_000).toFixed(value >= 10_000 ? 1 : 2)} s`
+  return `${toFixed(value / 1_000, value >= 10_000 ? 1 : 2)} s`
 }
 
 function formatBytes(value: number): string {
@@ -55,7 +61,7 @@ function formatBytes(value: number): string {
     next /= 1024
     unitIndex += 1
   } while (next >= 1024 && unitIndex < units.length - 1)
-  return `${next.toFixed(next >= 10 ? 1 : 2)} ${units[unitIndex]}`
+  return `${toFixed(next, next >= 10 ? 1 : 2)} ${units[unitIndex]}`
 }
 
 function RelativeTimeNoWrap(props: { value: DateTime.Utc }) {
@@ -393,7 +399,7 @@ function ProcessDiagnosticsTable({
                   />
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.cpuPercent.toFixed(1)}%
+                  {toFixed(process.cpuPercent, 1)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
                   {formatBytes(process.rssBytes)}
@@ -437,10 +443,10 @@ const RESOURCE_HISTORY_WINDOWS = [
 ] as const
 
 function formatCpuTime(seconds: number): string {
-  if (seconds < 60) return `${seconds.toFixed(seconds >= 10 ? 1 : 2)}s`
+  if (seconds < 60) return `${toFixed(seconds, seconds >= 10 ? 1 : 2)}s`
   const minutes = seconds / 60
-  if (minutes < 60) return `${minutes.toFixed(minutes >= 10 ? 1 : 2)}m`
-  return `${(minutes / 60).toFixed(2)}h`
+  if (minutes < 60) return `${toFixed(minutes, minutes >= 10 ? 1 : 2)}m`
+  return `${toFixed(minutes / 60, 2)}h`
 }
 
 function formatShortProcessName(command: string): string {
@@ -506,8 +512,8 @@ function ProcessResourceHistoryChart({
                   <div className="flex h-full min-w-1 flex-1 items-end">
                     <div
                       className="relative h-full w-full"
-                      aria-label={`Average CPU ${bucket.avgCpuPercent.toFixed(1)}%, peak CPU ${
-                        bucket.maxCpuPercent.toFixed(1)
+                      aria-label={`Average CPU ${toFixed(bucket.avgCpuPercent, 1)}%, peak CPU ${
+                        toFixed(bucket.maxCpuPercent, 1)
                       }%`}
                     >
                       <div
@@ -523,7 +529,7 @@ function ProcessResourceHistoryChart({
                 }
               />
               <TooltipPopup side="top">
-                Avg {bucket.avgCpuPercent.toFixed(1)}%, peak {bucket.maxCpuPercent.toFixed(1)}%
+                Avg {toFixed(bucket.avgCpuPercent, 1)}%, peak {toFixed(bucket.maxCpuPercent, 1)}%
               </TooltipPopup>
             </Tooltip>
           )
@@ -628,13 +634,13 @@ function ProcessResourceHistoryTable({
                   {formatCpuTime(process.cpuSecondsApprox)}
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.currentCpuPercent.toFixed(1)}%
+                  {toFixed(process.currentCpuPercent, 1)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.avgCpuPercent.toFixed(1)}%
+                  {toFixed(process.avgCpuPercent, 1)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.maxCpuPercent.toFixed(1)}%
+                  {toFixed(process.maxCpuPercent, 1)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
                   {formatBytes(process.maxRssBytes)}
@@ -946,7 +952,7 @@ function DiagnosticsSettingsBody() {
           />
           <StatBlock
             label="CPU"
-            value={processData ? `${processData.totalCpuPercent.toFixed(1)}%` : "..."}
+            value={processData ? `${toFixed(processData.totalCpuPercent, 1)}%` : "..."}
             tooltip="Total CPU across live child processes of the current server process. The desktop shell and other parent processes are not included."
           />
           <StatBlock

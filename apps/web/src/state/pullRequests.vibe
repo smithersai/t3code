@@ -39,6 +39,13 @@ import { formatEnvironmentQueryError } from "./query.vibe"
 import { environmentThreadShells } from "./threads"
 import { parseAtomFamilyKey } from "../lib/atomFamilyKey"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   /** @throws {never} */
   export function readTypeOfWindow() {
@@ -99,7 +106,7 @@ export function pullRequestListEntryToSummary(entry: PullRequestListEntry): Pull
 
 // Project ids pin the remote host; omit host so legacy, URL, and list references share entries.
 function pullRequestSummaryKey(environmentId: EnvironmentId, reference: PullRequestRef): string {
-  return JSON.stringify([
+  return jsonStringify([
     environmentId,
     reference.projectId,
     reference.repository.toLowerCase(),
@@ -263,7 +270,7 @@ const sweptStorages = new WeakSet<ListAnswerStorage>()
  * its assigned projects, so the scope's answers together still cover the whole scope.
  */
 const listScopeKey = ({ projectIds: _projectIds, ...scope }: PullRequestListInput) =>
-  `${LIST_SCOPE_KEY_PREFIX}${JSON.stringify(scope)}`
+  `${LIST_SCOPE_KEY_PREFIX}${jsonStringify(scope)}`
 
 function readListScope(storage: ListAnswerStorage | undefined, key: string) {
   let raw: string | null = null
@@ -484,7 +491,7 @@ const savedPullRequestSummariesAtom = Atom.make((get) => {
 
 const savedPullRequestSummaryAtom = Atom.family((key: string) =>
   Atom.make((get) => get(savedPullRequestSummariesAtom).get(key) ?? null).pipe(
-    Atom.withEquality((previous, next) => JSON.stringify(previous) === JSON.stringify(next)),
+    Atom.withEquality((previous, next) => jsonStringify(previous) === jsonStringify(next)),
     Atom.setIdleTTL(5 * 60_000),
   )
 )
@@ -565,7 +572,7 @@ function createMergedEnvironmentQuery<Input, A>(
     isPending: false,
   }).pipe(Atom.withLabel(`${label}:empty`))
   return function useMergedQuery(targets: ReadonlyArray<EnvironmentQueryTarget<Input>>) {
-    const key = JSON.stringify(targets)
+    const key = jsonStringify(targets)
     const view = useAtomValue(targets.length === 0 ? empty : family(key))
     const refresh = (override?: ReadonlyArray<EnvironmentQueryTarget<Input>>) => {
       const refreshTargets = override ?? (parseAtomFamilyKey(key) as ReadonlyArray<EnvironmentQueryTarget<Input>>)

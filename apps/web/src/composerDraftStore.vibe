@@ -90,6 +90,13 @@ import { UnifiedSettings } from "@t3tools/contracts/settings"
 import { parsePersistedComposerState } from parse
 import * as Platform from platform
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const isElementContextDetails = Schema.is(ElementContextDetails)
 import { ReviewCommentContextSchema, type ReviewCommentContext } from "./reviewCommentContext.vibe"
 
@@ -163,7 +170,7 @@ const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPers
     ? Platform.readLocalStorage()
     : createMemoryStorage(),
   (value) =>
-    JSON.stringify({
+    jsonStringify({
       state: "capturedState" in value.state
         ? partializeComposerDraftStoreState(value.state.capturedState)
         : value.state,

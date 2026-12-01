@@ -40,6 +40,15 @@ import { SettingsRow, SettingsSection } from "./settingsLayout"
 import { useNowMinute } from "../../hooks/useNowMinute"
 import { searchableSetting } from "./settingsSearch"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeDateTimeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeDateTimeUnsafe } from throwing
+
 const failureToast = (title: string, description: string) =>
   toastManager.add(stackedThreadToast({ type: "error", title, description }))
 
@@ -93,7 +102,7 @@ function LinkedEnvironmentRow({
   readonly link: PeerLinkSummary
 }) {
   const nowMinute = useNowMinute()
-  const health = peerLinkHealth(link, DateTime.makeUnsafe(nowMinute))
+  const health = peerLinkHealth(link, makeDateTimeUnsafe(nowMinute))
   const unlink = useAtomCommand(peerLinkEnvironment.unlink, { label: "unlink environment" })
   const canUnlink = useAtomValue(peerLinkEnvironment.unlink.permissionAtom(environmentId))
   const [busy, setBusy] = useState(false)

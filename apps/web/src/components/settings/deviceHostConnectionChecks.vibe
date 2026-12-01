@@ -5,6 +5,13 @@ import {
   SshDeviceHostConfig,
 } from "@t3tools/contracts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export interface DeviceHostCheckTarget {
   environmentId: EnvironmentId
   label: string
@@ -31,7 +38,7 @@ export function parseDeviceHostDraft(host: SshDeviceHostConfig) {
 }
 
 export function deviceHostConnectionKey(host: SshDeviceHostConfig) {
-  return JSON.stringify([host.target.trim(), host.port, host.identityFile?.trim() || undefined])
+  return jsonStringify([host.target.trim(), host.port, host.identityFile?.trim() || undefined])
 }
 
 export async function checkDeviceHostConnections(

@@ -37,6 +37,13 @@ import { stackedThreadToast, toastManager } from "../ui/toast"
 import { WorkspacePageHeader } from "../WorkspacePageHeader"
 import { placeLinkedPrompt, warnAboutHiddenCharacters } from "./linkedPrompt"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 type LinkState =
   | { readonly status: "opening" }
   | { readonly status: "opened" }
@@ -259,7 +266,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   const serverPullRequestThread = useAtomValue(
     link.kind === "pull-request" && lookupProjects.length > 0
       ? pullRequestThreadLookupAtom(
-        JSON.stringify(
+        jsonStringify(
           {
             targets: lookupProjects.map((project) => [project.environmentId, project.id]),
             repository: `${link.pullRequest.owner}/${link.pullRequest.name}`,

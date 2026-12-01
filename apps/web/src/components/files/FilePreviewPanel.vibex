@@ -120,6 +120,15 @@ import {
   useProjectFileQuery,
 } from "./projectFilesQueryState.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { encodeUriComponent, jsonStringify } from throwing
+
 module platform {
   export function callCancelAnimationFrame(...args: Parameters<typeof cancelAnimationFrame>) {
     return cancelAnimationFrame(...args)
@@ -247,7 +256,7 @@ function WorkspaceImagePreview(props: {
   const revisionSuffix = props.workspaceMutationId === null
     ? ""
     : `${assetUrl._tag === "Success" && assetUrl.url.includes("?") ? "&" : "?"}workspace-revision=${
-      encodeURIComponent(props.workspaceMutationId)
+      encodeUriComponent(props.workspaceMutationId)
     }`
   const imageUrl = assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null
   const actionsSource: MediaActionSource = {
@@ -303,7 +312,7 @@ function WorkspaceBrowserPreview(props: {
   const revisionSuffix = props.workspaceMutationId === null
     ? ""
     : `${assetUrl._tag === "Success" && assetUrl.url.includes("?") ? "&" : "?"}workspace-revision=${
-      encodeURIComponent(props.workspaceMutationId)
+      encodeUriComponent(props.workspaceMutationId)
     }`
 
   if (assetUrl._tag === "Failure") {
@@ -362,7 +371,7 @@ function WorkspaceVideoPreview(props: {
     ? ""
     : `${assetUrl._tag === "Success" && assetUrl.url.includes("?") ? "&" : "?"}${
       fileRevision !== undefined ? "file" : "workspace"
-    }-revision=${encodeURIComponent(revision)}`
+    }-revision=${encodeUriComponent(revision)}`
   const latestUrl = assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null
 
   return (
@@ -416,7 +425,7 @@ function WorkspaceAudioPreview(props: {
     ? ""
     : `${assetUrl._tag === "Success" && assetUrl.url.includes("?") ? "&" : "?"}${
       fileRevision !== undefined ? "file" : "workspace"
-    }-revision=${encodeURIComponent(revision)}`
+    }-revision=${encodeUriComponent(revision)}`
   const url = assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null
   if (assetUrl._tag === "Failure" || (url !== null && failedUrl === url)) {
     return (
@@ -1677,7 +1686,7 @@ export function WorkspaceLargeTextPreview(props: {
     props.workspaceMutationId ?? undefined,
   )
   const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource)
-  const contentRevision = JSON.stringify([
+  const contentRevision = jsonStringify([
     props.environmentId,
     resource,
     assetUrl._tag === "Success" ? (assetUrl.fileRevision ?? props.workspaceMutationId) : null,
@@ -1701,7 +1710,7 @@ export function WorkspaceLargeTextPreview(props: {
   if (assetUrl._tag !== "Success" || loaded === null) {
     return <div className="p-6 text-xs text-muted-foreground">Loading…</div>
   }
-  const src = `${loaded.url}${loaded.url.includes("?") ? "&" : "?"}revision=${encodeURIComponent(loaded.revision)}`
+  const src = `${loaded.url}${loaded.url.includes("?") ? "&" : "?"}revision=${encodeUriComponent(loaded.revision)}`
   return (
     <>
       <div className={FILE_SURFACE_SUBHEADER_CLASS}>

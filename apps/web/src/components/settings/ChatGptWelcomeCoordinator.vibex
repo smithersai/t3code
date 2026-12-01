@@ -7,6 +7,13 @@ import { Button } from "../ui/button"
 import { Dialog, DialogPopup, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "../ui/dialog"
 import { ChatGptUsageButton } from "./ChatGptUsageButton"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function callLocalStorageGetItem(key: string) {
     return localStorage.getItem(key)
@@ -41,7 +48,7 @@ export function ChatGptWelcomeCoordinator() {
       : (providersByEnvironment.get(environmentId) ?? [])
         .filter(usesChatGptSharing)
         .map((provider) => ({
-          key: JSON.stringify([
+          key: jsonStringify([
             environmentId,
             provider.instanceId,
             provider.auth.profileId ?? provider.auth.email ?? "default",

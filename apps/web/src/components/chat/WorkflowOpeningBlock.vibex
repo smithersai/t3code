@@ -21,11 +21,17 @@ import { shouldCollapseUserMessage } from "./MessagesTimeline.logic.vibe"
 import { SubagentTooltipContent } from "./SubagentTooltipContent"
 import { EnvironmentSubagentAvatar } from "./V2LifecycleRow"
 
+module throwing {
+  export const repeat = (value: string, count: number): string => value.repeat(count)
+}
+
+import { repeat } from throwing
+
 const FOLDED_SCRIPT_MASK = "linear-gradient(to bottom, black calc(100% - 1.75rem), transparent)"
 
 function scriptMarkdown(script: string) {
   const longestRun = Math.max(2, ...(script.match(/`+/g) ?? []).map((run) => run.length))
-  const fence = "`".repeat(longestRun + 1)
+  const fence = repeat("`", longestRun + 1)
   return `${fence}javascript\n${script.trimEnd()}\n${fence}`
 }
 

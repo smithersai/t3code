@@ -12,12 +12,25 @@ import { assetEnvironment } from "../state/assets.vibe"
 import { useFilesystemReadAccess } from "~/state/filesystem"
 import { usePreparedConnection } from "../state/session.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeUnknownSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: unknown, parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeUnknownSync(schema, options)(input, parseOptions)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { decodeUnknownSync, jsonStringify } from throwing
+
 type AssetUrlTarget = {
   readonly environmentId: EnvironmentId
   readonly input: { readonly resource: AssetResource }
 }
 
-const decodeAssetUrlKey = Schema.decodeUnknownSync(Schema.Tuple([EnvironmentId, AssetResource]))
+const decodeAssetUrlKey = decodeUnknownSync(Schema.Tuple([EnvironmentId, AssetResource]))
 
 /**
  * Asset URLs for documents that cannot report a failed load, such as frames. A
@@ -58,7 +71,7 @@ export function makeLongLivedAssetUrlFamily(
       // Each mount gets its own node, so a later mount may mint again.
     ).pipe(Atom.setIdleTTL(0))
   })
-  return (target: AssetUrlTarget) => family(JSON.stringify([target.environmentId, target.input.resource]))
+  return (target: AssetUrlTarget) => family(jsonStringify([target.environmentId, target.input.resource]))
 }
 
 const longLivedAssetUrl = makeLongLivedAssetUrlFamily(assetEnvironment.createUrl, {

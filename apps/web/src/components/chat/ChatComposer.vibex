@@ -204,6 +204,13 @@ import {
 } from "./composerScrollGesture"
 import { observeResize } from "~/lib/observeResize"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 module platform {
   export function callDocumentAddEventListener<K extends keyof DocumentEventMap>(
     type: K,
@@ -1088,7 +1095,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [composerHighlightedItemId, setComposerHighlightedItemId] = useState<string | null>(null)
   const composerSuggestionId = useId()
   const composerSuggestionListId = `${composerSuggestionId}-${
-    encodeURIComponent(draftId ?? activeThreadId ?? "new")
+    encodeUriComponent(draftId ?? activeThreadId ?? "new")
   }-suggestions`
   const promptHistoryPositionRef = useRef<
     {

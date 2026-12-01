@@ -70,6 +70,13 @@ import {
 } from "./guestStream.logic.vibe"
 import { guestTurnItemSource } from "./guestTurnItemSource"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 module platform {
   export function callSessionStorageGetItem(key: string) {
     return sessionStorage.getItem(key)
@@ -227,7 +234,7 @@ function takeGuestEntry(): GuestEntry {
       "",
       shareId === null
         ? Platform.readWindowLocationPathname()
-        : `${Platform.readWindowLocationPathname()}?${GUEST_SHARE_PARAM}=${encodeURIComponent(shareId)}`,
+        : `${Platform.readWindowLocationPathname()}?${GUEST_SHARE_PARAM}=${encodeUriComponent(shareId)}`,
     )
     capturedEntry = { credential: credential === "" ? null : credential, shareId }
   }
@@ -284,7 +291,7 @@ export function GuestPage() {
     if (shareId === null) return
     let live = true
     void Platform.callFetch(
-      `${GUEST_ROUTE_PREFIX}/session?${GUEST_SHARE_PARAM}=${encodeURIComponent(shareId)}`,
+      `${GUEST_ROUTE_PREFIX}/session?${GUEST_SHARE_PARAM}=${encodeUriComponent(shareId)}`,
     )
       .then(
         (response): GuestAccess => response.ok ? "session" : credential !== null ? "name" : "none",
@@ -354,7 +361,7 @@ function GuestSession({ shareId }: { readonly shareId: string }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the guest EventSource stream and closes it on cleanup
   useEffect(() => {
     const source = Platform.createEventSource(
-      `${GUEST_ROUTE_PREFIX}/stream?${GUEST_SHARE_PARAM}=${encodeURIComponent(shareId)}`,
+      `${GUEST_ROUTE_PREFIX}/stream?${GUEST_SHARE_PARAM}=${encodeUriComponent(shareId)}`,
     )
     source.addEventListener("message", (message) => {
       const event = parseGuestStreamEvent(message.data)
