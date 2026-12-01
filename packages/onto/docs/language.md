@@ -8,7 +8,7 @@ The model is Palantir's ontology: object types with properties and a key, link t
 
 ```
 file        := (declaration | vibe-line)*
-declaration := object | shape | link | lifecycle | action | derive | event | role
+declaration := object | shape | link | lifecycle | action | derive | event | role | use
 
 object      := "object" Name ("backed by" Type)? ("is" Name ("," Name)*)? "{" property* "}"
 shape       := "shape" Name "{" property* "}"
@@ -37,6 +37,7 @@ derive      := "derive" name "on" Name ":" Type "=" Expression
 
 event       := "event" Name string "in" Type ("carries" Name)?
 role        := "role" name string
+use         := "use" Name ("(" name ")")? ("," Name ("(" name ")")?)* "from" string
 
 storage     := "storage" Name "in" sql-name "{" storage-line* "}"
 storage-line := "column" name sql-type "null"? ("as" sql-name)?     sql-type := "TEXT" | "INTEGER" | "REAL" | "BLOB" | "NUMERIC"
@@ -316,6 +317,28 @@ export const guestRole = { name: "guest", says: "someone a thread's owner invite
 ```
 
 `may` lists every action whose `by` names the role, in declaration order. The description gains `roles` (absent when a file declares none), and `Onto.validActions(ontology, "GuestShare", "joined", "guest")` answers what a guest may do right now. The compiler refuses a `by` that names neither a built-in actor nor a declared role (the message lists both), a role named like a built-in actor, and a role that runs no action. The form lives in `src/forms/roles/`.
+
+### use
+
+Objects declared in another `.onto` file, named so this file can link to them instead of declaring them again. One line; the path names the other `.onto` file.
+
+```onto
+use Project, Thread from "../ontology/t3code.onto"
+
+link ScheduledTaskProject {
+  from ScheduledTask many
+  to Project one
+  via projectId
+  forward project "runs in"
+  reverse scheduledTasks "has"
+}
+```
+
+```vibe
+import type { Project, Thread } from "../ontology/t3code.onto.vibe"
+```
+
+A used object may be the `to` end of a link. Its key is `id`; write `Account(accountId)` for another key. The link helpers compare the key with the `via` property, so Vibe checks both against the real types. A used object cannot be the subject of a lifecycle or an action here: those belong to the file that declares it. Declaring an object and also using it is refused. The form lives in `src/forms/use/`.
 
 ### storage
 
@@ -610,7 +633,7 @@ which is one declaration instead of two, and the brand's name comes from the dec
 
 - A declaration body is line-based: one statement per line, and the body ends at the first line that is only `}`.
 - A link holds one key. Model many-to-many as an object with two links.
-- One ontology per file; declarations do not refer across files, except `translate`, which reads the ontology it names with `in`.
+- One ontology per file. A file links to another file's objects with `use`, and `translate` reads the ontology it names with `in`; lifecycles and actions stay with the file that declares the object.
 - `api` records the surface and its typed method names. It does not lower to an RPC group, and its `takes` and `returns` types are recorded, not checked.
 - A wire field is one line, so a struct too long for one line belongs in its own `wire`.
 - Vibe has no loader hook for project file types, so the lowered `.onto.vibe` file is written next to the source. It is generated on demand and never committed; other modules import `./x.onto.vibe`. VIP-83 (`docs/design/vips/0083-project-file-types.md` on vibelang `alpha/t3-ontology`) proposes the hook.
