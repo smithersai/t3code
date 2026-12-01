@@ -67,10 +67,8 @@ import { DEFAULT_RECORDING_INPUT_OPTIONS, type RecordingInputOptions } from "./R
 import { crc32, pngBlob } from platform
 
 module throwing {
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { encodeUriComponent, jsonStringify } from throwing

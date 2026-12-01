@@ -21,7 +21,9 @@ describe("desktop.onto", () => {
 
   it("says what a user may do to the update in each state", () => {
     const userActions = (state: Desktop.UpdateStatus) =>
-      Onto.validActions(Desktop.ontology, "DesktopUpdate", state, "user").map((action) => action.name);
+      Onto.validActions(Desktop.ontology, "DesktopUpdate", state, "user").map(
+        (action) => action.name,
+      );
     expect(userActions("disabled")).toEqual([]);
     expect(userActions("idle")).toEqual(["CheckForUpdate"]);
     expect(userActions("checking")).toEqual([]);
