@@ -26,14 +26,19 @@ link TaskAccount {
 }
 `
 
-const check = (source: string) => analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+const check = (source: string) =>
+  analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
 
 it.effect("lowers a use to a type import of the other file's lowered module, on its line", effect () => {
   const result = try lower(SOURCE, { runtime: "../../runtime/Onto.vibe" })
   const lines = result.code.split("\n")
   try Effect.try(() => {
     assert.strictEqual(lines[0], "import type { Project, Account } from \"../ontology/t3code.onto.vibe\"")
-    assert.ok(lines[8]?.includes("export function projectOfTask(from: Task, all: Iterable<Project>): Project | undefined { return Onto.findOne(all, (to) => to.id === from.projectId) }"))
+    assert.ok(
+      lines[8]?.includes(
+        "export function projectOfTask(from: Task, all: Iterable<Project>): Project | undefined { return Onto.findOne(all, (to) => to.id === from.projectId) }",
+      ),
+    )
     assert.ok(lines[16]?.includes("(to) => to.accountId === from.accountId"))
     assert.strictEqual(lines.length, SOURCE.split("\n").length + 2)
   })

@@ -28,7 +28,7 @@ import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage"
 import { htmlRenderFileName } from "@t3tools/shared/htmlRender"
 
 import { assetFileResponse, downloadContentDisposition } from "../http.vibe"
-import type { GuestUpload } from "./guestAttachments.ts"
+import type { GuestUpload } from "./guestAttachments.vibe"
 import { GuestShareAccessError, GuestShareService } from "./GuestShareService.vibe"
 
 // Cloudflare closes idle streams after about 100 seconds.
