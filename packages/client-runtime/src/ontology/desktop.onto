@@ -8,9 +8,10 @@ import type { DesktopUpdateState } from "@t3tools/contracts"
 
 // --- objects -----------------------------------------------------------------
 
-// One per installed app. The running version is what the install is known by.
+// One per installed app: the app's own update.
 object DesktopUpdate backed by DesktopUpdateState {
-  key currentVersion: string
+  singleton
+  currentVersion: string
   enabled: boolean
   status: "disabled" | "idle" | "checking" | "up-to-date" | "available" | "downloading" | "downloaded" | "error"
   availableVersion: string | null
