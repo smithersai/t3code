@@ -1,5 +1,8 @@
 import { assert, it } from "@effect/vitest"
 import { lower } from "../../compiler/Lower.vibe"
+import type { ActionType, Lifecycle, Ontology } from "../../compiler/Model.vibe"
+import { derivedSubject } from "./Derive.vibe"
+import { readsType } from "./Partial.vibe"
 
 const SOURCE = `object Ticket {
   key id: string
@@ -73,3 +76,56 @@ it.effect("puts every partial decider on the action's closing line, beside the f
     }
   })
 })
+
+const PROPERTIES = ["archivedAt", "closedAt", "owner", "title"] as const
+
+// The class of input that broke the merged server (auth.onto): a lifecycle over a
+// derived value that reads some properties, uses `it` whole, or reads nothing at
+// all (`= "held"`), and an action whose refusals read some properties. The
+// partial decider passes its `Reads` to the derived function, so `Reads` must
+// carry everything that function's parameter asks for.
+it.prop(
+  "an action's Reads always fits the derived value its lifecycle tracks",
+  {
+    derivedReads: Schema.Array(Schema.Literals(PROPERTIES)),
+    derivedWhole: Schema.Boolean,
+    refusalReads: Schema.Array(Schema.Literals(PROPERTIES)),
+  },
+  ({ derivedReads, derivedWhole, refusalReads }) => {
+    const expression = derivedWhole
+      ? "check(it) ? \"open\" : \"open\""
+      : derivedReads.length === 0
+      ? "\"open\""
+      : `${derivedReads.map((name) => `it.${name} !== null`).join(" && ")} ? "open" : "open"`
+    const derived = { name: "presence", line: 1, object: "Ticket", type: "\"open\"", expression }
+    const lifecycle = {
+      name: "TicketPresence",
+      line: 2,
+      object: "Ticket",
+      property: "presence",
+      states: ["open"],
+      initial: ["open"],
+      terminal: [],
+      transitions: [{ from: "open", to: "open", action: "Assign", line: 3 }],
+    } as unknown as Lifecycle
+    const action = {
+      name: "Assign",
+      line: 4,
+      endLine: 6,
+      object: "Ticket",
+      actors: [],
+      inputs: [],
+      refusals: refusalReads.length === 0
+        ? []
+        : [{ cause: "Taken", when: refusalReads.map((name) => `it.${name} !== null`).join(" || "), says: "\"no\"" }],
+      sets: [],
+      emits: [],
+    } as unknown as ActionType
+    const ontology = { derived: [derived] } as unknown as Ontology
+    const subject = derivedSubject(derived)
+    const reads = readsType(action, lifecycle, ontology)
+    if (subject === "Ticket") assert.strictEqual(reads, "Ticket")
+    else for (const name of new Set(derivedReads)) assert.ok(reads === "Ticket" || reads.includes(`"${name}"`), reads)
+  },
+  { arbitrary: { seed: 20261201, runs: 300 } },
+)
