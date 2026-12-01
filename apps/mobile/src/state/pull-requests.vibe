@@ -16,10 +16,17 @@ import {
   type PullRequestStatsCache,
 } from "../features/pull-requests/pullRequestList"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export const pullRequestListPagesKey = (target: {
   readonly environmentId: EnvironmentId
   readonly input: PullRequestListInput
-}) => JSON.stringify([target.environmentId, target.input])
+}) => jsonStringify([target.environmentId, target.input])
 
 /** The pages loaded past each listing's head, keyed by {@link pullRequestListPagesKey}. */
 export const pullRequestListPagesFamily = Atom.family((_key: string) =>

@@ -11,6 +11,15 @@ import { useDeadlinePassed } from "../../lib/clock"
 import { threadEnvironment } from "../../state/threads.vibe"
 import { useAtomCommand } from "../../state/use-atom-command.vibe"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeDateTimeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeDateTimeUnsafe } from throwing
+
 export function UsageLimitRecoveryCard({
   thread,
   environmentId,
@@ -70,7 +79,7 @@ export function UsageLimitRecoveryCard({
     <View className="mx-3 mb-2 gap-2 rounded-xl border border-warning-foreground/25 bg-screen p-3">
       <Text className="text-sm text-warning-foreground">
         {resetAt
-          ? `Usage limit resets ${DateTime.toDateUtc(DateTime.makeUnsafe(resetAt)).toLocaleString()}.`
+          ? `Usage limit resets ${DateTime.toDateUtc(makeDateTimeUnsafe(resetAt)).toLocaleString()}.`
           : "The provider did not report a reset time. Retry manually when your limit is available."}
       </Text>
       {canSchedule

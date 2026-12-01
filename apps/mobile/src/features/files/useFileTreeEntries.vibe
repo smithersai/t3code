@@ -9,6 +9,13 @@ import { projectEnvironment } from "../../state/projects"
 import { useDebouncedValue } from "../../state/queries.vibe"
 import { useEnvironmentQuery } from "../../state/query.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 function createDirectories() {
   return {
     target: {},
@@ -119,7 +126,7 @@ export function useFileTreeEntries(input: {
       })
       : null,
   )
-  const workspaceKey = JSON.stringify([environmentId, cwd])
+  const workspaceKey = jsonStringify([environmentId, cwd])
   const [cache, setCache] = useState(() => ({
     key: workspaceKey,
     workspaces: new Map([[workspaceKey, createDirectories()]]),

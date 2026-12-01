@@ -15,6 +15,13 @@ import {
 } from "./reviewModel.vibe"
 import type { ReviewInlineComment } from "./reviewCommentSelection"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const NATIVE_REVIEW_MAX_WORD_DIFF_RANGE_COUNT = 4
 const NATIVE_REVIEW_MAX_WORD_DIFF_COVERAGE = 0.45
 // Keep eager word matching within the old 2,000-row budget while retaining more rendered rows.
@@ -155,7 +162,7 @@ function buildReviewCommentsCacheKey(comments: ReadonlyArray<ReviewInlineComment
     return "none"
   }
 
-  return JSON.stringify(
+  return jsonStringify(
     comments.map((comment) => [
       comment.id,
       comment.sectionId,

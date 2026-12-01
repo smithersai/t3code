@@ -4,6 +4,13 @@ import { Atom } from "effect/reactivity"
 
 import { connectionAtomRuntime } from "../connection/runtime.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const EMPTY_GIT_SECTIONS = Object.freeze<ReadonlyArray<ReviewDiffPreviewSource>>([])
 
 // The last answered preview per worktree, so review keeps showing git sections while the live
@@ -16,7 +23,7 @@ const lastGitSectionsFamily = Atom.family((key: string) =>
 )
 
 export function lastReviewGitSectionsAtom(environmentId: EnvironmentId, cwd: string) {
-  return lastGitSectionsFamily(JSON.stringify([environmentId, cwd]))
+  return lastGitSectionsFamily(jsonStringify([environmentId, cwd]))
 }
 
 export const reviewEnvironment = createReviewEnvironmentAtoms(connectionAtomRuntime, {

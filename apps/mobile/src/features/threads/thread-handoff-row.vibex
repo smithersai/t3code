@@ -24,6 +24,13 @@ import { environmentThreadDetails } from "../../state/threads.vibe"
 import { serverEnvironment } from "../../state/server"
 import { ThreadContextDivider } from "./thread-context-divider"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 type HandoffProvider = ServerProvider & {
   readonly driverKind: ServerProvider["driver"]
   readonly acpRegistryAgentId: string | undefined
@@ -40,7 +47,7 @@ function handoffEndpointsAtom(
     const projection = get(environmentThreadDetails.threadAtom(ref))?.projection
     const next = resolveHandoffEndpoints(item, projection?.runs ?? [])
     // Run activity changes frequently; only endpoint changes affect this row.
-    if (JSON.stringify(next) !== JSON.stringify(previous)) previous = next
+    if (jsonStringify(next) !== jsonStringify(previous)) previous = next
     return previous
   })
 }

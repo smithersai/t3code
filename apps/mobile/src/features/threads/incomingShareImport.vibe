@@ -8,6 +8,13 @@ import type {
   selectIncomingShareAttachmentsForServer,
 } from "../sharing/incoming-share-model.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export type ShareImportPhase =
   | "idle"
   | "reserving"
@@ -126,7 +133,7 @@ interface Entry {
 }
 
 function keyOf(target: ShareImportTarget): string {
-  return JSON.stringify([
+  return jsonStringify([
     target.flowKey,
     target.routeKey,
     target.draftKey,
@@ -159,7 +166,7 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
   const isImportedAtom = Atom.family((key: string) =>
     Atom.make((get) =>
       get(importedAtom).some(
-        (imported) => JSON.stringify([imported.flowKey, imported.shareId]) === key,
+        (imported) => jsonStringify([imported.flowKey, imported.shareId]) === key,
       )
     ).pipe(Atom.withLabel("mobile:incoming-share-imported:route"))
   )
@@ -368,7 +375,7 @@ export function makeIncomingShareImports(deps: ShareImportDeps) {
     },
     /** Whether this route already moved the share into one of its drafts. */
     importedAtom(flowKey: string, shareId: string) {
-      return isImportedAtom(JSON.stringify([flowKey, shareId]))
+      return isImportedAtom(jsonStringify([flowKey, shareId]))
     },
     retry(target: ShareImportTarget): void {
       const key = keyOf(target)
