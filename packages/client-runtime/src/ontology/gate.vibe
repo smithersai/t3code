@@ -1,10 +1,7 @@
-// The one place a client checks a thread command before it submits it. Each command
-// of the thread-command atoms that acts on a thread is paired here with the shared
-// ontology's decider for its action; an app's command runner asks `refused` first.
-// An object the client does not hold is not judged: the server decides.
-//
-// The web app's apps/web/src/ontology/gate.vibe pairs the same commands through its
-// screens' deciders, which are these deciders by another name.
+// The one place a client checks a thread command before submitting it: each thread command
+// is paired with the shared ontology's decider for its action, and a command runner asks
+// `refused` first. An object the client does not hold is not judged: the server decides.
+// The web's apps/web/src/ontology/gate.vibe pairs the same commands through its screens.
 
 import {
   CommandId,
