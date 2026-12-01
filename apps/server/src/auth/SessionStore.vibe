@@ -25,6 +25,7 @@ import * as Option from "effect/Option"
 import * as ServerConfig from "../config.vibe"
 import * as ServerEnvironment from "../environment/ServerEnvironment.vibe"
 import * as AuthSessions from "../persistence/AuthSessions.vibe"
+import * as SessionOntology from "./auth.onto.vibe"
 import * as ServerSecretStore from "./ServerSecretStore.vibe"
 import {
   REUSABLE_DEV_SESSION_EXPIRES_AT,
@@ -551,26 +552,23 @@ const make = Effect.gen(function*() {
     sessionId: AuthSessionId,
   ) {
     const row = yield* authSessions.getById({ sessionId })
-    if (Option.isNone(row) || row.value.revokedAt !== null) {
-      return Option.none<AuthClientSession>()
-    }
-
-    const connectedSessions = yield* Ref.get(connectedSessionsRef)
-    const connected = connectedSessions.has(row.value.sessionId)
-    const now = yield* DateTime.now
-    if (!connected && row.value.expiresAt.epochMilliseconds <= now.epochMilliseconds) {
-      return Option.none<AuthClientSession>()
-    }
+    const connected = (yield* Ref.get(connectedSessionsRef)).has(sessionId)
+    const use = SessionOntology.decideUseSession(Option.getOrUndefined(row), {
+      now: yield* DateTime.now,
+      connected,
+    })
+    if (use._tag === "Refused") return Option.none<AuthClientSession>()
+    const session = use.object
     return Option.some(
       toAuthClientSession({
-        sessionId: row.value.sessionId,
-        subject: row.value.subject,
-        scopes: row.value.scopes,
-        method: row.value.method,
-        client: toClientMetadata(row.value.client),
-        issuedAt: row.value.issuedAt,
-        expiresAt: row.value.expiresAt,
-        lastConnectedAt: row.value.lastConnectedAt,
+        sessionId: session.sessionId,
+        subject: session.subject,
+        scopes: session.scopes,
+        method: session.method,
+        client: toClientMetadata(session.client),
+        issuedAt: session.issuedAt,
+        expiresAt: session.expiresAt,
+        lastConnectedAt: session.lastConnectedAt,
         connected,
       }),
     )
