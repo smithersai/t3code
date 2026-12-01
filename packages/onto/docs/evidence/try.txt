@@ -1,0 +1,22 @@
+$ onto check apps/server/src/ontology/t3code.onto
+apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 6 lifecycles, 95 actions, 6 derived, 2 shapes, 41 events.
+
+$ onto can apps/server/src/ontology/t3code.onto PinThread archived
+No. PinThread is not valid while Thread is archived. Valid in: active.
+exit code 2
+
+$ onto explain apps/server/src/ontology/t3code.onto ReleaseProviderSession
+ReleaseProviderSession is an action on ProviderSession. user and system may run it. Its command is "provider-session.detach".
+It is valid while ProviderSession is starting, ready, running, waiting and error.
+It moves starting to stopped when released before it was ready.
+It moves ready to stopped when idle timeout or shutdown.
+It moves running to stopped when shutdown during a turn.
+It moves waiting to stopped when shutdown while waiting.
+It moves error to stopped when released after an error.
+It sets status, lastError and updatedAt.
+It emits provider-session.detached and provider-session.updated.
+emitReleaseProviderSession builds its provider-session.updated event from an allowed decision.
+
+$ onto compile apps/server/src/ontology/t3code.onto --out /tmp/t3code.onto.vibe && diff -s /tmp/t3code.onto.vibe apps/server/src/ontology/t3code.onto.vibe
+wrote /tmp/t3code.onto.vibe
+The committed lowered file is identical to a fresh compile.

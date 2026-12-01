@@ -1,0 +1,34 @@
+# ProviderRuntimeRecoveryService.vibe: releasing live provider sessions at shutdown and at startup
+@@ -624,20 +625,19 @@
+             },
+           })
+         }
+-        for (
+-          const session of projection.providerSessions.filter(
+-            (candidate) => candidate.status !== "stopped" && candidate.status !== "error",
++        // A session that is still live is released. One that already stopped or failed is left as it is.
++        for (const session of projection.providerSessions.filter(Ontology.isLive)) {
++          const release = Ontology.decideReleaseProviderSession(session, {})
++          if (release._tag === "Refused") continue
++          events.push(
++            Ontology.emitReleaseProviderSession(release, { status: "stopped", updatedAt: now, lastError: null }, {
++              id: try allocateEventId(),
++              threadId: projection.thread.id,
++              driver: session.driver,
++              providerInstanceId: session.providerInstanceId,
++              occurredAt: now,
++            }),
+           )
+-        ) {
+-          events.push({
+-            id: try allocateEventId(),
+-            type: "provider-session.updated",
+-            threadId: projection.thread.id,
+-            driver: session.driver,
+-            providerInstanceId: session.providerInstanceId,
+-            occurredAt: now,
+-            payload: { ...session, status: "stopped", updatedAt: now, lastError: null },
+-          })
+         }
+         for (const [providerThreadId, work] of cancelledBackgroundWork) {
+           const noteRun = latestStartedRun(projection, providerThreadId)

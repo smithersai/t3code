@@ -28,9 +28,15 @@ export function toJson(value: Json, indent: string = "", depth: string = ""): st
   const separator = indent === "" ? "," : `,\n${inner}`
   if (Array.isArray(value)) {
     const items: ReadonlyArray<Json> = value
-    return items.length === 0 ? "[]" : `[${open}${items.map((item) => toJson(item, indent, inner)).join(separator)}${close}]`
+    return items.length === 0
+      ? "[]"
+      : `[${open}${items.map((item) => toJson(item, indent, inner)).join(separator)}${close}]`
   }
   const entries = Object.entries(value as { readonly [key: string]: Json })
   if (entries.length === 0) return "{}"
-  return `{${open}${entries.map(([key, item]) => `${quote(key)}:${indent === "" ? "" : " "}${toJson(item, indent, inner)}`).join(separator)}${close}}`
+  return `{${open}${
+    entries.map(([key, item]) => `${quote(key)}:${indent === "" ? "" : " "}${toJson(item, indent, inner)}`).join(
+      separator,
+    )
+  }${close}}`
 }

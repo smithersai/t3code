@@ -379,13 +379,14 @@ event ContextTransferUpdated "context-transfer.updated" in OrchestrationV2Domain
 lifecycle RuntimeRequestStatus of RuntimeRequest.status {
   states pending, resolved, expired, cancelled
   initial pending
-  terminal resolved, expired, cancelled
+  terminal expired, cancelled
   new -> pending by OpenRuntimeRequest
   pending -> resolved by RespondToRuntimeRequest when "the user answers or decides"
   pending -> resolved by DismissUserInput when "the user dismisses a question the provider let go of"
   pending -> cancelled by CancelRuntimeRequest
   pending -> expired by ExpireRuntimeRequest
   stay resolved by DeliverRuntimeRequestResponse
+  resolved -> pending by ReopenRuntimeRequest
   stay pending, resolved, expired, cancelled by FailRuntimeRequestDelivery
 }
 
@@ -414,6 +415,13 @@ action DismissUserInput on RuntimeRequest {
   missing says "This question has already been answered."
   invalid says "This question has already been answered."
   refuse NeedsAnswer when it.kind !== "user_input" || it.responseCapability.type !== "message" says "This question needs an answer. Answer it or stop the turn."
+  sets status, resolvedAt, decision
+  emits "runtime-request.updated"
+}
+
+// The provider asks again under the same id after it was answered.
+action ReopenRuntimeRequest on RuntimeRequest {
+  by provider
   sets status, resolvedAt, decision
   emits "runtime-request.updated"
 }
@@ -1128,6 +1136,9 @@ lifecycle SubagentStatus of Subagent.status {
   running -> failed by ReportSubagentState when "the child failed"
   running -> interrupted by ReportSubagentState when "the child was interrupted"
   running -> cancelled by ReportSubagentState when "the child was cancelled"
+  running -> pending by ReportSubagentState when "it goes back to waiting its turn"
+  completed -> running by ReportSubagentState when "a follow-up wakes a finished child"
+  cancelled -> running by ReportSubagentState when "a follow-up wakes a cancelled child"
 }
 
 // Stopping a subagent that already ended does nothing and is not an error.

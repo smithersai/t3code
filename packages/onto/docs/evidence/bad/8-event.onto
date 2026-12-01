@@ -1,0 +1,14 @@
+object Ticket {
+  key id: string
+  status: "open" | "closed"
+}
+event TicketClosed "ticket.closed" in TicketEvent carries Tiket
+lifecycle TicketStatus of Ticket.status {
+  states open, closed
+  initial open
+  open -> closed by CloseTicket
+}
+action CloseTicket on Ticket {
+  by user
+  emits "ticket.closd"
+}

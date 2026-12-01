@@ -8972,13 +8972,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const now = yield* DateTime.now
     const emitEvent = emit(events, command)
     yield* emitEvent(
-      Ontology.emitCancelQueuedRun(queued, { status: "cancelled", queuePosition: null, completedAt: now }, {
-        threadId: command.threadId,
-        runId: queuedRun.id,
-        ...(queuedRun.rootNodeId === null ? {} : { nodeId: queuedRun.rootNodeId }),
-        providerInstanceId: queuedRun.providerInstanceId,
-        occurredAt: now,
-      }),
+      Ontology.emitCancelQueuedRun(
+        queued,
+        { status: "cancelled", queuePosition: null, completedAt: now },
+        {
+          threadId: command.threadId,
+          runId: queuedRun.id,
+          ...(queuedRun.rootNodeId === null ? {} : { nodeId: queuedRun.rootNodeId }),
+          providerInstanceId: queuedRun.providerInstanceId,
+          occurredAt: now,
+        },
+      ),
     )
     if (queuedAttempt !== undefined && queuedRootNode !== undefined) {
       yield* emitEvent({
@@ -9302,13 +9306,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         })
       }
       yield* emitEvent(
-        Ontology.emitReleasePreparedRun(release, { status: "starting" }, {
-          threadId: command.threadId,
-          runId: state.run.id,
-          nodeId: state.rootNode.id,
-          providerInstanceId: state.run.providerInstanceId,
-          occurredAt: now,
-        }),
+        Ontology.emitReleasePreparedRun(
+          release,
+          { status: "starting" },
+          {
+            threadId: command.threadId,
+            runId: state.run.id,
+            nodeId: state.rootNode.id,
+            providerInstanceId: state.run.providerInstanceId,
+            occurredAt: now,
+          },
+        ),
       )
       yield* Ref.update(effects, (existing) => [
         ...existing,
@@ -9417,13 +9425,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       })
     }
     yield* emitEvent(
-      Ontology.emitFailPreparedRun(fail, { status: "failed", completedAt: now }, {
-        threadId: command.threadId,
-        runId: state.run.id,
-        nodeId: state.rootNode.id,
-        providerInstanceId: state.run.providerInstanceId,
-        occurredAt: now,
-      }),
+      Ontology.emitFailPreparedRun(
+        fail,
+        { status: "failed", completedAt: now },
+        {
+          threadId: command.threadId,
+          runId: state.run.id,
+          nodeId: state.rootNode.id,
+          providerInstanceId: state.run.providerInstanceId,
+          occurredAt: now,
+        },
+      ),
     )
   })
 
@@ -10670,13 +10682,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         })
       }
       yield* emitEvent(
-        Ontology.emitInterruptRun(interrupt, { status: "interrupted", completedAt: now }, {
-          threadId: command.threadId,
-          runId: run.id,
-          nodeId: rootNode.id,
-          providerInstanceId: run.providerInstanceId,
-          occurredAt: now,
-        }),
+        Ontology.emitInterruptRun(
+          interrupt,
+          { status: "interrupted", completedAt: now },
+          {
+            threadId: command.threadId,
+            runId: run.id,
+            nodeId: rootNode.id,
+            providerInstanceId: run.providerInstanceId,
+            occurredAt: now,
+          },
+        ),
       )
       yield* stopRemainingWork()
       yield* Ref.update(effects, (existing) => [...existing, ...otherProviderInterrupts])

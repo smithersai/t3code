@@ -630,13 +630,17 @@ export const make = Effect.gen(function*() {
           const release = Ontology.decideReleaseProviderSession(session, {})
           if (release._tag === "Refused") continue
           events.push(
-            Ontology.emitReleaseProviderSession(release, { status: "stopped", updatedAt: now, lastError: null }, {
-              id: try allocateEventId(),
-              threadId: projection.thread.id,
-              driver: session.driver,
-              providerInstanceId: session.providerInstanceId,
-              occurredAt: now,
-            }),
+            Ontology.emitReleaseProviderSession(
+              release,
+              { status: "stopped", updatedAt: now, lastError: null },
+              {
+                id: try allocateEventId(),
+                threadId: projection.thread.id,
+                driver: session.driver,
+                providerInstanceId: session.providerInstanceId,
+                occurredAt: now,
+              },
+            ),
           )
         }
         for (const [providerThreadId, work] of cancelledBackgroundWork) {

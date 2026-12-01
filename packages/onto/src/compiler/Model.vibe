@@ -151,8 +151,6 @@ export function builtEvent(action: ActionType, ontology: Ontology): EventType | 
   return undefined
 }
 
-// --- the description: what the lowered module exports as `ontology` ----------
-
 export interface PropertyDescription {
   readonly name: string
   readonly type: string

@@ -5,7 +5,7 @@ description: Read and write onto ontologies (.onto files), a Vibe superset that 
 
 # onto
 
-onto is Vibe plus six declaration forms. A `.onto` file says what exists in a domain (objects), how the things relate (links), what states they move through (lifecycles), what may change them and who may do it (actions), and what is computed from them (derive). The compiler lowers each form to typed Vibe on the same lines. Everything else in the file is ordinary Vibe; read the Vibe skill before writing any.
+onto is Vibe plus seven declaration forms. A `.onto` file says what exists in a domain (objects), how the things relate (links), what states they move through (lifecycles), what may change them and who may do it (actions), what is computed from them (derive), and what is recorded when something happens (events). The compiler lowers each form to typed Vibe on the same lines. Everything else in the file is ordinary Vibe; read the Vibe skill before writing any.
 
 In T3 Code the ontology is `apps/server/src/ontology/t3code.onto`. Its lowered module, `t3code.onto.vibe`, is generated: never edit it. The server imports it as `Ontology`.
 
@@ -69,15 +69,20 @@ action CancelQueuedRun on Run {
 }
 
 derive isBlocking on Run: boolean = it.status === "running"
+
+event RunUpdated "run.updated" in OrchestrationV2DomainEvent carries Run   // one line; `carries` when the payload is that object
 ```
 
-Rules of the syntax: a declaration starts at the start of a line; one statement per line; the body ends at a line that is only `}`; `it` is the object and `input` is the action's input inside expressions; types and expressions are Vibe.
+Rules of the syntax: a declaration starts at the start of a line; one statement per line; the body ends at a line that is only `}` (`derive` and `event` are one line); `it` is the object and `input` is the action's input inside expressions; types and expressions are Vibe.
 
 ## What you get to call
 
 - `Ontology.Run`: the object's type. `Ontology.RunStatus`: the union of its states. `Ontology.RunStatusStates`: the same as a tuple.
 - `Ontology.threadOfRun(run, threads)`, `Ontology.runsOfThread(thread, runs)`: link traversal.
 - `Ontology.decideCancelQueuedRun(run, input)`: returns `{ _tag: "Allowed", object, from, targets, sets, emits }` or `{ _tag: "Refused", cause, message }`. `cause` is a closed union (`"Missing" | "InvalidState" | "Held"`); `match` on it without a default.
+- `Ontology.emitCancelQueuedRun(allowed, change, envelope)`: builds the action's event. It needs the `Allowed` decision, `change.status` can only be a state the action moves to, and `change` can only hold properties the action `sets`. An action gets one when it `emits` an event that `carries` its object.
+- `Ontology.decideThreadCommand(thread, command)`: one decider for every command on an object, chosen by `command.type`. A command no action declares does not type-check. `allowed.builds` is the type of the event to emit.
+- `Ontology.RunStatusStep(run, to)`: for a state change that is reported and not asked for (a provider says the session stopped). Returns `Declared` with the action, or `Undeclared` with a message naming the declared moves.
 - `Ontology.RunStatusMoves(state)`, `Ontology.RunStatusIsTerminal(state)`.
 - `Ontology.isBlocking(run)`: derived values are plain functions.
 
@@ -89,12 +94,25 @@ if (queued._tag === "Refused") {
   return yield* new OrchestratorDispatchError({ commandId: command.commandId, commandType: command.type, cause: queued.message })
 }
 const queuedRun = queued.object
+// … later, the event comes from the decision too:
+yield* emitEvent(
+  Ontology.emitCancelQueuedRun(queued, { status: "cancelled", queuePosition: null, completedAt: now }, {
+    threadId: command.threadId,
+    runId: queuedRun.id,
+    providerInstanceId: queuedRun.providerInstanceId,
+    occurredAt: now,
+  }),
+)
 ```
+
+Every event the server stores is also checked against the lifecycles (`apps/server/src/ontology/audit.vibe`, called from `EventStore.vibe`). A state change no lifecycle declares is logged as `ontology: undeclared move` with the declared choices. When you see that warning, the ontology is missing a move: add it, with a `when` that says why it happens.
 
 ## How to make a change
 
 1. **Add a state.** Add it to the object's property type and to `states`, then add the move that reaches it. `onto check` tells you if nothing reaches it. `onto compile`, then type-check the server: `Onto.Exact` fails until the contract in `@t3tools/contracts` has the same state, and every `match` on the state without a default fails until it handles the new one.
-2. **Add an action.** Declare `action`, give it `by`, then add its move to the lifecycle. Without the move, `onto check` refuses it and names the lifecycles it could join. Call `Ontology.decide<Name>` where the command is handled.
+2. **Add an action.** Declare `action`, give it `by`, then add its move to the lifecycle. Without the move, `onto check` refuses it and names the lifecycles it could join. Call `Ontology.decide<Name>` where the command is handled, and `Ontology.emit<Name>` where its event is built.
+2a. **Add a command.** Give the action `command "the.type"`. `decide<Object>Command` picks it up. The orchestrator's call stops compiling when the server accepts a command type that no action declares.
+2b. **Change what an action sets.** Add the property to `sets`. Until you do, the `emit<Name>` call that sets it does not compile (`'completedAt' does not exist in type …`).
 3. **Add a refusal.** Add one `refuse Cause when … says …` line. Every `match` on that action's `cause` stops compiling until it handles the new cause.
 4. **Add an object or a link.** Declare the object `backed by` its contract type with one `key`. Declare the link with `via` naming the property that holds the other object's key.
 5. Always finish with `onto check`, `onto compile`, the package tests (`cd packages/onto && vp test run`) and the server type-check.
@@ -112,5 +130,7 @@ const queuedRun = queued.object
 
 - Do not edit `*.onto.vibe`. Change the `.onto` file and run `onto compile`.
 - Do not hand-write a status guard in the orchestrator for something the ontology declares. Call the decider.
+- Do not write `type: "run.updated"` and a spread payload by hand for an action that has `emit<Name>`. Call it.
+- Do not silence an `ontology: undeclared move` warning. Declare the move.
 - Do not add a `default` arm to a `match` on a lifecycle state or a refusal cause: it hides the next missing case.
 - Do not weaken a compile error from `Onto.Property` or `Onto.Exact` with a cast. Fix the ontology or the contract so they agree.

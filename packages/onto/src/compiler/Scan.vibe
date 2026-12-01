@@ -62,7 +62,10 @@ function blockAt(lines: ReadonlyArray<string>, start: number, diagnostics: Array
     }
     if (line !== "") statements.push({ line: index + 1, text: line })
   }
-  diagnostics.push({ line: start + 1, message: `${kind} ${name} is never closed. End it with a line that holds only \`}\`.` })
+  diagnostics.push({
+    line: start + 1,
+    message: `${kind} ${name} is never closed. End it with a line that holds only \`}\`.`,
+  })
   return { kind, name, header: rest.slice(0, -1).trim(), line: start + 1, endLine: lines.length, statements }
 }
 

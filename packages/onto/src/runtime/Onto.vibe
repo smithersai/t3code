@@ -13,10 +13,14 @@ export type {
   ObjectDescription,
 } from "../compiler/Model.vibe"
 
-// --- deciders ----------------------------------------------------------------
-
 /** The action may run. `targets` are the states it can move the object to; the caller picks when there are several. */
-export interface Allowed<Action extends string, Object, From extends string, To extends string, Event extends string = never> {
+export interface Allowed<
+  Action extends string,
+  Object,
+  From extends string,
+  To extends string,
+  Event extends string = never,
+> {
   readonly _tag: "Allowed"
   readonly action: Action
   readonly object: Object
@@ -36,11 +40,24 @@ export interface Refused<Action extends string, Cause extends string> {
   readonly message: string
 }
 
-export type Decision<Action extends string, Object, From extends string, To extends string, Cause extends string, Event extends string = never> =
+export type Decision<
+  Action extends string,
+  Object,
+  From extends string,
+  To extends string,
+  Cause extends string,
+  Event extends string = never,
+> =
   | Allowed<Action, Object, From, To, Event>
   | Refused<Action, Cause>
 
-export function allowed<Action extends string, Object, From extends string, To extends string, Event extends string = never>(
+export function allowed<
+  Action extends string,
+  Object,
+  From extends string,
+  To extends string,
+  Event extends string = never,
+>(
   decision: Omit<Allowed<Action, Object, From, To, Event>, "_tag">,
 ): Allowed<Action, Object, From, To, Event> {
   return { _tag: "Allowed", ...decision }
@@ -63,7 +80,13 @@ export function moves<Action extends string, State extends string>(table: Moves<
 
 /** Whether the lifecycle declares a move from one state to another, and the action that makes it. */
 export type Step<Action extends string, From extends string, To extends string> =
-  | { readonly _tag: "Declared"; readonly action: Action; readonly actions: ReadonlyArray<Action>; readonly from: From; readonly to: To }
+  | {
+    readonly _tag: "Declared"
+    readonly action: Action
+    readonly actions: ReadonlyArray<Action>
+    readonly from: From
+    readonly to: To
+  }
   | { readonly _tag: "Undeclared"; readonly from: From; readonly to: To; readonly message: string }
 
 /** Finds the action a lifecycle declares for `from -> to`. The message of an undeclared move names the declared ones. */
@@ -83,13 +106,17 @@ export function step<Action extends string, From extends string, To extends stri
   const action = actions[0]
   if (action !== undefined) return { _tag: "Declared", action, actions, from, to }
   const choices = declared.length === 0 ? "nothing: it is terminal" : declared.join(", ")
-  return { _tag: "Undeclared", from, to, message: `${object} has no declared move from ${from} to ${to}. From ${from}: ${choices}.` }
+  return {
+    _tag: "Undeclared",
+    from,
+    to,
+    message: `${object} has no declared move from ${from} to ${to}. From ${from}: ${choices}.`,
+  }
 }
 
-// --- events ----------------------------------------------------------------------
-
 /** One member of an event union, by its `type`. Fails to compile unless the union has that type. */
-export type EventOf<Union extends { readonly type: string }, Type extends Union["type"]> = Union extends { readonly type: infer Types } ? (Type extends Types ? Union : never) : never
+export type EventOf<Union extends { readonly type: string }, Type extends Union["type"]> = Union extends
+  { readonly type: infer Types } ? (Type extends Types ? Union : never) : never
 
 /** Fails to compile unless the event's payload is the object. */
 export type Carries<Event extends { readonly payload: Object }, Object> = Event
@@ -103,8 +130,6 @@ export function event<Env extends object, Type extends string, Payload>(
   return { ...envelope, type, payload }
 }
 
-// --- conformance: the ontology against the types it is backed by --------------
-
 /** Fails to compile unless `O` has property `K` whose type fits `T`. */
 export type Property<O extends { readonly [P in K]: T }, K extends string, T> = O[K]
 
@@ -117,8 +142,6 @@ export type Implements<O extends S, S> = O
 /** Fails to compile unless the contract's states and the lifecycle's states are the same set. */
 export type Exact<Contract extends States, States extends Again, Again = Contract> = Contract
 
-// --- links ---------------------------------------------------------------------
-
 export function findOne<A>(all: Iterable<A>, test: (item: A) => boolean): A | undefined {
   for (const item of all) if (test(item)) return item
   return undefined
@@ -130,8 +153,6 @@ export function findMany<A>(all: Iterable<A>, test: (item: A) => boolean): Reado
   return out
 }
 
-// --- questions of the description ---------------------------------------------
-
 /** The actions declared valid on `object` while it is in `state` (`"new"` before it exists), optionally for one actor. */
 export function validActions(
   description: Description,
@@ -140,7 +161,8 @@ export function validActions(
   actor?: string,
 ): ReadonlyArray<ActionDescription> {
   return description.actions.filter((action) =>
-    action.object === object && action.validIn.includes(state) && (actor === undefined || action.actors.some((candidate) => candidate === actor))
+    action.object === object && action.validIn.includes(state)
+    && (actor === undefined || action.actors.some((candidate) => candidate === actor))
   )
 }
 
@@ -153,18 +175,42 @@ export interface Can {
 export function can(description: Description, actionName: string, state: string): Can {
   const action = description.actions.find((candidate) => candidate.name === actionName)
   if (action === undefined) {
-    return { valid: false, reason: `${actionName} is not an action. Actions: ${description.actions.map((candidate) => candidate.name).join(", ")}.` }
+    return {
+      valid: false,
+      reason: `${actionName} is not an action. Actions: ${
+        description.actions.map((candidate) => candidate.name).join(", ")
+      }.`,
+    }
   }
-  const lifecycle = description.lifecycles.find((candidate) => candidate.transitions.some((move) => move.action === actionName))
+  const lifecycle = description.lifecycles.find((candidate) =>
+    candidate.transitions.some((move) => move.action === actionName)
+  )
   if (lifecycle !== undefined && state !== "new" && !lifecycle.states.includes(state)) {
-    return { valid: false, reason: `${state} is not a state of ${action.object}. States: ${lifecycle.states.join(", ")}.` }
+    return {
+      valid: false,
+      reason: `${state} is not a state of ${action.object}. States: ${lifecycle.states.join(", ")}.`,
+    }
   }
   if (!action.validIn.includes(state)) {
-    return { valid: false, reason: `No. ${actionName} is not valid while ${action.object} is ${state}. Valid in: ${action.validIn.join(", ")}.` }
+    return {
+      valid: false,
+      reason: `No. ${actionName} is not valid while ${action.object} is ${state}. Valid in: ${
+        action.validIn.join(", ")
+      }.`,
+    }
   }
   const targets = (lifecycle?.transitions ?? [])
     .filter((move) => move.action === actionName && move.from === state)
     .map((move) => (move.condition === null ? move.to : `${move.to} (when ${move.condition})`))
-  const guards = action.refusals.length === 0 ? "" : ` It is still refused with ${action.refusals.map((refusal) => refusal.cause).join(", ")} when those conditions hold.`
-  return { valid: true, reason: `Yes. ${actionName} moves ${action.object} from ${state} to ${targets.join(" or ")}. Run by: ${action.actors.join(", ")}.${guards}` }
+  const guards = action.refusals.length === 0
+    ? ""
+    : ` It is still refused with ${
+      action.refusals.map((refusal) => refusal.cause).join(", ")
+    } when those conditions hold.`
+  return {
+    valid: true,
+    reason: `Yes. ${actionName} moves ${action.object} from ${state} to ${targets.join(" or ")}. Run by: ${
+      action.actors.join(", ")
+    }.${guards}`,
+  }
 }

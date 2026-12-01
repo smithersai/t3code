@@ -47,23 +47,35 @@ it("is a sound fixture", () => {
 })
 
 it("lists the actions valid on an object in a state, for an actor", () => {
-  assert.deepStrictEqual(validActions(description, "Ticket", "open").map((action) => action.name), ["CloseTicket", "RenameTicket"])
+  assert.deepStrictEqual(validActions(description, "Ticket", "open").map((action) => action.name), [
+    "CloseTicket",
+    "RenameTicket",
+  ])
   assert.deepStrictEqual(validActions(description, "Ticket", "new").map((action) => action.name), ["OpenTicket"])
   assert.deepStrictEqual(validActions(description, "Ticket", "closed"), [])
-  assert.deepStrictEqual(validActions(description, "Ticket", "open", "system").map((action) => action.name), ["CloseTicket"])
+  assert.deepStrictEqual(validActions(description, "Ticket", "open", "system").map((action) => action.name), [
+    "CloseTicket",
+  ])
 })
 
 it("answers can with the valid choices", () => {
   assert.deepStrictEqual(can(description, "CloseTicket", "open"), {
     valid: true,
-    reason: "Yes. CloseTicket moves Ticket from open to closed (when the work is done). Run by: user, system. It is still refused with Locked when those conditions hold.",
+    reason:
+      "Yes. CloseTicket moves Ticket from open to closed (when the work is done). Run by: user, system. It is still refused with Locked when those conditions hold.",
   })
   assert.deepStrictEqual(can(description, "CloseTicket", "closed"), {
     valid: false,
     reason: "No. CloseTicket is not valid while Ticket is closed. Valid in: open.",
   })
-  assert.strictEqual(can(description, "CloseTicket", "lost").reason, "lost is not a state of Ticket. States: open, closed.")
-  assert.strictEqual(can(description, "Shred", "open").reason, "Shred is not an action. Actions: OpenTicket, CloseTicket, RenameTicket.")
+  assert.strictEqual(
+    can(description, "CloseTicket", "lost").reason,
+    "lost is not a state of Ticket. States: open, closed.",
+  )
+  assert.strictEqual(
+    can(description, "Shred", "open").reason,
+    "Shred is not an action. Actions: OpenTicket, CloseTicket, RenameTicket.",
+  )
 })
 
 it("explains a declaration in sentences", () => {
@@ -82,11 +94,26 @@ it("draws the ontology", () => {
   assert.ok(drawing.includes(">Ticket</text>"))
   assert.ok(drawing.includes(">▸ CloseTicket</text>"))
   assert.ok(drawing.includes(">is on</text>"))
-  assert.strictEqual(mermaid(description), "flowchart LR\n  Board[\"Board\"]\n  Ticket[\"Ticket\"]\n  Ticket -- \"is on\" --> Board\n")
-  assert.ok(markdown(description).includes("| TicketBoard | many Ticket is on one Board | one Board holds many Ticket | Ticket.boardId |"))
+  assert.strictEqual(
+    mermaid(description),
+    "flowchart LR\n  Board[\"Board\"]\n  Ticket[\"Ticket\"]\n  Ticket -- \"is on\" --> Board\n",
+  )
+  assert.ok(
+    markdown(description).includes(
+      "| TicketBoard | many Ticket is on one Board | one Board holds many Ticket | Ticket.boardId |",
+    ),
+  )
 })
 
 it("builds decisions", () => {
-  assert.deepStrictEqual(refused("CloseTicket", "Locked", "locked"), { _tag: "Refused", action: "CloseTicket", cause: "Locked", message: "locked" })
-  assert.strictEqual(allowed({ action: "CloseTicket", object: 1, from: "open", targets: ["closed"], sets: [], emits: [] })._tag, "Allowed")
+  assert.deepStrictEqual(refused("CloseTicket", "Locked", "locked"), {
+    _tag: "Refused",
+    action: "CloseTicket",
+    cause: "Locked",
+    message: "locked",
+  })
+  assert.strictEqual(
+    allowed({ action: "CloseTicket", object: 1, from: "open", targets: ["closed"], sets: [], emits: [] })._tag,
+    "Allowed",
+  )
 })

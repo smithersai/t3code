@@ -32,7 +32,9 @@ function describeObject(object: ObjectType, ontology: Ontology): ObjectDescripti
 }
 
 function describeAction(action: ActionType, ontology: Ontology): ActionDescription {
-  const moves = ontology.lifecycles.flatMap((lifecycle) => lifecycle.transitions).filter((move) => move.action === action.name)
+  const moves = ontology.lifecycles.flatMap((lifecycle) => lifecycle.transitions).filter((move) =>
+    move.action === action.name
+  )
   const validIn = [...new Set(moves.map((move) => move.from))]
   return {
     name: action.name,
@@ -55,7 +57,8 @@ export function describe(ontology: Ontology): Description {
     objects: ontology.objects.map((object) => describeObject(object, ontology)),
     shapes: ontology.shapes.map((shape) => ({ name: shape.name, properties: shape.properties.map(describeProperty) })),
     links: ontology.links.flatMap((link) =>
-      link.from === undefined || link.to === undefined || link.via === undefined || link.forward === undefined || link.reverse === undefined
+      link.from === undefined || link.to === undefined || link.via === undefined || link.forward === undefined
+        || link.reverse === undefined
         ? []
         : [{
           name: link.name,
@@ -89,6 +92,11 @@ export function describe(ontology: Ontology): Description {
       type: derived.type,
       expression: derived.expression,
     })),
-    events: ontology.events.map((event) => ({ name: event.name, type: event.type, union: event.union, carries: event.carries ?? null })),
+    events: ontology.events.map((event) => ({
+      name: event.name,
+      type: event.type,
+      union: event.union,
+      carries: event.carries ?? null,
+    })),
   }
 }
