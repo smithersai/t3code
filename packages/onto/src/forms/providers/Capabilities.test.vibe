@@ -68,8 +68,12 @@ it.effect("a provider without capability lines lowers no capabilities object", (
   }))
 
 it("a capability named twice, a line of no known shape, or capabilities without a type are refused", () => {
-  const twice = CAPABILITIES.map((line) => line === "cannot sessions pendingRequestsSurviveRestart" ? "cannot sessions supportsHandoff" : line)
-  assert.deepStrictEqual(messages(source(twice)), ["17: provider Alpha says sessions.supportsHandoff twice (line 15). Name each capability once."])
+  const twice = CAPABILITIES.map((line) =>
+    line === "cannot sessions pendingRequestsSurviveRestart" ? "cannot sessions supportsHandoff" : line
+  )
+  assert.deepStrictEqual(messages(source(twice)), [
+    "17: provider Alpha says sessions.supportsHandoff twice (line 15). Name each capability once.",
+  ])
   assert.deepStrictEqual(messages(source(CAPABILITIES.slice(1))), [
     "9: provider Alpha says what it can do but not against which type. Add `capabilities Type`, the type its capabilities object satisfies.",
   ])

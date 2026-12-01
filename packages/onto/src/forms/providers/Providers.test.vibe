@@ -206,8 +206,6 @@ it("syntax errors name the valid lines", () => {
   ])
 })
 
-// The decider: a provider's snapshot against the lifecycle.
-
 type State = "starting" | "ready" | "running" | "stopped"
 type Action = "AttachSession" | "ReadySession" | "BeginWork" | "FinishWork" | "StopSession"
 const STATES: ReadonlyArray<State> = ["starting", "ready", "running", "stopped"]

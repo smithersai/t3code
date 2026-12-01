@@ -40,11 +40,9 @@ import {
 } from "./ProviderReplayFixtures.ts";
 import type { OrchestratorV2ProviderReplayHarness } from "./ProviderReplayHarness.ts";
 
-// Every replay fixture of every driver, run with a tap on each provider
-// session's adapter events. The tap asks the same decider the event pump asks
-// (ProviderEventMoves), from the same session the server attached, so it sees
-// the moves the pump sees. Every move a lifecycle refuses is written to the
-// evidence file; a lifecycle that is enforced must have none.
+// Replays every fixture of every driver with a tap that asks the event pump's own decider
+// (ProviderEventMoves) about each adapter event, and writes every refused move to the
+// evidence file. A lifecycle that is enforced must refuse none.
 
 const EVIDENCE = new URL(
   "../../../../../packages/onto/docs/evidence/provider-lifecycle-refusals.txt",
