@@ -115,7 +115,7 @@ Each section has the same four parts: what the form is, a declaration from T3 Co
 
 ### object
 
-An object type: a thing with identity.
+An object type: a thing with identity. At least one property is a `key`; two or more make a composite key, which the description lists as `"userId, scope"` and which no link may end at, since `via` holds a single key. An object with no key is refused ("needs a key, and has none; or write `singleton`").
 
 **Write** (`packages/contracts/src/ontology/t3code.onto`)
 
@@ -156,7 +156,7 @@ A `key` of type `string` in such an object gets a branded id: `export const Boar
 
 **Refuses**
 
-- ``object Ticket needs exactly one key, and has 0. Mark the property that identifies it: `key id: TicketId`, or write `singleton` when there is only one.``
+- ``object Ticket needs a key, and has none; or write `singleton`. Mark the property that identifies it: `key id: TicketId`.``
 - An object that `is` a shape without having its properties; a duplicate name.
 
 ### shape
@@ -1115,7 +1115,7 @@ Where the pipeline calls them:
 ## Limits
 
 - A declaration body is line-based: one statement per line, and the body ends at the first line that is only `}`.
-- An object has exactly one key, or is a `singleton`. Composite keys are not accepted on this branch; `storage` can still declare a composite `primary key`.
+- An object has one key or several (a composite key), or is a `singleton`. No link may end at an object whose key is composite.
 - A link holds one key. Model many-to-many as an object with two links.
 - An action builds one event: the first it emits that carries its object. The other events it emits (a node or a turn item that changes with it) are still built by the server.
 - `Refused` carries the action, a cause and a message. It does not carry the refused object.
