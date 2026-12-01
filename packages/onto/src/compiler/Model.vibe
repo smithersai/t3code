@@ -180,7 +180,7 @@ export interface PropertyDescription {
 
 export interface ObjectDescription {
   readonly name: string
-  /** The key property, or "" for a singleton. */
+  /** The key property; a composite key's properties joined by ", "; "" for a singleton. */
   readonly key: string
   /** Present and true when there is exactly one of the object. */
   readonly singleton?: boolean

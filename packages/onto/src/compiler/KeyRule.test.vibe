@@ -28,7 +28,7 @@ it("accepts one key or several, a singleton only without a key, and names the fi
         ]
         : !singleton && keys === 0
         ? [
-          "object Install needs a key, and has none. Mark the property that identifies it: `key id: InstallId`, or write `singleton` when there is only one.",
+          "object Install needs a key, and has none; or write `singleton`. Mark the property that identifies it: `key id: InstallId`.",
         ]
         : []
       assert.deepStrictEqual(messages, expected)
