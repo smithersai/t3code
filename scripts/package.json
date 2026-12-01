@@ -18,7 +18,7 @@
     "plist": "catalog:",
     "pngjs": "7.0.0",
     "sharp": "0.35.4",
-    "vibelang-runtime": "file:../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-runtime-0.0.14-pre.6279f9f9fbfc.tgz"
+    "vibelang-runtime": "file:../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-runtime-0.0.15.tgz"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
@@ -29,7 +29,7 @@
     "postject": "1.0.0-alpha.6",
     "typescript": "catalog:",
     "typescript-legacy": "npm:typescript@~6.0.3",
-    "vibelang": "file:../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-0.0.14-pre.6279f9f9fbfc.tgz",
+    "vibelang": "file:../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-0.0.15.tgz",
     "vite-plus": "catalog:"
   }
 }
