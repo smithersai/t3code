@@ -72,3 +72,10 @@ it.prop(
   },
   { arbitrary: { runs: 200, seed: 20261201 } },
 );
+
+it("a link request links to the thread it was asked in", () => {
+  const threads = [{ id: "thread-1" }, { id: "thread-2" }] as unknown as Parameters<typeof PeerOntology.threadOfLinkRequest>[1];
+  const card = { id: "item-1", threadId: "thread-2", linkStatus: "pending" } as unknown as Card;
+  assert.strictEqual(PeerOntology.threadOfLinkRequest(card, threads)?.id, "thread-2");
+  assert.deepStrictEqual(PeerOntology.linkRequestsOfThread([...threads][1]!, [card]), [card]);
+});

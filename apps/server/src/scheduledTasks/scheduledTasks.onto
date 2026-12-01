@@ -2,7 +2,8 @@
 // webhook delivery still belongs to it. Written in onto (packages/onto); the
 // lowered module is scheduledTasks.onto.vibe. ScheduledTaskService calls the
 // deciders; it keeps the doing: SQL, the clock, dispatching the thread.
-import type { ScheduledTask as ScheduledTaskContract, ScheduledTaskId } from "@t3tools/contracts"
+import type { ProjectId, ScheduledTask as ScheduledTaskContract, ScheduledTaskId, ThreadId } from "@t3tools/contracts"
+use Project, Thread from "../ontology/t3code.onto"
 
 role webhook "whoever holds a task's webhook URL, and its secret when the task has one"
 
@@ -12,6 +13,25 @@ object ScheduledTask backed by ScheduledTaskContract {
   createdAt: string
   nextRunAt: string | null
   schedule: { readonly type: string }
+  projectId: ProjectId
+  threadId: ThreadId | null
+}
+
+link ScheduledTaskProject {
+  from ScheduledTask many
+  to Project one
+  via projectId
+  forward project "runs in"
+  reverse scheduledTasks "has"
+}
+
+// A task that starts a new thread on each run has no thread of its own.
+link ScheduledTaskThread {
+  from ScheduledTask many
+  to Thread one
+  via threadId
+  forward thread "posts to"
+  reverse scheduledTasks "is posted to by"
 }
 
 derive activity on ScheduledTask: "active" | "paused" = it.enabled ? "active" : "paused"

@@ -61,3 +61,13 @@ it.prop(
   },
   { arbitrary: { runs: 200, seed: 20261201 } },
 );
+
+it("a clone fills one project and a worktree setup prepares one thread", () => {
+  const clone = { projectId: "project-1", phase: "running" } as unknown as Clone;
+  const setup = { threadId: "thread-1", phase: "running" } as unknown as Setup;
+  const projects = [{ id: "project-1" }] as unknown as Parameters<typeof ProjectOntology.projectOfProjectClone>[1];
+  const threads = [{ id: "thread-1" }] as unknown as Parameters<typeof ProjectOntology.threadOfWorktreeSetup>[1];
+  assert.strictEqual(ProjectOntology.projectOfProjectClone(clone, projects)?.id, "project-1");
+  assert.strictEqual(ProjectOntology.cloneOfProject([...projects][0]!, [clone]), clone);
+  assert.strictEqual(ProjectOntology.worktreeSetupOfThread([...threads][0]!, [setup]), setup);
+});
