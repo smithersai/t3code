@@ -7,6 +7,13 @@ import * as Schema from "effect/Schema"
 import * as CodexClient from "./client.vibe"
 import * as CodexError from "./errors.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export const CodexAppServerReplayEntry = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("expect_outbound"),
@@ -81,8 +88,8 @@ export class CodexAppServerReplayFrameMismatchError
 {
   override get message(): string {
     return `Outbound Codex app-server frame did not match replay cursor ${this.cursor} in scenario ${this.scenario}. Expected ${
-      JSON.stringify(this.expected)
-    }, received ${JSON.stringify(this.actual)}.`
+      jsonStringify(this.expected)
+    }, received ${jsonStringify(this.actual)}.`
   }
 }
 
@@ -141,11 +148,11 @@ function stableStringify(value: unknown): string {
     return `{${
       Object.keys(record)
         .toSorted()
-        .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
+        .map((key) => `${jsonStringify(key)}:${stableStringify(record[key])}`)
         .join(",")
     }}`
   }
-  return JSON.stringify(value)
+  return jsonStringify(value)
 }
 
 function normalizeContextHandoffText(value: string): string {
@@ -332,7 +339,7 @@ function normalizeLegacyInboundFrame(value: unknown): unknown {
 }
 
 function encodeInboundFrame(frame: unknown): Uint8Array {
-  return encoder.encode(`${JSON.stringify(normalizeLegacyInboundFrame(frame))}\n`)
+  return encoder.encode(`${jsonStringify(normalizeLegacyInboundFrame(frame))}\n`)
 }
 
 function replayTransportError(

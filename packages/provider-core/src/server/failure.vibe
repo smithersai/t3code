@@ -17,6 +17,15 @@ import * as IdAllocator from "./IdAllocator.vibe"
 import type { ProviderAdapterFailureReason } from "./ProviderAdapter.vibe"
 import * as Schema from "effect/Schema"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 export schema error ContextHandoffBudgetError {
   override get message() {
     return "The request leaves too little context for a provider handoff. Shorten the request or use a larger-context model; the current request has not been truncated."
@@ -232,7 +241,7 @@ export function makeProviderFailure(input: {
     ...(input.class === "usage_limit"
         && input.resetAt != null
         && Number.isFinite(Date.parse(input.resetAt))
-      ? { resetAt: DateTime.formatIso(DateTime.makeUnsafe(input.resetAt)) }
+      ? { resetAt: DateTime.formatIso(makeUnsafe(input.resetAt)) }
       : {}),
   }
 }

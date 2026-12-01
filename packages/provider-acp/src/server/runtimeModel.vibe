@@ -12,6 +12,13 @@ import type {
   ToolLifecycleItemType,
 } from "@t3tools/contracts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   import * as EffectAcpSchema from "effect-acp/compat"
 
@@ -948,7 +955,7 @@ export function toolCallVisibleOutputChanged(
   return (
     previous.detail !== next.detail
     || toolCallContentTexts(previous) !== toolCallContentTexts(next)
-    || JSON.stringify(previous.data.rawOutput) !== JSON.stringify(next.data.rawOutput)
+    || jsonStringify(previous.data.rawOutput) !== jsonStringify(next.data.rawOutput)
   )
 }
 export function decideToolCallUpdateEmission(

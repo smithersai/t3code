@@ -28,6 +28,13 @@ import * as Schema from "effect/Schema"
 
 import { randomUuidV4 } from "./randomUuid.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 export schema IdAllocatorV2Kind =
   | "command"
   | "event"
@@ -185,7 +192,7 @@ export service IdAllocatorV2: {
   static readonly key = "@t3tools/provider-core/server/IdAllocator/IdAllocatorV2"
 }
 
-const encodePart = (part: string | number): string => encodeURIComponent(String(part))
+const encodePart = (part: string | number): string => encodeUriComponent(String(part))
 
 const joinId = (prefix: string, ...parts: ReadonlyArray<string | number>): string =>
   [prefix, ...parts.map(encodePart)].join(":")

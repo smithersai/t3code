@@ -268,26 +268,30 @@ export const makeManagedServerProvider = effect <
       try (Effect.forever(
         getRefreshInterval
           |> Effect.flatMap(%, (refreshInterval) =>
-            // races the interval against a settings-change signal, not a timeout
-            Effect.raceFirst(
-              Effect.sleep(
-                Duration.toMillis(Duration.fromInputUnsafe(refreshInterval)) <= 0
-                  ? "60 seconds"
-                  : refreshInterval,
-              ) |> Effect.as(%, true),
-              Queue.take(refreshIntervalChanges) |> Effect.as(%, false),
+            Effect.orDie(
+              Effect.try({ try: () => Duration.toMillis(Duration.fromInputUnsafe(refreshInterval)), catch: (e) => e }),
             )
-            |> Effect.flatMap(
-              %,
-              (intervalElapsed) =>
-                intervalElapsed && Duration.toMillis(Duration.fromInputUnsafe(refreshInterval)) > 0
-                  ? (shouldRefreshOnInterval
-                    |> Effect.flatMap(
-                      %,
-                      (shouldRefresh) => shouldRefresh ? (refreshSnapshot() |> Effect.asVoid(%)) : Effect.void,
-                    ))
-                  : Effect.void,
-            ))
+            |> Effect.flatMap(%, (refreshMillis) =>
+              // races the interval against a settings-change signal, not a timeout
+              Effect.raceFirst(
+                Effect.sleep(
+                  refreshMillis <= 0
+                    ? "60 seconds"
+                    : refreshInterval,
+                ) |> Effect.as(%, true),
+                Queue.take(refreshIntervalChanges) |> Effect.as(%, false),
+              )
+              |> Effect.flatMap(
+                %,
+                (intervalElapsed) =>
+                  intervalElapsed && refreshMillis > 0
+                    ? (shouldRefreshOnInterval
+                      |> Effect.flatMap(
+                        %,
+                        (shouldRefresh) => shouldRefresh ? (refreshSnapshot() |> Effect.asVoid(%)) : Effect.void,
+                      ))
+                    : Effect.void,
+              )))
           |> Effect.ignoreCause({ log: true })(%),
       ) |> Effect.forkScoped(%))
 

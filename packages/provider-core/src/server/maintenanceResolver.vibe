@@ -835,7 +835,7 @@ const fetchNpmLatestVersion = effect (packageName: string) =>
     effect {
       const client = try HttpClient.HttpClient
       const request = HttpClientRequest.get(
-        `https://registry.npmjs.org/${encodeURIComponent(packageName)}/latest`,
+        `https://registry.npmjs.org/${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(packageName), catch: (e) => e }))}/latest`,
       ) |> HttpClientRequest.setHeader(%, "accept", "application/json")
       const response = (client.execute(request)
         |> Effect.timeoutOption(%, LATEST_VERSION_TIMEOUT_MS)) catch () => Option.none()
