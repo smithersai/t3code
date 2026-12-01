@@ -21,6 +21,8 @@ import * as Stream from "effect/Stream"
 
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.vibe"
 
+import * as ProjectOntology from "./project.onto.vibe"
+
 export service ProjectCloneTracker: {
   readonly start: (
     input: ProjectCloneStartInput,
@@ -337,11 +339,17 @@ export const make = effect {
       (effect (): boolean!never!never => {
         const current = try Ref.get(clones)
         const tracked = current.get(projectId)
-        if (!tracked || tracked.snapshot.phase !== "running" || !tracked.fiber) return false
+        const cancelling = ProjectOntology.decideCancelProjectClone(tracked?.snapshot, {
+          cancellable: (tracked?.fiber ?? null) !== null,
+        })
+        if (cancelling._tag === "Refused") return false
+        const fiber = tracked?.fiber ?? null
+        // Narrows the types only: CancelProjectClone refused a missing clone or fiber above.
+        if (tracked === undefined || fiber === null) return false
         // Finish cancellation despite disconnects to avoid dead fibers behind running snapshots.
         try Effect.uninterruptible(
           effect {
-            try Fiber.interrupt(tracked.fiber!)
+            try Fiber.interrupt(fiber)
             const after = try get(projectId)
             if (after?.phase === "done") return
             if (after?.phase === "running") try finish(projectId, "cancelled", null)
@@ -360,12 +368,9 @@ export const make = effect {
       (effect (): boolean!SourceControlRepositoryError!never => {
         const current = try Ref.get(clones)
         const tracked = current.get(projectId)
-        if (
-          !tracked
-          || (tracked.snapshot.phase !== "failed" && tracked.snapshot.phase !== "cancelled")
-        ) {
-          return false
-        }
+        if (ProjectOntology.decideRetryProjectClone(tracked?.snapshot, {})._tag === "Refused") return false
+        // Narrows the type only: RetryProjectClone refused a missing clone above.
+        if (tracked === undefined) return false
         try repositories.discardClone(tracked.input.destinationPath)
         const startedAt = try nowIso
         try modify(projectId, (entry) => ({
@@ -469,12 +474,10 @@ export const rejectCommandsDuringClone = effect (
         : null
       if (projectId === null) return
       const clone = try tracker.get(projectId)
-      if (clone === null || clone.phase === "done") return
-      throw new OrchestrationDispatchCommandError({
-        message: clone.phase === "running"
-          ? "The repository is still being cloned."
-          : "The repository was not cloned. Retry the clone first.",
-      })
+      // A project that was never cloned here has nothing to wait for.
+      const working = ProjectOntology.decideWorkInClonedProject(clone ?? undefined, {})
+      if (working._tag === "Allowed" || working.cause === "Missing") return
+      throw new OrchestrationDispatchCommandError({ message: working.message })
     })(),
     "ProjectCloneTracker.rejectCommandsDuringClone",
   )
