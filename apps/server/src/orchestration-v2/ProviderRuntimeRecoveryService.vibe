@@ -338,13 +338,17 @@ export const make = Effect.gen(function*() {
           }
           if (run.queueHeld === true) continue
           events.push(
-            Ontology.emitHoldQueuedRun(try declared(Ontology.decideHoldQueuedRun(run, {})), { queueHeld: true }, {
-              id: try allocateEventId(),
-              threadId: projection.thread.id,
-              runId: run.id,
-              providerInstanceId: run.providerInstanceId,
-              occurredAt: now,
-            }),
+            Ontology.emitHoldQueuedRun(
+              try declared(Ontology.decideHoldQueuedRun(run, {})),
+              { queueHeld: true },
+              {
+                id: try allocateEventId(),
+                threadId: projection.thread.id,
+                runId: run.id,
+                providerInstanceId: run.providerInstanceId,
+                occurredAt: now,
+              },
+            ),
           )
         }
         for (const question of questions) {

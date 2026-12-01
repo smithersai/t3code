@@ -3,7 +3,16 @@
 // against these declarations. Repositories use the SQL lowered here; hand-written
 // SQL stays only for what a storage cannot state, and says why.
 
-import { AuthSessionId, CommandId, IsoDateTime, NonNegativeInt, ProjectId, ProviderInstanceId, RuntimeMode, ThreadId } from "@t3tools/contracts"
+import {
+  AuthSessionId,
+  CommandId,
+  IsoDateTime,
+  NonNegativeInt,
+  ProjectId,
+  ProviderInstanceId,
+  RuntimeMode,
+  ThreadId,
+} from "@t3tools/contracts"
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import * as SqlClient from "effect/sql/SqlClient"
@@ -730,4 +739,3 @@ storage StoredScheduledTask in scheduled_tasks {
   index idx_scheduled_tasks_due on enabled, nextRunAt where enabled = 1 AND next_run_at IS NOT NULL
   index idx_scheduled_tasks_project on projectId, updatedAt
 }
-

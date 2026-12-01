@@ -91,12 +91,23 @@ describe("the ontology gate on thread commands", () => {
   });
 
   // A newer server can send a state this client's ontology lacks; such an object is not judged.
-  const runStatus = fc.oneof(fc.constantFrom<string>(...Ontology.RunStatusStates), fc.constant("paused"));
+  const runStatus = fc.oneof(
+    fc.constantFrom<string>(...Ontology.RunStatusStates),
+    fc.constant("paused"),
+  );
   const runId = RunId.make("run-1");
   const runCases = [
     [threadEnvironment.cancelQueuedRun, { threadId, runId }, Ontology.decideCancelQueuedRun],
-    [threadEnvironment.editQueuedRun, { threadId, runId, text: "again" }, Ontology.decideEditQueuedRun],
-    [threadEnvironment.retryWorkspacePreparation, { threadId, runId }, Ontology.decideRetryPreparedRun],
+    [
+      threadEnvironment.editQueuedRun,
+      { threadId, runId, text: "again" },
+      Ontology.decideEditQueuedRun,
+    ],
+    [
+      threadEnvironment.retryWorkspacePreparation,
+      { threadId, runId },
+      Ontology.decideRetryPreparedRun,
+    ],
     [
       threadEnvironment.promoteQueuedRun,
       { threadId, queuedRunId: runId, targetRunId: RunId.make("run-2") },
@@ -148,11 +159,17 @@ describe("the ontology gate on thread commands", () => {
             else expect(found?.message).toBe(decision.message);
           };
           expectSame(
-            refusal(threadEnvironment.revertCheckpoint, { environmentId, input: { threadId, checkpointId } }),
+            refusal(threadEnvironment.revertCheckpoint, {
+              environmentId,
+              input: { threadId, checkpointId },
+            }),
             Ontology.decideRollBackToCheckpoint(checkpoint as never, { checkpointId }),
           );
           expectSame(
-            refusal(threadEnvironment.dismissUserInput, { environmentId, input: { threadId, requestId } }),
+            refusal(threadEnvironment.dismissUserInput, {
+              environmentId,
+              input: { threadId, requestId },
+            }),
             Ontology.decideDismissUserInput(request as never, {}),
           );
           expectSame(
@@ -160,7 +177,10 @@ describe("the ontology gate on thread commands", () => {
               environmentId,
               input: { threadId, requestId, decision: "accept" },
             }),
-            Ontology.decideRespondToRuntimeRequest(request as never, { requestId, decision: "accept" }),
+            Ontology.decideRespondToRuntimeRequest(request as never, {
+              requestId,
+              decision: "accept",
+            }),
           );
         },
       ),
@@ -173,7 +193,11 @@ describe("the ontology gate on thread commands", () => {
     expect(refusal(threadEnvironment.cancelQueuedRun, { environmentId, input })).toBeNull();
     held.projection = { runs: [], checkpoints: [], runtimeRequests: [] };
     expect(refusal(threadEnvironment.cancelQueuedRun, { environmentId, input })).toBeNull();
-    held.projection = { runs: [{ id: runId, status: "running" }], checkpoints: [], runtimeRequests: [] };
+    held.projection = {
+      runs: [{ id: runId, status: "running" }],
+      checkpoints: [],
+      runtimeRequests: [],
+    };
     expect(refusal(threadEnvironment.cancelQueuedRun, { environmentId, input })?.message).toBe(
       "Run run-1 is not queued.",
     );

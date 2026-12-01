@@ -8,11 +8,7 @@ import {
 import { discoverGrokSkills, leadingGrokSkillMention } from "./skills.vibe"
 import * as HostProcess from "@t3tools/shared/HostProcess"
 import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime"
-import {
-  defaultInstanceIdForDriver,
-  ProviderDriverKind,
-  type RuntimeMode,
-} from "@t3tools/contracts"
+import { defaultInstanceIdForDriver, ProviderDriverKind, type RuntimeMode } from "@t3tools/contracts"
 import { GrokSettings } from "../settings.vibe"
 import * as Crypto from "@t3tools/shared/Crypto"
 import * as Effect from "effect/Effect"

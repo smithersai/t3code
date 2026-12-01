@@ -1078,7 +1078,9 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       })
 
   /** The ontology decided. A refusal fails the command with the decider's message; nothing is built without an `Allowed`. */
-  const allow = <Decision extends { readonly _tag: "Allowed" } | { readonly _tag: "Refused"; readonly message: string }>(
+  const allow = <
+    Decision extends { readonly _tag: "Allowed" } | { readonly _tag: "Refused"; readonly message: string },
+  >(
     command: { readonly commandId: CommandId; readonly type: string },
     decision: Decision,
   ): Extract<Decision, { readonly _tag: "Allowed" }>!OrchestratorDispatchError =>
@@ -1530,13 +1532,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             projection.runs.filter((run) => run.status === "queued"),
             (run) =>
               declared(Ontology.decideHoldQueuedRun(run, {}))
-                |> Effect.map(%, (hold) =>
-                  Ontology.emitHoldQueuedRun(hold, { queueHeld: true }, {
-                    threadId,
-                    runId: run.id,
-                    providerInstanceId: run.providerInstanceId,
-                    occurredAt: now,
-                  })),
+              |> Effect.map(
+                %,
+                (hold) =>
+                  Ontology.emitHoldQueuedRun(
+                    hold,
+                    { queueHeld: true },
+                    { threadId, runId: run.id, providerInstanceId: run.providerInstanceId, occurredAt: now },
+                  ),
+              ),
           ),
         )
         return
