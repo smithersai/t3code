@@ -1,0 +1,136 @@
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, it } from "@effect/vitest";
+import { lower } from "@t3tools/onto";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Schema from "effect/Schema";
+
+import * as T3 from "../ontology/t3code.onto.vibe";
+import { decideProviderEventMove, providerMoveMemory } from "./ProviderEventMoves.vibe";
+import * as Providers from "./providers.onto.vibe";
+
+const SESSION_STATES = T3.ProviderSessionStatusStates;
+const TURN_STATES = T3.ProviderTurnStatusStates;
+
+const session = (status: T3.ProviderSessionStatus) => ({ id: "session-1", status }) as unknown as T3.ProviderSession;
+const turn = (status: T3.ProviderTurnStatus) => ({ id: "turn-1", status }) as unknown as T3.ProviderTurn;
+
+it.effect("providers.onto.vibe is exactly what providers.onto lowers to", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const source = yield* fs.readFileString(`${import.meta.dirname}/providers.onto`);
+    const lowered = yield* lower(source, { uses: { T3: T3.ontology } });
+    assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/providers.onto.vibe`));
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it("says in one line what Codex sending a turn snapshot does", () => {
+  assert.deepStrictEqual(Providers.ProviderEvent["provider_turn.updated"], {
+    does: "moves",
+    object: "ProviderTurn",
+    field: "providerTurn",
+    causes: [
+      "OpenProviderTurn",
+      "StartProviderTurn",
+      "CompleteProviderTurn",
+      "InterruptProviderTurn",
+      "FailProviderTurn",
+      "CancelProviderTurn",
+      "BeginRun",
+    ],
+    reason: null,
+  });
+  assert.isTrue(Providers.CodexProvider.sends.includes("provider_turn.updated"));
+  assert.isFalse(Providers.CodexProvider.sends.includes("provider_session.updated"));
+});
+
+it("declares one provider per driver", () => {
+  const providers = [
+    Providers.CodexProvider,
+    Providers.ClaudeProvider,
+    Providers.OpenCodeProvider,
+    Providers.CursorProvider,
+    Providers.PiProvider,
+    Providers.MuseProvider,
+    Providers.GrokProvider,
+    Providers.FxProvider,
+    Providers.AcpRegistryProvider,
+    Providers.AntigravityProvider,
+  ];
+  assert.strictEqual(new Set(providers.map((provider) => provider.driver)).size, providers.length);
+});
+
+it("names the action a turn snapshot takes and refuses a move out of a terminal state", () => {
+  assert.deepStrictEqual(Providers.decideProviderTurnUpdated(turn("running"), turn("completed")), {
+    _tag: "Moved",
+    event: "provider_turn.updated",
+    action: "CompleteProviderTurn",
+    from: "running",
+    to: "completed",
+  });
+  assert.deepStrictEqual(Providers.decideProviderTurnUpdated(undefined, turn("running")), {
+    _tag: "Moved",
+    event: "provider_turn.updated",
+    action: "OpenProviderTurn",
+    from: "new",
+    to: "running",
+  });
+  const back = Providers.decideProviderTurnUpdated(turn("completed"), turn("running"));
+  assert.strictEqual(back._tag, "Refused");
+});
+
+it("remembers each snapshot so the next one is decided from it", () => {
+  const memory = providerMoveMemory(session("ready"));
+  const event = (status: T3.ProviderSessionStatus) =>
+    ({ type: "provider_session.updated", driver: "opencode", providerSession: session(status) }) as never;
+  assert.deepStrictEqual(decideProviderEventMove(memory, event("running")), {
+    _tag: "Moved",
+    event: "provider_session.updated",
+    action: "BeginProviderWork",
+    from: "ready",
+    to: "running",
+  });
+  assert.strictEqual(decideProviderEventMove(memory, event("running"))?._tag, "Unchanged");
+  assert.strictEqual(decideProviderEventMove(memory, event("ready"))?._tag, "Moved");
+  assert.strictEqual(
+    decideProviderEventMove(memory, { type: "plan.updated" } as never),
+    undefined,
+  );
+});
+
+// Any pair of session states: the decider moves exactly when the lifecycle has a provider move between them.
+it.prop(
+  "every provider session snapshot is decided by the lifecycle",
+  { from: Schema.Literals(SESSION_STATES), to: Schema.Literals(SESSION_STATES) },
+  ({ from, to }) => {
+    const decision = Providers.decideProviderSessionUpdated(session(from), session(to));
+    const moves = T3.ProviderSessionStatusMoves(from);
+    const lawful = Providers.decideProviderSessionUpdatedActions.filter((action) => (moves[action] ?? []).includes(to));
+    if (from === to) return decision._tag === "Unchanged";
+    if (lawful.length > 0) return decision._tag === "Moved" && decision.action === lawful[0];
+    return decision._tag === "Refused" && decision.cause === "NoMove";
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
+// Any sequence of turn snapshots: remembering them gives the same decisions as deciding each pair directly.
+it.prop(
+  "a run of turn snapshots is decided pair by pair",
+  { statuses: Schema.Array(Schema.Literals(TURN_STATES)) },
+  ({ statuses }) => {
+    const memory = providerMoveMemory(session("ready"));
+    let previous: T3.ProviderTurn | undefined;
+    for (const status of statuses) {
+      const next = turn(status);
+      const remembered = decideProviderEventMove(memory, {
+        type: "provider_turn.updated",
+        driver: "codex",
+        providerTurn: next,
+      } as never);
+      if (JSON.stringify(remembered) !== JSON.stringify(Providers.decideProviderTurnUpdated(previous, next))) return false;
+      previous = next;
+    }
+    return true;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
