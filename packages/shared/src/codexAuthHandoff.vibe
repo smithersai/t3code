@@ -164,11 +164,10 @@ import { raise as $raise } from $throw$ts
 module throwing {
   import * as Schema from "effect/Schema"
 
-  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S) =>
-    (input: S["Type"]): S["Encoded"] => Schema.encodeSync(schema)(input)
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S) => (input: S["Type"]): S["Encoded"] =>
+    Schema.encodeSync(schema)(input)
 
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 }
 
 import { encodeSync, encodeUriComponent } from throwing

@@ -43,7 +43,8 @@ module throwing {
   import * as Schema from "effect/Schema"
   import type * as SchemaAST from "effect/SchemaAST"
 
-  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+  export const decodeSync =
+    <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
     (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
       Schema.decodeSync(schema, options)(input, parseOptions)
 }

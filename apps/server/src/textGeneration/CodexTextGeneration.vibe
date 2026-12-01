@@ -26,8 +26,7 @@ import { getCodexServiceTierOptionValue } from "../codexModelOptions.ts"
 import * as HostProcess from "@t3tools/shared/HostProcess"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

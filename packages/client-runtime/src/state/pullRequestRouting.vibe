@@ -274,13 +274,16 @@ export function createPullRequestRouter() {
         const sourceEntry = entries.get(origin.target.environmentId)
         const used = routedReads.get(registry) ?? new Map<string, RoutedRead>()
         routedReads.set(registry, used)
-        const refKey = try Effect.orDie(Effect.try({ try: () => encodeKey([
-          origin.target.environmentId,
-          ref.projectId,
-          ref.host?.toLowerCase() ?? null,
-          ref.repository.toLowerCase(),
-          String(ref.number),
-        ]), catch: (e) => e }))
+        const refKey = try Effect.orDie(Effect.try({
+          try: () => encodeKey([
+            origin.target.environmentId,
+            ref.projectId,
+            ref.host?.toLowerCase() ?? null,
+            ref.repository.toLowerCase(),
+            String(ref.number),
+          ]),
+          catch: (e) => e,
+        }))
         const invalidateReaders = Effect.suspend(() => {
           if (!writes.has(tag) || used.size === 0) return Effect.void
           const targets = new Map<EnvironmentId, PullRequestRef[]>([
@@ -353,7 +356,12 @@ export function createPullRequestRouter() {
         const identity = try (reads.has(tag)
           ? shareMetadataRead(
             pendingRouting,
-            try Effect.orDie(Effect.try({ try: () => encodeKey([ref.projectId, ref.host?.toLowerCase() ?? null, ref.repository.toLowerCase()]), catch: (e) => e })),
+            try Effect.orDie(
+              Effect.try({
+                try: () => encodeKey([ref.projectId, ref.host?.toLowerCase() ?? null, ref.repository.toLowerCase()]),
+                catch: (e) => e,
+              }),
+            ),
             identityProbe,
           )
           : identityProbe)

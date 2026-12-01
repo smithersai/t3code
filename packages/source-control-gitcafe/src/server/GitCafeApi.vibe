@@ -150,35 +150,38 @@ export const make = effect {
         const origin = `https://${host}`
         const method = input.method ?? "GET"
         const send = (url: string) => {
-  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
-          const base = HttpClientRequest.make(method)(url).pipe(
-            HttpClientRequest.bearerToken(redactedValue(credential.token)),
-            HttpClientRequest.setHeaders({ accept: "application/json", "user-agent": "t3code" }),
-          )
-          return effect {
-            const response = try (httpClient
-              .execute(
-                input.body === undefined
-                  ? base
-                  : base.pipe(HttpClientRequest.bodyJsonUnsafe(input.body)),
+          return Effect.flatten(Effect.orDie(Effect.try({
+            try: () => {
+              const base = HttpClientRequest.make(method)(url).pipe(
+                HttpClientRequest.bearerToken(redactedValue(credential.token)),
+                HttpClientRequest.setHeaders({ accept: "application/json", "user-agent": "t3code" }),
               )
-              // Client spans expose query strings containing branch names.
-              |> Effect.provideService(%, HttpClient.TracerDisabledWhen, () => true)
-              // fetch would carry the bearer token to any redirect target.
-              |> Effect.provideService(%, FetchHttpClient.RequestInit, NO_REDIRECT))
-            return {
-              status: response.status,
-              location: response.headers.location,
-              text: try response.text,
-            }
-          }
-            |> Effect.timeout(%, TIMEOUT)
-            |> Effect.mapError(
-              %,
-              (cause) => fail({ status: null, reason: "failed", detail: "Could not reach GitCafe.", cause }),
-            )
-        }, catch: (e) => e })))
-}
+              return effect {
+                const response = try (httpClient
+                  .execute(
+                    input.body === undefined
+                      ? base
+                      : base.pipe(HttpClientRequest.bodyJsonUnsafe(input.body)),
+                  )
+                  // Client spans expose query strings containing branch names.
+                  |> Effect.provideService(%, HttpClient.TracerDisabledWhen, () => true)
+                  // fetch would carry the bearer token to any redirect target.
+                  |> Effect.provideService(%, FetchHttpClient.RequestInit, NO_REDIRECT))
+                return {
+                  status: response.status,
+                  location: response.headers.location,
+                  text: try response.text,
+                }
+              }
+                |> Effect.timeout(%, TIMEOUT)
+                |> Effect.mapError(
+                  %,
+                  (cause) => fail({ status: null, reason: "failed", detail: "Could not reach GitCafe.", cause }),
+                )
+            },
+            catch: (e) => e,
+          })))
+        }
         // A renumbered pull request (provisional number replaced by the synced GitHub one)
         // answers with a redirect; follow it only within this host's API.
         let url = `${origin}/api${input.path}`

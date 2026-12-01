@@ -19,8 +19,7 @@ import type { McpInvocationScope } from "./McpInvocationContext.vibe"
 import { threadNotFound } from "./threadAccess.vibe"
 
 module throwing {
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 }
 
 import { encodeUriComponent } from throwing

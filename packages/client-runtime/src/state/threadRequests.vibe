@@ -15,10 +15,8 @@ import type { AtomCommandResult } from "./runtime.vibe"
 import type { ThreadStructure, ThreadStructureVisibleTurnItem } from "./models.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
 
   import type { EnvironmentId, ThreadId, RuntimeRequestId } from "@t3tools/contracts"
 
@@ -43,7 +41,12 @@ module throwing {
   }
 }
 
-import { encodeUriComponent, jsonStringify, notifyThreadRequestsResolved, threadRequestsResolvedListeners } from throwing
+import {
+  encodeUriComponent,
+  jsonStringify,
+  notifyThreadRequestsResolved,
+  threadRequestsResolvedListeners,
+} from throwing
 import type { ThreadRequestsResolved } from throwing
 export type { ThreadRequestsResolved } from throwing
 

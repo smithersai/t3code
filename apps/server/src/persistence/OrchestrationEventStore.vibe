@@ -33,7 +33,8 @@ module throwing {
   import * as Schema from "effect/Schema"
   import type * as SchemaAST from "effect/SchemaAST"
 
-  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
     (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
       Schema.encodeSync(schema, options)(input, parseOptions)
 }
@@ -362,28 +363,32 @@ const makeEventStore = Effect.gen(function*() {
   })
 
   const appendProjectEvent: OrchestrationEventStore["Service"]["appendProjectEvent"] = (event) =>
-    Effect.flatten(Effect.orDie(Effect.try({ try: () => appendProjectEventRow({
-      eventId: event.eventId,
-      streamId: event.aggregateId,
-      type: event.type,
-      causationEventId: event.causationEventId,
-      correlationId: event.correlationId,
-      actorKind: inferActorKind(event),
-      occurredAt: event.occurredAt,
-      commandId: event.commandId,
-      payloadJson: event.type === "project.deleted" || !event.payload.projectIcon
-        ? event.payload
-        : { ...event.payload, projectIcon: encodeProjectIcon(event.payload.projectIcon) },
-      metadataJson: event.metadata,
-    }).pipe(
-      Effect.flatMap((row) => decodeProjectEvent(row)),
-      Effect.mapError(
-        toPersistenceSqlOrDecodeError(
-          "OrchestrationEventStore.appendProjectEvent:insert",
-          "OrchestrationEventStore.appendProjectEvent:decode",
+    Effect.flatten(Effect.orDie(Effect.try({
+      try: () =>
+        appendProjectEventRow({
+          eventId: event.eventId,
+          streamId: event.aggregateId,
+          type: event.type,
+          causationEventId: event.causationEventId,
+          correlationId: event.correlationId,
+          actorKind: inferActorKind(event),
+          occurredAt: event.occurredAt,
+          commandId: event.commandId,
+          payloadJson: event.type === "project.deleted" || !event.payload.projectIcon
+            ? event.payload
+            : { ...event.payload, projectIcon: encodeProjectIcon(event.payload.projectIcon) },
+          metadataJson: event.metadata,
+        }).pipe(
+          Effect.flatMap((row) => decodeProjectEvent(row)),
+          Effect.mapError(
+            toPersistenceSqlOrDecodeError(
+              "OrchestrationEventStore.appendProjectEvent:insert",
+              "OrchestrationEventStore.appendProjectEvent:decode",
+            ),
+          ),
         ),
-      ),
-    ), catch: (e) => e })))
+      catch: (e) => e,
+    })))
 
   const readApplicationRows = (input: {
     readonly afterSequence: number

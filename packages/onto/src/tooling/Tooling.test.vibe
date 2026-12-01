@@ -90,7 +90,10 @@ it.effect("a report about a lowered file names the .onto file and a line the sou
             separator === ":" ? `:${at} - error EK0401: a call may throw` : `,${at}): error TS2322`
           const mapped = mapText(`before ${path}.vibe${separator}${line}${tail(column)}`, () => last)
           // A line the source does not have is the appended description: the report moves to the last line's start.
-          assert.strictEqual(mapped, `before ${path}${separator}${Math.min(line, last)}${tail(line > last ? 1 : column)}`)
+          assert.strictEqual(
+            mapped,
+            `before ${path}${separator}${Math.min(line, last)}${tail(line > last ? 1 : column)}`,
+          )
           assert.strictEqual(mapText(mapped, () => last), mapped)
           assert.strictEqual(
             mapText(`see ${path}.vibe and ${path}.d.vibe.ts`, () => last),
@@ -375,9 +378,11 @@ function tidy(text: string): string {
 
 it.effect("formatting a whole source formats its Vibe lines and keeps every form where it was", effect () => {
   try Effect.try(() => {
-    const inForm = new Set(scan(CANONICAL, []).flatMap((block) =>
-      Array.from({ length: block.endLine - block.line + 1 }, (_, offset) => block.line + offset)
-    ))
+    const inForm = new Set(
+      scan(CANONICAL, []).flatMap((block) =>
+        Array.from({ length: block.endLine - block.line + 1 }, (_, offset) => block.line + offset)
+      ),
+    )
     const expected = CANONICAL.split("\n").map((line, index) => (inForm.has(index + 1) ? line : tidy(line))).join("\n")
     fc.assert(
       fc.property(disturbed, (source) => {

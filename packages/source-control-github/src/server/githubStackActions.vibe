@@ -257,7 +257,9 @@ export const runGitHubStackAction = effect (
         const poll = try api.rest({
           host: input.host,
           operation: "runGitHubStackAction",
-          path: `${endpoint}/pulls/${input.number}/merge-async/${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(uuid), catch: (e) => e }))}`,
+          path: `${endpoint}/pulls/${input.number}/merge-async/${try Effect.orDie(
+            Effect.try({ try: () => encodeURIComponent(uuid), catch: (e) => e }),
+          )}`,
         })
         result = try decode(poll.body)
       }

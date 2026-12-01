@@ -18,8 +18,7 @@ import * as McpInvocationContext from "../mcp/McpInvocationContext.vibe"
 import * as PeerLinks from "./PeerLinks.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -105,16 +104,20 @@ const make = Effect.gen(function*() {
   const sessions = yield* Ref.make<ReadonlyMap<string, string>>(new Map())
 
   const post = (url: string, token: string, body: unknown, headers: Record<string, string>) =>
-    Effect.flatten(Effect.orDie(Effect.try({ try: () => httpClient.execute(
-      HttpClientRequest.post(`${url}/mcp`).pipe(
-        HttpClientRequest.setHeaders({
-          accept: "application/json, text/event-stream",
-          authorization: `Bearer ${token}`,
-          ...headers,
-        }),
-        HttpClientRequest.setBody(HttpBody.text(jsonStringify(body), "application/json")),
-      ),
-    ), catch: (e) => e })))
+    Effect.flatten(Effect.orDie(Effect.try({
+      try: () =>
+        httpClient.execute(
+          HttpClientRequest.post(`${url}/mcp`).pipe(
+            HttpClientRequest.setHeaders({
+              accept: "application/json, text/event-stream",
+              authorization: `Bearer ${token}`,
+              ...headers,
+            }),
+            HttpClientRequest.setBody(HttpBody.text(jsonStringify(body), "application/json")),
+          ),
+        ),
+      catch: (e) => e,
+    })))
 
   const openSession = effect (
     url: string,

@@ -20,8 +20,7 @@ module throwing {
   import * as Redacted from "effect/Redacted"
 
   export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify, redactedValue } from throwing

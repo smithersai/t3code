@@ -14,8 +14,7 @@ import { parse as parseYamlDocument } from "yaml"
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

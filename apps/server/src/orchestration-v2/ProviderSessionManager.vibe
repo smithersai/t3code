@@ -55,8 +55,7 @@ import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.vibe"
 import * as ProjectionStore from "./ProjectionStore.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -1920,78 +1919,80 @@ export const layerWithOptions = (
                 driver: entry.runtime.driver,
                 ...move,
               })
-            return logMove.pipe(Effect.andThen(observeActivity(
-              entry.runtime.providerSessionId,
-              event.type === "turn.terminal"
-                ? markIdle(
-                  entry.runtime.providerSessionId,
-                  event.providerThreadId,
-                  event.runOrdinal,
-                )
-                : touchActivity(entry.runtime.providerSessionId, { providerActivity: true }),
-            ).pipe(
-              Effect.andThen(
-                event.type === "provider_session.updated"
-                  ? persistProviderSessionUpdate(entry, event)
-                  : Effect.void,
-              ),
-              Effect.andThen(
-                Effect.gen(function*() {
-                  if (
-                    event.type === "provider_thread.updated"
-                    && event.providerThread.status === "error"
-                  ) {
-                    const threadId = event.providerThread.appThreadId
-                    yield* Ref.update(sessions, (sessions) => {
-                      const key = sessionKey(entry.runtime.providerSessionId)
-                      const latest = sessions.get(key)
-                      if (latest?.runtime !== entry.runtime || threadId === null) return sessions
-                      const loadedProviderThreadKeyByThread = new Map(
-                        latest.loadedProviderThreadKeyByThread,
-                      )
-                      loadedProviderThreadKeyByThread.delete(threadId)
-                      return new Map(sessions).set(key, {
-                        ...latest,
-                        loadedProviderThreadKeyByThread,
-                      })
-                    })
-                  }
-                  // Some providers can block before a run subscriber exists
-                  // (project trust, login, or session-switch hooks). Persist
-                  // their runless request artifacts directly so the normal T3
-                  // request UI can answer them and unblock session setup.
-                  const threadId = sessionScopedRuntimeRequestThreadId(event)
-                  if (threadId !== undefined) {
-                    yield* Effect.gen(function*() {
-                      const current = (yield* Ref.get(sessions)).get(
-                        sessionKey(entry.runtime.providerSessionId),
-                      )
-                      if (current?.runtime !== entry.runtime) return
-                      yield* providerEventIngestor
-                        .ingestNormalized({
-                          providerSessionId: entry.runtime.providerSessionId,
-                          providerInstanceId: entry.runtime.instanceId,
-                          threadId,
-                          event,
-                        })
-                        .pipe(
-                          Effect.mapError(
-                            (cause) =>
-                              new ProviderAdapter.ProviderAdapterEventStreamError({
-                                driver: entry.runtime.driver,
-                                providerSessionId: entry.runtime.providerSessionId,
-                                cause,
-                              }),
-                          ),
+            return logMove.pipe(Effect.andThen(
+              observeActivity(
+                entry.runtime.providerSessionId,
+                event.type === "turn.terminal"
+                  ? markIdle(
+                    entry.runtime.providerSessionId,
+                    event.providerThreadId,
+                    event.runOrdinal,
+                  )
+                  : touchActivity(entry.runtime.providerSessionId, { providerActivity: true }),
+              ).pipe(
+                Effect.andThen(
+                  event.type === "provider_session.updated"
+                    ? persistProviderSessionUpdate(entry, event)
+                    : Effect.void,
+                ),
+                Effect.andThen(
+                  Effect.gen(function*() {
+                    if (
+                      event.type === "provider_thread.updated"
+                      && event.providerThread.status === "error"
+                    ) {
+                      const threadId = event.providerThread.appThreadId
+                      yield* Ref.update(sessions, (sessions) => {
+                        const key = sessionKey(entry.runtime.providerSessionId)
+                        const latest = sessions.get(key)
+                        if (latest?.runtime !== entry.runtime || threadId === null) return sessions
+                        const loadedProviderThreadKeyByThread = new Map(
+                          latest.loadedProviderThreadKeyByThread,
                         )
-                    }).pipe(entry.requestEventPermit.withPermits(1))
-                    return
-                  }
-                  yield* publishToSubscribers(entry.eventSubscribers, { type: "event", event })
-                  yield* releaseLiveOutput
-                }),
+                        loadedProviderThreadKeyByThread.delete(threadId)
+                        return new Map(sessions).set(key, {
+                          ...latest,
+                          loadedProviderThreadKeyByThread,
+                        })
+                      })
+                    }
+                    // Some providers can block before a run subscriber exists
+                    // (project trust, login, or session-switch hooks). Persist
+                    // their runless request artifacts directly so the normal T3
+                    // request UI can answer them and unblock session setup.
+                    const threadId = sessionScopedRuntimeRequestThreadId(event)
+                    if (threadId !== undefined) {
+                      yield* Effect.gen(function*() {
+                        const current = (yield* Ref.get(sessions)).get(
+                          sessionKey(entry.runtime.providerSessionId),
+                        )
+                        if (current?.runtime !== entry.runtime) return
+                        yield* providerEventIngestor
+                          .ingestNormalized({
+                            providerSessionId: entry.runtime.providerSessionId,
+                            providerInstanceId: entry.runtime.instanceId,
+                            threadId,
+                            event,
+                          })
+                          .pipe(
+                            Effect.mapError(
+                              (cause) =>
+                                new ProviderAdapter.ProviderAdapterEventStreamError({
+                                  driver: entry.runtime.driver,
+                                  providerSessionId: entry.runtime.providerSessionId,
+                                  cause,
+                                }),
+                            ),
+                          )
+                      }).pipe(entry.requestEventPermit.withPermits(1))
+                      return
+                    }
+                    yield* publishToSubscribers(entry.eventSubscribers, { type: "event", event })
+                    yield* releaseLiveOutput
+                  }),
+                ),
               ),
-            )))
+            ))
           }),
           Effect.exit,
           Effect.flatMap((exit) =>

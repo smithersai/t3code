@@ -22,8 +22,7 @@ import type { Agent, ProviderListResponse } from "@opencode-ai/sdk/v2"
 import * as OpenCodeServerOwner from "./OpenCodeServerOwner.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

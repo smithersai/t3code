@@ -11,8 +11,7 @@ import { callQueueMicrotask, callRequestAnimationFrame } from "./ProjectChipIcon
 import { decodeGlyphKey } from "./decodeGlyphKey"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

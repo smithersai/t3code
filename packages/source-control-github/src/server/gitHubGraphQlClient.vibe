@@ -12,8 +12,7 @@ module throwing {
   export const contextGetUnsafe = <Services, I, S>(self: Context.Context<Services>, service: Context.Key<I, S>): S =>
     Context.getUnsafe(self, service)
 
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { contextGetUnsafe, jsonStringify } from throwing

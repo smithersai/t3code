@@ -4,8 +4,7 @@ import { followStreamInEnvironment } from "#vibelang/emitted/src/state/environme
 import { reuseUnchanged } from "#vibelang/emitted/src/state/serverConfigProjection"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

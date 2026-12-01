@@ -55,8 +55,14 @@ export const appendUserInputAttachmentPaths = effect (
           }
           const extracted = try documents.ensure(path)
           references.push(
-            `Attached ${attachment.type} ${try Effect.orDie(Effect.try({ try: () => quoteReference(attachment.name), catch: (e) => e }))}: ${try Effect.orDie(Effect.try({ try: () => quoteReference(path), catch: (e) => e }))}${
-              extracted ? ` (text extracted to: ${try Effect.orDie(Effect.try({ try: () => quoteReference(extracted), catch: (e) => e }))})` : ""
+            `Attached ${attachment.type} ${try Effect.orDie(
+              Effect.try({ try: () => quoteReference(attachment.name), catch: (e) => e }),
+            )}: ${try Effect.orDie(Effect.try({ try: () => quoteReference(path), catch: (e) => e }))}${
+              extracted
+                ? ` (text extracted to: ${try Effect.orDie(
+                  Effect.try({ try: () => quoteReference(extracted), catch: (e) => e }),
+                )})`
+                : ""
             }`,
           )
         }

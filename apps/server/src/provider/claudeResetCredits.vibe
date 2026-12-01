@@ -221,7 +221,9 @@ export const consumeClaudeResetCredit = effect (
         .execute(
           HttpClientRequest.post(
             new URL(
-              `/api/organizations/${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(organization), catch: (e) => e }))}/reset_rate_limits`,
+              `/api/organizations/${try Effect.orDie(
+                Effect.try({ try: () => encodeURIComponent(organization), catch: (e) => e }),
+              )}/reset_rate_limits`,
               API_BASE,
             ),
           ).pipe(

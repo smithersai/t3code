@@ -27,8 +27,7 @@ import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.vibe"
 import * as HostPowerMonitor from "./HostPowerMonitor.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
