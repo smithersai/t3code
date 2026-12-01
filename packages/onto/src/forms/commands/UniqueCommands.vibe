@@ -1,0 +1,24 @@
+// One wire command, one action per object. `decide<Object>Command` picks the
+// action by the command's `type`, so two actions on one object that name the
+// same command would lower to a `switch` whose second `case` never runs.
+
+import type { Diagnostic, Ontology } from "../../compiler/Model.vibe"
+
+/** Refuses a second action on the same object with the same `command`, naming the first. */
+export function checkUniqueCommands(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  const seen = new Map<string, { readonly action: string; readonly line: number }>()
+  for (const action of ontology.actions) {
+    if (action.command === undefined) continue
+    const key = `${action.object}\u0000${action.command}`
+    const first = seen.get(key)
+    if (first === undefined) {
+      seen.set(key, { action: action.name, line: action.line })
+      continue
+    }
+    diagnostics.push({
+      line: action.line,
+      message:
+        `action ${action.name} runs command "${action.command}", which ${first.action} (line ${first.line}) already runs on ${action.object}. One command picks one action: drop \`command\` from one, or give the actions different commands.`,
+    })
+  }
+}
