@@ -394,12 +394,12 @@ const cancel = offer(Web.QueuedRuns.decide.CancelQueuedRun(run, { runId: run.id 
 
 The compiler refuses, with the line and the valid choices:
 
-| Rule | Example message |
-| --- | --- |
-| A screen that offers an undeclared action | ``screen Board offers `ClosTicket`, which is not a declared action. Actions a user may run: OpenTicket, CloseTicket.`` |
-| A user action that no screen offers | ``action RenameTicket may be run by a user, and no screen offers it. Add `offers RenameTicket` to a screen that shows Ticket, or `omits RenameTicket "why"`.`` |
-| An offer of an action only the provider or system may run | ``screen Board offers `AuditTicket`, which only system may run. A screen offers what a user may do.`` |
-| An offer on an object the screen does not show | ``screen Board offers CloseTicket, which acts on Ticket, and does not show Ticket. Add `shows Ticket`.`` |
+| Rule                                                      | Example message                                                                                                                                                |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A screen that offers an undeclared action                 | ``screen Board offers `ClosTicket`, which is not a declared action. Actions a user may run: OpenTicket, CloseTicket.``                                         |
+| A user action that no screen offers                       | ``action RenameTicket may be run by a user, and no screen offers it. Add `offers RenameTicket` to a screen that shows Ticket, or `omits RenameTicket "why"`.`` |
+| An offer of an action only the provider or system may run | ``screen Board offers `AuditTicket`, which only system may run. A screen offers what a user may do.``                                                          |
+| An offer on an object the screen does not show            | ``screen Board offers CloseTicket, which acts on Ticket, and does not show Ticket. Add `shows Ticket`.``                                                       |
 
 Also refused: a screen that shows nothing or shows an undeclared object; a name listed twice in one screen; a screen named like another declaration; an action both offered and omitted; `omits` without a reason or of something a user may not run. `omits Action "why"` is the one way to leave a user action out of an app, and it puts the reason in the source.
 
@@ -596,27 +596,27 @@ export const OrchestrationV2RuntimeRequest = Schema.Struct({
 
 A wire type is written as a type and read as a schema:
 
-| You write | It lowers to |
-| --- | --- |
-| `string`, `number`, `boolean`, `unknown` | `Schema.String`, `Schema.Number`, `Schema.Boolean`, `Schema.Unknown` |
-| `DateTime.Utc` | `Schema.DateTimeUtc` |
-| `"a"`, `"a" \| "b"` | `Schema.Literal("a")`, `Schema.Literals(["a", "b"])` |
-| `T \| null`, `T \| undefined` | `Schema.NullOr(T)`, `Schema.UndefinedOr(T)` |
-| `A \| B` | `Schema.Union([A, B])`; literals among the members are gathered into one `Schema.Literals`, after the others |
-| `T[]` | `Schema.Array(T)` |
-| `{ a: T, b?: U }` | `Schema.Struct({ a: T, b: Schema.optional(U) })` |
-| `name?: T` | `name: Schema.optional(T)` |
-| anything else | itself: the name of a schema in scope, or any schema expression |
+| You write                                | It lowers to                                                                                                 |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `string`, `number`, `boolean`, `unknown` | `Schema.String`, `Schema.Number`, `Schema.Boolean`, `Schema.Unknown`                                         |
+| `DateTime.Utc`                           | `Schema.DateTimeUtc`                                                                                         |
+| `"a"`, `"a" \| "b"`                      | `Schema.Literal("a")`, `Schema.Literals(["a", "b"])`                                                         |
+| `T \| null`, `T \| undefined`            | `Schema.NullOr(T)`, `Schema.UndefinedOr(T)`                                                                  |
+| `A \| B`                                 | `Schema.Union([A, B])`; literals among the members are gathered into one `Schema.Literals`, after the others |
+| `T[]`                                    | `Schema.Array(T)`                                                                                            |
+| `{ a: T, b?: U }`                        | `Schema.Struct({ a: T, b: Schema.optional(U) })`                                                             |
+| `name?: T`                               | `name: Schema.optional(T)`                                                                                   |
+| anything else                            | itself: the name of a schema in scope, or any schema expression                                              |
 
 Schema detail follows `::`, comma separated, and applies in the order written:
 
-| Detail | It adds |
-| --- | --- |
-| `int` | `.check(Schema.isInt())` |
-| `min 0`, `max 10` | `.check(Schema.isGreaterThanOrEqualTo(0))`, `.check(Schema.isLessThanOrEqualTo(10))` |
+| Detail                                    | It adds                                                                                            |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `int`                                     | `.check(Schema.isInt())`                                                                           |
+| `min 0`, `max 10`                         | `.check(Schema.isGreaterThanOrEqualTo(0))`, `.check(Schema.isLessThanOrEqualTo(10))`               |
 | `nonEmpty`, `minLength 2`, `maxLength 64` | `.check(Schema.isMinLength(1))`, `.check(Schema.isMinLength(2))`, `.check(Schema.isMaxLength(64))` |
-| `pattern /^[a-z]+$/` | `.check(Schema.isPattern(/^[a-z]+$/))` |
-| `brand "EventId"` | `.pipe(Schema.brand("EventId"))` |
+| `pattern /^[a-z]+$/`                      | `.check(Schema.isPattern(/^[a-z]+$/))`                                                             |
+| `brand "EventId"`                         | `.pipe(Schema.brand("EventId"))`                                                                   |
 
 So `id: string :: nonEmpty, maxLength 64, brand "EventId"` is a branded, bounded string. Field order is wire order: the encoded object writes its keys in the order the fields are declared.
 
@@ -670,16 +670,16 @@ export const RunApi = { name: "RunApi", channel: "websocket", audience: ["owner"
 
 ### What the contract forms refuse
 
-| Rule | Example message |
-| --- | --- |
-| A message with no wire type | ``message A has no wire type. Add `type "object.verb"`.`` |
-| Two messages of one union claiming one type | ``message B and A both claim `a.b` in U. One wire type belongs to one message.`` |
-| Messages of one union over different bases | ``message B is in U over `Other`, but A is over `Base`. Every message of a union shares one base.`` |
-| An unknown schema detail | `` `shiny` is not a schema detail. Use int, min <n>, max <n>, nonEmpty, minLength <n>, maxLength <n>, pattern /<regex>/, brand "<Name>", separated by commas.`` |
-| An api over an unknown channel | ``api A is over `carrier`, which is not a channel. Channels: websocket, http, ipc.`` |
-| An api with no audience | ``api A does not say who may use it. Add `to <audience>, …`.`` |
-| A call that runs an undeclared action | ``call "x" runs `Close`, which is not a declared action. Actions: none.`` |
-| A stream that is not of a declared message union | ``stream "x" must be `of` a message union declared here. Message unions: none.`` |
+| Rule                                             | Example message                                                                                                                                                 |
+| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A message with no wire type                      | ``message A has no wire type. Add `type "object.verb"`.``                                                                                                       |
+| Two messages of one union claiming one type      | ``message B and A both claim `a.b` in U. One wire type belongs to one message.``                                                                                |
+| Messages of one union over different bases       | ``message B is in U over `Other`, but A is over `Base`. Every message of a union shares one base.``                                                             |
+| An unknown schema detail                         | `` `shiny` is not a schema detail. Use int, min <n>, max <n>, nonEmpty, minLength <n>, maxLength <n>, pattern /<regex>/, brand "<Name>", separated by commas.`` |
+| An api over an unknown channel                   | ``api A is over `carrier`, which is not a channel. Channels: websocket, http, ipc.``                                                                            |
+| An api with no audience                          | ``api A does not say who may use it. Add `to <audience>, …`.``                                                                                                  |
+| A call that runs an undeclared action            | ``call "x" runs `Close`, which is not a declared action. Actions: none.``                                                                                       |
+| A stream that is not of a declared message union | ``stream "x" must be `of` a message union declared here. Message unions: none.``                                                                                |
 
 Also refused: a field declared twice; a name used by two of wire, message, message union, api or object; a method exposed twice; `runs` on a read or a stream; a read `of`, or a message `about`, something not declared in the file.
 
@@ -700,9 +700,9 @@ Every error is `file:line: message`, and the message names the valid choices. Al
 | An action no lifecycle uses                                  | ``action Close is used by no lifecycle, so nothing says when it is valid. Add `<state> -> <state> by Close` or `stay <states> by Close` to a lifecycle of Ticket: S.`` |
 | An action that emits an undeclared event                     | ``action OpenTicket emits `ticket.opend`, which is not a declared event. Events: ticket.opened, ticket.closed, audit.written.``                                        |
 | An event that carries an undeclared object                   | ``event TicketOpened carries `Tiket`, which is not a declared object. Objects: Ticket.``                                                                               |
-| A property with no column, or a column with no property | ``storage Ticket keeps no column for `note`. Every property of Ticket needs `column <property> <type>`.`` |
-| A column whose nullability differs from its property | ``column note is NOT NULL, but Ticket.note is `string | null`, which holds null. Write `column note TEXT null`.`` |
-| An event a projection handles twice | ``projection P already handles "a" on line 2. An event updates a read model one way.`` |
+| A property with no column, or a column with no property      | ``storage Ticket keeps no column for `note`. Every property of Ticket needs `column <property> <type>`.``                                                              |
+| A column whose nullability differs from its property         | ``column note is NOT NULL, but Ticket.note is `string                                                                                                                  | null`, which holds null. Write `column note TEXT null`.`` |
+| An event a projection handles twice                          | `projection P already handles "a" on line 2. An event updates a read model one way.`                                                                                   |
 | Two claims on one transition with nothing to tell them apart | ``lifecycle S: Close (line 8) and Resolve both claim `open -> closed` with nothing to tell them apart. Give each a different `when "condition"`.``                     |
 
 Also refused: two actions on one object that run the same `command` (the command decider would pick only the first); an object without exactly one key (or a singleton with one); a link that ends at a singleton; a variant with no `case`, a duplicate case, a key inside a case, or a field named like its discriminant; a lifecycle of the discriminant of a variant whose states are not exactly its cases; a duplicate name; a link whose `via` property the `from` object lacks; a link that ends at `many`; a lifecycle of an undeclared object or property; a move out of a terminal state; an action on an undeclared object; an action with no `by`; an action used by two lifecycles; an action that both creates and changes; a `derive` on an undeclared object; an object that `is` a shape without having its properties; an unknown statement in any form (the message lists the valid ones).
@@ -746,13 +746,13 @@ which is one declaration instead of two, and the brand's name comes from the dec
 
 A `.onto` file is compiled in place. `onto.config.json` at the repository root names the directories that hold sources (`include`), the paths that are skipped (`exclude`) and the sources that import a runtime module other than `@t3tools/onto/runtime` (`runtime`). Every command finds that file from the directory it runs in.
 
-| Command                                    | What it does                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onto compile --all`                       | Lowers every source beside itself as `x.onto.vibe`. Writes a file only when its text changes, and removes a lowered file whose source is gone. Exit code 1 with `file.onto:line: message` for each problem.                                                                                                                                                             |
-| `onto compile --all --watch`               | The same, again each time a `.onto` file changes.                                                                                                                                                                                                                                                                                                                       |
-| `onto check --all`                         | The ontology rules, without writing.                                                                                                                                                                                                                                                                                                                                    |
+| Command                                    | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `onto compile --all`                       | Lowers every source beside itself as `x.onto.vibe`. Writes a file only when its text changes, and removes a lowered file whose source is gone. Exit code 1 with `file.onto:line: message` for each problem.                                                                                                                                                                                                                                                             |
+| `onto compile --all --watch`               | The same, again each time a `.onto` file changes.                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `onto check --all`                         | The ontology rules, without writing.                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 | `onto fmt --all`, `onto fmt --check --all` | Formats the declaration forms: the header on one line with single spaces, one statement per line indented two spaces, the closing brace in the first column, no trailing whitespace. The expression of a one-line `derive` or `event` is not touched. Lines outside a form are Vibe and are formatted as `vibelang-format` formats a `.vibe` file (each form is held in place while they are). `--check` writes nothing and exits 1 naming the files that would change. |
-| `onto run [--watch] -- <command>`          | Lowers every source, then runs the command. Each line the command prints about `x.onto.vibe` is rewritten to name `x.onto`; the line number is the same, because lowering keeps lines, and a line past the end of the source (the appended description) becomes its last line. The exit code is the command's.                                                          |
+| `onto run [--watch] -- <command>`          | Lowers every source, then runs the command. Each line the command prints about `x.onto.vibe` is rewritten to name `x.onto`; the line number is the same, because lowering keeps lines, and a line past the end of the source (the appended description) becomes its last line. The exit code is the command's.                                                                                                                                                          |
 
 So a Vibe type error, an ESLint or oxlint report and a test failure in lowered code all read `x.onto:line`. A report that gives a column (`x.onto(47,29)`, `x.onto:47:29`) gives the column in the `.onto` line: lowering copies a declaration's Vibe expressions character for character, so the column is found through the copied text around it, and a report about code the lowering wrote itself points at the start of the declaration's line.
 

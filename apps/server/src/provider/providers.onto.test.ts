@@ -17,15 +17,20 @@ import * as Providers from "./providers.onto.vibe";
 const SESSION_STATES = T3.ProviderSessionStatusStates;
 const TURN_STATES = T3.ProviderTurnStatusStates;
 
-const session = (status: T3.ProviderSessionStatus) => ({ id: "session-1", status }) as unknown as T3.ProviderSession;
-const turn = (status: T3.ProviderTurnStatus) => ({ id: "turn-1", status }) as unknown as T3.ProviderTurn;
+const session = (status: T3.ProviderSessionStatus) =>
+  ({ id: "session-1", status }) as unknown as T3.ProviderSession;
+const turn = (status: T3.ProviderTurnStatus) =>
+  ({ id: "turn-1", status }) as unknown as T3.ProviderTurn;
 
 it.effect("providers.onto.vibe is exactly what providers.onto lowers to", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const source = yield* fs.readFileString(`${import.meta.dirname}/providers.onto`);
     const lowered = yield* lower(source, { uses: { T3: T3.ontology } });
-    assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/providers.onto.vibe`));
+    assert.strictEqual(
+      lowered.code,
+      yield* fs.readFileString(`${import.meta.dirname}/providers.onto.vibe`),
+    );
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -89,7 +94,11 @@ it("names the action a turn snapshot takes and refuses a move out of a terminal 
 it("remembers each snapshot so the next one is decided from it", () => {
   const memory = providerMoveMemory(session("ready"));
   const event = (status: T3.ProviderSessionStatus) =>
-    ({ type: "provider_session.updated", driver: "opencode", providerSession: session(status) }) as never;
+    ({
+      type: "provider_session.updated",
+      driver: "opencode",
+      providerSession: session(status),
+    }) as never;
   assert.deepStrictEqual(decideProviderEventMove(memory, event("running")), {
     _tag: "Moved",
     event: "provider_session.updated",
@@ -99,10 +108,7 @@ it("remembers each snapshot so the next one is decided from it", () => {
   });
   assert.strictEqual(decideProviderEventMove(memory, event("running"))?._tag, "Unchanged");
   assert.strictEqual(decideProviderEventMove(memory, event("ready"))?._tag, "Moved");
-  assert.strictEqual(
-    decideProviderEventMove(memory, { type: "plan.updated" } as never),
-    undefined,
-  );
+  assert.strictEqual(decideProviderEventMove(memory, { type: "plan.updated" } as never), undefined);
 });
 
 // Any pair of session states: the decider moves exactly when the lifecycle has a provider move between them.
@@ -112,7 +118,9 @@ it.prop(
   ({ from, to }) => {
     const decision = Providers.decideProviderSessionUpdated(session(from), session(to));
     const moves = T3.ProviderSessionStatusMoves(from);
-    const lawful = Providers.decideProviderSessionUpdatedActions.filter((action) => (moves[action] ?? []).includes(to));
+    const lawful = Providers.decideProviderSessionUpdatedActions.filter((action) =>
+      (moves[action] ?? []).includes(to),
+    );
     if (from === to) return decision._tag === "Unchanged";
     if (lawful.length > 0) return decision._tag === "Moved" && decision.action === lawful[0];
     return decision._tag === "Refused" && decision.cause === "NoMove";
@@ -168,7 +176,8 @@ it.prop(
       }
       if (move._tag === "Moved") {
         if (move.from !== held) return false;
-        const allowed: Readonly<Record<string, ReadonlyArray<string> | undefined>> = T3.ProviderSessionStatusMoves(held);
+        const allowed: Readonly<Record<string, ReadonlyArray<string> | undefined>> =
+          T3.ProviderSessionStatusMoves(held);
         if (!(allowed[move.action] ?? []).includes(move.to)) return false;
       }
       held = status;
@@ -179,12 +188,18 @@ it.prop(
 );
 
 it("lets Pi end its own session from ready, the move the replays make", () => {
-  assert.deepStrictEqual(Providers.decideProviderSessionUpdated(session("ready"), session("stopped")), {
-    _tag: "Moved",
-    event: "provider_session.updated",
-    action: "EndProviderSession",
-    from: "ready",
-    to: "stopped",
-  });
-  assert.strictEqual(Providers.decideProviderSessionUpdated(session("running"), session("stopped"))._tag, "Refused");
+  assert.deepStrictEqual(
+    Providers.decideProviderSessionUpdated(session("ready"), session("stopped")),
+    {
+      _tag: "Moved",
+      event: "provider_session.updated",
+      action: "EndProviderSession",
+      from: "ready",
+      to: "stopped",
+    },
+  );
+  assert.strictEqual(
+    Providers.decideProviderSessionUpdated(session("running"), session("stopped"))._tag,
+    "Refused",
+  );
 });
