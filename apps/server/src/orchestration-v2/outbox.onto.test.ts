@@ -18,21 +18,35 @@ it.effect("outbox.onto.vibe is exactly what outbox.onto lowers to", () =>
     const fs = yield* FileSystem.FileSystem;
     const source = yield* fs.readFileString(`${import.meta.dirname}/outbox.onto`);
     const lowered = yield* lower(source);
-    assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/outbox.onto.vibe`));
+    assert.strictEqual(
+      lowered.code,
+      yield* fs.readFileString(`${import.meta.dirname}/outbox.onto.vibe`),
+    );
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
 it("the outbox's status schema is the lifecycle's states", () => {
-  assert.deepStrictEqual(EffectOutbox.OrchestrationEffectStatusV2.literals, Outbox.OrchestrationEffectStatusStates);
+  assert.deepStrictEqual(
+    EffectOutbox.OrchestrationEffectStatusV2.literals,
+    Outbox.OrchestrationEffectStatusStates,
+  );
 });
 
 const Thread = Schema.Literals(["thread-a", "thread-b"]);
-const EffectType = Schema.Literals(["checkpoint.capture", "provider-turn.start", "provider-runtime.continue"]);
+const EffectType = Schema.Literals([
+  "checkpoint.capture",
+  "provider-turn.start",
+  "provider-runtime.continue",
+]);
 const Pick = Schema.Literals([0, 1, 2, 3, 4, 5]);
 const Operation = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("enqueue"), thread: Thread, type: EffectType }),
   Schema.Struct({ kind: Schema.Literal("claim") }),
-  Schema.Struct({ kind: Schema.Literals(["succeed", "retry", "fail"]), pick: Pick, ownLease: Schema.Boolean }),
+  Schema.Struct({
+    kind: Schema.Literals(["succeed", "retry", "fail"]),
+    pick: Pick,
+    ownLease: Schema.Boolean,
+  }),
   Schema.Struct({ kind: Schema.Literal("cancel"), thread: Thread, type: EffectType }),
   Schema.Struct({ kind: Schema.Literal("reconcile") }),
 ]);
@@ -58,7 +72,10 @@ const actionsOf = (operation: Operation): ReadonlyArray<Outbox.OrchestrationEffe
   }
 };
 
-const requestOf = (type: Schema.Schema.Type<typeof EffectType>, index: number): EffectOutbox.OrchestrationEffectRequestV2 => {
+const requestOf = (
+  type: Schema.Schema.Type<typeof EffectType>,
+  index: number,
+): EffectOutbox.OrchestrationEffectRequestV2 => {
   const runId = RunId.make(`run-${index}`);
   switch (type) {
     case "checkpoint.capture":
@@ -77,7 +94,9 @@ const statuses = Effect.gen(function* () {
   const rows = yield* sql<{ readonly effect_id: string; readonly status: string }>`
     SELECT effect_id, status FROM orchestration_v2_effect_outbox ORDER BY rowid
   `;
-  return new Map(rows.map((row) => [row.effect_id, row.status as Outbox.OrchestrationEffectStatus]));
+  return new Map(
+    rows.map((row) => [row.effect_id, row.status as Outbox.OrchestrationEffectStatus]),
+  );
 });
 
 const perform = (operation: Operation, ids: ReadonlyArray<string>) =>
@@ -97,7 +116,9 @@ const perform = (operation: Operation, ids: ReadonlyArray<string>) =>
         return;
       }
       case "claim":
-        yield* outbox.claimNext({ workerId: WORKER, leaseDurationMs: 60_000 }).pipe(Effect.map(Option.isSome));
+        yield* outbox
+          .claimNext({ workerId: WORKER, leaseDurationMs: 60_000 })
+          .pipe(Effect.map(Option.isSome));
         return;
       case "succeed":
       case "retry":
@@ -105,7 +126,8 @@ const perform = (operation: Operation, ids: ReadonlyArray<string>) =>
         const effectId = ids[operation.pick % Math.max(1, ids.length)] ?? "missing";
         const workerId = operation.ownLease ? WORKER : "worker-2";
         if (operation.kind === "succeed") yield* outbox.succeed({ effectId, workerId });
-        else if (operation.kind === "retry") yield* outbox.retry({ effectId, workerId, error: "retry", delayMs: 0 });
+        else if (operation.kind === "retry")
+          yield* outbox.retry({ effectId, workerId, error: "retry", delayMs: 0 });
         else yield* outbox.fail({ effectId, workerId, error: "failed" });
         return;
       }
@@ -124,30 +146,37 @@ const perform = (operation: Operation, ids: ReadonlyArray<string>) =>
 
 // Every status change the SQL outbox makes, under any sequence of operations,
 // is a move the OrchestrationEffectStatus lifecycle declares for that operation.
-layer(Layer.fresh(EffectOutbox.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory))))((it) => {
-  it.effect.prop(
-    "the SQL outbox only makes the status moves outbox.onto declares",
-    { operations: Schema.Array(Operation).check(Schema.isMinLength(10), Schema.isMaxLength(30)) },
-    ({ operations }) =>
-      Effect.gen(function* () {
-        const sql = yield* SqlClient.SqlClient;
-        yield* sql`DELETE FROM orchestration_v2_effect_outbox`;
-        const ids: Array<string> = [];
-        for (const operation of operations) {
-          const before = yield* statuses;
-          yield* perform(operation, ids);
-          const after = yield* statuses;
-          for (const [id, to] of after) {
-            if (!ids.includes(id)) ids.push(id);
-            const from = before.get(id) ?? "new";
-            if (from === to) continue;
-            const moves = Outbox.OrchestrationEffectStatusMoves(from);
-            const declared = actionsOf(operation).some((action) => (moves[action] ?? []).includes(to));
-            assert.isTrue(declared, `${operation.kind} moved ${id} from ${from} to ${to}, which outbox.onto does not declare`);
+layer(Layer.fresh(EffectOutbox.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory))))(
+  (it) => {
+    it.effect.prop(
+      "the SQL outbox only makes the status moves outbox.onto declares",
+      { operations: Schema.Array(Operation).check(Schema.isMinLength(10), Schema.isMaxLength(30)) },
+      ({ operations }) =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          yield* sql`DELETE FROM orchestration_v2_effect_outbox`;
+          const ids: Array<string> = [];
+          for (const operation of operations) {
+            const before = yield* statuses;
+            yield* perform(operation, ids);
+            const after = yield* statuses;
+            for (const [id, to] of after) {
+              if (!ids.includes(id)) ids.push(id);
+              const from = before.get(id) ?? "new";
+              if (from === to) continue;
+              const moves = Outbox.OrchestrationEffectStatusMoves(from);
+              const declared = actionsOf(operation).some((action) =>
+                (moves[action] ?? []).includes(to),
+              );
+              assert.isTrue(
+                declared,
+                `${operation.kind} moved ${id} from ${from} to ${to}, which outbox.onto does not declare`,
+              );
+            }
+            assert.strictEqual(after.size >= before.size, true);
           }
-          assert.strictEqual(after.size >= before.size, true);
-        }
-      }),
-    { arbitrary: { seed: 20261201, runs: 200 } },
-  );
-});
+        }),
+      { arbitrary: { seed: 20261201, runs: 200 } },
+    );
+  },
+);
