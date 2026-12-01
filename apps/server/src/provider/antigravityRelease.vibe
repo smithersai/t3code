@@ -1,18 +1,18 @@
-const ANTIGRAVITY_RELEASE_VERSION = "1.3.0";
+const ANTIGRAVITY_RELEASE_VERSION = "1.3.0"
 
 export interface AntigravityReleaseAsset {
-  readonly version: string;
-  readonly url: string;
-  readonly sha256: string;
-  readonly archiveBytes: number;
+  readonly version: string
+  readonly url: string
+  readonly sha256: string
+  readonly archiveBytes: number
   readonly executable: {
-    readonly name: string;
-    readonly bytes: number;
-  };
+    readonly name: string
+    readonly bytes: number
+  }
   readonly harness: {
-    readonly name: string;
-    readonly bytes: number;
-  };
+    readonly name: string
+    readonly bytes: number
+  }
 }
 
 const releaseAssets = new Map<string, AntigravityReleaseAsset>([
@@ -82,11 +82,11 @@ const releaseAssets = new Map<string, AntigravityReleaseAsset>([
       harness: { name: "localharness_external.exe", bytes: 135_640_216 },
     },
   ],
-]);
+])
 
 export function resolveAntigravityReleaseAsset(
   platform: NodeJS.Platform,
   arch: string,
 ): AntigravityReleaseAsset | null {
-  return releaseAssets.get(`${platform}-${arch}`) ?? null;
+  return releaseAssets.get(`${platform}-${arch}`) ?? null
 }

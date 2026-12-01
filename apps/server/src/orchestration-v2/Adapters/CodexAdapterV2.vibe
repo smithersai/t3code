@@ -11,7 +11,7 @@ import {
   accumulateCodexTurnTokenUsage,
   completeCodexTurnTokenUsage,
   type CodexTurnTokenUsageState,
-} from "../../provider/CodexTurnTokenUsage.ts"
+} from "../../provider/CodexTurnTokenUsage.vibe"
 import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot"
 import type { CodexEffectiveRuntime } from "../../provider/CodexManagedRuntime.vibe"
 import { classifyCodexManagedError } from "../../provider/CodexManagedErrors.vibe"
