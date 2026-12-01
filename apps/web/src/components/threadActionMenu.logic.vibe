@@ -1,6 +1,8 @@
 import type { ContextMenuItem } from "@t3tools/contracts"
 import type { SnoozePreset } from "@t3tools/client-runtime/state/thread-settled"
 
+import type { ThreadAction, ThreadOffers } from "../ontology/offers.vibe"
+
 export type ThreadActionMenuId =
   | "new-thread-on-branch"
   | "filter-by-project"
@@ -89,6 +91,46 @@ export interface ThreadActionMenuState {
   readonly snoozePresets: ReadonlyArray<SnoozePreset>
   /** Guest links need their own grant, so the caller checks it instead of `canOperate`. */
   readonly canShareWithGuest?: boolean
+  /**
+   * The ontology's answer for each thread action on this thread (`threadOffers` in
+   * ontology/offers.vibe). An entry it refuses is disabled. Without it the server decides.
+   */
+  readonly offers?: ThreadOffers | undefined
+}
+
+// The ontology's action behind each menu entry that changes the thread.
+const MENU_ACTIONS: { readonly [Id in ThreadActionMenuId]?: ThreadAction } = {
+  "pin": "PinThread",
+  "unpin": "UnpinThread",
+  "settle": "SettleThread",
+  "unsettle": "UnsettleThread",
+  "auto-settle": "SetThreadAutoSettle",
+  "snooze": "SnoozeThread",
+  "unsnooze": "UnsnoozeThread",
+  "rename": "UpdateThreadMetadata",
+  "regenerate-title": "UpdateThreadMetadata",
+  "mark-unread": "MarkThreadUnread",
+  "share-guest": "OpenGuestShare",
+  "archive": "ArchiveThread",
+  "delete": "DeleteThread",
+}
+
+/** The menu action behind `id`, if the ontology decides it. */
+export function threadMenuAction(id: ThreadActionMenuId): ThreadAction | null {
+  return MENU_ACTIONS[id] ?? null
+}
+
+function disable(item: ContextMenuItem<ThreadActionMenuId>): ContextMenuItem<ThreadActionMenuId> {
+  return {
+    ...item,
+    disabled: true,
+    ...(item.children ? { children: item.children.map((child) => ({ ...child, disabled: true })) } : {}),
+  }
+}
+
+function refusedByOntology(offers: ThreadOffers | undefined, id: ThreadActionMenuId): boolean {
+  const action = threadMenuAction(id)
+  return offers !== undefined && action !== null && !offers[action].enabled
 }
 
 /** Local navigation, read markers, and copying remain available to read-only clients. */
@@ -226,17 +268,9 @@ export function buildThreadActionMenuItems(
       icon: "trash",
     },
   ]
-  return state.canOperate
-    ? items
-    : items.map((item) =>
-      threadActionRequiresOperate(item.id)
-        ? {
-          ...item,
-          disabled: true,
-          ...(item.children
-            ? { children: item.children.map((child) => ({ ...child, disabled: true })) }
-            : {}),
-        }
-        : item
-    )
+  return items.map((item) =>
+    (!state.canOperate && threadActionRequiresOperate(item.id)) || refusedByOntology(state.offers, item.id)
+      ? disable(item)
+      : item
+  )
 }
