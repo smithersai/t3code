@@ -1904,14 +1904,21 @@ export const layerWithOptions = (
                 itemId: event.turnItem.id,
               })
               : Effect.void
+            const move = ProviderEventMoves.decideProviderEventMove(moves, event)
+            // An enforced lifecycle drops a snapshot it refuses; an observed one logs the refusal and lets it flow.
+            if (ProviderEventMoves.isEnforcedRefusal(move)) {
+              return Effect.logWarning("orchestration-v2.provider-event.refused", {
+                providerSessionId: entry.runtime.providerSessionId,
+                driver: entry.runtime.driver,
+                ...move,
+              })
+            }
             if (
               event.type === "provider_session.updated"
               && event.providerSession.status === "stopped"
             ) {
               stoppedByProvider = true
             }
-            const move = ProviderEventMoves.decideProviderEventMove(moves, event)
-            // The lifecycles are observed, not enforced: a move they refuse is logged and the event still flows.
             const logMove = move === undefined || move._tag === "Unchanged"
               ? Effect.void
               : Effect.logDebug("orchestration-v2.provider-event.move", {
