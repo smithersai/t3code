@@ -27,12 +27,24 @@ it.prop(
     const at = "2026-12-01T00:00:00.000Z";
     lands("CheckForUpdate", state, Machine.reduceDesktopUpdateStateOnCheckStart(state, at));
     lands("RecheckForUpdate", state, Machine.reduceDesktopUpdateStateOnCheckStart(state, at));
-    lands("FindUpdate", state, Machine.reduceDesktopUpdateStateOnUpdateAvailable(state, version, at));
+    lands(
+      "FindUpdate",
+      state,
+      Machine.reduceDesktopUpdateStateOnUpdateAvailable(state, version, at),
+    );
     lands("FindNoUpdate", state, Machine.reduceDesktopUpdateStateOnNoUpdate(state, at));
     lands("FailCheck", state, Machine.reduceDesktopUpdateStateOnCheckFailure(state, message, at));
     lands("StartDownload", state, Machine.reduceDesktopUpdateStateOnDownloadStart(state));
-    lands("ReportDownloadProgress", state, Machine.reduceDesktopUpdateStateOnDownloadProgress(state, percent));
-    lands("CompleteDownload", state, Machine.reduceDesktopUpdateStateOnDownloadComplete(state, version));
+    lands(
+      "ReportDownloadProgress",
+      state,
+      Machine.reduceDesktopUpdateStateOnDownloadProgress(state, percent),
+    );
+    lands(
+      "CompleteDownload",
+      state,
+      Machine.reduceDesktopUpdateStateOnDownloadComplete(state, version),
+    );
     lands("FailDownload", state, Machine.reduceDesktopUpdateStateOnDownloadFailure(state, message));
     lands("FailInstall", state, Machine.reduceDesktopUpdateStateOnInstallFailure(state, message));
   },
@@ -59,7 +71,8 @@ it.prop(
       (expected === undefined || state.downloadedVersion === expected);
     const hasInstallableDownload =
       state.status === "downloaded" ||
-      (state.status === "error" && (state.errorContext === null || state.errorContext === "install"));
+      (state.status === "error" &&
+        (state.errorContext === null || state.errorContext === "install"));
     assert.strictEqual(
       Desktop.decideInstallUpdate(state, { expectedVersion: expected })._tag === "Allowed",
       hasExpectedDownload && hasInstallableDownload,
