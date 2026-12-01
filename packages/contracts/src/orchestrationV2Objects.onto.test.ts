@@ -3,8 +3,6 @@
 // kept here only as the oracle: for generated values, the lowered schema must
 // write the same bytes and read them back to the same value.
 import { assert, it } from "@effect/vitest";
-import { lower } from "@t3tools/onto";
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import {
@@ -23,9 +21,7 @@ import {
   TrimmedNonEmptyString,
 } from "./baseSchemas.vibe";
 import * as Contracts from "./index.ts";
-import source from "./orchestrationV2Objects.onto?raw";
 import * as Lowered from "./orchestrationV2Objects.onto.vibe";
-import loweredSource from "./orchestrationV2Objects.onto.vibe?raw";
 import { ProviderDriverKind } from "./providerInstance.vibe";
 import {
   ProviderApprovalDecision,
@@ -170,13 +166,11 @@ it("the package exports the lowered schemas under their old names", () => {
   );
 });
 
-it.effect("orchestrationV2Objects.onto.vibe is exactly what its source lowers to", () =>
-  Effect.gen(function* () {
-    const lowered = yield* lower(source, { runtime: "./ontoRuntime.ts" });
-    assert.strictEqual(lowered.code, loweredSource);
-    assert.deepStrictEqual(
-      Lowered.ontology.wires?.map((wire) => wire.name),
-      Object.keys(PAIRS),
-    );
-  }),
-);
+// That orchestrationV2Objects.onto.vibe is exactly what its source lowers to is
+// checked from disk by packages/onto/src/compiler/Pinned.test.vibe.
+it("the lowered module describes the wire types it declares", () => {
+  assert.deepStrictEqual(
+    Lowered.ontology.wires?.map((wire) => wire.name),
+    Object.keys(PAIRS),
+  );
+});
