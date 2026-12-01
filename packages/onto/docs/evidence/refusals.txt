@@ -28,3 +28,8 @@ $ onto check 7-syntax.onto
 7-syntax.onto:7: An action has no `colour`. Use by, command, input, missing, invalid, refuse, sets or emits.
 exit code 1
 
+$ onto check 8-event.onto
+8-event.onto:5: event TicketClosed carries `Tiket`, which is not a declared object. Objects: Ticket.
+8-event.onto:11: action CloseTicket emits `ticket.closd`, which is not a declared event. Events: ticket.closed.
+exit code 1
+

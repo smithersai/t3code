@@ -1,9 +1,6 @@
-// onto is Vibe plus six declaration forms for a domain's ontology: `object`,
-// `shape`, `link`, `lifecycle`, `action` and `derive`. This module lowers a
-// `.onto` source to a `.vibe` source. Lines that are not part of a form pass
-// through untouched, and each form's code is written on the lines the form
-// occupied, so a Vibe diagnostic on line N is about line N of the `.onto`.
-// The description of the whole ontology is appended after the last line.
+// onto is Vibe plus seven declaration forms. This module lowers a `.onto` source to Vibe.
+// Each form's code is written on the lines the form occupied and every other line passes
+// through, so a Vibe diagnostic on line N is about line N of the `.onto` file.
 
 import { check } from "./Check.vibe"
 import { describe } from "./Describe.vibe"
@@ -65,7 +62,9 @@ export effect function lower(source: string, options: LowerOptions = {}) {
   const body = lines.join("\n")
   const footer = analysis.spans.length === 0
     ? ""
-    : `${body.endsWith("\n") ? "" : "\n"}export const ontology: Onto.Description = ${toJson(description as unknown as Json)}\nimport * as Onto from ${quote(options.runtime ?? DEFAULT_RUNTIME)}\n`
+    : `${body.endsWith("\n") ? "" : "\n"}export const ontology: Onto.Description = ${
+      toJson(description as unknown as Json)
+    }\nimport * as Onto from ${quote(options.runtime ?? DEFAULT_RUNTIME)}\n`
   const lowered: Lowered = { code: body + footer, ontology: analysis.ontology, description }
   return lowered
 }

@@ -59,14 +59,18 @@ it.effect("lowers emits to a constructor that needs the allowed decision", effec
   const lines = code.split("\n")
   try Effect.try(() => {
     // The first emitted event that carries the action's object is the one it builds.
-    assert.ok(lines[33]?.includes(
-      "export function emitCloseTicket<Env extends object>(allowed: Onto.Allowed<\"CloseTicket\", Ticket, TicketStatus, TicketStatus, \"ticket.closed\">, change: { readonly status: \"closed\" } & Partial<Pick<Ticket, \"closedAt\">>, envelope: Env): Env & { readonly type: \"ticket.closed\"; readonly payload: Ticket } { return Onto.event(envelope, \"ticket.closed\", { ...allowed.object, ...change }) }",
-    ))
+    assert.ok(
+      lines[33]?.includes(
+        "export function emitCloseTicket<Env extends object>(allowed: Onto.Allowed<\"CloseTicket\", Ticket, TicketStatus, TicketStatus, \"ticket.closed\">, change: { readonly status: \"closed\" } & Partial<Pick<Ticket, \"closedAt\">>, envelope: Env): Env & { readonly type: \"ticket.closed\"; readonly payload: Ticket } { return Onto.event(envelope, \"ticket.closed\", { ...allowed.object, ...change }) }",
+      ),
+    )
     assert.ok(lines[33]?.includes("builds: \"ticket.closed\" })"))
     // A creating action is handed the whole new object, in a state the lifecycle starts in.
-    assert.ok(lines[25]?.includes(
-      "export function emitOpenTicket<Env extends object>(allowed: Onto.Allowed<\"OpenTicket\", undefined, \"new\", TicketStatus, \"ticket.opened\">, made: Ticket & { readonly status: \"open\" }, envelope: Env)",
-    ))
+    assert.ok(
+      lines[25]?.includes(
+        "export function emitOpenTicket<Env extends object>(allowed: Onto.Allowed<\"OpenTicket\", undefined, \"new\", TicketStatus, \"ticket.opened\">, made: Ticket & { readonly status: \"open\" }, envelope: Env)",
+      ),
+    )
     // An action whose events carry something else builds none.
     assert.ok(!code.includes("emitRenameTicket"))
     assert.strictEqual(description.actions.find((action) => action.name === "CloseTicket")?.builds, "emitCloseTicket")
@@ -78,9 +82,11 @@ it.effect("lowers emits to a constructor that needs the allowed decision", effec
 it.effect("lowers a step table and one decider for every command on an object", effect () => {
   const lines = (try lower(SOURCE)).code.split("\n")
   try Effect.try(() => {
-    assert.ok(lines[12]?.includes(
-      "export function TicketStatusStep(it: Ticket | undefined, to: TicketStatus): Onto.Step<TicketStatusAction, TicketStatus | \"new\", TicketStatus> { const from = it === undefined ? \"new\" : it.status; return Onto.step(\"Ticket\", from, to, TicketStatusMoves(from)) }",
-    ))
+    assert.ok(
+      lines[12]?.includes(
+        "export function TicketStatusStep(it: Ticket | undefined, to: TicketStatus): Onto.Step<TicketStatusAction, TicketStatus | \"new\", TicketStatus> { const from = it === undefined ? \"new\" : it.status; return Onto.step(\"Ticket\", from, to, TicketStatusMoves(from)) }",
+      ),
+    )
     assert.strictEqual(
       lines[6],
       "export type TicketCommand = ({ readonly type: \"ticket.open\" } & OpenTicketInput) | ({ readonly type: \"ticket.close\" } & CloseTicketInput); export function decideTicketCommand(it: Ticket | undefined, input: TicketCommand): ReturnType<typeof decideOpenTicket> | ReturnType<typeof decideCloseTicket> { switch (input.type) { case \"ticket.open\": return decideOpenTicket(it, input); case \"ticket.close\": return decideCloseTicket(it, input); } }",
@@ -88,7 +94,8 @@ it.effect("lowers a step table and one decider for every command on an object", 
   })
 })
 
-const check = (source: string) => analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+const check = (source: string) =>
+  analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
 
 it("refuses an action that emits an event nothing declares, and names the declared ones", () => {
   assert.deepStrictEqual(check(SOURCE.replace("emits \"ticket.opened\"", "emits \"ticket.opend\"")), [
@@ -97,11 +104,19 @@ it("refuses an action that emits an event nothing declares, and names the declar
 })
 
 it("refuses an event that carries an undeclared object, and a second event of one type", () => {
-  assert.deepStrictEqual(check(SOURCE.replace("in TicketEvent carries Ticket\nevent TicketClosed \"ticket.closed\"", "in TicketEvent carries Tiket\nevent TicketClosed \"ticket.opened\"")), [
-    "9: event TicketOpened carries `Tiket`, which is not a declared object. Objects: Ticket.",
-    "10: event TicketClosed is `ticket.opened`, which TicketOpened (line 9) already is. One declaration per event type.",
-    "28: action CloseTicket emits `ticket.closed`, which is not a declared event. Events: ticket.opened, ticket.opened, audit.written.",
-  ])
+  assert.deepStrictEqual(
+    check(
+      SOURCE.replace(
+        "in TicketEvent carries Ticket\nevent TicketClosed \"ticket.closed\"",
+        "in TicketEvent carries Tiket\nevent TicketClosed \"ticket.opened\"",
+      ),
+    ),
+    [
+      "9: event TicketOpened carries `Tiket`, which is not a declared object. Objects: Ticket.",
+      "10: event TicketClosed is `ticket.opened`, which TicketOpened (line 9) already is. One declaration per event type.",
+      "28: action CloseTicket emits `ticket.closed`, which is not a declared event. Events: ticket.opened, ticket.opened, audit.written.",
+    ],
+  )
 })
 
 it("reports a malformed event with the form to write", () => {
@@ -112,7 +127,13 @@ it("reports a malformed event with the form to write", () => {
 
 it("finds the action a lifecycle declares for a move, and names the choices when there is none", () => {
   const table = moves<"Close" | "Rename", "open" | "closed">({ Close: ["closed"], Rename: ["open"] })
-  assert.deepStrictEqual(step("Ticket", "open", "closed", table), { _tag: "Declared", action: "Close", actions: ["Close"], from: "open", to: "closed" })
+  assert.deepStrictEqual(step("Ticket", "open", "closed", table), {
+    _tag: "Declared",
+    action: "Close",
+    actions: ["Close"],
+    from: "open",
+    to: "closed",
+  })
   assert.deepStrictEqual(step("Ticket", "closed", "open", moves<"Close" | "Rename", "open" | "closed">({})), {
     _tag: "Undeclared",
     from: "closed",
@@ -120,7 +141,8 @@ it("finds the action a lifecycle declares for a move, and names the choices when
     message: "Ticket has no declared move from closed to open. From closed: nothing: it is terminal.",
   })
   assert.strictEqual(
-    step("Ticket", "open", "open", moves<"Close" | "Rename", "open" | "closed">({ Close: ["closed"] }))._tag === "Undeclared",
+    step("Ticket", "open", "open", moves<"Close" | "Rename", "open" | "closed">({ Close: ["closed"] }))._tag
+      === "Undeclared",
     true,
   )
 })

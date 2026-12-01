@@ -64,14 +64,32 @@ export function svg(description: Description): string {
     const bend = 18 + (index % 5) * 9
     const midX = (x1 + x2) / 2 + (y1 === y2 ? 0 : bend)
     const midY = (y1 + y2) / 2 - (y1 === y2 ? bend + from.height / 2 : 0)
-    out.push(`<path d="M ${x1} ${y1} Q ${midX} ${midY} ${x2} ${y2}" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>`)
-    out.push(`<text x="${(x1 + 2 * midX + x2) / 4}" y="${(y1 + 2 * midY + y2) / 4}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">${escape(link.forward.reads)}</text>`)
+    out.push(
+      `<path d="M ${x1} ${y1} Q ${midX} ${midY} ${x2} ${y2}" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>`,
+    )
+    out.push(
+      `<text x="${(x1 + 2 * midX + x2) / 4}" y="${
+        (y1 + 2 * midY + y2) / 4
+      }" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">${
+        escape(link.forward.reads)
+      }</text>`,
+    )
   })
   for (const box of boxes) {
-    out.push(`<rect x="${box.x}" y="${box.y}" width="${WIDTH}" height="${box.height}" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>`)
-    out.push(`<text x="${box.x + 12}" y="${box.y + 22}" font-weight="700" font-size="14" fill="currentColor">${escape(box.name)}</text>`)
+    out.push(
+      `<rect x="${box.x}" y="${box.y}" width="${WIDTH}" height="${box.height}" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>`,
+    )
+    out.push(
+      `<text x="${box.x + 12}" y="${box.y + 22}" font-weight="700" font-size="14" fill="currentColor">${
+        escape(box.name)
+      }</text>`,
+    )
     box.rows.forEach((row, index) => {
-      out.push(`<text x="${box.x + 12}" y="${box.y + 42 + index * LINE}" fill="currentColor" fill-opacity="${row.startsWith("▸") ? "0.9" : "0.6"}">${escape(row)}</text>`)
+      out.push(
+        `<text x="${box.x + 12}" y="${box.y + 42 + index * LINE}" fill="currentColor" fill-opacity="${
+          row.startsWith("▸") ? "0.9" : "0.6"
+        }">${escape(row)}</text>`,
+      )
     })
   }
   out.push("</svg>")

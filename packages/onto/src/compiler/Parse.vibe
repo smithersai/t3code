@@ -30,10 +30,18 @@ function names(text: string): ReadonlyArray<string> {
   return text.split(",").map((part) => part.trim()).filter((part) => part !== "")
 }
 
-function property(statement: Statement, text: string, diagnostics: Array<Diagnostic>, what: string): Property | undefined {
+function property(
+  statement: Statement,
+  text: string,
+  diagnostics: Array<Diagnostic>,
+  what: string,
+): Property | undefined {
   const found = text.match(PROPERTY)
   if (found === null) {
-    diagnostics.push({ line: statement.line, message: `${what} Write \`name: Type\`, \`name?: Type\` or \`key name: Type\`.` })
+    diagnostics.push({
+      line: statement.line,
+      message: `${what} Write \`name: Type\`, \`name?: Type\` or \`key name: Type\`.`,
+    })
     return undefined
   }
   return {
@@ -48,7 +56,12 @@ function property(statement: Statement, text: string, diagnostics: Array<Diagnos
 function properties(block: Block, diagnostics: Array<Diagnostic>): ReadonlyArray<Property> {
   const out: Array<Property> = []
   for (const statement of block.statements) {
-    const parsed = property(statement, statement.text, diagnostics, `\`${statement.text}\` is not a property of ${block.name}.`)
+    const parsed = property(
+      statement,
+      statement.text,
+      diagnostics,
+      `\`${statement.text}\` is not a property of ${block.name}.`,
+    )
     if (parsed === undefined) continue
     if (out.some((existing) => existing.name === parsed.name)) {
       diagnostics.push({ line: statement.line, message: `${block.name} declares \`${parsed.name}\` twice.` })
@@ -64,7 +77,8 @@ export function parseObject(block: Block, diagnostics: Array<Diagnostic>): Objec
   if (header === null) {
     diagnostics.push({
       line: block.line,
-      message: `Write \`object ${block.name} {\`, \`object ${block.name} backed by ExistingType {\` or add \`is Shape\`.`,
+      message:
+        `Write \`object ${block.name} {\`, \`object ${block.name} backed by ExistingType {\` or add \`is Shape\`.`,
     })
   }
   const backing = header?.[1]?.trim()
@@ -86,7 +100,12 @@ function linkEnd(statement: Statement, rest: string, diagnostics: Array<Diagnost
   const found = rest.match(new RegExp(`^(${NAME})[ \\t]+(\\w+)$`))
   const cardinality = CARDINALITIES.find((candidate) => candidate === found?.[2])
   if (found === null || cardinality === undefined) {
-    diagnostics.push({ line: statement.line, message: `Write an object and how many of it: \`from Run many\`, \`to Thread one\`. Cardinality is ${CARDINALITIES.join(" or ")}.` })
+    diagnostics.push({
+      line: statement.line,
+      message: `Write an object and how many of it: \`from Run many\`, \`to Thread one\`. Cardinality is ${
+        CARDINALITIES.join(" or ")
+      }.`,
+    })
     return undefined
   }
   return { object: found[1] ?? "", cardinality: cardinality satisfies Cardinality, line: statement.line }
@@ -95,7 +114,10 @@ function linkEnd(statement: Statement, rest: string, diagnostics: Array<Diagnost
 function linkName(statement: Statement, rest: string, diagnostics: Array<Diagnostic>): LinkName | undefined {
   const found = rest.match(new RegExp(`^(${NAME})[ \\t]+"([^"]*)"$`))
   if (found === null) {
-    diagnostics.push({ line: statement.line, message: "Write a helper name and how the link reads: `forward thread \"belongs to\"`." })
+    diagnostics.push({
+      line: statement.line,
+      message: "Write a helper name and how the link reads: `forward thread \"belongs to\"`.",
+    })
     return undefined
   }
   return { helper: found[1] ?? "", reads: found[2] ?? "" }
@@ -118,7 +140,12 @@ export function parseLink(block: Block, diagnostics: Array<Diagnostic>): LinkTyp
       viaLine = statement.line
     } else if (key === "forward") forward = linkName(statement, rest, diagnostics)
     else if (key === "reverse") reverse = linkName(statement, rest, diagnostics)
-    else diagnostics.push({ line: statement.line, message: `A link has no \`${key}\`. Use from, to, via, forward or reverse.` })
+    else {
+      diagnostics.push({
+        line: statement.line,
+        message: `A link has no \`${key}\`. Use from, to, via, forward or reverse.`,
+      })
+    }
   }
   return {
     name: block.name,
@@ -132,7 +159,9 @@ export function parseLink(block: Block, diagnostics: Array<Diagnostic>): LinkTyp
   }
 }
 
-const TRANSITION = new RegExp(`^(${NAME})[ \\t]*->[ \\t]*(${NAME})[ \\t]+by[ \\t]+(${NAME})(?:[ \\t]+when[ \\t]+"([^"]*)")?$`)
+const TRANSITION = new RegExp(
+  `^(${NAME})[ \\t]*->[ \\t]*(${NAME})[ \\t]+by[ \\t]+(${NAME})(?:[ \\t]+when[ \\t]+"([^"]*)")?$`,
+)
 const STAY = new RegExp(`^stay[ \\t]+(.+?)[ \\t]+by[ \\t]+(${NAME})$`)
 
 function transitions(statement: Statement, diagnostics: Array<Diagnostic>): ReadonlyArray<Transition> {
@@ -149,11 +178,17 @@ function transitions(statement: Statement, diagnostics: Array<Diagnostic>): Read
   }
   const stay = statement.text.match(STAY)
   if (stay !== null) {
-    return names(stay[1] ?? "").map((state) => ({ from: state, to: state, action: stay[2] ?? "", line: statement.line }))
+    return names(stay[1] ?? "").map((state) => ({
+      from: state,
+      to: state,
+      action: stay[2] ?? "",
+      line: statement.line,
+    }))
   }
   diagnostics.push({
     line: statement.line,
-    message: "A lifecycle line is `states a, b`, `initial a`, `terminal b`, `a -> b by Action`, `a -> b by Action when \"condition\"`, `new -> a by Action` or `stay a, b by Action`.",
+    message:
+      "A lifecycle line is `states a, b`, `initial a`, `terminal b`, `a -> b by Action`, `a -> b by Action when \"condition\"`, `new -> a by Action` or `stay a, b by Action`.",
   })
   return []
 }
@@ -190,7 +225,10 @@ export function parseLifecycle(block: Block, diagnostics: Array<Diagnostic>): Li
 function says(statement: Statement, rest: string, diagnostics: Array<Diagnostic>): Says | undefined {
   const found = rest.match(/^says[ \t]+(.+)$/)
   if (found === null) {
-    diagnostics.push({ line: statement.line, message: "Write `missing says <text>` or `invalid says <text>`, where the text is a Vibe expression." })
+    diagnostics.push({
+      line: statement.line,
+      message: "Write `missing says <text>` or `invalid says <text>`, where the text is a Vibe expression.",
+    })
     return undefined
   }
   return { expression: (found[1] ?? "").trim(), line: statement.line }
@@ -200,10 +238,19 @@ function refusal(statement: Statement, rest: string, diagnostics: Array<Diagnost
   const split = rest.lastIndexOf(" says ")
   const found = rest.slice(0, Math.max(split, 0)).match(new RegExp(`^(${NAME})[ \\t]+when[ \\t]+(.+)$`))
   if (split === -1 || found === null) {
-    diagnostics.push({ line: statement.line, message: "Write `refuse Cause when <condition> says <text>`. The condition and the text are Vibe expressions over `it` and `input`." })
+    diagnostics.push({
+      line: statement.line,
+      message:
+        "Write `refuse Cause when <condition> says <text>`. The condition and the text are Vibe expressions over `it` and `input`.",
+    })
     return undefined
   }
-  return { cause: found[1] ?? "", when: (found[2] ?? "").trim(), says: rest.slice(split + 6).trim(), line: statement.line }
+  return {
+    cause: found[1] ?? "",
+    when: (found[2] ?? "").trim(),
+    says: rest.slice(split + 6).trim(),
+    line: statement.line,
+  }
 }
 
 function actors(statement: Statement, rest: string, diagnostics: Array<Diagnostic>): ReadonlyArray<Actor> {
@@ -244,7 +291,10 @@ export function parseAction(block: Block, diagnostics: Array<Diagnostic>): Actio
     } else if (key === "sets") sets.push(...names(rest).map((name) => ({ property: name, line: statement.line })))
     else if (key === "emits") emits.push(...names(rest).map((name) => name.replace(/^"|"$/g, "")))
     else {
-      diagnostics.push({ line: statement.line, message: `An action has no \`${key}\`. Use by, command, input, missing, invalid, refuse, sets or emits.` })
+      diagnostics.push({
+        line: statement.line,
+        message: `An action has no \`${key}\`. Use by, command, input, missing, invalid, refuse, sets or emits.`,
+      })
     }
   }
   return {
@@ -266,7 +316,10 @@ export function parseAction(block: Block, diagnostics: Array<Diagnostic>): Actio
 export function parseDerived(block: Block, diagnostics: Array<Diagnostic>): Derived {
   const header = block.header.match(new RegExp(`^on[ \\t]+(${NAME})[ \\t]*:[ \\t]*(.+?)[ \\t]+=[ \\t]+(.+)$`))
   if (header === null) {
-    diagnostics.push({ line: block.line, message: `Write \`derive ${block.name} on Object: Type = <expression over it>\` on one line.` })
+    diagnostics.push({
+      line: block.line,
+      message: `Write \`derive ${block.name} on Object: Type = <expression over it>\` on one line.`,
+    })
   }
   return {
     name: block.name,
@@ -280,7 +333,11 @@ export function parseDerived(block: Block, diagnostics: Array<Diagnostic>): Deri
 export function parseEvent(block: Block, diagnostics: Array<Diagnostic>): EventType {
   const header = block.header.match(new RegExp(`^"([^"]+)"[ \\t]+in[ \\t]+(.+?)(?:[ \\t]+carries[ \\t]+(${NAME}))?$`))
   if (header === null) {
-    diagnostics.push({ line: block.line, message: `Write \`event ${block.name} "event.type" in EventUnion\` or add \`carries Object\` when its payload is that object, on one line.` })
+    diagnostics.push({
+      line: block.line,
+      message:
+        `Write \`event ${block.name} "event.type" in EventUnion\` or add \`carries Object\` when its payload is that object, on one line.`,
+    })
   }
   const carries = header?.[3]
   return {

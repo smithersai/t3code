@@ -38,7 +38,10 @@ function flag(args: ReadonlyArray<string>, name: string): string | undefined {
 }
 
 function positionals(args: ReadonlyArray<string>): ReadonlyArray<string> {
-  return args.filter((arg, index) => !arg.startsWith("--") && !(args[index - 1] ?? "").startsWith("--out") && !(args[index - 1] ?? "").startsWith("--runtime"))
+  return args.filter((arg, index) =>
+    !arg.startsWith("--") && !(args[index - 1] ?? "").startsWith("--out")
+    && !(args[index - 1] ?? "").startsWith("--runtime")
+  )
 }
 
 effect function read(file: string | undefined) {
@@ -74,7 +77,9 @@ export effect function run(args: ReadonlyArray<string>) {
   } else if (command === "check") {
     const input = try sound(file)
     const d = input.description
-    try Console.log(`${input.file}: sound. ${d.objects.length} objects, ${d.links.length} links, ${d.lifecycles.length} lifecycles, ${d.actions.length} actions, ${d.derived.length} derived, ${d.shapes.length} shapes, ${d.events.length} events.`)
+    try Console.log(
+      `${input.file}: sound. ${d.objects.length} objects, ${d.links.length} links, ${d.lifecycles.length} lifecycles, ${d.actions.length} actions, ${d.derived.length} derived, ${d.shapes.length} shapes, ${d.events.length} events.`,
+    )
   } else if (command === "describe") {
     try write(flag(args, "out"), toJson((try sound(file)).description as unknown as Json, "  ") + "\n")
   } else if (command === "graph") {
@@ -86,7 +91,9 @@ export effect function run(args: ReadonlyArray<string>) {
     if (first === undefined) throw new UsageError({ message: "explain needs a name: onto explain <file.onto> <Name>" })
     try Console.log(explain((try sound(file)).description, first))
   } else if (command === "can") {
-    if (first === undefined || second === undefined) throw new UsageError({ message: "can needs an action and a state: onto can <file.onto> <Action> <state>" })
+    if (first === undefined || second === undefined) {
+      throw new UsageError({ message: "can needs an action and a state: onto can <file.onto> <Action> <state>" })
+    }
     const answer = can((try sound(file)).description, first, second)
     try Console.log(answer.reason)
     if (!answer.valid) try sync(() => exitCode(2))

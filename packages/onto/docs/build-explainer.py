@@ -19,7 +19,7 @@ RRS = (ROOT / "apps/server/src/orchestration-v2/RuntimeRequestService.vibe").rea
 DESC = json.loads((DOCS / "t3code-ontology.json").read_text())
 
 KEYWORDS = (
-    "object|shape|link|lifecycle|action|derive|backed by|is|key|from|to|via|forward|reverse|states|initial|terminal|"
+    "object|shape|link|lifecycle|action|derive|event|carries|in|backed by|is|key|from|to|via|forward|reverse|states|initial|terminal|"
     "stay|by|when|says|refuse|missing|invalid|input|sets|emits|command|on|of|new|export|type|function|const|return|"
     "if|match|import|interface|schema|readonly|undefined|null|as"
 )
@@ -73,6 +73,38 @@ def split_statements(line):
     line = re.sub(r" \?\? ", "\n    ?? ", line)
     line = re.sub(r" \}$", "\n}", line) if "\n  if (" in line else line
     return line.split("\n")
+
+
+def shorten(lines, keep, width=150):
+    """The first `keep` lines, each cut at `width`, then one line that says how many follow."""
+    out = [line if len(line) <= width else line[:width].rstrip() + " …" for line in lines[:keep]]
+    if len(lines) > keep:
+        out.append(f"// … and {len(lines) - keep} more declarations like these")
+    return out
+
+
+def cut(lines, width=150):
+    return [line if len(line) <= width else line[:width].rstrip() + " …" for line in lines]
+
+
+def statement(start_text):
+    """One lowered statement that starts with `start_text`, wherever on its line it sits, wrapped at its parameters."""
+    for line in VIBE:
+        at = line.find(start_text)
+        if at == -1:
+            continue
+        end = re.search(r"; (?=export |type |function |const )", line[at:])
+        text = line[at:at + end.start()] if end else line[at:]
+        text = text.replace("(allowed: ", "(\n  allowed: ").replace(", change: ", ",\n  change: ").replace(", made: ", ",\n  made: ")
+        text = text.replace(", envelope: Env): ", ",\n  envelope: Env,\n): ").replace(" { return Onto.event(", " {\n  return Onto.event(")
+        text = re.sub(r"\) \}$", ")\n}", text)
+        return text.split("\n")
+    raise SystemExit(f"no lowered statement starts with {start_text}")
+
+
+def around(lines, needle, before, after):
+    at = next(i for i, line in enumerate(lines) if needle in line)
+    return at, lines[at - before:at + after]
 
 
 def evidence(name):
@@ -211,13 +243,26 @@ use_src = ORCH[use_at:use_at + 9]
 deliver_at = next(i for i, line in enumerate(RRS) if "Ontology.decideDeliverRuntimeRequestResponse" in line)
 deliver_src = RRS[deliver_at - 1:deliver_at + 14]
 
+event_line = next(i for i, line in enumerate(ONTO) if line.startswith("event RunUpdated "))
+cancel_start, cancel_src = block(ONTO, "action CancelQueuedRun ")
+thread_at, thread_src = around(ORCH, "Ontology.decideThreadCommand(thread, command)", 0, 8)
+built_at, built_src = around(ORCH, "// The ontology names the event each thread command builds.", 0, 7)
+RECOVERY = (ROOT / "apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.vibe").read_text().split("\n")
+AUDIT = (ROOT / "apps/server/src/ontology/audit.vibe").read_text().split("\n")
+audit_at, audit_src = around(AUDIT, 'case "run.created":', 0, 9)
+run_life_start, run_life_src = block(ONTO, "lifecycle RunStatus ")
+session_life_start, session_life_src = block(ONTO, "lifecycle ProviderSessionStatus ")
+commands = sorted({a["command"] for a in DESC["actions"] if a["command"]})
+builders = [a["name"] for a in DESC["actions"] if a["builds"]]
 c1 = fenced("01-add-a-refusal-cause.md")
+c4 = evidence("evidence/undeclared-set.txt")
+c5 = fenced("05-add-a-command.md")
 c2 = fenced("02-add-a-run-state.md")
 c3 = fenced("03-add-an-action.md")
 
 respond = next(a for a in DESC["actions"] if a["name"] == "RespondToRuntimeRequest")
 respond_json = json.dumps(respond, indent=2).split("\n")
-counts = {k: len(DESC[k]) for k in ["objects", "links", "lifecycles", "actions", "derived", "shapes"]}
+counts = {k: len(DESC[k]) for k in ["objects", "links", "lifecycles", "actions", "derived", "shapes", "events"]}
 
 CSS = """
 :root { --bg:#fbfaf7; --fg:#1d1c1a; --muted:#6b675f; --line:#e2ded4; --panel:#f3f0e8; --accent:#b4452c; --k:#8a3ea8; --s:#2f7d4f; --t:#1f6fb2; --c:#8b877d; --o:#b4452c; }
@@ -269,7 +314,15 @@ add(f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>onto: the T3 Code ontology, explained</title><style>{CSS}</style></head><body><main>
 <h1>T3 Code now has an ontology, and a language to write it in</h1>
-<p class="lede">The language is called <b>onto</b>. Its files end in <code>.onto</code>. It is Vibe plus six new kinds of declaration. This page shows what it is, what T3 Code looks like written in it, and what the server now gets from it. Every piece of code and every output below was copied from the repository or from a command that was run.</p>
+<p class="lede">The language is called <b>onto</b>. Its files end in <code>.onto</code>. It is Vibe plus seven new kinds of declaration. This page shows what it is, what T3 Code looks like written in it, and what the server now gets from it. Every piece of code and every output below is copied from the repository or from a command that was run.</p>
+
+<h2>Try it in two minutes</h2>
+<p>Four commands, from the repository root, after <code>pnpm install</code>. <code>O</code> is short for <code>node --import vibelang/register packages/onto/src/cli/Main.vibe</code>. This is what each one printed.</p>
+<p><b>1. Is the ontology sound?</b> <code>check</code> reads the file, applies every rule, and counts what it found.<br>
+<b>2. May I do this now?</b> <code>can</code> answers for one action and one state. It exits with code 2 when the answer is no.<br>
+<b>3. What is this?</b> <code>explain</code> says one declaration in sentences.<br>
+<b>4. Is the generated code current?</b> <code>compile</code> writes the Vibe. Comparing it with the committed file shows nothing drifted.</p>
+{code(evidence("evidence/try.txt"), "packages/onto/docs/evidence/try.txt", plain=True, wrap=True)}
 
 <h2>What an ontology is</h2>
 <ol class="five">
@@ -279,16 +332,16 @@ add(f"""<!doctype html>
 <li>Palantir built its company on this idea: put that list in one place, and make every screen, every program and every AI agent read the same list.</li>
 <li>Then a person and an agent see the same things and are held to the same rules, and a rule changed in one place changes everywhere.</li>
 </ol>
-<p>Before this work, T3 Code's rules lived in <code>if</code> statements spread through a 13,000-line file called <code>Orchestrator.vibe</code>. Now the rules for requests, threads and queued runs are declared once, in one file, and the server asks that file.</p>
+<p>Before this work, T3 Code's rules lived in <code>if</code> statements spread through a 13,000-line file called <code>Orchestrator.vibe</code>. Now every command the server accepts is declared in one file, with who may send it and when it is valid, and the server asks that file.</p>
 <div class="numbers">
-<div><b>{counts['objects']}</b>objects</div><div><b>{counts['links']}</b>links</div><div><b>{counts['lifecycles']}</b>lifecycles</div><div><b>{counts['actions']}</b>actions</div><div><b>{counts['derived']}</b>derived values</div><div><b>{counts['shapes']}</b>shared shapes</div>
+<div><b>{counts['objects']}</b>objects</div><div><b>{counts['links']}</b>links</div><div><b>{counts['lifecycles']}</b>lifecycles</div><div><b>{counts['actions']}</b>actions</div><div><b>{len(commands)}</b>of 67 commands</div><div><b>{counts['events']}</b>events</div><div><b>{counts['derived']}</b>derived values</div><div><b>{counts['shapes']}</b>shapes</div>
 </div>
 
 <h2>The T3 Code ontology</h2>
-<p>Each box is an object. Each line is a link, labeled the way you read it from the first object to the second. The words in <span style="color:var(--accent)">red</span> are the actions that change that object. The line in <span style="color:var(--t)">blue</span> is the first few states it moves through.</p>
+<p>Each box is an object. Each line is a link, labeled the way you read it from the first object to the second. The words in <span style="color:var(--accent)">red</span> are the actions that change that object. The line in <span style="color:var(--t)">blue</span> is the start of its lifecycle: the states it moves through.</p>
 <div class="wide"><div class="diagram">{diagram()}</div>
 <p class="legend">Drawn from <code>packages/onto/docs/t3code-ontology.json</code>, which <code>onto describe</code> writes. A <b>Run</b> is one user message being answered. A <b>RuntimeRequest</b> is the provider stopping to ask for approval or to ask a question. A <b>ProviderSession</b> is one running Codex, Claude or OpenCode process.</p></div>
-<p>T3 Code has no object called "turn", "approval" or "question". The code's own names are used: a turn is a <b>Run</b>, and an approval and a question are both a <b>RuntimeRequest</b>, told apart by its <code>kind</code>. The full list, with the file and line each one comes from, is in <code>packages/onto/docs/t3code-ontology.md</code>.</p>
+<p>T3 Code has no object called "turn", "approval" or "question". The code's own names are used: a turn is a <b>Run</b>, and an approval and a question are both a <b>RuntimeRequest</b>, told apart by its <code>kind</code>. The full list, with the file and line each thing comes from, is in <code>packages/onto/docs/t3code-ontology.md</code>.</p>
 
 <h2>One object, start to finish: RuntimeRequest</h2>
 <p>When Codex wants to run a command, it stops and asks. That ask is a RuntimeRequest. Here is its whole life in three steps.</p>
@@ -300,10 +353,10 @@ add(f"""<!doctype html>
 <p>The action says who may answer, what they send, and when the answer is refused. Each <code>refuse</code> line carries the message the user sees.</p>
 {code(act_src, f"t3code.onto, line {act_start + 1}", wrap=True)}
 <p class="step">Step 2. The compiler turns it into Vibe</p>
-<p>Run <code>onto compile</code>. Each line becomes typed Vibe on the same line number. The object becomes a set of checks against the real type: if someone renames <code>resolvedAt</code> in the contract, the build fails on line {obj_start + 7} of the <code>.onto</code> file.</p>
-{code(lowered(obj_start, len(obj_src)), f"t3code.onto.vibe, lines {obj_start + 1} to {obj_start + len(obj_src)}", wrap=True)}
-<p>The action becomes a <b>decider</b>: a function that takes the request and the answer and returns either "allowed, here is what to change and emit" or "refused, here is why".</p>
-{code(act_low, f"t3code.onto.vibe, lines {act_start + 1} to {act_start + len(act_src)} (long lines wrapped for reading)", wrap=True)}
+<p>Run <code>onto compile</code>. Each line becomes typed Vibe on the same line number. The object becomes a set of checks against the real type: if someone renames <code>resolvedAt</code> in the contract, the build fails on that line of the <code>.onto</code> file. Here are the first four of them.</p>
+{code(shorten(lowered(obj_start, len(obj_src)), 4, 130), f"t3code.onto.vibe, from line {obj_start + 1}")}
+<p>The action becomes a <b>decider</b>: a function that takes the request and the answer and returns either "allowed, here is what to change and emit" or "refused, here is why". Long lines are cut with <code>…</code> here; the file has them whole.</p>
+{code(shorten(act_low, 12, 140), f"t3code.onto.vibe, lines {act_start + 1} to {act_start + len(act_src)}")}
 <p class="step">Step 3. The server uses it</p>
 <p>This is what the server did before, in <code>Orchestrator.vibe</code>: four hand-written checks, 36 lines.</p>
 {code(evidence("evidence/respond-before.vibe.txt"), "Orchestrator.vibe before (branch vibe-alpha)")}
@@ -311,11 +364,42 @@ add(f"""<!doctype html>
 {code(use_src, f"Orchestrator.vibe now, line {use_at + 1}")}
 <p>The second place that guarded a request, <code>RuntimeRequestService.vibe</code>, uses a decider too. Note the <code>match</code> with no default: it comes back in change 1 below.</p>
 {code(deliver_src, f"RuntimeRequestService.vibe now, line {deliver_at}")}
-<p>Eight places in the server now call a decider: answering a request, dismissing a question, delivering an answer, archiving and unarchiving a thread, the "thread is deleted" check on every thread change, and cancelling and editing a queued run. The server's own tests pass before and after, unchanged:</p>
+
+<h2>Threads: 29 commands, one decider</h2>
+<p>A thread can be archived, settled, snoozed, pinned, reordered, renamed, linked to a pull request, shared with a guest, and more. That is 29 commands. Each used to be guarded by hand. This is part of what the server did before: a list of command names typed out, an <code>if</code> for each rule, then a second list that named the event for every command.</p>
+{code(shorten(evidence("evidence/thread-commands-before.vibe.txt"), 24), "Orchestrator.vibe before: 95 lines, the first 24 shown")}
+<p>Now each command is an action in the ontology. This is one of them. It says that pinning is for live threads, and what an archived thread is told.</p>
+{code(block(ONTO, "action PinThread ")[1], "t3code.onto", wrap=True)}
+<p>The compiler writes one decider for all of them, chosen by the command's type. The server calls it once, at line {thread_at + 1}.</p>
+{code(thread_src, f"Orchestrator.vibe now, line {thread_at + 1}")}
+<p>The event's name comes from the decision too. One command has two possible outcomes, and it is the only one still spelled out.</p>
+{code(built_src, f"Orchestrator.vibe now, line {built_at + 1}")}
+
+<h2>Runs and provider sessions</h2>
+<p>A <b>run</b> is one message being answered. A <b>provider session</b> is one running Codex or Claude process. Their states change for two different reasons, and the ontology treats the two differently.</p>
+<h3>When someone asks: a decider, then an event built from it</h3>
+<p>Cancelling a queued message, releasing a prepared run, failing it, retrying it, stopping a run before the provider started, and releasing a session at shutdown all go through a decider. The decider's answer is then the only thing that can build the event. This is the action:</p>
+{code(cancel_src, f"t3code.onto, line {cancel_start + 1}")}
+<p>This is the function the compiler writes for it. Read its three inputs. It needs the <b>allowed</b> decision, so the check cannot be skipped. <code>status</code> can only be <code>"cancelled"</code>, the state this action moves to. And the change can only touch the properties the action said it <code>sets</code>.</p>
+{code(statement("export function emitCancelQueuedRun"), "t3code.onto.vibe (one statement, wrapped for reading)", wrap=True)}
+<p>Before and after, in the server:</p>
+{code(evidence("evidence/run-events.diff.txt"), "packages/onto/docs/evidence/run-events.diff.txt", plain=True)}
+{code(evidence("evidence/session-release.diff.txt"), "packages/onto/docs/evidence/session-release.diff.txt", plain=True)}
+<p>{len(builders)} actions have a function like this today.</p>
+<h3>When a provider reports it: checked against the lifecycle</h3>
+<p>Nobody asks a run to finish. Codex finishes, and says so. The server stores what the provider reports. For these, the ontology does not decide; it <b>checks</b>. Every event the server stores passes one place, the event store. There, each run, session, request, checkpoint, thread and subagent event is compared with its lifecycle.</p>
+{code(audit_src, f"apps/server/src/ontology/audit.vibe, line {audit_at + 1}")}
+<p>A change the lifecycle does not declare is logged with the moves it does declare. It is still stored: the ontology describes the server, it does not overrule a provider.</p>
+<p>This check is how the lifecycles were made true. The first version was written from reading the code. Then the server's own tests were run with the check on. This is what it found.</p>
+{code(evidence("evidence/moves.txt"), "packages/onto/docs/evidence/moves.txt", plain=True)}
+<p>So the run lifecycle below is not a guess. Every line is a move the server makes, with the action that makes it and the reason.</p>
+{code(run_life_src, f"t3code.onto, line {run_life_start + 1}", wrap=True)}
+{code(session_life_src, f"t3code.onto, line {session_life_start + 1}", wrap=True)}
+<p>The project's tests, unmodified, before and after:</p>
 {code(evidence("evidence/tests.txt"), "packages/onto/docs/evidence/tests.txt", plain=True, wrap=True)}
 
-<h2>The six forms of the language</h2>
-<p>A <code>.onto</code> file is a Vibe file. These six declarations are added. Everything else in the file is ordinary Vibe and is left alone.</p>
+<h2>The seven forms of the language</h2>
+<p>A <code>.onto</code> file is a Vibe file. These seven declarations are added. Everything else in the file is ordinary Vibe and is left alone.</p>
 
 <h3>object: a thing with identity</h3>
 <p>You saw one above. Without <code>backed by</code>, an object becomes a Vibe <code>schema</code> with a branded id of its own (see <code>packages/onto/examples/board.onto</code>).</p>
@@ -332,19 +416,25 @@ add(f"""<!doctype html>
 {code(lowered(link_start, 1), "lowers to", wrap=True)}
 
 <h3>lifecycle: the states, and what moves between them</h3>
-<p>The lifecycle above becomes a list of states, a type, a check that the states match the contract exactly, and a <code>match</code> that says what each action does from each state.</p>
-{code(life_low, f"t3code.onto.vibe, line {life_start + 1} (one line, wrapped for reading)", wrap=True)}
+<p>The request's lifecycle above becomes a list of states, a type, a check that the states match the contract exactly, a <code>match</code> that says what each action does from each state, and a step function that answers "which action moves this object to that state".</p>
+{code(cut(life_low, 170), f"t3code.onto.vibe, line {life_start + 1} (one line, wrapped for reading)", wrap=True)}
 
 <h3>action: the only way anything changes</h3>
-<p>You saw <code>RespondToRuntimeRequest</code> above. Every action names who may run it: <code>user</code>, <code>provider</code> or <code>system</code>. The lifecycle says in which states it is valid.</p>
+<p>You saw <code>RespondToRuntimeRequest</code>, <code>PinThread</code> and <code>CancelQueuedRun</code> above. Every action names who may run it: <code>user</code>, <code>provider</code> or <code>system</code>. The lifecycle says in which states it is valid. It lowers to a decider, and, when it emits an event that carries its object, to the function that builds that event.</p>
 
 <h3>derive: a value you compute instead of storing</h3>
 <p>A thread has no "state" field. It has two timestamps. The ontology derives one state from them, and the thread's lifecycle is built on that.</p>
 {code([ONTO[derive_line]], f"t3code.onto, line {derive_line + 1}", wrap=True)}
 {code(lowered(derive_line, 1), "lowers to", wrap=True)}
 
-<h2>Three changes, before and after</h2>
-<p>Each of these was made for real, the compilers were run, and the output was saved. Then the change was undone. The full records are in <code>packages/onto/docs/changes/</code>.</p>
+<h3>event: what is recorded when an action runs</h3>
+<p>An event is one kind of record in the server's log. <code>carries</code> says which object is inside it. That is what lets an action build it.</p>
+{code([ONTO[event_line]], f"t3code.onto, line {event_line + 1}", wrap=True)}
+{code(lowered(event_line, 1), "lowers to", wrap=True)}
+<p>If the server's event list has no such event, or the event holds something else, this line does not compile.</p>
+
+<h2>Five changes, before and after</h2>
+<p>Each of these was made for real, the compilers were run, and the output was saved. Changes 1 to 3 and 5 were then undone. Change 4 was kept: it was a real gap. The full records are in <code>packages/onto/docs/changes/</code>. Changes 1 to 3 were recorded on the first version of the ontology, so their counts are the older ones.</p>
 
 <h3>1. Add a new reason an answer cannot be delivered</h3>
 <p><b>Before:</b> a new <code>if</code> in the service, a new string in the error, and a search for every reader of that string. Nothing told you if you missed one.</p>
@@ -357,7 +447,7 @@ add(f"""<!doctype html>
 {code(c2[0], "first try", wrap=True)}
 <p>Add the moves in and out. It will not accept a move by an action that does not exist, and it lists the ones that do.</p>
 {code(c2[1][c2[1].index("$ onto check"):], "second try", wrap=True)}
-<p>Declare the action. Now the ontology is sound, and Vibe reports the last thing left: the contract does not have the state yet. Line 439 is the lifecycle line in the <code>.onto</code> file.</p>
+<p>Declare the action. Now the ontology is sound, and Vibe reports the last thing left: the contract does not have the state yet.</p>
 {code(c2[2], "third try", wrap=True)}
 
 <h3>3. Add an action</h3>
@@ -369,30 +459,42 @@ add(f"""<!doctype html>
 <p>Take <code>expired</code> out of <code>terminal</code>. Sound. The decider exists, the server compiles, and anyone can ask when the action is valid.</p>
 {code(c3[2][c3[2].index("$ onto check"):], "third try", wrap=True)}
 
+<h3>4. A handler changes more than its action said</h3>
+<p>This one was not staged. When the retry of a failed workspace preparation was moved onto its event function, the server stopped compiling. The handler clears <code>completedAt</code>. The ontology had only said the action <code>sets status</code>.</p>
+<p><b>Before:</b> nothing compared what a handler wrote with what anyone said it writes.</p>
+<p><b>Now:</b> the compiler names the property and the place. The fix is one word.</p>
+{code(c4, "packages/onto/docs/evidence/undeclared-set.txt", plain=True, wrap=True)}
+
+<h3>5. The server accepts a command nobody declared</h3>
+<p><b>Before:</b> a new command was a new case in a switch. Nothing asked who may send it or when it is valid.</p>
+<p><b>Now:</b> take the <code>command</code> line away from one action and the server stops compiling at the one call that hands thread commands to the ontology. The error names the command.</p>
+{code(c5[0], "the change, and what the compilers said", wrap=True)}
+
 <h2>What the compiler refuses</h2>
 <p>These are the actual messages. Each names the file, the line, and the valid choices. The broken files are in <code>packages/onto/docs/evidence/bad/</code>.</p>
 {code(evidence("evidence/refusals.txt"), "packages/onto/docs/evidence/refusals.txt", plain=True, wrap=True)}
 <p>Mistakes inside a type or a condition are caught by Vibe itself, on the right line of the <code>.onto</code> file, because the lowered code keeps its line numbers.</p>
 
 <h2>How an agent uses it</h2>
-<p>The compiler also writes the whole ontology as JSON. This is the entry for one action. An agent or a screen reads it to learn who may run the action, in which states, and why it might be refused.</p>
+<p>The compiler also writes the whole ontology as JSON. This is the entry for one action. An agent or a screen reads it to learn who may run the action, in which states, why it might be refused, and which function builds its event.</p>
 {code(respond_json, "from packages/onto/docs/t3code-ontology.json", wrap=True)}
 <p>The same JSON is exported by the lowered module as <code>Ontology.ontology</code>, so the running server can answer "what may a user do to this request right now" with one call: <code>Onto.validActions(Ontology.ontology, "RuntimeRequest", "pending", "user")</code>.</p>
 <p>An agent can also ask in words. These are real answers:</p>
 {code(evidence("evidence/ask.txt"), "packages/onto/docs/evidence/ask.txt", plain=True, wrap=True)}
-<p><code>packages/onto/SKILL.md</code> teaches a coding agent the language: the six forms, the commands, how to add a state or an action, and what not to do (never edit the generated file, never hand-write a guard the ontology already declares).</p>
+<p><code>packages/onto/SKILL.md</code> teaches a coding agent the language: the seven forms, the commands, how to add a state, an action or a command, and what not to do (never edit the generated file, never hand-write a guard or an event the ontology already declares, never silence an undeclared-move warning).</p>
 
 <h2>How to run everything</h2>
 {code(evidence("evidence/run.txt"), "from the repository root, branch vibe-ontology", plain=True, wrap=True)}
 
 <h2>What is not done</h2>
 <ul>
-<li><b>The provider-driven moves are declared but not wired.</b> A run going from running to completed, and every provider session move, are written in the ontology from reading the services. The server does not call those deciders yet. Eight call sites do use deciders (listed above).</li>
-<li><b>Deciders say yes or no; they do not build the events.</b> The server still builds each event by hand after a decider allows the action.</li>
-<li><b>Not every command is an action yet.</b> The orchestrator accepts about 70 commands. The ontology declares 39 actions. Thread settling, snoozing and pinning share one <code>UpdateThread</code> action. Guest shares, pull-request links, plans and scheduled tasks are not modeled.</li>
-<li><b>The lowered file is committed.</b> Vibe cannot yet load a <code>.onto</code> file directly, so <code>t3code.onto.vibe</code> sits next to its source and you run <code>onto compile</code> after a change. That is a gap in Vibe, and it is not fixed here.</li>
-<li><b>No editor support.</b> Errors show in the terminal, not as squiggles in the <code>.onto</code> file.</li>
-<li><b>The fork's lockfile is not updated</b> for the new package, and only 10 of the server's test files were run (the ones that touch the rewired commands), not the whole suite.</li>
+<li><b>Most events are still built by hand.</b> {len(builders)} actions have an event function, and the server calls seven of them. The orchestrator has about forty more places that write a <code>run.updated</code> event themselves. They are checked at the event store, not built by the ontology.</li>
+<li><b>Moves a provider reports are checked, not decided.</b> When a provider says a run finished, the server stores it. A move the lifecycle does not declare is logged, not refused. Refusing it would change what the server does today.</li>
+<li><b>Thirty-four commands go through a decider. Thirty-three are declared and not yet wired.</b> All 67 are in the ontology with who may send them and the states they are valid in. The ones not wired have guards that mix several objects (forks, delegated tasks, the queue).</li>
+<li><b>An action builds one event.</b> When answering a request also updates a node and a turn item, the server still builds those two.</li>
+<li><b>The lowered file is committed.</b> Vibe cannot yet load a <code>.onto</code> file directly, so <code>t3code.onto.vibe</code> sits next to its source and you run <code>onto compile</code> after a change. VIP-83 in the vibelang repository proposes the fix. It is a proposal, not built.</li>
+<li><b>No editor support.</b> Errors show in the terminal, not as squiggles in the <code>.onto</code> file. VIP-83 covers this too.</li>
+<li><b>Ids still use <code>Schema.brand</code>.</b> VIP-77 has a shorter form. <code>docs/language.md</code> says what would change. The fork's toolchain was not moved for it.</li>
 </ul>
 <footer>Built by <code>packages/onto/docs/build-explainer.py</code> from the files it names. To refresh: run the commands above, then the script.</footer>
 </main></body></html>
