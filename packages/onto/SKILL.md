@@ -107,6 +107,26 @@ api Orchestration over websocket {
 }
 ```
 
+## Screens: what an app offers
+
+`screen` (in `src/forms/web/`) says which objects one screen shows and which actions it offers. The web app's screens are `apps/web/src/ontology/web.onto`, compiled against the server ontology:
+
+```sh
+$O check apps/web/src/ontology/web.onto --with $F
+$O compile apps/web/src/ontology/web.onto --with $F     # writes web.onto.vibe; never edit it
+$O compile $F --out apps/web/src/ontology/t3code.onto.vibe   # the web's copy of the lowered ontology
+```
+
+```onto
+screen QueuedRuns {
+  shows Run
+  offers StartQueuedRun, EditQueuedRun, CancelQueuedRun
+  omits RetryPreparedRun "why this app leaves it out"   // only when it really does
+}
+```
+
+A screen that offers an undeclared action does not compile, and neither does a user action that no screen offers or omits. In a component, ask the screen: `offer(Web.QueuedRuns.decide.CancelQueuedRun(run, { runId: run.id }))` gives `{ enabled, reason, cause }` (`offer` is from `@t3tools/onto/web`). Do not write `run.status === "queued"` in a component or a hook to enable, hide or submit an action. When you add a user action to the ontology, add it to a screen in `web.onto` and recompile both lowered files in `apps/web/src/ontology/`; `web.onto.test.ts` fails until they match.
+
 ## What you get to call
 
 - `Ontology.Run`: the object's type. `Ontology.RunStatus`: the union of its states. `Ontology.RunStatusStates`: the same as a tuple.
