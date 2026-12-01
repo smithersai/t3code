@@ -48,7 +48,10 @@ it("a queued run may be cancelled by its command until it leaves the queue", () 
   });
   const running = isCommandAvailable(ontology, "queued-run.cancel", "running");
   assert.strictEqual(running.available, false);
-  assert.match(running.reason, /^No\. CancelQueuedRun is not valid while Run is running\. Valid in: queued/);
+  assert.match(
+    running.reason,
+    /^No\. CancelQueuedRun is not valid while Run is running\. Valid in: queued/,
+  );
   assert.deepStrictEqual(isCommandAvailable(ontology, "queued-run.explode", "queued"), {
     available: false,
     reason: "No action declares the command queued-run.explode.",
@@ -70,8 +73,14 @@ it("an action a provider runs is not offered to a user", () => {
 
 const states = [...new Set(ontology.lifecycles.flatMap((lifecycle) => lifecycle.states))];
 const State = Schema.Literals([NEW, "no-such-state", ...states]);
-const ObjectName = Schema.Literals(["NoSuchObject", ...ontology.objects.map((object) => object.name)]);
-const ActionName = Schema.Literals(["NoSuchAction", ...ontology.actions.map((action) => action.name)]);
+const ObjectName = Schema.Literals([
+  "NoSuchObject",
+  ...ontology.objects.map((object) => object.name),
+]);
+const ActionName = Schema.Literals([
+  "NoSuchAction",
+  ...ontology.actions.map((action) => action.name),
+]);
 const Actor = Schema.Literals(["user", "provider", "system"]);
 
 it.prop(
@@ -90,7 +99,10 @@ it.prop(
       });
       assert.ok(action.targets.length > 0);
       if (action.command !== null) {
-        assert.strictEqual(isCommandAvailable(ontology, action.command, state, actor).available, true);
+        assert.strictEqual(
+          isCommandAvailable(ontology, action.command, state, actor).available,
+          true,
+        );
       }
     }
   },
@@ -104,7 +116,8 @@ it.prop(
     const answer = isAvailable(ontology, name, state, actor);
     const declared = ontology.actions.find((action) => action.name === name);
     const server = Onto.can(ontology, name, state);
-    const expected = server.valid && (declared?.actors.some((candidate) => candidate === actor) ?? false);
+    const expected =
+      server.valid && (declared?.actors.some((candidate) => candidate === actor) ?? false);
     assert.strictEqual(answer.available, expected);
     assert.strictEqual(answer.reason === "", expected);
     if (declared !== undefined) {
@@ -130,7 +143,8 @@ it.prop(
     const mayCancel = ontology.actions.find((action) => action.name === "CancelRuntimeRequest");
     assert.strictEqual(
       cancel._tag === "Refused" && cancel.cause === "InvalidState",
-      !isAvailable(ontology, "CancelRuntimeRequest", request.status, mayCancel?.actors[0]).available,
+      !isAvailable(ontology, "CancelRuntimeRequest", request.status, mayCancel?.actors[0])
+        .available,
     );
     if (respond._tag === "Allowed") {
       assert.deepStrictEqual(

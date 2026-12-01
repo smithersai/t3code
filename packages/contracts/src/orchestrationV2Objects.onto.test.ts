@@ -5,9 +5,7 @@
 import { assert, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 
-import {
-  AuthMcpClientAccess,
-} from "./auth.vibe";
+import { AuthMcpClientAccess } from "./auth.vibe";
 import {
   CheckpointId,
   CheckpointRef,
@@ -31,10 +29,7 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.vibe";
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-} from "./providerInstance.vibe";
+import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.vibe";
 import {
   ProviderApprovalDecision,
   ProviderRequestKind,
@@ -607,55 +602,193 @@ const PAIRS = {
   ],
   OrchestrationV2Checkpoint: [OldOrchestrationV2Checkpoint, Lowered.OrchestrationV2Checkpoint],
   OrchestrationV2LinkOrigin: [OldOrchestrationV2LinkOrigin, Lowered.OrchestrationV2LinkOrigin],
-  OrchestrationV2DelegatedFrom: [OldOrchestrationV2DelegatedFrom, Lowered.OrchestrationV2DelegatedFrom],
-  OrchestrationV2AppThreadLineage: [OldOrchestrationV2AppThreadLineage, Lowered.OrchestrationV2AppThreadLineage],
-  OrchestrationV2ContextSourcePoint: [OldOrchestrationV2ContextSourcePoint, Lowered.OrchestrationV2ContextSourcePoint],
-  OrchestrationV2ProviderTurnTokenUsage: [OldOrchestrationV2ProviderTurnTokenUsage, Lowered.OrchestrationV2ProviderTurnTokenUsage],
-  OrchestrationV2SessionCapabilities: [OldOrchestrationV2SessionCapabilities, Lowered.OrchestrationV2SessionCapabilities],
-  OrchestrationV2ThreadCapabilities: [OldOrchestrationV2ThreadCapabilities, Lowered.OrchestrationV2ThreadCapabilities],
-  OrchestrationV2StreamingCapabilities: [OldOrchestrationV2StreamingCapabilities, Lowered.OrchestrationV2StreamingCapabilities],
-  OrchestrationV2ToolCapabilities: [OldOrchestrationV2ToolCapabilities, Lowered.OrchestrationV2ToolCapabilities],
-  OrchestrationV2ApprovalCapabilities: [OldOrchestrationV2ApprovalCapabilities, Lowered.OrchestrationV2ApprovalCapabilities],
-  OrchestrationV2PlanningCapabilities: [OldOrchestrationV2PlanningCapabilities, Lowered.OrchestrationV2PlanningCapabilities],
-  OrchestrationV2SubagentCapabilities: [OldOrchestrationV2SubagentCapabilities, Lowered.OrchestrationV2SubagentCapabilities],
-  OrchestrationV2ContextCapabilities: [OldOrchestrationV2ContextCapabilities, Lowered.OrchestrationV2ContextCapabilities],
-  OrchestrationV2CheckpointCapabilities: [OldOrchestrationV2CheckpointCapabilities, Lowered.OrchestrationV2CheckpointCapabilities],
-  OrchestrationV2RuntimePolicyCapabilities: [OldOrchestrationV2RuntimePolicyCapabilities, Lowered.OrchestrationV2RuntimePolicyCapabilities],
-  OrchestrationV2IdentityCapabilities: [OldOrchestrationV2IdentityCapabilities, Lowered.OrchestrationV2IdentityCapabilities],
-  OrchestrationV2LimitRecovery: [OldOrchestrationV2LimitRecovery, Lowered.OrchestrationV2LimitRecovery],
-  OrchestrationV2DelegatedCompletionTaskDelivery: [OldOrchestrationV2DelegatedCompletionTaskDelivery, Lowered.OrchestrationV2DelegatedCompletionTaskDelivery],
-  OrchestrationV2DelegatedCompletionDelivery: [OldOrchestrationV2DelegatedCompletionDelivery, Lowered.OrchestrationV2DelegatedCompletionDelivery],
-  OrchestrationV2DelegatedCompletionCohort: [OldOrchestrationV2DelegatedCompletionCohort, Lowered.OrchestrationV2DelegatedCompletionCohort],
-  OrchestrationV2WorkflowPhase: [OldOrchestrationV2WorkflowPhase, Lowered.OrchestrationV2WorkflowPhase],
-  OrchestrationV2WorkflowAgent: [OldOrchestrationV2WorkflowAgent, Lowered.OrchestrationV2WorkflowAgent],
-  OrchestrationV2WorkflowRunHandles: [OldOrchestrationV2WorkflowRunHandles, Lowered.OrchestrationV2WorkflowRunHandles],
-  OrchestrationV2SubagentWorkflow: [OldOrchestrationV2SubagentWorkflow, Lowered.OrchestrationV2SubagentWorkflow],
-  OrchestrationV2ProviderGoal: [OldOrchestrationV2ProviderGoal, Lowered.OrchestrationV2ProviderGoal],
-  OrchestrationV2HistoricalMessage: [OldOrchestrationV2HistoricalMessage, Lowered.OrchestrationV2HistoricalMessage],
+  OrchestrationV2DelegatedFrom: [
+    OldOrchestrationV2DelegatedFrom,
+    Lowered.OrchestrationV2DelegatedFrom,
+  ],
+  OrchestrationV2AppThreadLineage: [
+    OldOrchestrationV2AppThreadLineage,
+    Lowered.OrchestrationV2AppThreadLineage,
+  ],
+  OrchestrationV2ContextSourcePoint: [
+    OldOrchestrationV2ContextSourcePoint,
+    Lowered.OrchestrationV2ContextSourcePoint,
+  ],
+  OrchestrationV2ProviderTurnTokenUsage: [
+    OldOrchestrationV2ProviderTurnTokenUsage,
+    Lowered.OrchestrationV2ProviderTurnTokenUsage,
+  ],
+  OrchestrationV2SessionCapabilities: [
+    OldOrchestrationV2SessionCapabilities,
+    Lowered.OrchestrationV2SessionCapabilities,
+  ],
+  OrchestrationV2ThreadCapabilities: [
+    OldOrchestrationV2ThreadCapabilities,
+    Lowered.OrchestrationV2ThreadCapabilities,
+  ],
+  OrchestrationV2StreamingCapabilities: [
+    OldOrchestrationV2StreamingCapabilities,
+    Lowered.OrchestrationV2StreamingCapabilities,
+  ],
+  OrchestrationV2ToolCapabilities: [
+    OldOrchestrationV2ToolCapabilities,
+    Lowered.OrchestrationV2ToolCapabilities,
+  ],
+  OrchestrationV2ApprovalCapabilities: [
+    OldOrchestrationV2ApprovalCapabilities,
+    Lowered.OrchestrationV2ApprovalCapabilities,
+  ],
+  OrchestrationV2PlanningCapabilities: [
+    OldOrchestrationV2PlanningCapabilities,
+    Lowered.OrchestrationV2PlanningCapabilities,
+  ],
+  OrchestrationV2SubagentCapabilities: [
+    OldOrchestrationV2SubagentCapabilities,
+    Lowered.OrchestrationV2SubagentCapabilities,
+  ],
+  OrchestrationV2ContextCapabilities: [
+    OldOrchestrationV2ContextCapabilities,
+    Lowered.OrchestrationV2ContextCapabilities,
+  ],
+  OrchestrationV2CheckpointCapabilities: [
+    OldOrchestrationV2CheckpointCapabilities,
+    Lowered.OrchestrationV2CheckpointCapabilities,
+  ],
+  OrchestrationV2RuntimePolicyCapabilities: [
+    OldOrchestrationV2RuntimePolicyCapabilities,
+    Lowered.OrchestrationV2RuntimePolicyCapabilities,
+  ],
+  OrchestrationV2IdentityCapabilities: [
+    OldOrchestrationV2IdentityCapabilities,
+    Lowered.OrchestrationV2IdentityCapabilities,
+  ],
+  OrchestrationV2LimitRecovery: [
+    OldOrchestrationV2LimitRecovery,
+    Lowered.OrchestrationV2LimitRecovery,
+  ],
+  OrchestrationV2DelegatedCompletionTaskDelivery: [
+    OldOrchestrationV2DelegatedCompletionTaskDelivery,
+    Lowered.OrchestrationV2DelegatedCompletionTaskDelivery,
+  ],
+  OrchestrationV2DelegatedCompletionDelivery: [
+    OldOrchestrationV2DelegatedCompletionDelivery,
+    Lowered.OrchestrationV2DelegatedCompletionDelivery,
+  ],
+  OrchestrationV2DelegatedCompletionCohort: [
+    OldOrchestrationV2DelegatedCompletionCohort,
+    Lowered.OrchestrationV2DelegatedCompletionCohort,
+  ],
+  OrchestrationV2WorkflowPhase: [
+    OldOrchestrationV2WorkflowPhase,
+    Lowered.OrchestrationV2WorkflowPhase,
+  ],
+  OrchestrationV2WorkflowAgent: [
+    OldOrchestrationV2WorkflowAgent,
+    Lowered.OrchestrationV2WorkflowAgent,
+  ],
+  OrchestrationV2WorkflowRunHandles: [
+    OldOrchestrationV2WorkflowRunHandles,
+    Lowered.OrchestrationV2WorkflowRunHandles,
+  ],
+  OrchestrationV2SubagentWorkflow: [
+    OldOrchestrationV2SubagentWorkflow,
+    Lowered.OrchestrationV2SubagentWorkflow,
+  ],
+  OrchestrationV2ProviderGoal: [
+    OldOrchestrationV2ProviderGoal,
+    Lowered.OrchestrationV2ProviderGoal,
+  ],
+  OrchestrationV2HistoricalMessage: [
+    OldOrchestrationV2HistoricalMessage,
+    Lowered.OrchestrationV2HistoricalMessage,
+  ],
   SubagentNotificationSource: [OldSubagentNotificationSource, Lowered.SubagentNotificationSource],
   OrchestrationV2PlanStep: [OldOrchestrationV2PlanStep, Lowered.OrchestrationV2PlanStep],
-  OrchestrationV2CheckpointRollbackRequest: [OldOrchestrationV2CheckpointRollbackRequest, Lowered.OrchestrationV2CheckpointRollbackRequest],
-  OrchestrationV2FileChangeDetail: [OldOrchestrationV2FileChangeDetail, Lowered.OrchestrationV2FileChangeDetail],
-  OrchestrationV2ProviderRetry: [OldOrchestrationV2ProviderRetry, Lowered.OrchestrationV2ProviderRetry],
-  OrchestrationV2FileSearchResult: [OldOrchestrationV2FileSearchResult, Lowered.OrchestrationV2FileSearchResult],
-  OrchestrationV2WebSearchResult: [OldOrchestrationV2WebSearchResult, Lowered.OrchestrationV2WebSearchResult],
-  OrchestrationV2RawProviderEvent: [OldOrchestrationV2RawProviderEvent, Lowered.OrchestrationV2RawProviderEvent],
+  OrchestrationV2CheckpointRollbackRequest: [
+    OldOrchestrationV2CheckpointRollbackRequest,
+    Lowered.OrchestrationV2CheckpointRollbackRequest,
+  ],
+  OrchestrationV2FileChangeDetail: [
+    OldOrchestrationV2FileChangeDetail,
+    Lowered.OrchestrationV2FileChangeDetail,
+  ],
+  OrchestrationV2ProviderRetry: [
+    OldOrchestrationV2ProviderRetry,
+    Lowered.OrchestrationV2ProviderRetry,
+  ],
+  OrchestrationV2FileSearchResult: [
+    OldOrchestrationV2FileSearchResult,
+    Lowered.OrchestrationV2FileSearchResult,
+  ],
+  OrchestrationV2WebSearchResult: [
+    OldOrchestrationV2WebSearchResult,
+    Lowered.OrchestrationV2WebSearchResult,
+  ],
+  OrchestrationV2RawProviderEvent: [
+    OldOrchestrationV2RawProviderEvent,
+    Lowered.OrchestrationV2RawProviderEvent,
+  ],
   OrchestrationV2EventBase: [OldOrchestrationV2EventBase, Lowered.OrchestrationV2EventBase],
-  OrchestrationV2OlderSettledCount: [OldOrchestrationV2OlderSettledCount, Lowered.OrchestrationV2OlderSettledCount],
-  OrchestrationV2OlderSettledThreads: [OldOrchestrationV2OlderSettledThreads, Lowered.OrchestrationV2OlderSettledThreads],
-  OrchestrationV2SubscribeCommandOutputInput: [OldOrchestrationV2SubscribeCommandOutputInput, Lowered.OrchestrationV2SubscribeCommandOutputInput],
-  OrchestrationV2DispatchCommandResult: [OldOrchestrationV2DispatchCommandResult, Lowered.OrchestrationV2DispatchCommandResult],
-  OrchestrationV2GetThreadProjectionInput: [OldOrchestrationV2GetThreadProjectionInput, Lowered.OrchestrationV2GetThreadProjectionInput],
-  OrchestrationV2GetThreadFamilyInput: [OldOrchestrationV2GetThreadFamilyInput, Lowered.OrchestrationV2GetThreadFamilyInput],
-  OrchestrationV2GetWorktreeThreadIdsInput: [OldOrchestrationV2GetWorktreeThreadIdsInput, Lowered.OrchestrationV2GetWorktreeThreadIdsInput],
-  OrchestrationV2OlderSettledCursor: [OldOrchestrationV2OlderSettledCursor, Lowered.OrchestrationV2OlderSettledCursor],
-  OrchestrationV2WorktreeThreadIds: [OldOrchestrationV2WorktreeThreadIds, Lowered.OrchestrationV2WorktreeThreadIds],
-  OrchestrationV2StopWorkflowInput: [OldOrchestrationV2StopWorkflowInput, Lowered.OrchestrationV2StopWorkflowInput],
-  OrchestrationV2GetWorkflowScriptInput: [OldOrchestrationV2GetWorkflowScriptInput, Lowered.OrchestrationV2GetWorkflowScriptInput],
-  OrchestrationV2GetWorkflowScriptResult: [OldOrchestrationV2GetWorkflowScriptResult, Lowered.OrchestrationV2GetWorkflowScriptResult],
-  OrchestrationV2GetTurnItemInput: [OldOrchestrationV2GetTurnItemInput, Lowered.OrchestrationV2GetTurnItemInput],
-  OrchestrationV2ThreadFindMatch: [OldOrchestrationV2ThreadFindMatch, Lowered.OrchestrationV2ThreadFindMatch],
-  ProviderReplayTranscriptHeader: [OldProviderReplayTranscriptHeader, Lowered.ProviderReplayTranscriptHeader],
+  OrchestrationV2OlderSettledCount: [
+    OldOrchestrationV2OlderSettledCount,
+    Lowered.OrchestrationV2OlderSettledCount,
+  ],
+  OrchestrationV2OlderSettledThreads: [
+    OldOrchestrationV2OlderSettledThreads,
+    Lowered.OrchestrationV2OlderSettledThreads,
+  ],
+  OrchestrationV2SubscribeCommandOutputInput: [
+    OldOrchestrationV2SubscribeCommandOutputInput,
+    Lowered.OrchestrationV2SubscribeCommandOutputInput,
+  ],
+  OrchestrationV2DispatchCommandResult: [
+    OldOrchestrationV2DispatchCommandResult,
+    Lowered.OrchestrationV2DispatchCommandResult,
+  ],
+  OrchestrationV2GetThreadProjectionInput: [
+    OldOrchestrationV2GetThreadProjectionInput,
+    Lowered.OrchestrationV2GetThreadProjectionInput,
+  ],
+  OrchestrationV2GetThreadFamilyInput: [
+    OldOrchestrationV2GetThreadFamilyInput,
+    Lowered.OrchestrationV2GetThreadFamilyInput,
+  ],
+  OrchestrationV2GetWorktreeThreadIdsInput: [
+    OldOrchestrationV2GetWorktreeThreadIdsInput,
+    Lowered.OrchestrationV2GetWorktreeThreadIdsInput,
+  ],
+  OrchestrationV2OlderSettledCursor: [
+    OldOrchestrationV2OlderSettledCursor,
+    Lowered.OrchestrationV2OlderSettledCursor,
+  ],
+  OrchestrationV2WorktreeThreadIds: [
+    OldOrchestrationV2WorktreeThreadIds,
+    Lowered.OrchestrationV2WorktreeThreadIds,
+  ],
+  OrchestrationV2StopWorkflowInput: [
+    OldOrchestrationV2StopWorkflowInput,
+    Lowered.OrchestrationV2StopWorkflowInput,
+  ],
+  OrchestrationV2GetWorkflowScriptInput: [
+    OldOrchestrationV2GetWorkflowScriptInput,
+    Lowered.OrchestrationV2GetWorkflowScriptInput,
+  ],
+  OrchestrationV2GetWorkflowScriptResult: [
+    OldOrchestrationV2GetWorkflowScriptResult,
+    Lowered.OrchestrationV2GetWorkflowScriptResult,
+  ],
+  OrchestrationV2GetTurnItemInput: [
+    OldOrchestrationV2GetTurnItemInput,
+    Lowered.OrchestrationV2GetTurnItemInput,
+  ],
+  OrchestrationV2ThreadFindMatch: [
+    OldOrchestrationV2ThreadFindMatch,
+    Lowered.OrchestrationV2ThreadFindMatch,
+  ],
+  ProviderReplayTranscriptHeader: [
+    OldProviderReplayTranscriptHeader,
+    Lowered.ProviderReplayTranscriptHeader,
+  ],
 } as const;
 
 const bytes = (schema: Schema.Top, value: unknown): string =>
@@ -679,10 +812,7 @@ for (const [name, [old, lowered]] of Object.entries(PAIRS)) {
   );
 
   it(`${name}: the lowered schema has the shape the hand-written one had`, () => {
-    assert.deepStrictEqual(
-      Schema.toJsonSchemaDocument(lowered),
-      Schema.toJsonSchemaDocument(old),
-    );
+    assert.deepStrictEqual(Schema.toJsonSchemaDocument(lowered), Schema.toJsonSchemaDocument(old));
   });
 }
 
@@ -695,7 +825,10 @@ it("the package exports the lowered schemas under their old names", () => {
   for (const name of [...shared, "OrchestrationV2NativeRefStrength", "OrchestrationV2RunStatus"]) {
     assert.strictEqual(exported[name], lowered[name], name);
   }
-  assert.strictEqual(Contracts.OrchestrationV2RuntimeRequest, Lowered.OrchestrationV2RuntimeRequest);
+  assert.strictEqual(
+    Contracts.OrchestrationV2RuntimeRequest,
+    Lowered.OrchestrationV2RuntimeRequest,
+  );
 });
 
 // That orchestrationV2Objects.onto.vibe is exactly what its source lowers to is
