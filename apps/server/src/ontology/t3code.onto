@@ -245,7 +245,7 @@ link ProviderThreadThread {
   from ProviderThread many
   to Thread one
   via appThreadId
-  forward appThread "is the provider's side of"
+  forward appThread "backs"
   reverse providerThreads "is carried by"
 }
 
@@ -293,7 +293,7 @@ link CheckpointRun {
   from Checkpoint many
   to Run one
   via runId
-  forward run "saves the files after"
+  forward run "saves files after"
   reverse checkpoints "is saved by"
 }
 

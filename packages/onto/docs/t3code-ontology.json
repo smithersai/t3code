@@ -869,7 +869,7 @@
       "via": "appThreadId",
       "forward": {
         "helper": "appThread",
-        "reads": "is the provider's side of"
+        "reads": "backs"
       },
       "reverse": {
         "helper": "providerThreads",
@@ -965,7 +965,7 @@
       "via": "runId",
       "forward": {
         "helper": "run",
-        "reads": "saves the files after"
+        "reads": "saves files after"
       },
       "reverse": {
         "helper": "checkpoints",

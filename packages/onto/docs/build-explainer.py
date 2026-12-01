@@ -93,7 +93,7 @@ GRID = {
     "Checkpoint": (0, 2), "RunAttempt": (1, 2), "ProviderTurn": (2, 2), "RuntimeRequest": (3, 2),
     "CheckpointScope": (0, 3), "ExecutionNode": (1, 3),
 }
-W, GAP_X, GAP_Y, ROW = 232, 78, 64, 15
+W, GAP_X, GAP_Y, ROW = 214, 118, 64, 15
 
 
 def verb(action, obj):

@@ -120,13 +120,13 @@ These follow the decision rules of the Palantir-style ontology skill (`rudironso
 | MessageThread | many Message is said in one Thread | one Thread contains many Message | Message.threadId |
 | TurnItemRun | many TurnItem is shown in one Run | one Run shows many TurnItem | TurnItem.runId |
 | ProviderThreadSession | many ProviderThread is loaded in one ProviderSession | one ProviderSession loads many ProviderThread | ProviderThread.providerSessionId |
-| ProviderThreadThread | many ProviderThread is the provider's side of one Thread | one Thread is carried by many ProviderThread | ProviderThread.appThreadId |
+| ProviderThreadThread | many ProviderThread backs one Thread | one Thread is carried by many ProviderThread | ProviderThread.appThreadId |
 | ProviderTurnThread | many ProviderTurn happens on one ProviderThread | one ProviderThread has many ProviderTurn | ProviderTurn.providerThreadId |
 | ProviderTurnAttempt | many ProviderTurn carries out one RunAttempt | one RunAttempt is carried out by many ProviderTurn | ProviderTurn.runAttemptId |
 | RequestNode | one RuntimeRequest blocks one ExecutionNode | one ExecutionNode waits on one RuntimeRequest | RuntimeRequest.nodeId |
 | RequestTurn | many RuntimeRequest was asked during one ProviderTurn | one ProviderTurn asked many RuntimeRequest | RuntimeRequest.providerTurnId |
 | CheckpointScopeOf | many Checkpoint is captured in one CheckpointScope | one CheckpointScope captures many Checkpoint | Checkpoint.scopeId |
-| CheckpointRun | many Checkpoint saves the files after one Run | one Run is saved by many Checkpoint | Checkpoint.runId |
+| CheckpointRun | many Checkpoint saves files after one Run | one Run is saved by many Checkpoint | Checkpoint.runId |
 | SubagentThread | many Subagent was delegated by one Thread | one Thread delegates to many Subagent | Subagent.threadId |
 | SubagentChildThread | one Subagent works in one Thread | one Thread is the work of one Subagent | Subagent.childThreadId |
 
