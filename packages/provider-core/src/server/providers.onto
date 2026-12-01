@@ -1,16 +1,10 @@
-// What each coding agent's adapter sends, and what each thing it sends does
-// to the T3 Code ontology. Written in onto (packages/onto); the lowered module
-// is providers.onto.vibe. Objects, lifecycles and actions come from the shared
-// ontology (onto.config.json names it under uses), so nothing here redeclares them.
-// Each provider also says what it can do; the adapters return <Name>Capabilities.
-// "What does Codex sending X do" is one line of ProviderEvent below: the
-// ontology action it causes, the stored event it becomes (`as`), where that is
-// filed (`at`), and the hand-written step it passes through (`through`).
+// What each coding agent's adapter sends and what each event does to the shared ontology,
+// whose objects, lifecycles and actions this file uses and never redeclares. One line of
+// ProviderEvent says the action an event causes, the stored event it becomes (`as`), where
+// it is filed (`at`) and the hand-written step it passes through (`through`).
 import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts"
 import type { ProviderAdapterV2Event } from "./ProviderAdapter.vibe"
 import * as T3 from "@t3tools/contracts/ontology"
-
-// --- what each provider event does -------------------------------------------
 
 translate ProviderEvent of ProviderAdapterV2Event in T3 {
   "app_thread.created" records Thread with appThread causes CreateThread through createOrRetitleThread
@@ -27,8 +21,8 @@ translate ProviderEvent of ProviderAdapterV2Event in T3 {
   "turn.terminal" causes CompleteRun, FailRun through terminalTurn
 }
 
-// --- the providers -------------------------------------------------------------
-// `sends` lists the event types each adapter's source writes.
+// Each provider says what it can do (the adapters return <Name>Capabilities); `sends`
+// lists the event types its adapter's source writes.
 
 provider Codex {
   driver "codex"
