@@ -128,7 +128,7 @@ Every event the server stores is also checked against the lifecycles (`apps/serv
 8. **Add a provider event.** Add its line to `translate ProviderEvent` (with `as`, `through` or `ignores`, so it says how it is stored) and to the `sends` of each provider that sends it. Until then `providers.onto` does not compile.
 9. **Add a column or an event to a read model.** Add the `column` line (and a migration), or the `on` line of the `projection`.
 10. **Add a control to a screen.** Add the action to the screen's `offers`. A user action no screen offers needs `omits Action "why"`.
-10. Finish with `onto check --all`, `onto fmt --check --all`, the package's own `typecheck` and `test` scripts (they run under `onto run`, so reports name the `.onto` line and column), and `cd packages/onto && pnpm test`.
+11. Finish with `onto check --all`, `onto fmt --check --all`, the package's own `typecheck` and `test` scripts (they run under `onto run`, so reports name the `.onto` line and column), and `cd packages/onto && pnpm test`.
 
 ## Across files
 
