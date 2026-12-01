@@ -77,6 +77,13 @@ derive isBlocking on Run: boolean = it.status === "running"
 event RunUpdated "run.updated" in OrchestrationV2DomainEvent carries Run   // one line; `carries` when the payload is that object
 ```
 
+Two one-line forms for the server's other areas (each area keeps its own `<area>.onto` next to its code):
+
+```onto
+use Project, Thread from "../ontology/t3code.onto"   // link to another file's objects; lowers to a type import
+role guest "someone a thread's owner invited"        // an actor beyond user, provider and system; `by guest`
+```
+
 Rules of the syntax: a declaration starts at the start of a line; one statement per line; the body ends at a line that is only `}` (`derive` and `event` are one line); `it` is the object and `input` is the action's input inside expressions; types and expressions are Vibe.
 
 Three contract forms declare what crosses the wire (`docs/language.md`, "Contract forms"). They are the source of the schema, not a check against one:
