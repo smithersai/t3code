@@ -22,12 +22,7 @@ import {
   PersistenceSqlError,
 } from "./Errors.vibe"
 
-module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
-}
-
-import { jsonStringify } from throwing
+import { insertStoredAuthSession, insertStoredAuthSessionIfAbsent } from "./persistence.onto.vibe"
 
 export const AuthSessionClientMetadataRecord = Schema.Struct({
   label: Schema.NullOr(Schema.String),
@@ -218,39 +213,27 @@ export const make = Effect.gen(function*() {
   const insertSessionRow = (ignoreExisting: boolean) =>
     SqlSchema.void({
       Request: CreateAuthSessionInput,
-      execute: (input) => Effect.flatten(Effect.orDie(Effect.try({ try: () => sql`
-        INSERT INTO auth_sessions (
-          session_id,
-          subject,
-          scopes,
-          method,
-          client_label,
-          client_ip_address,
-          client_user_agent,
-          client_device_type,
-          client_os,
-          client_browser,
-          issued_at,
-          expires_at,
-          revoked_at
-        )
-        VALUES (
-          ${input.sessionId},
-          ${input.subject},
-          ${jsonStringify(input.scopes)},
-          ${input.method},
-          ${input.client.label},
-          ${input.client.ipAddress},
-          ${input.client.userAgent},
-          ${input.client.deviceType},
-          ${input.client.os},
-          ${input.client.browser},
-          ${input.issuedAt},
-          ${input.expiresAt},
-          NULL
-        )
-        ${ignoreExisting ? sql`ON CONFLICT(session_id) DO NOTHING` : sql``}
-      `, catch: (e) => e }))),
+      execute: (input) => {
+        const row = {
+          sessionId: input.sessionId,
+          subject: input.subject,
+          scopes: input.scopes,
+          method: input.method,
+          clientLabel: input.client.label,
+          clientIpAddress: input.client.ipAddress,
+          clientUserAgent: input.client.userAgent,
+          clientDeviceType: input.client.deviceType,
+          clientOs: input.client.os,
+          clientBrowser: input.client.browser,
+          clientSurface: null,
+          clientAppVersion: null,
+          issuedAt: input.issuedAt,
+          expiresAt: input.expiresAt,
+          lastConnectedAt: null,
+          revokedAt: null,
+        }
+        return ignoreExisting ? insertStoredAuthSessionIfAbsent(sql, row) : insertStoredAuthSession(sql, row)
+      },
     })
   const createSessionRow = insertSessionRow(false)
   const createSessionRowIfAbsent = insertSessionRow(true)
