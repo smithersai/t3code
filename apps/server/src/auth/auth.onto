@@ -1,0 +1,89 @@
+// Pairing: the one-time links and seeded grants a new client redeems to
+// start a session, and when each is refused. Written in onto (packages/onto);
+// the lowered module is auth.onto.vibe. PairingGrantStore calls the deciders;
+// it keeps the doing: the atomic UPDATE, the in-memory map, the errors.
+import type { AuthEnvironmentScope } from "@t3tools/contracts"
+import * as DateTime from "effect/DateTime"
+
+import type { AuthPairingLinkRecord } from "../persistence/AuthPairingLinks.vibe"
+import type { StoredBootstrapGrant } from "./PairingGrantStore.vibe"
+
+role client "a browser, app or agent that presents a pairing code to start a session"
+
+// --- pairing links: stored, one use each, revocable ---------------------------
+
+object PairingLink backed by AuthPairingLinkRecord {
+  key id: string
+  scopes: ReadonlyArray<AuthEnvironmentScope>
+  proofKeyThumbprint: string | null
+  expiresAt: DateTime.Utc
+  consumedAt: DateTime.Utc | null
+  revokedAt: DateTime.Utc | null
+}
+
+derive status on PairingLink: "available" | "consumed" | "revoked" = it.revokedAt !== null ? "revoked" : it.consumedAt !== null ? "consumed" : "available"
+
+lifecycle PairingLinkStatus of PairingLink.status {
+  states available, consumed, revoked
+  initial available
+  terminal consumed, revoked
+  new -> available by IssuePairingLink
+  available -> consumed by RedeemPairingLink
+  available -> revoked by RevokePairingLink
+}
+
+action IssuePairingLink on PairingLink {
+  by user, system
+}
+
+// The store redeems in one UPDATE; this decider says why a link was not redeemed.
+action RedeemPairingLink on PairingLink {
+  by client
+  input now: DateTime.Utc
+  input proofKeyThumbprint: string | undefined
+  input requestedScopes: ReadonlyArray<AuthEnvironmentScope> | undefined
+  refuse Expired when DateTime.isGreaterThanOrEqualTo(input.now, it.expiresAt) says "The pairing link expired."
+  refuse ProofKeyMismatch when it.proofKeyThumbprint !== null && it.proofKeyThumbprint !== input.proofKeyThumbprint says "The pairing link is bound to another proof key."
+  refuse ScopeNotGranted when input.requestedScopes !== undefined && !input.requestedScopes.some((scope) => it.scopes.includes(scope)) says "The pairing link grants none of the requested scopes."
+  sets consumedAt
+}
+
+action RevokePairingLink on PairingLink {
+  by user
+  sets revokedAt
+}
+
+// --- seeded grants: held in memory for startup and desktop pairing ------------
+
+object SeededPairingGrant backed by StoredBootstrapGrant {
+  key subject: string                       // the store keys grants by credential; the subject names the grant
+  scopes: ReadonlyArray<AuthEnvironmentScope>
+  proofKeyThumbprint?: string
+  expiresAt: DateTime.DateTime
+  remainingUses: number | "unbounded"
+}
+
+// A seeded grant is held until its last use or its expiry removes it.
+derive holding on SeededPairingGrant: "held" = "held"
+
+lifecycle SeededPairingGrantHolding of SeededPairingGrant.holding {
+  states held
+  initial held
+  new -> held by SeedPairingGrant
+  stay held by RedeemSeededPairingGrant
+}
+
+action SeedPairingGrant on SeededPairingGrant {
+  by system
+}
+
+action RedeemSeededPairingGrant on SeededPairingGrant {
+  by client
+  input now: DateTime.Utc
+  input proofKeyThumbprint: string | undefined
+  input requestedScopes: ReadonlyArray<AuthEnvironmentScope> | undefined
+  refuse Expired when DateTime.isGreaterThanOrEqualTo(input.now, it.expiresAt) says "The pairing grant expired."
+  refuse ProofKeyMismatch when it.proofKeyThumbprint !== undefined && it.proofKeyThumbprint !== "" && it.proofKeyThumbprint !== input.proofKeyThumbprint says "The pairing grant is bound to another proof key."
+  refuse ScopeNotGranted when input.requestedScopes !== undefined && !input.requestedScopes.some((scope) => it.scopes.includes(scope)) says "The pairing grant grants none of the requested scopes."
+  sets remainingUses
+}
