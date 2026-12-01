@@ -265,8 +265,9 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
       stateOf(lifecycle, ontology, "it")
     }; const targets = ${lifecycle.name}Moves(from).${name} ?? []; if (targets.length === 0) return Onto.refused(${
       quote(name)
-    }, "InvalidState", ${invalid})`
-  const refusals = action.refusals.map((refusal) => `${name}_refuse_${refusal.cause}(it, input) ?? `).join("")
+    }, "InvalidState", ${invalid}, it)`
+  const refusals = action.refusals.map((refusal) => `Onto.refusing(${name}_refuse_${refusal.cause}(it, input), it) ?? `)
+    .join("")
   const built = builtEvent(action, ontology)
   const builds = built === undefined ? "" : `, builds: ${quote(built.type)}`
   const event = built === undefined ? "" : `, ${quote(built.type)}`
