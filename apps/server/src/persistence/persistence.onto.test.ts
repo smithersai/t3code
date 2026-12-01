@@ -23,6 +23,7 @@ interface DeclaredTable {
     readonly unique: boolean;
     readonly columns: ReadonlyArray<string>;
   }>;
+  readonly unique: ReadonlyArray<ReadonlyArray<string>>;
   readonly withoutRowid: boolean;
 }
 
@@ -49,6 +50,13 @@ const builtShape = (table: string) =>
     const columns = yield* sql.unsafe<ColumnInfo>(`PRAGMA table_info(${table})`);
     const indexes = yield* sql.unsafe<IndexInfo>(`PRAGMA index_list(${table})`);
     const created: Array<{ name: string; unique: boolean; columns: ReadonlyArray<string> }> = [];
+    const unique: Array<ReadonlyArray<string>> = [];
+    for (const index of indexes.filter((candidate) => candidate.origin === "u")) {
+      const parts = yield* sql.unsafe<{ readonly name: string }>(
+        `PRAGMA index_info(${index.name})`,
+      );
+      unique.push(parts.map((part) => part.name));
+    }
     for (const index of indexes.filter((candidate) => candidate.origin === "c")) {
       const parts = yield* sql.unsafe<{ readonly name: string }>(
         `PRAGMA index_info(${index.name})`,
@@ -78,6 +86,7 @@ const builtShape = (table: string) =>
         .toSorted((a, b) => a.pk - b.pk)
         .map((column) => column.name),
       indexes: created.toSorted((a, b) => a.name.localeCompare(b.name)),
+      unique: unique.toSorted((a, b) => a.join().localeCompare(b.join())),
       withoutRowid: /WITHOUT\s+ROWID\s*$/i.test(master?.sql ?? ""),
     };
   });
@@ -114,6 +123,7 @@ it.effect("every declared storage is the table the migrations build", () =>
           indexes: declared.indexes
             .map(({ name, unique, columns }) => ({ name, unique, columns }))
             .toSorted((a, b) => a.name.localeCompare(b.name)),
+          unique: [...declared.unique].toSorted((a, b) => a.join().localeCompare(b.join())),
           withoutRowid: declared.withoutRowid,
         },
         built,

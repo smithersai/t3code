@@ -3,7 +3,7 @@
 // against these declarations. Repositories use the SQL lowered here; hand-written
 // SQL stays only for what a storage cannot state, and says why.
 
-import { CommandId, IsoDateTime, NonNegativeInt, ProjectId, ProviderInstanceId, RuntimeMode, ThreadId } from "@t3tools/contracts"
+import { AuthSessionId, CommandId, IsoDateTime, NonNegativeInt, ProjectId, ProviderInstanceId, RuntimeMode, ThreadId } from "@t3tools/contracts"
 import * as Schema from "effect/Schema"
 import * as SqlClient from "effect/sql/SqlClient"
 
@@ -66,4 +66,82 @@ storage ProviderSessionRuntime in provider_session_runtime {
   index idx_provider_session_runtime_instance on providerInstanceId
   index idx_provider_session_runtime_provider on providerName
   index idx_provider_session_runtime_status on status
+}
+
+// A stored session, one row per issued credential, in its column form. The
+// repository writes and filters sessions with hand-written SQL that nests the
+// client columns and encodes DateTime values; this declaration fixes the table.
+
+object StoredAuthSession {
+  key sessionId: AuthSessionId
+  subject: string
+  scopes: string
+  method: string
+  clientLabel: string | null
+  clientIpAddress: string | null
+  clientUserAgent: string | null
+  clientDeviceType: string
+  clientOs: string | null
+  clientBrowser: string | null
+  clientSurface: string | null
+  clientAppVersion: string | null
+  issuedAt: string
+  expiresAt: string
+  lastConnectedAt: string | null
+  revokedAt: string | null
+}
+
+storage StoredAuthSession in auth_sessions {
+  column sessionId TEXT
+  column subject TEXT
+  column scopes TEXT
+  column method TEXT
+  column clientLabel TEXT null
+  column clientIpAddress TEXT null
+  column clientUserAgent TEXT null
+  column clientDeviceType TEXT
+  column clientOs TEXT null
+  column clientBrowser TEXT null
+  column clientSurface TEXT null
+  column clientAppVersion TEXT null
+  column issuedAt TEXT
+  column expiresAt TEXT
+  column lastConnectedAt TEXT null
+  column revokedAt TEXT null
+  index idx_auth_sessions_active on revokedAt, expiresAt, issuedAt
+}
+
+// A pairing link: a one-time credential that pairs a new client. Its
+// repository's SQL consumes and revokes links conditionally, so it stays
+// hand-written; this declaration fixes the table, including that a credential
+// is unique.
+
+object StoredPairingLink {
+  key id: string
+  credential: string
+  method: string
+  scopes: string
+  subject: string
+  label: string | null
+  createdAt: string
+  expiresAt: string
+  consumedAt: string | null
+  revokedAt: string | null
+  proofKeyThumbprint: string | null
+}
+
+storage StoredPairingLink in auth_pairing_links {
+  column id TEXT
+  column credential TEXT
+  column method TEXT
+  column scopes TEXT
+  column subject TEXT
+  column label TEXT null
+  column createdAt TEXT
+  column expiresAt TEXT
+  column consumedAt TEXT null
+  column revokedAt TEXT null
+  column proofKeyThumbprint TEXT null
+  unique credential
+  index idx_auth_pairing_links_active on revokedAt, consumedAt, expiresAt
 }
