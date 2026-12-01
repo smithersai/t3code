@@ -17,8 +17,7 @@ import {
 } from "./Errors.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -154,7 +153,9 @@ export const make = Effect.gen(function*() {
   const consumeAvailablePairingLinkRow = SqlSchema.findOneOption({
     Request: ConsumeAuthPairingLinkInput,
     Result: AuthPairingLinkRawDbRow,
-    execute: ({ credential, proofKeyThumbprint, requestedScopes, consumedAt, now }) => Effect.flatten(Effect.orDie(Effect.try({ try: () => sql`
+    execute: ({ credential, proofKeyThumbprint, requestedScopes, consumedAt, now }) =>
+      Effect.flatten(Effect.orDie(Effect.try({
+        try: () => sql`
         UPDATE auth_pairing_links
         SET consumed_at = ${consumedAt}
         WHERE credential = ${credential}
@@ -184,7 +185,9 @@ export const make = Effect.gen(function*() {
           expires_at AS "expiresAt",
           consumed_at AS "consumedAt",
           revoked_at AS "revokedAt"
-      `, catch: (e) => e }))),
+      `,
+        catch: (e) => e,
+      }))),
   })
 
   const listActivePairingLinkRows = SqlSchema.findAll({

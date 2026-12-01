@@ -153,7 +153,11 @@ export function checkProjections(ontology: Ontology, diagnostics: Array<Diagnost
  * returns its effect, followed by `touch` unless the event is `untouched`, and
  * an event type no case handles leaves `event` not `never`, which fails to compile.
  */
-function emitEffectProjection(projection: Projection, parameters: string, put: (line: number, code: string) => void): void {
+function emitEffectProjection(
+  projection: Projection,
+  parameters: string,
+  put: (line: number, code: string) => void,
+): void {
   const { name, event } = projection
   put(projection.line, `export function apply${name}(${parameters === "" ? "" : `${parameters}, `}event: ${event}) {`)
   const untouched = projection.untouched?.events ?? []
@@ -163,8 +167,15 @@ function emitEffectProjection(projection: Projection, parameters: string, put: (
     const touches = touch !== undefined && handled.events.some((type) => !untouched.includes(type))
     if (touches && handled.events.some((type) => untouched.includes(type))) {
       // One line, some events touched and some not: split at run time on the type.
-      const skip = handled.events.filter((type) => untouched.includes(type)).map((type) => `event.type === ${quote(type)}`)
-      put(handled.line, `  ${index === 0 ? "switch (event.type) { " : ""}${cases} return ${skip.join(" || ")} ? ${handled.expression} : Effect.andThen(${handled.expression}, () => ${touch.expression})`)
+      const skip = handled.events.filter((type) => untouched.includes(type)).map((type) =>
+        `event.type === ${quote(type)}`
+      )
+      put(
+        handled.line,
+        `  ${index === 0 ? "switch (event.type) { " : ""}${cases} return ${
+          skip.join(" || ")
+        } ? ${handled.expression} : Effect.andThen(${handled.expression}, () => ${touch.expression})`,
+      )
       return
     }
     const body = touches ? `Effect.andThen(${handled.expression}, () => ${touch.expression})` : handled.expression
@@ -173,7 +184,9 @@ function emitEffectProjection(projection: Projection, parameters: string, put: (
   const events = projection.cases.flatMap((handled) => handled.events)
   put(
     projection.endLine,
-    `${projection.cases.length === 0 ? "" : "} "}const unhandled: never = event; return unhandled }; export const ${name}Events = [${
+    `${
+      projection.cases.length === 0 ? "" : "} "
+    }const unhandled: never = event; return unhandled }; export const ${name}Events = [${
       events.map(quote).join(", ")
     }] as const`,
   )
