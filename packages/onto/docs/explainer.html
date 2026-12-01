@@ -1,0 +1,603 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>onto: the T3 Code ontology, explained</title><style>
+:root { --bg:#fbfaf7; --fg:#1d1c1a; --muted:#6b675f; --line:#e2ded4; --panel:#f3f0e8; --accent:#b4452c; --k:#8a3ea8; --s:#2f7d4f; --t:#1f6fb2; --c:#8b877d; --o:#b4452c; }
+@media (prefers-color-scheme: dark) { :root { --bg:#16161a; --fg:#ecebe6; --muted:#a09c93; --line:#2e2e36; --panel:#1f1f26; --accent:#ff8a6b; --k:#d49bf0; --s:#8fd6a8; --t:#8cc4f5; --c:#7f7c75; --o:#ff8a6b; } }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin:0; background:var(--bg); color:var(--fg); font:18px/1.65 ui-serif, Georgia, "Iowan Old Style", serif; }
+main { max-width: 46rem; margin: 0 auto; padding: 3.5rem 1.25rem 6rem; }
+h1 { font: 700 2.4rem/1.15 ui-sans-serif, system-ui, sans-serif; letter-spacing:-0.02em; margin:0 0 .6rem; }
+h2 { font: 700 1.55rem/1.25 ui-sans-serif, system-ui, sans-serif; letter-spacing:-0.01em; margin:4.2rem 0 1rem; padding-top:1.2rem; border-top:1px solid var(--line); }
+h3 { font: 650 1.12rem/1.3 ui-sans-serif, system-ui, sans-serif; margin:2.4rem 0 .6rem; }
+p { margin: 0 0 1.05rem; }
+.lede { font-size:1.2rem; color:var(--muted); margin-bottom:2.2rem; }
+a { color: var(--accent); }
+code { font: 0.86em/1.5 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+p code, li code, td code { background:var(--panel); padding:.08em .32em; border-radius:4px; }
+figure.code { margin: 1.1rem 0 1.6rem; border:1px solid var(--line); border-radius:10px; background:var(--panel); overflow:hidden; }
+figure.code .label { font: 600 .72rem/1 ui-sans-serif, system-ui, sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); padding:.7rem 1rem .55rem; border-bottom:1px solid var(--line); }
+pre { margin:0; padding:.9rem 1rem; overflow-x:auto; font-size:.8rem; line-height:1.6; }
+pre.wrap { white-space: pre-wrap; overflow-wrap: anywhere; }
+.k { color:var(--k); } .s { color:var(--s); } .t { color:var(--t); } .c { color:var(--c); font-style:italic; } .o { color:var(--o); }
+.wide { margin: 1.4rem calc(50% - min(50vw - 1rem, 37rem)); }
+.diagram { border:1px solid var(--line); border-radius:12px; background:var(--panel); padding:.6rem; overflow-x:auto; }
+.diagram svg { display:block; min-width: 880px; width:100%; height:auto; font-family: ui-sans-serif, system-ui, sans-serif; }
+.box { fill:var(--bg); stroke:var(--fg); stroke-opacity:.45; }
+.box-name { font-weight:700; font-size:14.5px; fill:var(--fg); }
+.box-state { font-size:10.5px; fill:var(--t); }
+.box-verb { font-size:11px; fill:var(--accent); }
+.edge { fill:none; stroke:var(--fg); stroke-opacity:.38; stroke-width:1.3; }
+.edge-label { font-size:10.5px; fill:var(--muted); paint-order:stroke; stroke:var(--panel); stroke-width:5px; stroke-linejoin:round; }
+.legend { font: .82rem/1.5 ui-sans-serif, system-ui, sans-serif; color:var(--muted); margin-top:.6rem; }
+.legend b.verb { color:var(--accent); } .legend b.state { color:var(--t); }
+ol.five { padding-left:1.3rem; } ol.five li { margin-bottom:.55rem; }
+table { border-collapse:collapse; width:100%; font: .86rem/1.45 ui-sans-serif, system-ui, sans-serif; margin:1rem 0 1.6rem; }
+th, td { text-align:left; vertical-align:top; padding:.5rem .6rem; border-bottom:1px solid var(--line); }
+th { color:var(--muted); font-weight:600; }
+.numbers { display:grid; grid-template-columns:repeat(auto-fit,minmax(7rem,1fr)); gap:.7rem; margin:1.4rem 0 2rem; }
+.numbers div { border:1px solid var(--line); border-radius:10px; padding:.8rem .9rem; background:var(--panel); font: .8rem/1.3 ui-sans-serif, system-ui, sans-serif; color:var(--muted); }
+.numbers b { display:block; font-size:1.7rem; color:var(--fg); font-variant-numeric: tabular-nums; }
+.step { font: 600 .78rem/1 ui-sans-serif, system-ui, sans-serif; letter-spacing:.06em; text-transform:uppercase; color:var(--accent); margin:2rem 0 .5rem; }
+footer { margin-top:4rem; color:var(--muted); font: .8rem/1.5 ui-sans-serif, system-ui, sans-serif; }
+@media (max-width: 40rem) { body { font-size:17px; } h1 { font-size:1.9rem; } pre { font-size:.74rem; } }
+</style></head><body><main>
+<h1>T3 Code now has an ontology, and a language to write it in</h1>
+<p class="lede">The language is called <b>onto</b>. Its files end in <code>.onto</code>. It is Vibe plus six new kinds of declaration. This page shows what it is, what T3 Code looks like written in it, and what the server now gets from it. Every piece of code and every output below was copied from the repository or from a command that was run.</p>
+
+<h2>What an ontology is</h2>
+<ol class="five">
+<li>An ontology is a written list of the things your business has, how they connect, and what is allowed to happen to them.</li>
+<li>A thing is an <b>object</b> (a thread, a run, a request for approval), and a connection is a <b>link</b> (a run belongs to a thread).</li>
+<li>Nothing changes except through an <b>action</b>, and every action says who may do it and when it is allowed.</li>
+<li>Palantir built its company on this idea: put that list in one place, and make every screen, every program and every AI agent read the same list.</li>
+<li>Then a person and an agent see the same things and are held to the same rules, and a rule changed in one place changes everywhere.</li>
+</ol>
+<p>Before this work, T3 Code's rules lived in <code>if</code> statements spread through a 13,000-line file called <code>Orchestrator.vibe</code>. Now the rules for requests, threads and queued runs are declared once, in one file, and the server asks that file.</p>
+<div class="numbers">
+<div><b>14</b>objects</div><div><b>18</b>links</div><div><b>5</b>lifecycles</div><div><b>39</b>actions</div><div><b>6</b>derived values</div><div><b>2</b>shared shapes</div>
+</div>
+
+<h2>The T3 Code ontology</h2>
+<p>Each box is an object. Each line is a link, labeled the way you read it from the first object to the second. The words in <span style="color:var(--accent)">red</span> are the actions that change that object. The line in <span style="color:var(--t)">blue</span> is the first few states it moves through.</p>
+<div class="wide"><div class="diagram"><svg viewBox="0 0 1194 647" role="img" aria-label="The T3 Code ontology: 14 objects and the links between them" xmlns="http://www.w3.org/2000/svg">
+<path class="edge" d="M 326 40 L 248 40"/>
+<path class="edge" d="M 442.0 169 L 442.0 105"/>
+<path class="edge" d="M 326 193 L 248 193"/>
+<path class="edge" d="M 442.0 427 L 442.0 363"/>
+<path class="edge" d="M 326 613.0 C 270 613.0, 270 266.0, 326 266.0"/>
+<path class="edge" d="M 558 603.0 C 604 587.0, 604 639.0, 558 623.0"/>
+<path class="edge" d="M 248 189 L 326 89"/>
+<path class="edge" d="M 1062.0 52 L 1062.0 137.0 L 588 137.0 L 558 187"/>
+<path class="edge" d="M 868 193 L 946 193"/>
+<path class="edge" d="M 636 189 L 558 89"/>
+<path class="edge" d="M 752.0 427 L 752.0 205"/>
+<path class="edge" d="M 636 451 L 558 451"/>
+<path class="edge" d="M 1062.0 531 L 1062.0 563.0 L 588 563.0 L 558 613"/>
+<path class="edge" d="M 946 451 L 868 451"/>
+<path class="edge" d="M 132.0 516 L 132.0 595"/>
+<path class="edge" d="M 248 447 L 326 347"/>
+<path class="edge" d="M 636 40 L 558 40"/>
+<path class="edge" d="M 636 62 L 558 62"/>
+<rect class="box" x="16" y="16" width="232" height="36" rx="9"/>
+<text class="box-name" x="29" y="40">Project</text>
+<rect class="box" x="326" y="16" width="232" height="89" rx="9"/>
+<text class="box-name" x="339" y="40">Thread</text>
+<text class="box-state" x="339" y="60">active → archived → deleted</text>
+<text class="box-verb" x="339" y="75">create · archive · unarchive</text>
+<text class="box-verb" x="339" y="90">delete · update</text>
+<rect class="box" x="636" y="16" width="232" height="36" rx="9"/>
+<text class="box-name" x="649" y="40">Subagent</text>
+<rect class="box" x="946" y="16" width="232" height="36" rx="9"/>
+<text class="box-name" x="959" y="40">TurnItem</text>
+<rect class="box" x="16" y="169" width="232" height="36" rx="9"/>
+<text class="box-name" x="29" y="193">Message</text>
+<rect class="box" x="326" y="169" width="232" height="194" rx="9"/>
+<text class="box-name" x="339" y="193">Run</text>
+<text class="box-state" x="339" y="213">preparing → queued → starting …</text>
+<text class="box-verb" x="339" y="228">dispatch message</text>
+<text class="box-verb" x="339" y="243">start queued · release queued</text>
+<text class="box-verb" x="339" y="258">cancel queued · edit queued</text>
+<text class="box-verb" x="339" y="273">report prepared progress</text>
+<text class="box-verb" x="339" y="288">release prepared</text>
+<text class="box-verb" x="339" y="303">fail prepared · retry prepared</text>
+<text class="box-verb" x="339" y="318">begin · await · resume</text>
+<text class="box-verb" x="339" y="333">complete · fail · interrupt</text>
+<text class="box-verb" x="339" y="348">roll back</text>
+<rect class="box" x="636" y="169" width="232" height="36" rx="9"/>
+<text class="box-name" x="649" y="193">ProviderThread</text>
+<rect class="box" x="946" y="169" width="232" height="119" rx="9"/>
+<text class="box-name" x="959" y="193">ProviderSession</text>
+<text class="box-state" x="959" y="213">starting → ready → running …</text>
+<text class="box-verb" x="959" y="228">attach · ready · begin work</text>
+<text class="box-verb" x="959" y="243">pause work · continue work</text>
+<text class="box-verb" x="959" y="258">finish work · release · fail</text>
+<text class="box-verb" x="959" y="273">restart</text>
+<rect class="box" x="16" y="427" width="232" height="89" rx="9"/>
+<text class="box-name" x="29" y="451">Checkpoint</text>
+<text class="box-state" x="29" y="471">ready → missing → error …</text>
+<text class="box-verb" x="29" y="486">capture · roll back</text>
+<text class="box-verb" x="29" y="501">supersede</text>
+<rect class="box" x="326" y="427" width="232" height="36" rx="9"/>
+<text class="box-name" x="339" y="451">RunAttempt</text>
+<rect class="box" x="636" y="427" width="232" height="36" rx="9"/>
+<text class="box-name" x="649" y="451">ProviderTurn</text>
+<rect class="box" x="946" y="427" width="232" height="104" rx="9"/>
+<text class="box-name" x="959" y="451">RuntimeRequest</text>
+<text class="box-state" x="959" y="471">pending → resolved → expired …</text>
+<text class="box-verb" x="959" y="486">open · respond</text>
+<text class="box-verb" x="959" y="501">dismiss user input · cancel</text>
+<text class="box-verb" x="959" y="516">expire · deliver response</text>
+<rect class="box" x="16" y="595" width="232" height="36" rx="9"/>
+<text class="box-name" x="29" y="619">CheckpointScope</text>
+<rect class="box" x="326" y="595" width="232" height="36" rx="9"/>
+<text class="box-name" x="339" y="619">ExecutionNode</text>
+<text class="edge-label" x="287" y="34" text-anchor="middle">belongs to</text>
+<text class="edge-label" x="442" y="141" text-anchor="middle">runs in</text>
+<text class="edge-label" x="287" y="187" text-anchor="middle">answers</text>
+<text class="edge-label" x="442" y="399" text-anchor="middle">tries</text>
+<text class="edge-label" x="290" y="440" text-anchor="middle">is a step of</text>
+<text class="edge-label" x="598" y="617" text-anchor="middle">is under</text>
+<text class="edge-label" x="287" y="134" text-anchor="middle">is said in</text>
+<text class="edge-label" x="810" y="131" text-anchor="middle">is shown in</text>
+<text class="edge-label" x="907" y="187" text-anchor="middle">is loaded in</text>
+<text class="edge-label" x="597" y="134" text-anchor="middle">is the provider&#x27;s side of</text>
+<text class="edge-label" x="752" y="320" text-anchor="middle">happens on</text>
+<text class="edge-label" x="597" y="445" text-anchor="middle">carries out</text>
+<text class="edge-label" x="810" y="557" text-anchor="middle">blocks</text>
+<text class="edge-label" x="907" y="445" text-anchor="middle">was asked during</text>
+<text class="edge-label" x="132" y="560" text-anchor="middle">is captured in</text>
+<text class="edge-label" x="287" y="392" text-anchor="middle">saves the files after</text>
+<text class="edge-label" x="597" y="34" text-anchor="middle">was delegated by</text>
+<text class="edge-label" x="597" y="56" text-anchor="middle">works in</text>
+</svg></div>
+<p class="legend">Drawn from <code>packages/onto/docs/t3code-ontology.json</code>, which <code>onto describe</code> writes. A <b>Run</b> is one user message being answered. A <b>RuntimeRequest</b> is the provider stopping to ask for approval or to ask a question. A <b>ProviderSession</b> is one running Codex, Claude or OpenCode process.</p></div>
+<p>T3 Code has no object called "turn", "approval" or "question". The code's own names are used: a turn is a <b>Run</b>, and an approval and a question are both a <b>RuntimeRequest</b>, told apart by its <code>kind</code>. The full list, with the file and line each one comes from, is in <code>packages/onto/docs/t3code-ontology.md</code>.</p>
+
+<h2>One object, start to finish: RuntimeRequest</h2>
+<p>When Codex wants to run a command, it stops and asks. That ask is a RuntimeRequest. Here is its whole life in three steps.</p>
+<p class="step">Step 1. You declare it</p>
+<p>This is the real declaration, from <code>apps/server/src/ontology/t3code.onto</code>, line 138. <code>backed by</code> points at the type the server already uses. <code>key</code> marks the property that identifies one request.</p>
+<figure class="code"><div class="label">t3code.onto, line 138</div><pre class=""><code><span class="k">object</span> <span class="t">RuntimeRequest</span> <span class="k">backed by</span> <span class="t">OrchestrationV2RuntimeRequest</span> {
+  <span class="k">key</span> id: <span class="t">RuntimeRequestId</span>
+  nodeId: <span class="t">NodeId</span>
+  providerTurnId: <span class="t">ProviderTurnId</span> | <span class="k">null</span>
+  kind: <span class="s">&quot;command&quot;</span> | <span class="s">&quot;file-read&quot;</span> | <span class="s">&quot;file-change&quot;</span> | <span class="s">&quot;mcp-elicitation&quot;</span> | <span class="s">&quot;permission&quot;</span> | <span class="s">&quot;dynamic_tool_call&quot;</span> | <span class="s">&quot;user_input&quot;</span> | <span class="s">&quot;auth_refresh&quot;</span>
+  status: <span class="s">&quot;pending&quot;</span> | <span class="s">&quot;resolved&quot;</span> | <span class="s">&quot;expired&quot;</span> | <span class="s">&quot;cancelled&quot;</span>
+  resolvedAt: <span class="t">DateTime</span>.<span class="t">Utc</span> | <span class="k">null</span>
+  decision?: <span class="t">ProviderApprovalDecision</span> | <span class="k">undefined</span>
+  feedback?: string | <span class="k">undefined</span>
+}</code></pre></figure>
+<p>Its lifecycle says which states exist and which action causes each move. A request starts <code>pending</code>. Three things can end it.</p>
+<figure class="code"><div class="label">t3code.onto, line 318</div><pre class=""><code><span class="k">lifecycle</span> <span class="t">RuntimeRequestStatus</span> <span class="k">of</span> <span class="t">RuntimeRequest</span>.status {
+  <span class="k">states</span> pending, resolved, expired, cancelled
+  <span class="k">initial</span> pending
+  <span class="k">terminal</span> resolved, expired, cancelled
+  <span class="k">new</span> <span class="o">-&gt;</span> pending <span class="k">by</span> <span class="t">OpenRuntimeRequest</span>
+  pending <span class="o">-&gt;</span> resolved <span class="k">by</span> <span class="t">RespondToRuntimeRequest</span> <span class="k">when</span> <span class="s">&quot;the user answers or decides&quot;</span>
+  pending <span class="o">-&gt;</span> resolved <span class="k">by</span> <span class="t">DismissUserInput</span> <span class="k">when</span> <span class="s">&quot;the user dismisses a question the provider let go of&quot;</span>
+  pending <span class="o">-&gt;</span> cancelled <span class="k">by</span> <span class="t">CancelRuntimeRequest</span>
+  pending <span class="o">-&gt;</span> expired <span class="k">by</span> <span class="t">ExpireRuntimeRequest</span>
+  <span class="k">stay</span> resolved <span class="k">by</span> <span class="t">DeliverRuntimeRequestResponse</span>
+}</code></pre></figure>
+<p>The action says who may answer, what they send, and when the answer is refused. Each <code>refuse</code> line carries the message the user sees.</p>
+<figure class="code"><div class="label">t3code.onto, line 335</div><pre class="wrap"><code><span class="k">action</span> <span class="t">RespondToRuntimeRequest</span> <span class="k">on</span> <span class="t">RuntimeRequest</span> {
+  <span class="k">by</span> user
+  <span class="k">command</span> <span class="s">&quot;runtime-request.respond&quot;</span>
+  <span class="k">input</span> requestId: <span class="t">RuntimeRequestId</span>
+  <span class="k">input</span> decision?: <span class="t">ProviderApprovalDecision</span> | <span class="k">undefined</span>
+  <span class="k">input</span> feedback?: string | <span class="k">undefined</span>
+  <span class="k">missing</span> <span class="k">says</span> <span class="s">`Runtime request ${input.requestId} was not found.`</span>
+  <span class="k">invalid</span> <span class="k">says</span> <span class="s">`Runtime request ${input.requestId} is ${it.status}.`</span>
+  <span class="k">refuse</span> <span class="t">NotResumable</span> <span class="k">when</span> it.responseCapability.<span class="k">type</span> === <span class="s">&quot;not_resumable&quot;</span> <span class="k">says</span> it.responseCapability.reason
+  <span class="k">refuse</span> <span class="t">FeedbackNotAllowed</span> <span class="k">when</span> <span class="k">input</span>.feedback !== <span class="k">undefined</span> &amp;&amp; (it.responseCapability.<span class="k">type</span> !== <span class="s">&quot;live&quot;</span> || !it.responseCapability.supportsFeedback || it.kind === <span class="s">&quot;user_input&quot;</span> || <span class="k">input</span>.decision !== <span class="s">&quot;decline&quot;</span> || !<span class="k">input</span>.feedback.trim()) <span class="k">says</span> <span class="s">&quot;Feedback requires a live approval that supports it and a decline decision.&quot;</span>
+  <span class="k">sets</span> status, resolvedAt, decision, feedback
+  <span class="k">emits</span> <span class="s">&quot;runtime-request.updated&quot;</span>, <span class="s">&quot;node.updated&quot;</span>, <span class="s">&quot;turn-item.updated&quot;</span>
+}</code></pre></figure>
+<p class="step">Step 2. The compiler turns it into Vibe</p>
+<p>Run <code>onto compile</code>. Each line becomes typed Vibe on the same line number. The object becomes a set of checks against the real type: if someone renames <code>resolvedAt</code> in the contract, the build fails on line 144 of the <code>.onto</code> file.</p>
+<figure class="code"><div class="label">t3code.onto.vibe, lines 138 to 147</div><pre class="wrap"><code><span class="k">export</span> <span class="k">type</span> <span class="t">RuntimeRequest</span> = <span class="t">OrchestrationV2RuntimeRequest</span>
+<span class="k">type</span> <span class="t">RuntimeRequest_id</span> = <span class="t">Onto</span>.<span class="t">Property</span>&lt;<span class="t">RuntimeRequest</span>, <span class="s">&quot;id&quot;</span>, <span class="t">RuntimeRequestId</span>&gt;
+<span class="k">type</span> <span class="t">RuntimeRequest_nodeId</span> = <span class="t">Onto</span>.<span class="t">Property</span>&lt;<span class="t">RuntimeRequest</span>, <span class="s">&quot;nodeId&quot;</span>, <span class="t">NodeId</span>&gt;
+<span class="k">type</span> <span class="t">RuntimeRequest_providerTurnId</span> = <span class="t">Onto</span>.<span class="t">Property</span>&lt;<span class="t">RuntimeRequest</span>, <span class="s">&quot;providerTurnId&quot;</span>, <span class="t">ProviderTurnId</span> | <span class="k">null</span>&gt;
+<span class="k">type</span> <span class="t">RuntimeRequest_kind</span> = <span class="t">Onto</span>.<span class="t">Property</span>&lt;<span class="t">RuntimeRequest</span>, <span class="s">&quot;kind&quot;</span>, <span class="s">&quot;command&quot;</span> | <span class="s">&quot;file-read&quot;</span> | <span class="s">&quot;file-change&quot;</span> | <span class="s">&quot;mcp-elicitation&quot;</span> | <span class="s">&quot;permission&quot;</span> | <span class="s">&quot;dynamic_tool_call&quot;</span> | <span class="s">&quot;user_input&quot;</span> | <span class="s">&quot;auth_refresh&quot;</span>&gt;
+<span class="k">type</span> <span class="t">RuntimeRequest_status</span> = <span class="t">Onto</span>.<span class="t">Property</span>&lt;<span class="t">RuntimeRequest</span>, <span class="s">&quot;status&quot;</span>, <span class="s">&quot;pending&quot;</span> | <span class="s">&quot;resolved&quot;</span> | <span class="s">&quot;expired&quot;</span> | <span class="s">&quot;cancelled&quot;</span>&gt;
+<span class="k">type</span> <span class="t">RuntimeRequest_resolvedAt</span> = <span class="t">Onto</span>.<span class="t">Property</span>&lt;<span class="t">RuntimeRequest</span>, <span class="s">&quot;resolvedAt&quot;</span>, <span class="t">DateTime</span>.<span class="t">Utc</span> | <span class="k">null</span>&gt;
+<span class="k">type</span> <span class="t">RuntimeRequest_decision</span> = <span class="t">Onto</span>.<span class="t">OptionalProperty</span>&lt;<span class="t">RuntimeRequest</span>, <span class="s">&quot;decision&quot;</span>, <span class="t">ProviderApprovalDecision</span> | <span class="k">undefined</span>&gt;
+<span class="k">type</span> <span class="t">RuntimeRequest_feedback</span> = <span class="t">Onto</span>.<span class="t">OptionalProperty</span>&lt;<span class="t">RuntimeRequest</span>, <span class="s">&quot;feedback&quot;</span>, string | <span class="k">undefined</span>&gt;</code></pre></figure>
+<p>The action becomes a <b>decider</b>: a function that takes the request and the answer and returns either "allowed, here is what to change and emit" or "refused, here is why".</p>
+<figure class="code"><div class="label">t3code.onto.vibe, lines 335 to 347 (long lines wrapped for reading)</div><pre class="wrap"><code><span class="k">export</span> <span class="k">type</span> <span class="t">RespondToRuntimeRequestCause</span> = <span class="s">&quot;Missing&quot;</span> | <span class="s">&quot;InvalidState&quot;</span> | <span class="s">&quot;NotResumable&quot;</span> | <span class="s">&quot;FeedbackNotAllowed&quot;</span>
+<span class="k">type</span> <span class="t">RespondToRuntimeRequest_input_requestId</span> = { <span class="k">readonly</span> requestId: <span class="t">RuntimeRequestId</span> }
+<span class="k">type</span> <span class="t">RespondToRuntimeRequest_input_decision</span> = { <span class="k">readonly</span> decision?: <span class="t">ProviderApprovalDecision</span> | <span class="k">undefined</span> }
+<span class="k">type</span> <span class="t">RespondToRuntimeRequest_input_feedback</span> = { <span class="k">readonly</span> feedback?: string | <span class="k">undefined</span> }
+<span class="k">function</span> <span class="t">RespondToRuntimeRequest_missing</span>(<span class="k">input</span>: <span class="t">RespondToRuntimeRequestInput</span>): string { <span class="k">return</span> <span class="s">`Runtime request ${input.requestId} was not found.`</span> }
+<span class="k">function</span> <span class="t">RespondToRuntimeRequest_invalid</span>(it: <span class="t">RuntimeRequest</span>, <span class="k">input</span>: <span class="t">RespondToRuntimeRequestInput</span>): string { <span class="k">return</span> <span class="s">`Runtime request ${input.requestId} is ${it.status}.`</span> }
+<span class="k">function</span> <span class="t">RespondToRuntimeRequest_refuse_NotResumable</span>(it: <span class="t">RuntimeRequest</span>, <span class="k">input</span>: <span class="t">RespondToRuntimeRequestInput</span>): <span class="t">Onto</span>.<span class="t">Refused</span>&lt;<span class="s">&quot;RespondToRuntimeRequest&quot;</span>, <span class="s">&quot;NotResumable&quot;</span>&gt; | <span class="k">undefined</span> { <span class="k">return</span> (it.responseCapability.<span class="k">type</span> === <span class="s">&quot;not_resumable&quot;</span>) ? <span class="t">Onto</span>.refused(<span class="s">&quot;RespondToRuntimeRequest&quot;</span>, <span class="s">&quot;NotResumable&quot;</span>, it.responseCapability.reason) : <span class="k">undefined</span> }
+<span class="k">function</span> <span class="t">RespondToRuntimeRequest_refuse_FeedbackNotAllowed</span>(it: <span class="t">RuntimeRequest</span>, <span class="k">input</span>: <span class="t">RespondToRuntimeRequestInput</span>): <span class="t">Onto</span>.<span class="t">Refused</span>&lt;<span class="s">&quot;RespondToRuntimeRequest&quot;</span>, <span class="s">&quot;FeedbackNotAllowed&quot;</span>&gt; | <span class="k">undefined</span> { <span class="k">return</span> (<span class="k">input</span>.feedback !== <span class="k">undefined</span> &amp;&amp; (it.responseCapability.<span class="k">type</span> !== <span class="s">&quot;live&quot;</span> || !it.responseCapability.supportsFeedback || it.kind === <span class="s">&quot;user_input&quot;</span> || <span class="k">input</span>.decision !== <span class="s">&quot;decline&quot;</span> || !<span class="k">input</span>.feedback.trim())) ? <span class="t">Onto</span>.refused(<span class="s">&quot;RespondToRuntimeRequest&quot;</span>, <span class="s">&quot;FeedbackNotAllowed&quot;</span>, <span class="s">&quot;Feedback requires a live approval that supports it and a decline decision.&quot;</span>) : <span class="k">undefined</span> }
+<span class="k">export</span> <span class="k">type</span> <span class="t">RespondToRuntimeRequestChanges</span> = <span class="t">Pick</span>&lt;<span class="t">RuntimeRequest</span>, <span class="s">&quot;status&quot;</span> | <span class="s">&quot;resolvedAt&quot;</span> | <span class="s">&quot;decision&quot;</span> | <span class="s">&quot;feedback&quot;</span>&gt;
+<span class="k">export</span> <span class="k">type</span> <span class="t">RespondToRuntimeRequestInput</span> = <span class="t">RespondToRuntimeRequest_input_requestId</span> &amp; <span class="t">RespondToRuntimeRequest_input_decision</span> &amp; <span class="t">RespondToRuntimeRequest_input_feedback</span>
+<span class="k">export</span> <span class="k">function</span> decideRespondToRuntimeRequest(it: <span class="t">RuntimeRequest</span> | <span class="k">undefined</span>, <span class="k">input</span>: <span class="t">RespondToRuntimeRequestInput</span>): <span class="t">Onto</span>.<span class="t">Decision</span>&lt;<span class="s">&quot;RespondToRuntimeRequest&quot;</span>, <span class="t">RuntimeRequest</span>, <span class="t">RuntimeRequestStatus</span>, <span class="t">RuntimeRequestStatus</span>, <span class="t">RespondToRuntimeRequestCause</span>&gt; { <span class="k">if</span> (it === <span class="k">undefined</span>) <span class="k">return</span> <span class="t">Onto</span>.refused(<span class="s">&quot;RespondToRuntimeRequest&quot;</span>, <span class="s">&quot;Missing&quot;</span>, <span class="t">RespondToRuntimeRequest_missing</span>(<span class="k">input</span>))
+<span class="k">const</span> <span class="k">from</span> = it.status
+<span class="k">const</span> targets = <span class="t">RuntimeRequestStatusMoves</span>(<span class="k">from</span>).<span class="t">RespondToRuntimeRequest</span> ?? []; <span class="k">if</span> (targets.length === 0) <span class="k">return</span> <span class="t">Onto</span>.refused(<span class="s">&quot;RespondToRuntimeRequest&quot;</span>, <span class="s">&quot;InvalidState&quot;</span>, <span class="t">RespondToRuntimeRequest_invalid</span>(it, <span class="k">input</span>)); <span class="k">return</span> <span class="t">RespondToRuntimeRequest_refuse_NotResumable</span>(it, <span class="k">input</span>) ?? <span class="t">RespondToRuntimeRequest_refuse_FeedbackNotAllowed</span>(it, <span class="k">input</span>) ?? <span class="t">Onto</span>.allowed({ <span class="k">action</span>: <span class="s">&quot;RespondToRuntimeRequest&quot;</span>, <span class="k">object</span>: it, <span class="k">from</span>, targets, <span class="k">sets</span>: [<span class="s">&quot;status&quot;</span>, <span class="s">&quot;resolvedAt&quot;</span>, <span class="s">&quot;decision&quot;</span>, <span class="s">&quot;feedback&quot;</span>], <span class="k">emits</span>: [<span class="s">&quot;runtime-request.updated&quot;</span>, <span class="s">&quot;node.updated&quot;</span>, <span class="s">&quot;turn-item.updated&quot;</span>] }) }</code></pre></figure>
+<p class="step">Step 3. The server uses it</p>
+<p>This is what the server did before, in <code>Orchestrator.vibe</code>: four hand-written checks, 36 lines.</p>
+<figure class="code"><div class="label">Orchestrator.vibe before (branch vibe-alpha)</div><pre class=""><code>      <span class="k">const</span> runtimeRequest = context.request
+      <span class="k">if</span> (runtimeRequest === <span class="k">undefined</span>) {
+        <span class="k">return</span> yield* <span class="k">new</span> <span class="t">OrchestratorDispatchError</span>({
+          commandId: <span class="k">command</span>.commandId,
+          commandType: <span class="k">command</span>.<span class="k">type</span>,
+          cause: <span class="s">`Runtime request ${command.requestId} was not found.`</span>,
+        })
+      }
+      <span class="k">if</span> (runtimeRequest.status !== <span class="s">&quot;pending&quot;</span>) {
+        <span class="k">return</span> yield* <span class="k">new</span> <span class="t">OrchestratorDispatchError</span>({
+          commandId: <span class="k">command</span>.commandId,
+          commandType: <span class="k">command</span>.<span class="k">type</span>,
+          cause: <span class="s">`Runtime request ${command.requestId} is ${runtimeRequest.status}.`</span>,
+        })
+      }
+      <span class="k">if</span> (runtimeRequest.responseCapability.<span class="k">type</span> === <span class="s">&quot;not_resumable&quot;</span>) {
+        <span class="k">return</span> yield* <span class="k">new</span> <span class="t">OrchestratorDispatchError</span>({
+          commandId: <span class="k">command</span>.commandId,
+          commandType: <span class="k">command</span>.<span class="k">type</span>,
+          cause: runtimeRequest.responseCapability.reason,
+        })
+      }
+      <span class="k">if</span> (
+        <span class="k">command</span>.feedback !== <span class="k">undefined</span>
+        &amp;&amp; (runtimeRequest.responseCapability.<span class="k">type</span> !== <span class="s">&quot;live&quot;</span>
+          || !runtimeRequest.responseCapability.supportsFeedback
+          || runtimeRequest.kind === <span class="s">&quot;user_input&quot;</span>
+          || <span class="k">command</span>.decision !== <span class="s">&quot;decline&quot;</span>
+          || !<span class="k">command</span>.feedback.trim())
+      ) {
+        <span class="k">return</span> yield* <span class="k">new</span> <span class="t">OrchestratorDispatchError</span>({
+          commandId: <span class="k">command</span>.commandId,
+          commandType: <span class="k">command</span>.<span class="k">type</span>,
+          cause: <span class="s">&quot;Feedback requires a live approval that supports it and a decline decision.&quot;</span>,
+        })
+      }</code></pre></figure>
+<p>This is what it does now, at line 8313. One call. The messages are the same ones, word for word, because they now live in the ontology.</p>
+<figure class="code"><div class="label">Orchestrator.vibe now, line 8313</div><pre class=""><code>      <span class="k">const</span> respond = <span class="t">Ontology</span>.decideRespondToRuntimeRequest(context.request, <span class="k">command</span>)
+      <span class="k">if</span> (respond._tag === <span class="s">&quot;Refused&quot;</span>) {
+        <span class="k">return</span> yield* <span class="k">new</span> <span class="t">OrchestratorDispatchError</span>({
+          commandId: <span class="k">command</span>.commandId,
+          commandType: <span class="k">command</span>.<span class="k">type</span>,
+          cause: respond.message,
+        })
+      }
+      <span class="k">const</span> runtimeRequest = respond.<span class="k">object</span></code></pre></figure>
+<p>The second place that guarded a request, <code>RuntimeRequestService.vibe</code>, uses a decider too. Note the <code>match</code> with no default: it comes back in change 1 below.</p>
+<figure class="code"><div class="label">RuntimeRequestService.vibe now, line 82</div><pre class=""><code>            <span class="c">// Dispatch persists resolution before this effect runs; pending requests are not executable.</span>
+            <span class="k">const</span> delivery = <span class="t">Ontology</span>.decideDeliverRuntimeRequestResponse(request, <span class="k">input</span>)
+            <span class="k">if</span> (delivery._tag === <span class="s">&quot;Refused&quot;</span>) {
+              throw <span class="k">new</span> <span class="t">RuntimeRequestResponseExecutionError</span>({
+                reason: <span class="k">match</span> (delivery.cause) {
+                  <span class="k">when</span> <span class="s">&quot;Missing&quot;</span>: <span class="s">&quot;request-missing&quot;</span>;
+                  <span class="k">when</span> <span class="s">&quot;InvalidState&quot;</span>: <span class="s">&quot;request-not-ready&quot;</span>;
+                  <span class="k">when</span> <span class="s">&quot;NotResumable&quot;</span>: <span class="s">&quot;request-not-resumable&quot;</span>;
+                },
+                threadId: <span class="k">input</span>.threadId,
+                providerSessionId: <span class="k">input</span>.providerSessionId,
+                requestId: <span class="k">input</span>.requestId,
+              })
+            }
+            <span class="k">const</span> session = try sessions.get(<span class="k">input</span>.providerSessionId)</code></pre></figure>
+<p>Eight places in the server now call a decider: answering a request, dismissing a question, delivering an answer, archiving and unarchiving a thread, the "thread is deleted" check on every thread change, and cancelling and editing a queued run. The server's own tests pass before and after, unchanged:</p>
+<figure class="code"><div class="label">packages/onto/docs/evidence/tests.txt</div><pre class="wrap"><code>$ cd apps/server &amp;&amp; vp test run src/orchestration-v2/Orchestrator.control-reads.test.ts src/orchestration-v2/RuntimeRequestService.test.ts src/orchestration-v2/runtimeLayer.test.ts src/orchestration-v2/ThreadStop.test.ts src/orchestration-v2/ThreadMessageIntake.test.ts src/orchestration-v2/EffectWorker.test.ts src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts src/orchestration-v2/GuestShare.test.ts src/orchestration-v2/DelegatedCompletionDelivery.test.ts src/orchestration-v2/ThreadManagementService.test.ts
+
+# before (vibe-alpha 72b811f7 plus the characterization test 349dd745)
+ Test Files  10 passed (10)
+      Tests  231 passed (231)
+
+# after (deciders from t3code.onto)
+ Test Files  10 passed (10)
+      Tests  231 passed (231)
+
+$ cd packages/onto &amp;&amp; vp test run
+ Test Files  2 passed (2)
+      Tests  18 passed (18)</code></pre></figure>
+
+<h2>The six forms of the language</h2>
+<p>A <code>.onto</code> file is a Vibe file. These six declarations are added. Everything else in the file is ordinary Vibe and is left alone.</p>
+
+<h3>object: a thing with identity</h3>
+<p>You saw one above. Without <code>backed by</code>, an object becomes a Vibe <code>schema</code> with a branded id of its own (see <code>packages/onto/examples/board.onto</code>).</p>
+
+<h3>shape: what several objects share</h3>
+<p>Palantir calls this an interface. A shape lists properties. An object that says <code>is InThread</code> must have them, and the compiler checks.</p>
+<figure class="code"><div class="label">t3code.onto, lines 46 and 155</div><pre class=""><code><span class="k">shape</span> <span class="t">InThread</span> {
+  threadId: <span class="t">ThreadId</span>
+}
+
+<span class="k">object</span> <span class="t">Checkpoint</span> <span class="k">backed by</span> <span class="t">OrchestrationV2Checkpoint</span> <span class="k">is</span> <span class="t">InThread</span> {</code></pre></figure>
+<figure class="code"><div class="label">lowers to</div><pre class=""><code><span class="k">export</span> <span class="k">interface</span> <span class="t">InThread</span> {
+  <span class="k">readonly</span> threadId: <span class="t">ThreadId</span>
+}
+
+<span class="k">export</span> <span class="k">type</span> <span class="t">Checkpoint</span> = <span class="t">OrchestrationV2Checkpoint</span>
+<span class="k">type</span> <span class="t">Checkpoint_is_InThread</span> = <span class="t">Onto</span>.<span class="t">Implements</span>&lt;<span class="t">Checkpoint</span>, <span class="t">InThread</span>&gt;</code></pre></figure>
+
+<h3>link: how two objects connect</h3>
+<p>A link is stored as one object's key inside the other. It reads in both directions: a run <i>runs in</i> a thread, a thread <i>has</i> runs.</p>
+<figure class="code"><div class="label">t3code.onto, line 180</div><pre class=""><code><span class="k">link</span> <span class="t">RunThread</span> {
+  <span class="k">from</span> <span class="t">Run</span> many
+  <span class="k">to</span> <span class="t">Thread</span> one
+  <span class="k">via</span> threadId
+  <span class="k">forward</span> thread <span class="s">&quot;runs in&quot;</span>
+  <span class="k">reverse</span> runs <span class="s">&quot;has&quot;</span>
+}</code></pre></figure>
+<p>It becomes two typed helpers, one for each direction.</p>
+<figure class="code"><div class="label">lowers to</div><pre class="wrap"><code><span class="k">export</span> <span class="k">function</span> threadOfRun(<span class="k">from</span>: <span class="t">Run</span>, all: <span class="t">Iterable</span>&lt;<span class="t">Thread</span>&gt;): <span class="t">Thread</span> | <span class="k">undefined</span> { <span class="k">return</span> <span class="t">Onto</span>.findOne(all, (<span class="k">to</span>) =&gt; <span class="k">to</span>.id === <span class="k">from</span>.threadId) }
+<span class="k">export</span> <span class="k">function</span> runsOfThread(<span class="k">to</span>: <span class="t">Thread</span>, all: <span class="t">Iterable</span>&lt;<span class="t">Run</span>&gt;): <span class="t">ReadonlyArray</span>&lt;<span class="t">Run</span>&gt; { <span class="k">return</span> <span class="t">Onto</span>.findMany(all, (<span class="k">from</span>) =&gt; <span class="k">from</span>.threadId === <span class="k">to</span>.id) }</code></pre></figure>
+
+<h3>lifecycle: the states, and what moves between them</h3>
+<p>The lifecycle above becomes a list of states, a type, a check that the states match the contract exactly, and a <code>match</code> that says what each action does from each state.</p>
+<figure class="code"><div class="label">t3code.onto.vibe, line 318 (one line, wrapped for reading)</div><pre class="wrap"><code><span class="k">export</span> <span class="k">const</span> <span class="t">RuntimeRequestStatusStates</span> = [<span class="s">&quot;pending&quot;</span>, <span class="s">&quot;resolved&quot;</span>, <span class="s">&quot;expired&quot;</span>, <span class="s">&quot;cancelled&quot;</span>] <span class="k">as</span> <span class="k">const</span>
+<span class="k">export</span> <span class="k">type</span> <span class="t">RuntimeRequestStatus</span> = (typeof <span class="t">RuntimeRequestStatusStates</span>)[number]
+<span class="k">type</span> <span class="t">RuntimeRequestStatus_matches_RuntimeRequest</span> = <span class="t">Onto</span>.<span class="t">Exact</span>&lt;<span class="t">RuntimeRequest</span>[<span class="s">&quot;status&quot;</span>], <span class="t">RuntimeRequestStatus</span>&gt;
+<span class="k">export</span> <span class="k">type</span> <span class="t">RuntimeRequestStatusAction</span> = <span class="s">&quot;OpenRuntimeRequest&quot;</span> | <span class="s">&quot;RespondToRuntimeRequest&quot;</span> | <span class="s">&quot;DismissUserInput&quot;</span> | <span class="s">&quot;CancelRuntimeRequest&quot;</span> | <span class="s">&quot;ExpireRuntimeRequest&quot;</span> | <span class="s">&quot;DeliverRuntimeRequestResponse&quot;</span>
+<span class="k">export</span> <span class="k">function</span> <span class="t">RuntimeRequestStatusMoves</span>(state: <span class="t">RuntimeRequestStatus</span> | <span class="s">&quot;new&quot;</span>): <span class="t">Onto</span>.<span class="t">Moves</span>&lt;<span class="t">RuntimeRequestStatusAction</span>, <span class="t">RuntimeRequestStatus</span>&gt; { <span class="k">return</span> <span class="k">match</span> (state) {
+  <span class="k">when</span> <span class="s">&quot;new&quot;</span>: <span class="t">Onto</span>.moves&lt;<span class="t">RuntimeRequestStatusAction</span>, <span class="t">RuntimeRequestStatus</span>&gt;({ <span class="t">OpenRuntimeRequest</span>: [<span class="s">&quot;pending&quot;</span>] });
+  <span class="k">when</span> <span class="s">&quot;pending&quot;</span>: <span class="t">Onto</span>.moves&lt;<span class="t">RuntimeRequestStatusAction</span>, <span class="t">RuntimeRequestStatus</span>&gt;({ <span class="t">RespondToRuntimeRequest</span>: [<span class="s">&quot;resolved&quot;</span>], <span class="t">DismissUserInput</span>: [<span class="s">&quot;resolved&quot;</span>], <span class="t">CancelRuntimeRequest</span>: [<span class="s">&quot;cancelled&quot;</span>], <span class="t">ExpireRuntimeRequest</span>: [<span class="s">&quot;expired&quot;</span>] });
+  <span class="k">when</span> <span class="s">&quot;resolved&quot;</span>: <span class="t">Onto</span>.moves&lt;<span class="t">RuntimeRequestStatusAction</span>, <span class="t">RuntimeRequestStatus</span>&gt;({ <span class="t">DeliverRuntimeRequestResponse</span>: [<span class="s">&quot;resolved&quot;</span>] });
+  <span class="k">when</span> <span class="s">&quot;expired&quot;</span>: <span class="t">Onto</span>.moves&lt;<span class="t">RuntimeRequestStatusAction</span>, <span class="t">RuntimeRequestStatus</span>&gt;({  });
+  <span class="k">when</span> <span class="s">&quot;cancelled&quot;</span>: <span class="t">Onto</span>.moves&lt;<span class="t">RuntimeRequestStatusAction</span>, <span class="t">RuntimeRequestStatus</span>&gt;({  });
+} }
+<span class="k">export</span> <span class="k">function</span> <span class="t">RuntimeRequestStatusIsTerminal</span>(state: <span class="t">RuntimeRequestStatus</span>): boolean { <span class="k">return</span> <span class="k">match</span> (state) {
+  <span class="k">when</span> <span class="s">&quot;pending&quot;</span>: false;
+  <span class="k">when</span> <span class="s">&quot;resolved&quot;</span>: true;
+  <span class="k">when</span> <span class="s">&quot;expired&quot;</span>: true;
+  <span class="k">when</span> <span class="s">&quot;cancelled&quot;</span>: true;
+} }</code></pre></figure>
+
+<h3>action: the only way anything changes</h3>
+<p>You saw <code>RespondToRuntimeRequest</code> above. Every action names who may run it: <code>user</code>, <code>provider</code> or <code>system</code>. The lifecycle says in which states it is valid.</p>
+
+<h3>derive: a value you compute instead of storing</h3>
+<p>A thread has no "state" field. It has two timestamps. The ontology derives one state from them, and the thread's lifecycle is built on that.</p>
+<figure class="code"><div class="label">t3code.onto, line 384</div><pre class="wrap"><code><span class="k">derive</span> presence <span class="k">on</span> <span class="t">Thread</span>: <span class="s">&quot;active&quot;</span> | <span class="s">&quot;archived&quot;</span> | <span class="s">&quot;deleted&quot;</span> = it.deletedAt !== <span class="k">null</span> ? <span class="s">&quot;deleted&quot;</span> : it.archivedAt !== <span class="k">null</span> ? <span class="s">&quot;archived&quot;</span> : <span class="s">&quot;active&quot;</span></code></pre></figure>
+<figure class="code"><div class="label">lowers to</div><pre class="wrap"><code><span class="k">export</span> <span class="k">function</span> presence(it: <span class="t">Thread</span>): <span class="s">&quot;active&quot;</span> | <span class="s">&quot;archived&quot;</span> | <span class="s">&quot;deleted&quot;</span> { <span class="k">return</span> it.deletedAt !== <span class="k">null</span> ? <span class="s">&quot;deleted&quot;</span> : it.archivedAt !== <span class="k">null</span> ? <span class="s">&quot;archived&quot;</span> : <span class="s">&quot;active&quot;</span> }</code></pre></figure>
+
+<h2>Three changes, before and after</h2>
+<p>Each of these was made for real, the compilers were run, and the output was saved. Then the change was undone. The full records are in <code>packages/onto/docs/changes/</code>.</p>
+
+<h3>1. Add a new reason an answer cannot be delivered</h3>
+<p><b>Before:</b> a new <code>if</code> in the service, a new string in the error, and a search for every reader of that string. Nothing told you if you missed one.</p>
+<p><b>Now:</b> one line in the ontology. The Vibe compiler names the one place in the server that must handle it.</p>
+<figure class="code"><div class="label">the change, and what the compilers said</div><pre class="wrap"><code><span class="o">$ diff</span>
+@@ -374,6 +374,7 @@
+   <span class="k">missing</span> <span class="k">says</span> <span class="s">&quot;request-missing&quot;</span>
+   <span class="k">invalid</span> <span class="k">says</span> <span class="s">&quot;request-not-ready&quot;</span>
+   <span class="k">refuse</span> <span class="t">NotResumable</span> <span class="k">when</span> it.responseCapability.<span class="k">type</span> !== <span class="s">&quot;live&quot;</span> || it.responseCapability.providerSessionId !== <span class="k">input</span>.providerSessionId <span class="k">says</span> <span class="s">&quot;request-not-resumable&quot;</span>
++  <span class="k">refuse</span> <span class="t">TurnGone</span> <span class="k">when</span> it.providerTurnId === <span class="k">null</span> <span class="k">says</span> <span class="s">&quot;request-turn-gone&quot;</span>
+ }
+ 
+ <span class="k">derive</span> isAnswerable <span class="k">on</span> <span class="t">RuntimeRequest</span>: boolean = it.status === <span class="s">&quot;pending&quot;</span> &amp;&amp; it.responseCapability.<span class="k">type</span> !== <span class="s">&quot;not_resumable&quot;</span>
+
+<span class="o">$ onto check</span>
+apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 5 lifecycles, 39 actions, 6 derived, 2 shapes.
+
+<span class="o">$ onto compile</span>
+wrote apps/server/src/ontology/t3code.onto.vibe
+
+<span class="o">$ vibelang --noEmit   (apps/server)</span>
+src/orchestration-v2/<span class="t">RuntimeRequestService</span>.vibe(86,25): error <span class="t">EK4701</span>: <span class="t">This</span> <span class="k">match</span> does not handle every case <span class="k">of</span> <span class="t">Ontology</span>.<span class="t">DeliverRuntimeRequestResponseCause</span>: <span class="s">&quot;TurnGone&quot;</span> <span class="k">is</span> left.
+  <span class="t">Add</span> an arm for each case that <span class="k">is</span> left, or a default arm.</code></pre></figure>
+
+<h3>2. Add a state to a run</h3>
+<p><b>Before:</b> add the word to the contract, then read 96 lines of <code>Orchestrator.vibe</code> that compare a run's status to a string, and decide for each whether it needs the new state. The compiler stayed silent.</p>
+<p><b>Now:</b> add the word to one line. The ontology compiler will not accept a state nothing reaches.</p>
+<figure class="code"><div class="label">first try</div><pre class="wrap"><code><span class="o">$ diff</span>
+@@ -437,7 +437,7 @@
+ <span class="c">// --- runs: one user message answered by a provider ---------------------------------</span>
+ 
+ <span class="k">lifecycle</span> <span class="t">RunStatus</span> <span class="k">of</span> <span class="t">Run</span>.status {
+-  <span class="k">states</span> preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back
++  <span class="k">states</span> preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back, paused
+   <span class="k">initial</span> preparing, queued
+   <span class="k">terminal</span> interrupted, cancelled, rolled_back
+   <span class="k">new</span> <span class="o">-&gt;</span> queued <span class="k">by</span> <span class="t">DispatchMessage</span> <span class="k">when</span> <span class="s">&quot;the message can start or wait its turn&quot;</span>
+
+<span class="o">$ onto check</span>
+apps/server/src/ontology/t3code.onto:439: <span class="k">lifecycle</span> <span class="t">RunStatus</span> has state <span class="s">`paused`</span>, which nothing reaches. <span class="t">Add</span> <span class="s">`&lt;state&gt; -&gt; paused by &lt;Action&gt;`</span>, list it under <span class="s">`initial`</span>, or remove it.</code></pre></figure>
+<p>Add the moves in and out. It will not accept a move by an action that does not exist, and it lists the ones that do.</p>
+<figure class="code"><div class="label">second try</div><pre class="wrap"><code><span class="o">$ onto check</span>
+apps/server/src/ontology/t3code.onto:465: <span class="k">lifecycle</span> <span class="t">RunStatus</span> uses <span class="s">`PauseRun`</span>, which <span class="k">is</span> not a declared <span class="k">action</span>. <span class="t">Actions</span> <span class="k">on</span> <span class="t">Run</span>: <span class="t">DispatchMessage</span>, <span class="t">StartQueuedRun</span>, <span class="t">ReleaseQueuedRun</span>, <span class="t">CancelQueuedRun</span>, <span class="t">EditQueuedRun</span>, <span class="t">ReportPreparedRunProgress</span>, <span class="t">ReleasePreparedRun</span>, <span class="t">FailPreparedRun</span>, <span class="t">RetryPreparedRun</span>, <span class="t">BeginRun</span>, <span class="t">AwaitRun</span>, <span class="t">ResumeRun</span>, <span class="t">CompleteRun</span>, <span class="t">FailRun</span>, <span class="t">InterruptRun</span>, <span class="t">RollBackRun</span>.</code></pre></figure>
+<p>Declare the action. Now the ontology is sound, and Vibe reports the last thing left: the contract does not have the state yet. Line 439 is the lifecycle line in the <code>.onto</code> file.</p>
+<figure class="code"><div class="label">third try</div><pre class="wrap"><code><span class="o">$ onto check</span>
+apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 5 lifecycles, 40 actions, 6 derived, 2 shapes.
+
+<span class="o">$ onto compile</span>
+wrote apps/server/src/ontology/t3code.onto.vibe
+
+<span class="o">$ vibelang --noEmit   (apps/server)</span>
+src/ontology/t3code.onto.vibe(439,289): error <span class="t">TS2344</span>: <span class="t">Type</span> &#x27;<span class="s">&quot;cancelled&quot;</span> | <span class="s">&quot;completed&quot;</span> | <span class="s">&quot;failed&quot;</span> | <span class="s">&quot;interrupted&quot;</span> | <span class="s">&quot;paused&quot;</span> | <span class="s">&quot;preparing&quot;</span> | <span class="s">&quot;queued&quot;</span> | <span class="s">&quot;rolled_back&quot;</span> | <span class="s">&quot;running&quot;</span> | <span class="s">&quot;starting&quot;</span> | <span class="s">&quot;waiting&quot;</span>&#x27; does not satisfy the constraint &#x27;<span class="s">&quot;cancelled&quot;</span> | <span class="s">&quot;completed&quot;</span> | <span class="s">&quot;failed&quot;</span> | <span class="s">&quot;interrupted&quot;</span> | <span class="s">&quot;preparing&quot;</span> | <span class="s">&quot;queued&quot;</span> | <span class="s">&quot;rolled_back&quot;</span> | <span class="s">&quot;running&quot;</span> | <span class="s">&quot;starting&quot;</span> | <span class="s">&quot;waiting&quot;</span>&#x27;.
+  <span class="t">Type</span> &#x27;<span class="s">&quot;paused&quot;</span>&#x27; <span class="k">is</span> not assignable <span class="k">to</span> <span class="k">type</span> &#x27;<span class="s">&quot;cancelled&quot;</span> | <span class="s">&quot;completed&quot;</span> | <span class="s">&quot;failed&quot;</span> | <span class="s">&quot;interrupted&quot;</span> | <span class="s">&quot;preparing&quot;</span> | <span class="s">&quot;queued&quot;</span> | <span class="s">&quot;rolled_back&quot;</span> | <span class="s">&quot;running&quot;</span> | <span class="s">&quot;starting&quot;</span> | <span class="s">&quot;waiting&quot;</span>&#x27;.</code></pre></figure>
+
+<h3>3. Add an action</h3>
+<p><b>Before:</b> a new case in the dispatch switch and a hand-written guard. Whether the guard agreed with the other guards on that object was up to the author.</p>
+<p><b>Now:</b> declare the action. It is refused until a lifecycle says when it is valid.</p>
+<figure class="code"><div class="label">first try</div><pre class="wrap"><code><span class="o">$ onto check</span>
+apps/server/src/ontology/t3code.onto:379: <span class="k">action</span> <span class="t">ReopenRuntimeRequest</span> <span class="k">is</span> used <span class="k">by</span> no <span class="k">lifecycle</span>, so nothing <span class="k">says</span> <span class="k">when</span> it <span class="k">is</span> valid. <span class="t">Add</span> <span class="s">`&lt;state&gt; -&gt; &lt;state&gt; by ReopenRuntimeRequest`</span> or <span class="s">`stay &lt;states&gt; by ReopenRuntimeRequest`</span> <span class="k">to</span> a <span class="k">lifecycle</span> <span class="k">of</span> <span class="t">RuntimeRequest</span>: <span class="t">RuntimeRequestStatus</span>.</code></pre></figure>
+<p>Add the move from <code>expired</code> back to <code>pending</code>. Refused again: the ontology had said an expired request is finished.</p>
+<figure class="code"><div class="label">second try</div><pre class="wrap"><code><span class="o">$ onto check</span>
+apps/server/src/ontology/t3code.onto:327: <span class="k">lifecycle</span> <span class="t">RuntimeRequestStatus</span> leaves <span class="s">`expired`</span>, which <span class="k">is</span> declared <span class="k">terminal</span>. <span class="t">Remove</span> it <span class="k">from</span> <span class="s">`terminal`</span> or remove this move.</code></pre></figure>
+<p>Take <code>expired</code> out of <code>terminal</code>. Sound. The decider exists, the server compiles, and anyone can ask when the action is valid.</p>
+<figure class="code"><div class="label">third try</div><pre class="wrap"><code><span class="o">$ onto check</span>
+apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 5 lifecycles, 40 actions, 6 derived, 2 shapes.
+
+<span class="o">$ onto compile</span>
+wrote apps/server/src/ontology/t3code.onto.vibe
+
+<span class="o">$ vibelang --noEmit   (apps/server)</span>
+(no errors)
+
+<span class="o">$ onto can t3code.onto ReopenRuntimeRequest expired</span>
+<span class="t">Yes</span>. <span class="t">ReopenRuntimeRequest</span> moves <span class="t">RuntimeRequest</span> <span class="k">from</span> expired <span class="k">to</span> pending. <span class="t">Run</span> <span class="k">by</span>: user.
+
+<span class="o">$ onto can t3code.onto ReopenRuntimeRequest resolved</span>
+<span class="t">No</span>. <span class="t">ReopenRuntimeRequest</span> <span class="k">is</span> not valid while <span class="t">RuntimeRequest</span> <span class="k">is</span> resolved. <span class="t">Valid</span> in: expired.
+
+<span class="o">$ grep -o &quot;export function decideReopenRuntimeRequest[^{]*&quot; t3code.onto.vibe</span>
+<span class="k">export</span> <span class="k">function</span> decideReopenRuntimeRequest(it: <span class="t">RuntimeRequest</span> | <span class="k">undefined</span>, <span class="k">input</span>: <span class="t">ReopenRuntimeRequestInput</span>): <span class="t">Onto</span>.<span class="t">Decision</span>&lt;<span class="s">&quot;ReopenRuntimeRequest&quot;</span>, <span class="t">RuntimeRequest</span>, <span class="t">RuntimeRequestStatus</span>, <span class="t">RuntimeRequestStatus</span>, <span class="t">ReopenRuntimeRequestCause</span>&gt; </code></pre></figure>
+
+<h2>What the compiler refuses</h2>
+<p>These are the actual messages. Each names the file, the line, and the valid choices. The broken files are in <code>packages/onto/docs/evidence/bad/</code>.</p>
+<figure class="code"><div class="label">packages/onto/docs/evidence/refusals.txt</div><pre class="wrap"><code>$ onto check 1-link.onto
+1-link.onto:7: link TicketBoard points at `Bord`, which is not a declared object. Objects: Ticket.
+exit code 1
+
+$ onto check 2-sets.onto
+2-sets.onto:12: action CloseTicket sets `state`, which Ticket does not have. Ticket has id, status.
+exit code 1
+
+$ onto check 3-state.onto
+3-state.onto:5: lifecycle TicketStatus has state `closed`, which nothing reaches. Add `&lt;state&gt; -&gt; closed by &lt;Action&gt;`, list it under `initial`, or remove it.
+3-state.onto:8: lifecycle TicketStatus moves to `closd`, which is not one of its states. States: open, closed.
+exit code 1
+
+$ onto check 4-unreached.onto
+4-unreached.onto:5: lifecycle TicketStatus has state `archived`, which nothing reaches. Add `&lt;state&gt; -&gt; archived by &lt;Action&gt;`, list it under `initial`, or remove it.
+exit code 1
+
+$ onto check 5-unused-action.onto
+5-unused-action.onto:13: action ReopenTicket is used by no lifecycle, so nothing says when it is valid. Add `&lt;state&gt; -&gt; &lt;state&gt; by ReopenTicket` or `stay &lt;states&gt; by ReopenTicket` to a lifecycle of Ticket: TicketStatus.
+exit code 1
+
+$ onto check 6-same-transition.onto
+6-same-transition.onto:9: lifecycle TicketStatus: CloseTicket (line 8) and ResolveTicket both claim `open -&gt; closed` with nothing to tell them apart. Give each a different `when &quot;condition&quot;`.
+exit code 1
+
+$ onto check 7-syntax.onto
+7-syntax.onto:6: `admin` cannot run an action. Use user, provider, system.
+7-syntax.onto:7: An action has no `colour`. Use by, command, input, missing, invalid, refuse, sets or emits.
+exit code 1</code></pre></figure>
+<p>Mistakes inside a type or a condition are caught by Vibe itself, on the right line of the <code>.onto</code> file, because the lowered code keeps its line numbers.</p>
+
+<h2>How an agent uses it</h2>
+<p>The compiler also writes the whole ontology as JSON. This is the entry for one action. An agent or a screen reads it to learn who may run the action, in which states, and why it might be refused.</p>
+<figure class="code"><div class="label">from packages/onto/docs/t3code-ontology.json</div><pre class="wrap"><code>{
+  <span class="s">&quot;name&quot;</span>: <span class="s">&quot;RespondToRuntimeRequest&quot;</span>,
+  <span class="s">&quot;object&quot;</span>: <span class="s">&quot;RuntimeRequest&quot;</span>,
+  <span class="s">&quot;actors&quot;</span>: [
+    <span class="s">&quot;user&quot;</span>
+  ],
+  <span class="s">&quot;command&quot;</span>: <span class="s">&quot;runtime-request.respond&quot;</span>,
+  <span class="s">&quot;creates&quot;</span>: false,
+  <span class="s">&quot;inputs&quot;</span>: [
+    {
+      <span class="s">&quot;name&quot;</span>: <span class="s">&quot;requestId&quot;</span>,
+      <span class="s">&quot;type&quot;</span>: <span class="s">&quot;RuntimeRequestId&quot;</span>,
+      <span class="s">&quot;optional&quot;</span>: false,
+      <span class="s">&quot;key&quot;</span>: false
+    },
+    {
+      <span class="s">&quot;name&quot;</span>: <span class="s">&quot;decision&quot;</span>,
+      <span class="s">&quot;type&quot;</span>: <span class="s">&quot;ProviderApprovalDecision | undefined&quot;</span>,
+      <span class="s">&quot;optional&quot;</span>: true,
+      <span class="s">&quot;key&quot;</span>: false
+    },
+    {
+      <span class="s">&quot;name&quot;</span>: <span class="s">&quot;feedback&quot;</span>,
+      <span class="s">&quot;type&quot;</span>: <span class="s">&quot;string | undefined&quot;</span>,
+      <span class="s">&quot;optional&quot;</span>: true,
+      <span class="s">&quot;key&quot;</span>: false
+    }
+  ],
+  <span class="s">&quot;validIn&quot;</span>: [
+    <span class="s">&quot;pending&quot;</span>
+  ],
+  <span class="s">&quot;refusals&quot;</span>: [
+    {
+      <span class="s">&quot;cause&quot;</span>: <span class="s">&quot;NotResumable&quot;</span>,
+      <span class="s">&quot;when&quot;</span>: <span class="s">&quot;it.responseCapability.type === \&quot;not_resumable\&quot;&quot;</span>
+    },
+    {
+      <span class="s">&quot;cause&quot;</span>: <span class="s">&quot;FeedbackNotAllowed&quot;</span>,
+      <span class="s">&quot;when&quot;</span>: <span class="s">&quot;input.feedback !== undefined &amp;&amp; (it.responseCapability.type !== \&quot;live\&quot; || !it.responseCapability.supportsFeedback || it.kind === \&quot;user_input\&quot; || input.decision !== \&quot;decline\&quot; || !input.feedback.trim())&quot;</span>
+    }
+  ],
+  <span class="s">&quot;sets&quot;</span>: [
+    <span class="s">&quot;status&quot;</span>,
+    <span class="s">&quot;resolvedAt&quot;</span>,
+    <span class="s">&quot;decision&quot;</span>,
+    <span class="s">&quot;feedback&quot;</span>
+  ],
+  <span class="s">&quot;emits&quot;</span>: [
+    <span class="s">&quot;runtime-request.updated&quot;</span>,
+    <span class="s">&quot;node.updated&quot;</span>,
+    <span class="s">&quot;turn-item.updated&quot;</span>
+  ]
+}</code></pre></figure>
+<p>The same JSON is exported by the lowered module as <code>Ontology.ontology</code>, so the running server can answer "what may a user do to this request right now" with one call: <code>Onto.validActions(Ontology.ontology, "RuntimeRequest", "pending", "user")</code>.</p>
+<p>An agent can also ask in words. These are real answers:</p>
+<figure class="code"><div class="label">packages/onto/docs/evidence/ask.txt</div><pre class="wrap"><code>$ onto can apps/server/src/ontology/t3code.onto RespondToRuntimeRequest pending
+Yes. RespondToRuntimeRequest moves RuntimeRequest from pending to resolved (when the user answers or decides). Run by: user. It is still refused with NotResumable, FeedbackNotAllowed when those conditions hold.
+
+$ onto can apps/server/src/ontology/t3code.onto RespondToRuntimeRequest resolved
+No. RespondToRuntimeRequest is not valid while RuntimeRequest is resolved. Valid in: pending.
+
+$ onto can apps/server/src/ontology/t3code.onto InterruptRun waiting
+Yes. InterruptRun moves Run from waiting to interrupted (when stopped while waiting). Run by: user, system.
+
+$ onto can apps/server/src/ontology/t3code.onto ArchiveThread deleted
+No. ArchiveThread is not valid while Thread is deleted. Valid in: active.
+
+$ onto explain apps/server/src/ontology/t3code.onto CancelQueuedRun
+CancelQueuedRun is an action on Run. user may run it. Its command is &quot;queued-run.cancel&quot;.
+It is valid while Run is queued.
+It moves queued to cancelled.
+Inputs: runId: RunId.
+It sets status and completedAt.
+It emits run.updated.
+
+$ onto explain apps/server/src/ontology/t3code.onto RunThread
+RunThread is a link. Many Run runs in one Thread; one Thread has many Run. It is stored in Run.threadId.
+
+$ onto check apps/server/src/ontology/t3code.onto
+apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 5 lifecycles, 39 actions, 6 derived, 2 shapes.</code></pre></figure>
+<p><code>packages/onto/SKILL.md</code> teaches a coding agent the language: the six forms, the commands, how to add a state or an action, and what not to do (never edit the generated file, never hand-write a guard the ontology already declares).</p>
+
+<h2>How to run everything</h2>
+<figure class="code"><div class="label">from the repository root, branch vibe-ontology</div><pre class="wrap"><code># The Vibe toolchain this branch pins is VibeLang 0.0.15 built from vibelang 21ea9941.
+# Put its four tarballs in .vibelang-toolchain/0.0.15-21ea99419129/tarballs/ first (see docs/operations/development.md).
+pnpm install
+node scripts/build-vibelang-declarations.mjs
+
+# The language: type-check it and run its tests (18 tests)
+cd packages/onto &amp;&amp; vibelang --noEmit &amp;&amp; vp test run &amp;&amp; cd ../..
+
+# The ontology
+O=&quot;node --import vibelang/register packages/onto/src/cli/Main.vibe&quot;
+F=apps/server/src/ontology/t3code.onto
+$O check $F                                   # sound? and the counts
+$O compile $F                                 # writes t3code.onto.vibe, line for line
+$O explain $F RuntimeRequest                  # one object or action, in sentences
+$O can $F RespondToRuntimeRequest resolved    # is this allowed in this state? exit code 2 when not
+$O describe $F --out packages/onto/docs/t3code-ontology.json
+$O graph $F --out packages/onto/docs/t3code-ontology.svg
+$O doc $F                                     # every object, link, lifecycle and action as tables
+
+# The server on the ontology: the ten test files that touch the rewired commands (231 tests)
+cd apps/server &amp;&amp; vp test run src/orchestration-v2/Orchestrator.control-reads.test.ts \
+  src/orchestration-v2/RuntimeRequestService.test.ts src/orchestration-v2/runtimeLayer.test.ts \
+  src/orchestration-v2/ThreadStop.test.ts src/orchestration-v2/ThreadMessageIntake.test.ts \
+  src/orchestration-v2/EffectWorker.test.ts src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts \
+  src/orchestration-v2/GuestShare.test.ts src/orchestration-v2/DelegatedCompletionDelivery.test.ts \
+  src/orchestration-v2/ThreadManagementService.test.ts
+
+# This page
+python3 -I packages/onto/docs/build-explainer.py</code></pre></figure>
+
+<h2>What is not done</h2>
+<ul>
+<li><b>The provider-driven moves are declared but not wired.</b> A run going from running to completed, and every provider session move, are written in the ontology from reading the services. The server does not call those deciders yet. Eight call sites do use deciders (listed above).</li>
+<li><b>Deciders say yes or no; they do not build the events.</b> The server still builds each event by hand after a decider allows the action.</li>
+<li><b>Not every command is an action yet.</b> The orchestrator accepts about 70 commands. The ontology declares 39 actions. Thread settling, snoozing and pinning share one <code>UpdateThread</code> action. Guest shares, pull-request links, plans and scheduled tasks are not modeled.</li>
+<li><b>The lowered file is committed.</b> Vibe cannot yet load a <code>.onto</code> file directly, so <code>t3code.onto.vibe</code> sits next to its source and you run <code>onto compile</code> after a change. That is a gap in Vibe, and it is not fixed here.</li>
+<li><b>No editor support.</b> Errors show in the terminal, not as squiggles in the <code>.onto</code> file.</li>
+<li><b>The fork's lockfile is not updated</b> for the new package, and only 10 of the server's test files were run (the ones that touch the rewired commands), not the whole suite.</li>
+</ul>
+<footer>Built by <code>packages/onto/docs/build-explainer.py</code> from the files it names. To refresh: run the commands above, then the script.</footer>
+</main></body></html>

@@ -1,0 +1,30 @@
+$ onto check 1-link.onto
+1-link.onto:7: link TicketBoard points at `Bord`, which is not a declared object. Objects: Ticket.
+exit code 1
+
+$ onto check 2-sets.onto
+2-sets.onto:12: action CloseTicket sets `state`, which Ticket does not have. Ticket has id, status.
+exit code 1
+
+$ onto check 3-state.onto
+3-state.onto:5: lifecycle TicketStatus has state `closed`, which nothing reaches. Add `<state> -> closed by <Action>`, list it under `initial`, or remove it.
+3-state.onto:8: lifecycle TicketStatus moves to `closd`, which is not one of its states. States: open, closed.
+exit code 1
+
+$ onto check 4-unreached.onto
+4-unreached.onto:5: lifecycle TicketStatus has state `archived`, which nothing reaches. Add `<state> -> archived by <Action>`, list it under `initial`, or remove it.
+exit code 1
+
+$ onto check 5-unused-action.onto
+5-unused-action.onto:13: action ReopenTicket is used by no lifecycle, so nothing says when it is valid. Add `<state> -> <state> by ReopenTicket` or `stay <states> by ReopenTicket` to a lifecycle of Ticket: TicketStatus.
+exit code 1
+
+$ onto check 6-same-transition.onto
+6-same-transition.onto:9: lifecycle TicketStatus: CloseTicket (line 8) and ResolveTicket both claim `open -> closed` with nothing to tell them apart. Give each a different `when "condition"`.
+exit code 1
+
+$ onto check 7-syntax.onto
+7-syntax.onto:6: `admin` cannot run an action. Use user, provider, system.
+7-syntax.onto:7: An action has no `colour`. Use by, command, input, missing, invalid, refuse, sets or emits.
+exit code 1
+

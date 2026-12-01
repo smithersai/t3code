@@ -1,0 +1,11 @@
+object Ticket {
+  key id: string
+  status: "open" | "closed"
+}
+link TicketBoard {
+  from Ticket many
+  to Bord one
+  via status
+  forward board "is on"
+  reverse tickets "holds"
+}

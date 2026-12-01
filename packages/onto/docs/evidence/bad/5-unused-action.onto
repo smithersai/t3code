@@ -1,0 +1,15 @@
+object Ticket {
+  key id: string
+  status: "open" | "closed"
+}
+lifecycle TicketStatus of Ticket.status {
+  states open, closed
+  initial open
+  open -> closed by CloseTicket
+}
+action CloseTicket on Ticket {
+  by user
+}
+action ReopenTicket on Ticket {
+  by user
+}
