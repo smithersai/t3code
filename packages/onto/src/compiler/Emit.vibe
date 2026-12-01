@@ -56,7 +56,8 @@ function emitObject(object: ObjectType, lines: Lines): void {
     }
     return
   }
-  const key = object.properties.find((property) => property.key)
+  const keys = object.properties.filter((property) => property.key)
+  const key = keys.length === 1 ? keys[0] : undefined
   const brand = key !== undefined && key.type === "string" ? `${name}Id` : undefined
   if (brand !== undefined) {
     put(

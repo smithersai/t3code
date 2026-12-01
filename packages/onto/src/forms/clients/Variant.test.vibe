@@ -178,7 +178,7 @@ it("refuses a keyed singleton, a keyless object and a link to a singleton", () =
     "1: object Install is a singleton, so it has no key. Remove `key` from id or remove `singleton`.",
   ])
   assert.deepStrictEqual(messages("object Install {\n  version: string\n}\n"), [
-    "1: object Install needs exactly one key, and has 0. Mark the property that identifies it: `key id: InstallId`, or write `singleton` when there is only one.",
+    "1: object Install needs a key, and has none. Mark the property that identifies it: `key id: InstallId`, or write `singleton` when there is only one.",
   ])
   const linked =
     "object Install {\n  singleton\n  version: string\n}\nobject Window {\n  key id: string\n  version: string\n}\nlink WindowInstall {\n  from Window many\n  to Install one\n  via version\n  forward install \"runs\"\n  reverse windows \"shows\"\n}\n"
