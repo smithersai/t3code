@@ -1,7 +1,9 @@
 // The web app's screens: where each one is, which objects of the shared ontology
 // (packages/contracts/src/ontology/t3code.onto) it shows and which actions it offers.
-// Lowered in place to web.onto.vibe by `onto compile --all` (onto.config.json names the base).
-// Components ask `Web.<Screen>.decide.<Action>(object, input)`, never the object's state.
+// Lowered in place to web.onto.vibe by `onto compile --all`; onto.config.json says which
+// .onto file is behind the alias T3. Components ask `Web.<Screen>.decide.<Action>(object, input)`,
+// never the object's state.
+import * as T3 from "@t3tools/contracts/ontology"
 
 // The sidebar: projects and their threads, and everything the thread menu does.
 screen Sidebar {
