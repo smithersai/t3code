@@ -132,4 +132,10 @@ module throwing {
   }
 }
 
-export * from throwing
+export {
+  type ContextPresentationCapability,
+  type ContextPresentationDefinition,
+  type ContextPresentationHandler,
+  type ContextPresentationRegistry,
+  createContextPresentationRegistry,
+} from throwing

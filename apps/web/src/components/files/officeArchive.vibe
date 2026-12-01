@@ -1260,4 +1260,4 @@ module throwing {
   }
 }
 
-export * from throwing
+export { boundedArchive, prepareOffice } from throwing

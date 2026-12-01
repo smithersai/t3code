@@ -107,4 +107,11 @@ module throwing {
   }
 }
 
-export * from throwing
+export {
+  normalizeHostname,
+  isLocalLoopbackHost,
+  isPrivateNetworkHost,
+  isPublicFaviconHost,
+  resolveBrowserNavigationTarget,
+  resolveDiscoveredServerUrl,
+} from throwing

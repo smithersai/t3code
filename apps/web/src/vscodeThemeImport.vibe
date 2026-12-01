@@ -464,4 +464,10 @@ module throwing {
   }
 }
 
-export * from throwing
+export {
+  isVsCodeThemeFile,
+  humanizeThemeName,
+  parseVsCodeThemeFile,
+  pairVsCodeThemes,
+  resolveThemeLabelCollisions,
+} from throwing

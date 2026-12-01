@@ -231,4 +231,4 @@ module throwing {
   }
 }
 
-export * from throwing
+export { GhosttyRuntime, loadGhosttyRuntime } from throwing

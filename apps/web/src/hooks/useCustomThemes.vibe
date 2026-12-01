@@ -11,4 +11,4 @@ module throwing {
   }
 }
 
-export * from throwing
+export { useCustomThemes } from throwing

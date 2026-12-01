@@ -84,4 +84,4 @@ module throwing {
   }
 }
 
-export * from throwing
+export { type DeviceHostEnvironment, type DeviceHostGroup, groupDeviceHosts, updateDeviceHosts } from throwing

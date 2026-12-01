@@ -693,4 +693,4 @@ module throwing {
   }
 }
 
-export * from throwing
+export { openDocument, openEpub, openNotebook, openRtf } from throwing

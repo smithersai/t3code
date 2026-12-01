@@ -39,4 +39,4 @@ module throwing {
   }
 }
 
-export * from throwing
+export { PREFERRED_HIGHLIGHTER, getSyntaxHighlighterPromise } from throwing
