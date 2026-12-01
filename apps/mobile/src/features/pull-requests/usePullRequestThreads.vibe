@@ -38,6 +38,13 @@ import {
   type PullRequestAgentTask,
 } from "./pullRequestAgentTasks"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 type LinkedThread = PullRequestLinkedThreadsResult["threads"][number]
 
 export function usePullRequestThreads(
@@ -53,7 +60,7 @@ export function usePullRequestThreads(
     ...target,
     input: { ...target.input, ...(parsed ? normalizeThreadPullRequestKey(parsed) : {}) },
   }
-  const key = JSON.stringify(reference)
+  const key = jsonStringify(reference)
   const route = useRoute()
   // The iOS synthetic workspace parent's focus differs from the visible detail's focus.
   const focused = useNavigationState((state) => state.routes[state.index]?.key === route.key)

@@ -30,6 +30,22 @@ import type { DraftComposerAttachment } from "../lib/composerImages"
 import { scopedThreadKey } from "../lib/scopedEntities"
 import { resolveProviderInteractionMode } from "./legacy-plan-mode"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeUnknownSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: unknown, parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeUnknownSync(schema, options)(input, parseOptions)
+  export const encodeUnknownSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: unknown, parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeUnknownSync(schema, options)(input, parseOptions)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { decodeUnknownSync, encodeUnknownSync, jsonStringify } from throwing
+
 // Keep current writes until a compatible native baseline includes the v4 reader.
 const THREAD_OUTBOX_SCHEMA_VERSION = 3
 const THREAD_OUTBOX_MAX_RETRY_DELAY_MS = 16_000
@@ -62,8 +78,8 @@ export const QueuedThreadMessageSchema = Schema.Struct({
   createdAt: IsoDateTime,
 })
 
-const decodeStoredQueuedThreadMessage = Schema.decodeUnknownSync(QueuedThreadMessageSchema)
-const encodeStoredQueuedThreadMessage = Schema.encodeUnknownSync(QueuedThreadMessageSchema)
+const decodeStoredQueuedThreadMessage = decodeUnknownSync(QueuedThreadMessageSchema)
+const encodeStoredQueuedThreadMessage = encodeUnknownSync(QueuedThreadMessageSchema)
 
 export interface QueuedThreadCreation {
   readonly projectId: ProjectIdType
@@ -122,7 +138,7 @@ export function modelSelectionsEqual(left: ModelSelectionType, right: ModelSelec
   return (
     left.instanceId === right.instanceId
     && left.model === right.model
-    && JSON.stringify(left.options ?? null) === JSON.stringify(right.options ?? null)
+    && jsonStringify(left.options ?? null) === jsonStringify(right.options ?? null)
   )
 }
 

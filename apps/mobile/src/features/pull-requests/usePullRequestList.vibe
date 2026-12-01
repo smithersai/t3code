@@ -23,6 +23,13 @@ import {
   type PullRequestListPages,
 } from "./pullRequestList"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 type ListTarget = { readonly environmentId: EnvironmentId; readonly input: PullRequestListInput }
 type Read = <A>(atom: Atom.Atom<A>) => A
 
@@ -153,7 +160,7 @@ const settledError = (result: AsyncResult.AsyncResult<string | null, never>) =>
 
 export function usePullRequestList(targets: readonly ListTarget[]) {
   const registry = use(RegistryContext)
-  const scopeKey = JSON.stringify(targets)
+  const scopeKey = jsonStringify(targets)
   const sources = useAtomValue(sourcesFamily(scopeKey))
   const pageAtom = pageLoadFamily(scopeKey)
   const refreshAtom = refreshLoadFamily(scopeKey)
@@ -245,7 +252,7 @@ export function usePullRequestList(targets: readonly ListTarget[]) {
   const withoutCachedOverlay = new Map(
     data.entries.map((row) => [scopedPullRequestListKey(row), row]),
   )
-  const statsKey = JSON.stringify(
+  const statsKey = jsonStringify(
     targets.flatMap(({ environmentId }) => {
       const refs = visibleRows
         .filter((row) => {

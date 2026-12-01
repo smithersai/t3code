@@ -9,6 +9,13 @@ import * as Effect from "effect/Effect"
 
 import * as MobileDatabase from "../persistence/mobile-database.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const CACHE_KIND = "project-favicon"
 const CACHE_SCHEMA_VERSION = 1
 
@@ -87,16 +94,19 @@ export const projectFaviconDatabaseCache = createSharedProjectFaviconCache({
           ),
         )
       ),
-    put: (key, entry: ProjectFaviconEntry) =>
-      runDatabase((database) =>
+    put: (key, entry: ProjectFaviconEntry) => {
+      // Serialized before the Effect is built, and only with a database attached, as before.
+      const payload = database ? jsonStringify(entry) : ""
+      return runDatabase((database) =>
         database.saveCache(
           entry.environmentId,
           CACHE_KIND,
           key,
           CACHE_SCHEMA_VERSION,
-          JSON.stringify(entry),
+          payload,
         )
-      ),
+      )
+    },
     remove: (key, entry) => runDatabase((database) => database.removeCache(entry.environmentId, CACHE_KIND, key)),
   },
   load: (url, signal) => loadProjectFavicon(url, signal),

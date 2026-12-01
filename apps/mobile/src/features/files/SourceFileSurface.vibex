@@ -32,6 +32,13 @@ import { boundedSelectableSourceTokens, prepareSourceFileDocument } from "./sour
 import { sourceHighlightAtom } from "./sourceHighlightingState.vibe"
 import { createSourceLineScroll } from "./source-file-scroll"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 interface SourceFileSurfaceProps {
   readonly contents: string
   readonly path: string
@@ -183,12 +190,12 @@ function NativeSourceFileSurface(
   const { width: viewportWidth } = useWindowDimensions()
   const { rowsJson, status, targetIndex, tokens } = useSourceFileModel(props)
   const { isPullRefreshing, handlePullToRefresh } = useSourceFileRefresh(onRefresh)
-  const tokensJson = JSON.stringify(buildNativeSourceTokens(tokens))
-  const selectedRowIdsJson = JSON.stringify(
+  const tokensJson = jsonStringify(buildNativeSourceTokens(tokens))
+  const selectedRowIdsJson = jsonStringify(
     targetIndex === null ? [] : [nativeSourceRowId(targetIndex)],
   )
-  const themeJson = JSON.stringify(createNativeReviewDiffTheme(themeAppearance, themeId, appTheme))
-  const styleJson = JSON.stringify(nativeSourceStyle)
+  const themeJson = jsonStringify(createNativeReviewDiffTheme(themeAppearance, themeId, appTheme))
+  const styleJson = jsonStringify(nativeSourceStyle)
   const contentWidth = codeWordBreak
     ? Math.max(240, viewportWidth - codeSurface.gutterWidth - 24)
     : NATIVE_SOURCE_CONTENT_WIDTH

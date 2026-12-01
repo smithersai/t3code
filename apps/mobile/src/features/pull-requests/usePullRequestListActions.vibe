@@ -15,6 +15,13 @@ import { copyPullRequestLink, sharePullRequestLink } from "./pullRequestLink"
 import { pullRequestTarget } from "./usePullRequestDiff.vibe"
 import { useSelectWorkspaceDetail } from "../workspace/useSelectWorkspaceDetail"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export function usePullRequestListActions(
   environmentIds: readonly EnvironmentId[],
   onChanged: (
@@ -25,7 +32,7 @@ export function usePullRequestListActions(
   const registry = use(RegistryContext)
   const navigation = useNavigation()
   const selectDetail = useSelectWorkspaceDetail()
-  const permissionKey = JSON.stringify(environmentIds)
+  const permissionKey = jsonStringify(environmentIds)
   const permissionAtom = (() => {
     const ids: readonly EnvironmentId[] = parseJson(permissionKey)
     return Atom.make(

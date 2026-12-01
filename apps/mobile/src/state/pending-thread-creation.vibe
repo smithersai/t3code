@@ -8,6 +8,15 @@ import { scopedThreadKey } from "../lib/scopedEntities"
 import { appAtomRegistry } from "./atom-registry.vibe"
 import type { QueuedThreadMessage } from "./thread-outbox-model.vibe"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeDateTimeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeDateTimeUnsafe } from throwing
+
 export type PendingThreadCreationOutcome =
   | { readonly kind: "delivered"; readonly message: QueuedThreadMessage }
   | { readonly kind: "failed"; readonly message: QueuedThreadMessage; readonly reason: string }
@@ -140,7 +149,7 @@ export function pendingThreadCreationShell(
   if (!creation || !message.modelSelection) {
     return null
   }
-  const timestamp = DateTime.makeUnsafe(message.createdAt)
+  const timestamp = makeDateTimeUnsafe(message.createdAt)
   return presentThreadShell(message.environmentId, {
     id: message.threadId,
     projectId: creation.projectId,

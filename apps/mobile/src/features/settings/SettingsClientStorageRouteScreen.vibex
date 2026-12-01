@@ -22,6 +22,12 @@ import { SettingsActionRow } from "./components/SettingsActionRow"
 import { SettingsSection } from "./components/SettingsSection"
 import { SettingsScreen } from "./components/SettingsScreen"
 
+module throwing {
+  export const toFixed = (value: number, fractionDigits?: number): string => value.toFixed(fractionDigits)
+}
+
+import { toFixed } from throwing
+
 export function SettingsClientStorageRouteScreen() {
   const insets = useSafeAreaInsets()
   const summaryResult = useAtomValue(clientCacheSummaryAtom)
@@ -186,6 +192,6 @@ function CacheEnvironmentRow(props: {
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10 * 1024 ? 1 : 0)} KB`
-  return `${(bytes / (1024 * 1024)).toFixed(bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`
+  if (bytes < 1024 * 1024) return `${toFixed(bytes / 1024, bytes < 10 * 1024 ? 1 : 0)} KB`
+  return `${toFixed((bytes / (1024 * 1024)), bytes < 10 * 1024 * 1024 ? 1 : 0)} MB`
 }
