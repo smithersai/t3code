@@ -302,8 +302,8 @@ onto: 21 sources, 0 lowered, 21 up to date.</code></pre></figure>
           cause: <span class="s">&quot;Feedback requires a live approval that supports it and a decline decision.&quot;</span>,
         })
       }</code></pre></figure>
-<p>This is what it does now, at line 8160. One call. The messages are the same ones, word for word, because they now live in the ontology.</p>
-<figure class="code"><div class="label">Orchestrator.vibe now, line 8160</div><pre class=""><code>      <span class="k">const</span> respond = <span class="t">Ontology</span>.decideRespondToRuntimeRequest(context.request, <span class="k">command</span>)
+<p>This is what it does now, at line 8140. One call. The messages are the same ones, word for word, because they now live in the ontology.</p>
+<figure class="code"><div class="label">Orchestrator.vibe now, line 8140</div><pre class=""><code>      <span class="k">const</span> respond = <span class="t">Ontology</span>.decideRespondToRuntimeRequest(context.request, <span class="k">command</span>)
       <span class="k">if</span> (respond._tag === <span class="s">&quot;Refused&quot;</span>) {
         <span class="k">return</span> yield* <span class="k">new</span> <span class="t">OrchestratorDispatchError</span>({
           commandId: <span class="k">command</span>.commandId,
@@ -387,7 +387,7 @@ onto: 21 sources, 0 lowered, 21 up to date.</code></pre></figure>
 <p>A <b>run</b> is one message being answered. A <b>provider session</b> is one running Codex or Claude process. Their states change for two different reasons, and the ontology treats the two differently.</p>
 <h3>When someone asks: a decider, then an event built from it</h3>
 <p>Cancelling a queued message, releasing a prepared run, failing it, retrying it, stopping a run before the provider started, and releasing a session at shutdown all go through a decider. The decider's answer is then the only thing that can build the event. This is the action:</p>
-<figure class="code"><div class="label">t3code.onto, line 1061</div><pre class=""><code><span class="k">action</span> <span class="t">CancelQueuedRun</span> <span class="k">on</span> <span class="t">Run</span> {
+<figure class="code"><div class="label">t3code.onto, line 1076</div><pre class=""><code><span class="k">action</span> <span class="t">CancelQueuedRun</span> <span class="k">on</span> <span class="t">Run</span> {
   <span class="k">by</span> user, system
   <span class="k">command</span> <span class="s">&quot;queued-run.cancel&quot;</span>
   <span class="k">input</span> runId: <span class="t">RunId</span>
@@ -506,7 +506,7 @@ onto: 21 sources, 0 lowered, 21 up to date.</code></pre></figure>
 <p>95 actions have a function like this today.</p>
 <h3>Every run event the orchestrator writes is now built this way</h3>
 <p>Until this round, <code>Orchestrator.vibe</code> still wrote 22 <code>run.updated</code> events by hand: the queue being held, a run being restarted, a child's results being recorded on its parent. Each is now an action, decided and then built. The file has 30 such calls. Five actions were missing and were declared for it. This is one:</p>
-<figure class="code"><div class="label">t3code.onto, line 1072</div><pre class=""><code><span class="k">action</span> <span class="t">HoldQueuedRun</span> <span class="k">on</span> <span class="t">Run</span> {
+<figure class="code"><div class="label">t3code.onto, line 1087</div><pre class=""><code><span class="k">action</span> <span class="t">HoldQueuedRun</span> <span class="k">on</span> <span class="t">Run</span> {
   <span class="k">by</span> system
   <span class="k">sets</span> queueHeld
   <span class="k">emits</span> <span class="s">&quot;run.updated&quot;</span>
@@ -735,7 +735,7 @@ Subagent         cancelled    -&gt; running      seen 1 time
 # Step 4. Those were declared, and the whole suite (430 test files, 5,160 tests) was run a third time.
 # Undeclared moves: 0.</code></pre></figure>
 <p>So the run lifecycle below is not a guess. Every line is a move the server makes, with the action that makes it and the reason.</p>
-<figure class="code"><div class="label">t3code.onto, line 875</div><pre class="wrap"><code><span class="k">lifecycle</span> <span class="t">RunStatus</span> <span class="k">of</span> <span class="t">Run</span>.status {
+<figure class="code"><div class="label">t3code.onto, line 882</div><pre class="wrap"><code><span class="k">lifecycle</span> <span class="t">RunStatus</span> <span class="k">of</span> <span class="t">Run</span>.status {
   <span class="k">states</span> preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back
   <span class="k">initial</span> preparing, queued, starting
   <span class="k">terminal</span> rolled_back
@@ -806,7 +806,7 @@ Subagent         cancelled    -&gt; running      seen 1 time
   <span class="k">stay</span> completed, waiting <span class="k">by</span> <span class="t">MergeBackFromRun</span>
   <span class="k">stay</span> interrupted, cancelled <span class="k">by</span> <span class="t">AttachCheckpointToStoppedRun</span>
 }</code></pre></figure>
-<figure class="code"><div class="label">t3code.onto, line 1377</div><pre class="wrap"><code><span class="k">lifecycle</span> <span class="t">ProviderSessionStatus</span> <span class="k">of</span> <span class="t">ProviderSession</span>.status {
+<figure class="code"><div class="label">t3code.onto, line 1392</div><pre class="wrap"><code><span class="k">lifecycle</span> <span class="t">ProviderSessionStatus</span> <span class="k">of</span> <span class="t">ProviderSession</span>.status {
   <span class="k">states</span> starting, ready, running, waiting, stopped, error
   <span class="k">initial</span> starting
   <span class="k">new</span> <span class="o">-&gt;</span> starting <span class="k">by</span> <span class="t">AttachProviderSession</span>
@@ -925,6 +925,26 @@ wake policy, completion delivery: 6 files, 122 tests green
 remote complete, created record: 4 files, 37 tests green
 run events: src/ontology + CheckpointCaptureService + ProviderTurnStartService, 60 tests green
 RunExecutionService.test.ts with movedRun: red (fixtures hold runs with no status); that site was reverted and stays by hand.
+# The whole server suite was not run in this round.
+
+# Round 5 (2026-12-01, onto/core on 41b778f0, which holds onto/train 25da2095; fresh container):
+$ pnpm install --frozen-lockfile
+exit 0, 7 min 03 s
+$ node packages/onto/bin/onto.mjs check --all
+onto: 21 sources, all sound.   (after every commit below)
+$ cd packages/onto &amp;&amp; onto run -- vp test run
+24 files, 152 tests green   (the train: 23 files, 148; + Given.test.vibe)
+$ cd apps/server &amp;&amp; onto run -- vibelang --noEmit
+exit 0   (after every commit below; web and client-runtime also exit 0 after checkpoint.rollback)
+$ cd apps/server &amp;&amp; onto run -- vp test run &lt;the files that cover each handler&gt;
+auto-settle, delete: 6 files, 162 tests green
+pull-request-watch.sync: 7 files, 161 tests green
+prepared-run.progress: 5 files, 131 tests green
+notification.delivery.accept: 17 files, 293 tests green
+checkpoint.rollback: 10 files, 152 tests green; client-runtime src/ontology + commands 5 files, 36; web src/ontology 3 files, 26
+message.dispatch: 14 files, 465 tests green
+background-work.settle: 24 files, 1078 tests green
+commandGuards.test.ts: 19 properties, seed 20261201, 300 runs each. The auto-settle and delete properties fail on the ontology without their change (2 failed, 11 passed).
 # The whole server suite was not run in this round.</code></pre></figure>
 
 <h2>The whole app, area by area</h2>
@@ -1198,7 +1218,7 @@ RunExecutionService.test.ts with movedRun: red (fixtures hold runs with no statu
 <h3>What runs on the ontology, and what does not</h3>
 <table>
 <tr><th>Area</th><th>Runs on the ontology</th><th>Does not yet</th></tr>
-<tr><td>Server commands</td><td>All 67 commands are declared. 60 are decided by a decider; each one moved in round 4 keeps its old guard in a property test that the decider must match. 30 run events in the orchestrator and the run events of six services are built by <code>emit</code> or by <code>movedRun</code>, which asks the lifecycle which action makes a computed move.</td><td>7 commands are still guarded by hand: <code>message.dispatch</code>, <code>checkpoint.rollback</code>, <code>thread.delete</code>, <code>thread.auto-settle</code>, <code>thread.background-work.settle</code>, <code>notification.delivery.accept</code>, <code>prepared-run.progress</code>. 1 run event is still written by hand: RunExecutionService.vibe.</td></tr>
+<tr><td>Server commands</td><td>All 67 commands are declared, and all 67 ask their decider before they change anything. Each one moved in rounds 4 and 5 keeps its old guard in a property test that the decider must match. 6 actions take facts the server supplies (<code>given</code>). 30 run events in the orchestrator and the run events of six services are built by <code>emit</code> or by <code>movedRun</code>, which asks the lifecycle which action makes a computed move.</td><td>Four checks inside handlers are still by hand: two stale continuations of <code>message.dispatch</code> that record a no-op, the "new turn since Stop" check of <code>thread.background-work.settle</code>, which runs after part of the work, and the provider thread, capability, workspace and provider turn checks of <code>checkpoint.rollback</code>. 1 run event is still written by hand: RunExecutionService.vibe.</td></tr>
 <tr><td>Server areas</td><td>7 files: auth, guest, peer, project, preview, scheduled tasks, outbox. 11 objects, 11 lifecycles, 42 actions.</td><td>The other directories of <code>apps/server/src</code> have no ontology file.</td></tr>
 <tr><td>Providers</td><td>10 providers and 12 event kinds are declared. The ingestor normalizes every provider event through the lowered <code>translateProviderEvent</code>. The session and turn lifecycles are enforced.</td><td>The run moves an event causes are named (<code>causes</code>) and checked at the event store, not decided. The adapters themselves are unchanged.</td></tr>
 <tr><td>Storage</td><td>43 tables are declared and checked against the migrations: 25 in <code>persistence.onto</code> and the 18 projection tables. 2 projections fold events into read models. 3 modules run the lowered SQL or projection (command receipts, provider session runtime, the projection store).</td><td>The other repositories in <code>persistence/</code> still hold hand-written SQL beside their declared table. Queries a <code>storage</code> cannot state (filtered lists, partial updates) stay hand-written.</td></tr>
@@ -1267,6 +1287,29 @@ RunExecutionService.test.ts with movedRun: red (fixtures hold runs with no statu
 
 <h3>action: the only way anything changes</h3>
 <p>You saw <code>RespondToRuntimeRequest</code>, <code>PinThread</code> and <code>CancelQueuedRun</code> above. Every action names who may run it: <code>user</code>, <code>provider</code> or <code>system</code>. The lifecycle says in which states it is valid. It lowers to a decider, and, when it emits an event that carries its object, to the function that builds that event.</p>
+
+<h3>given: a fact the server supplies</h3>
+<p>Some rules need a fact the ontology cannot compute. A pull request watch is matched to its link by host, repository and number, using the source-control package's key helpers. The shared contracts package must not import those. So the action names the fact, and its type, with <code>given</code>. The server finds the fact and hands it over. The rule itself, and its message, stay in the ontology.</p>
+<figure class="code"><div class="label">t3code.onto, line 727</div><pre class="wrap"><code><span class="k">action</span> <span class="t">SyncThreadPullRequestWatch</span> <span class="k">on</span> <span class="t">Thread</span> {
+  <span class="k">by</span> system
+  <span class="k">command</span> <span class="s">&quot;thread.pull-request-watch.sync&quot;</span>
+  <span class="k">input</span> threadId: <span class="t">ThreadId</span>
+  <span class="k">input</span> startedAt: string
+  <span class="k">input</span> wake?: <span class="k">object</span> | <span class="k">undefined</span>
+  <span class="k">given</span> watchStartedAt: string | <span class="k">undefined</span>
+  <span class="k">invalid</span> <span class="k">says</span> <span class="k">given</span>.watchStartedAt !== <span class="k">input</span>.startedAt || (<span class="k">input</span>.wake !== <span class="k">undefined</span> &amp;&amp; (it.archivedAt !== <span class="k">null</span> || it.settledOverride === <span class="s">&quot;settled&quot;</span> || it.settledAt !== <span class="k">null</span> || isProviderNativeSubagentThread(it))) ? <span class="s">&quot;The pull request watch ended or its thread settled while it was read.&quot;</span> : <span class="s">`Thread ${input.threadId} is deleted.`</span>
+  <span class="k">refuse</span> <span class="t">WatchEnded</span> <span class="k">when</span> <span class="k">given</span>.watchStartedAt !== <span class="k">input</span>.startedAt || (<span class="k">input</span>.wake !== <span class="k">undefined</span> &amp;&amp; (it.archivedAt !== <span class="k">null</span> || it.settledOverride === <span class="s">&quot;settled&quot;</span> || it.settledAt !== <span class="k">null</span> || isProviderNativeSubagentThread(it))) <span class="k">says</span> <span class="s">&quot;The pull request watch ended or its thread settled while it was read.&quot;</span>
+  <span class="k">emits</span> <span class="s">&quot;thread.pull-request-link-updated&quot;</span>
+}</code></pre></figure>
+<p>The server's side is a lookup and one call. If it forgets the fact, the call does not compile: the fact is part of the decider's input type.</p>
+<figure class="code"><div class="label">apps/server/src/orchestration-v2/Orchestrator.vibe</div><pre class=""><code>      <span class="c">// SyncThreadPullRequestWatch decides; the server supplies the watch the command&#x27;s key names, by source-control keys.</span>
+      <span class="k">const</span> <span class="k">key</span> = normalizeThreadPullRequestKey(<span class="k">command</span>)
+      <span class="k">const</span> watchStartedAt = threadPullRequestsOf(thread).find(
+        (candidate) =&gt; candidate.source !== <span class="s">&quot;stack-dismissed&quot;</span> &amp;&amp; threadPullRequestKeysEqual(candidate, <span class="k">key</span>),
+      )?.watch?.startedAt
+      yield* dispatchThreadMutation({ ...<span class="k">command</span>, watchStartedAt }, events, effects)
+      <span class="k">if</span> (<span class="k">command</span>.wake === <span class="k">undefined</span>) <span class="k">return</span></code></pre></figure>
+<p>6 actions take a given fact today. The JSON description lists them apart from the command's inputs, so an agent knows which facts it must find before it can ask.</p>
 
 <h3>derive: a value you compute instead of storing</h3>
 <p>A thread has no "state" field. It has two timestamps. The ontology derives one state from them, and the thread's lifecycle is built on that.</p>
@@ -1557,7 +1600,7 @@ python3 packages/onto/docs/build-explainer.py</code></pre></figure>
 
 <h2>What is not done</h2>
 <ul>
-<li><b>7 of the 67 commands are still guarded by hand.</b> All 67 are declared, with who may send them and the states they are valid in. 60 go through a decider. The seven left are the long handlers: sending a message, rolling back to a checkpoint, deleting a thread, settling one automatically, settling background work, accepting a notification and reporting workspace preparation.</li>
+<li><b>Every command asks its decider, but four checks inside handlers are still by hand.</b> Sending a message still skips two kinds of stale automatic continuation by hand. Settling background work checks for a turn started since the Stop after it has settled the stopped run, so that check cannot move ahead of the work. Rolling back still checks the provider thread, the provider's capabilities, the workspace and the provider turn in the handler; those are other objects, read from services.</li>
 <li><b>1 run event is still written by hand</b>, in RunExecutionService.vibe: the terminal event after a provider turn. Its tests build runs with no status, which the lifecycle refuses to read, so moving it needs those tests changed first. It is still checked at the event store.</li>
 <li><b>Moves a provider reports are checked, not refused.</b> When a provider says a run finished, the server stores it. A move the lifecycle does not declare is logged.</li>
 <li><b>An action builds one event.</b> When answering a request also updates a node and a turn item, the server still builds those two.</li>

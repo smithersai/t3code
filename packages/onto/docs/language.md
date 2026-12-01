@@ -37,6 +37,7 @@ action      := "action" Name "on" Name "{" action-line* "}"
 action-line := "by" actor ("," actor)*        actor := "user" | "provider" | "system" | role-name
              | "command" string
              | "input" name "?"? ":" Type
+             | "given" name "?"? ":" Type
              | ("missing" | "invalid") "says" Expression
              | "refuse" Name "when" Expression "says" Expression
              | "sets" name ("," name)*
@@ -309,7 +310,27 @@ A guard that depends on more than the state is a `refuse` line, as in `RespondTo
   refuse NotResumable when it.responseCapability.type === "not_resumable" says it.responseCapability.reason
 ```
 
-**Lowers to.** Each line lowers on its own line: `input` to a type, `missing`, `invalid` and `refuse` to a small function, `sets` to a `Pick` of the object. The closing `}` becomes the decider and the event constructor:
+A rule that needs a fact the ontology cannot compute (another package's helper, a row of another object) names it with `given`, and reads it as `given.<name>`. The server computes the fact and passes it in the decider's input, beside the command (`packages/contracts/src/ontology/t3code.onto`):
+
+```onto
+action SyncThreadPullRequestWatch on Thread {
+  by system
+  command "thread.pull-request-watch.sync"
+  input startedAt: string
+  given watchStartedAt: string | undefined
+  refuse WatchEnded when given.watchStartedAt !== input.startedAt || … says "The pull request watch ended or its thread settled while it was read."
+}
+```
+
+```vibe
+type SyncThreadPullRequestWatch_given_watchStartedAt = { readonly watchStartedAt: string | undefined }
+function SyncThreadPullRequestWatch_refuse_WatchEnded(it: …, input: SyncThreadPullRequestWatchInput): … { const given: SyncThreadPullRequestWatchGiven = input; return (given.watchStartedAt !== input.startedAt || …) ? Onto.refused(…) : undefined }
+export type SyncThreadPullRequestWatchGiven = SyncThreadPullRequestWatch_given_watchStartedAt; export type SyncThreadPullRequestWatchInput = … & SyncThreadPullRequestWatch_given_watchStartedAt
+```
+
+The server finds the watch with source-control keys, which contracts cannot import, and asks: `decideThreadCommand(thread, { ...command, watchStartedAt })`. The fact is part of the input type, so a caller that forgets it does not compile. An optional fact (`given scopeRecorded?: boolean | undefined`) lets a client that cannot know it ask the rest of the rules (`RollBackToCheckpoint`). The description lists the facts under `given`, apart from `inputs`. `onto check` refuses a rule that reads `given.x` the action does not declare (``action A reads `given.x`, which it does not declare. Given: y. Add `given x: Type` to the action.``) and a fact with an input's name.
+
+**Lowers to.** Each line lowers on its own line: `input` to a type, `given` to a type joined into `<Action>Input` and `<Action>Given`, `missing`, `invalid` and `refuse` to a small function, `sets` to a `Pick` of the object. The closing `}` becomes the decider and the event constructor:
 
 ```vibe
 export type CancelQueuedRunCause = "Missing" | "InvalidState"
