@@ -594,6 +594,7 @@
         "ReleaseProviderSession",
         "ReattachProviderSession",
         "FailProviderSession",
+        "EndProviderSession",
         "RestartProviderSession"
       ],
       "derived": [
@@ -2874,6 +2875,18 @@
           "condition": "runtime error while waiting"
         },
         {
+          "from": "ready",
+          "to": "stopped",
+          "action": "EndProviderSession",
+          "condition": "the provider ended after the server asked it to stop"
+        },
+        {
+          "from": "error",
+          "to": "stopped",
+          "action": "EndProviderSession",
+          "condition": "the provider ended after failing while the server asked it to stop"
+        },
+        {
           "from": "stopped",
           "to": "starting",
           "action": "RestartProviderSession",
@@ -2939,6 +2952,12 @@
           "to": "running",
           "action": "OpenProviderTurn",
           "condition": "the provider started it at once"
+        },
+        {
+          "from": "new",
+          "to": "completed",
+          "action": "OpenProviderTurn",
+          "condition": "it finished before this session saw it (Codex, after a provider switch)"
         },
         {
           "from": "pending",
@@ -5610,6 +5629,29 @@
         "provider-session.updated"
       ],
       "builds": "emitFailProviderSession"
+    },
+    {
+      "name": "EndProviderSession",
+      "object": "ProviderSession",
+      "actors": [
+        "provider"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "ready",
+        "error"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "lastError"
+      ],
+      "emits": [
+        "provider-session.updated"
+      ],
+      "builds": "emitEndProviderSession"
     },
     {
       "name": "RestartProviderSession",

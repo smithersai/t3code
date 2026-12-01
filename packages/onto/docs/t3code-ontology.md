@@ -437,6 +437,8 @@ States: starting, ready, running, waiting, stopped, error. Initial: starting. Te
 | ready | error | FailProviderSession | runtime error while idle |
 | running | error | FailProviderSession | runtime error during a turn |
 | waiting | error | FailProviderSession | runtime error while waiting |
+| ready | stopped | EndProviderSession | the provider ended after the server asked it to stop |
+| error | stopped | EndProviderSession | the provider ended after failing while the server asked it to stop |
 | stopped | starting | RestartProviderSession | the thread is used again |
 | error | starting | RestartProviderSession | recovery |
 | stopped | ready | ReattachProviderSession | the thread is used again and the provider is ready at once |
@@ -451,6 +453,7 @@ States: pending, running, completed, interrupted, failed, cancelled. Initial: pe
 | --- | --- | --- | --- |
 | new | pending | OpenProviderTurn | the provider queued it |
 | new | running | OpenProviderTurn | the provider started it at once |
+| new | completed | OpenProviderTurn | it finished before this session saw it (Codex, after a provider switch) |
 | pending | running | StartProviderTurn |  |
 | pending | completed | CompleteProviderTurn | it finished before it was seen running |
 | running | completed | CompleteProviderTurn | it finished |
@@ -574,6 +577,7 @@ States: ready, missing, error, stale. Initial: ready, missing, error. Terminal: 
 | ReleaseProviderSession | ProviderSession | user, system | `provider-session.detach` | starting, ready, running, waiting, error |  | status, lastError, updatedAt | provider-session.detached, provider-session.updated |
 | ReattachProviderSession | ProviderSession | system |  | stopped, error |  | status, lastError | provider-session.attached |
 | FailProviderSession | ProviderSession | provider, system |  | starting, ready, running, waiting |  | status, lastError | provider-session.updated |
+| EndProviderSession | ProviderSession | provider |  | ready, error |  | status, lastError | provider-session.updated |
 | RestartProviderSession | ProviderSession | system |  | stopped, error |  | status, lastError | provider-session.updated |
 | OpenProviderTurn | ProviderTurn | provider, system |  | new |  |  | provider-turn.updated |
 | StartProviderTurn | ProviderTurn | provider |  | pending |  | status, startedAt | provider-turn.updated |
@@ -621,7 +625,7 @@ States: ready, missing, error, stale. Initial: ready, missing, error. Terminal: 
 | TurnItemUpdated | `turn-item.updated` | TurnItem | RespondToRuntimeRequest, FailRuntimeRequestDelivery, StopThread, RecordCreatedThread, SettleBackgroundWork, RequestDelegatedTask, RequestRemoteDelegatedTask, RecordSecretRequest, RecordLinkRequest, EditQueuedRun, ReportPreparedRunProgress, StopSubagent, CompleteRemoteDelegatedTask |
 | SubagentUpdated | `subagent.updated` | Subagent | StopThread, RequestDelegatedTask, RequestRemoteDelegatedTask, AcceptNotificationDelivery, StopSubagent, SetDelegatedTaskWakePolicy, AcknowledgeCompletionDelivery, DisposeCompletionDelivery, CompleteRemoteDelegatedTask, ReportSubagentState, StopRemoteDelegatedTask |
 | ProviderSessionAttached | `provider-session.attached` | ProviderSession | AttachProviderSession, ReattachProviderSession |
-| ProviderSessionUpdated | `provider-session.updated` | ProviderSession | ReadyProviderSession, BeginProviderWork, PauseProviderWork, ContinueProviderWork, FinishProviderWork, ReleaseProviderSession, FailProviderSession, RestartProviderSession |
+| ProviderSessionUpdated | `provider-session.updated` | ProviderSession | ReadyProviderSession, BeginProviderWork, PauseProviderWork, ContinueProviderWork, FinishProviderWork, ReleaseProviderSession, FailProviderSession, EndProviderSession, RestartProviderSession |
 | ProviderSessionDetached | `provider-session.detached` |  | ReleaseProviderSession |
 | ProviderThreadUpdated | `provider-thread.updated` | ProviderThread | SettleBackgroundWork |
 | ProviderTurnUpdated | `provider-turn.updated` | ProviderTurn | SettleBackgroundWork, OpenProviderTurn, StartProviderTurn, CompleteProviderTurn, InterruptProviderTurn, FailProviderTurn, CancelProviderTurn |
@@ -649,4 +653,3 @@ States: ready, missing, error, stale. Initial: ready, missing, error. Terminal: 
 | --- | --- | --- |
 | Started | startedAt: DateTime.Utc \| null, completedAt: DateTime.Utc \| null | Run, RunAttempt, ExecutionNode, ProviderTurn |
 | InThread | threadId: ThreadId | Run, ExecutionNode, Message, TurnItem, CheckpointScope, Checkpoint, Subagent |
-
