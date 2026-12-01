@@ -209,24 +209,29 @@ const CASES = ORCHESTRATOR_REPLAY_FIXTURES.flatMap((fixture) =>
 );
 
 describe("provider lifecycle census", () => {
-  it.effect.each(CASES)("replays %s/%s with every provider move decided", ([, , fixture, provider]) =>
-    runCounted({ fixtureName: fixture.name, buildInput: fixture.buildInput, driver: provider }),
+  it.effect.each(CASES)(
+    "replays %s/%s with every provider move decided",
+    ([, , fixture, provider]) =>
+      runCounted({ fixtureName: fixture.name, buildInput: fixture.buildInput, driver: provider }),
   );
 
-  it.effect("writes every refused move to the evidence, and an enforced lifecycle refuses none", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      assert.strictEqual(census.runs.length, CASES.length, "every replay ran before the census");
-      const text = formatCensus(census);
-      if (process.env.ONTO_WRITE_EVIDENCE === "1") yield* fs.writeFileString(EVIDENCE.pathname, text);
-      assert.strictEqual(text, yield* fs.readFileString(EVIDENCE.pathname));
-      for (const { refusal, run } of census.refusals) {
-        const lifecycle = lifecycleOf(refusal);
-        assert.isFalse(
-          ENFORCED_PROVIDER_LIFECYCLES.has(lifecycle),
-          `${run}: enforced ${lifecycle} refused ${refusal.from} -> ${refusal.to}`,
-        );
-      }
-    }).pipe(Effect.provide(NodeServices.layer)),
+  it.effect(
+    "writes every refused move to the evidence, and an enforced lifecycle refuses none",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        assert.strictEqual(census.runs.length, CASES.length, "every replay ran before the census");
+        const text = formatCensus(census);
+        if (process.env.ONTO_WRITE_EVIDENCE === "1")
+          yield* fs.writeFileString(EVIDENCE.pathname, text);
+        assert.strictEqual(text, yield* fs.readFileString(EVIDENCE.pathname));
+        for (const { refusal, run } of census.refusals) {
+          const lifecycle = lifecycleOf(refusal);
+          assert.isFalse(
+            ENFORCED_PROVIDER_LIFECYCLES.has(lifecycle),
+            `${run}: enforced ${lifecycle} refused ${refusal.from} -> ${refusal.to}`,
+          );
+        }
+      }).pipe(Effect.provide(NodeServices.layer)),
   );
 });
