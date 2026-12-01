@@ -1,0 +1,32 @@
+// What an interface needs from a decision: whether the control is enabled,
+// and the sentence to show when it is not. Components read an `Offer`; they
+// never look at the object's state themselves.
+
+/** The part of a decider's result an interface reads. */
+export type Decided =
+  | { readonly _tag: "Allowed" }
+  | { readonly _tag: "Refused"; readonly cause: string; readonly message: string }
+
+export interface Offer {
+  /** Whether the action may run on the object now. */
+  readonly enabled: boolean
+  /** Why it may not, in the ontology's words. `null` when it may. */
+  readonly reason: string | null
+  /** The refusal cause, for code that treats one cause differently. `null` when it may. */
+  readonly cause: string | null
+}
+
+const ENABLED: Offer = { enabled: true, reason: null, cause: null }
+
+/** Turns a decision into what a button needs: `disabled={!offer.enabled}` and `title={offer.reason}`. */
+export function offer(decision: Decided): Offer {
+  return match (decision) {
+    when { _tag: "Allowed" }: ENABLED;
+    when { _tag: "Refused", let cause, let message }: { enabled: false, reason: message, cause };
+  }
+}
+
+/** Whether the action may run. Shorthand for `offer(decision).enabled`. */
+export function offered(decision: Decided): boolean {
+  return decision._tag === "Allowed"
+}
