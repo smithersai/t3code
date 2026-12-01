@@ -1,8 +1,7 @@
 // Tools that read the lowered `x.onto.vibe` report against it. Lowering keeps
-// every line where it was, so a report about line N of the lowered file is a
-// report about line N of `x.onto`. This module rewrites such reports to name
-// the source. Lines past the source's end belong to the appended description
-// and are reported on the source's last line.
+// every line where it was, so this module rewrites such a report to name
+// `x.onto` on the same line. A line past the source's end belongs to the
+// appended description and is reported on the source's last line.
 
 /** Says how many lines a `.onto` source has, or `undefined` when it cannot be read. */
 export type LineCount = (path: string) => number | undefined
