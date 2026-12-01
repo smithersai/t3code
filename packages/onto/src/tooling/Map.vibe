@@ -10,14 +10,24 @@ const LOWERED = /([^\s:()'"`]+\.onto)\.vibe(?:(:)(\d+)|(\()(\d+))?/g
 
 /** Rewrites every `x.onto.vibe`, `x.onto.vibe:L` and `x.onto.vibe(L` in the text to name `x.onto`. */
 export function mapText(text: string, lineCount: LineCount): string {
-  return text.replace(LOWERED, (_whole: string, path: string, colon: string | undefined, colonLine: string | undefined, paren: string | undefined, parenLine: string | undefined) => {
-    const separator = colon ?? paren
-    const line = colonLine ?? parenLine
-    if (separator === undefined || line === undefined) return path
-    const last = lineCount(path)
-    const mapped = last === undefined ? Number(line) : Math.max(1, Math.min(Number(line), last))
-    return `${path}${separator}${mapped}`
-  })
+  return text.replace(
+    LOWERED,
+    (
+      _whole: string,
+      path: string,
+      colon: string | undefined,
+      colonLine: string | undefined,
+      paren: string | undefined,
+      parenLine: string | undefined,
+    ) => {
+      const separator = colon ?? paren
+      const line = colonLine ?? parenLine
+      if (separator === undefined || line === undefined) return path
+      const last = lineCount(path)
+      const mapped = last === undefined ? Number(line) : Math.max(1, Math.min(Number(line), last))
+      return `${path}${separator}${mapped}`
+    },
+  )
 }
 
 /** The number of lines a tool counts in a source: a trailing newline does not start another line. */
