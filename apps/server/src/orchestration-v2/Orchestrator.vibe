@@ -2220,16 +2220,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }),
         ),
       )
-    const task = projection.subagents.find(
-      (candidate) => candidate.id === command.taskId && candidate.origin === "app_owned",
-    )
-    if (task === undefined) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `Delegated task ${command.taskId} is not an app-owned task of thread ${command.parentThreadId}.`,
-      })
-    }
+    const found = projection.subagents.find((candidate) => candidate.id === command.taskId)
+    const task = (yield* allow(
+      command,
+      command.type === "delegated_task.completion-delivery.acknowledge"
+        ? Ontology.decideAcknowledgeCompletionDelivery(found, command)
+        : Ontology.decideDisposeCompletionDelivery(found, command),
+    )).object
     const state = command.type === "delegated_task.completion-delivery.acknowledge"
       ? "acknowledged"
       : "disposed"
@@ -7718,24 +7715,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             }),
         ),
       )
-    const task = parentProjection.subagents.find(
-      (candidate) => candidate.id === command.taskId && candidate.origin === "app_owned",
-    )
-    if (task === undefined) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `Delegated task ${command.taskId} is not an app-owned task of thread ${command.parentThreadId}.`,
-      })
-    }
-    if (task.completionWake === command.completionWake) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause:
-          `Delegated task ${command.taskId} already wakes the parent with completionWake ${command.completionWake}.`,
-      })
-    }
+    const task = (yield* allow(
+      command,
+      Ontology.decideSetDelegatedTaskWakePolicy(
+        parentProjection.subagents.find((candidate) => candidate.id === command.taskId),
+        command,
+      ),
+    )).object
     const now = yield* DateTime.now
     const emitEvent = emit(events, command)
     const updatedTask: OrchestrationV2Subagent = {

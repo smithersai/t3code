@@ -1260,21 +1260,36 @@ action StopSubagent on Subagent {
   emits "subagent.updated", "node.updated", "turn-item.updated"
 }
 
+// Only a task this app delegated has a wake policy and a completion delivery.
 action SetDelegatedTaskWakePolicy on Subagent {
   by provider
   command "delegated_task.wake-policy"
+  input taskId: NodeId
+  input parentThreadId: ThreadId
+  missing says `Delegated task ${input.taskId} is not an app-owned task of thread ${input.parentThreadId}.`
+  refuse NotAppOwned when it.origin !== "app_owned" says `Delegated task ${input.taskId} is not an app-owned task of thread ${input.parentThreadId}.`
+  input completionWake: OrchestrationV2Subagent["completionWake"]
+  refuse Unchanged when it.completionWake === input.completionWake says `Delegated task ${input.taskId} already wakes the parent with completionWake ${input.completionWake}.`
   emits "subagent.updated", "run.updated", "message.updated"
 }
 
 action AcknowledgeCompletionDelivery on Subagent {
   by user, system
   command "delegated_task.completion-delivery.acknowledge"
+  input taskId: NodeId
+  input parentThreadId: ThreadId
+  missing says `Delegated task ${input.taskId} is not an app-owned task of thread ${input.parentThreadId}.`
+  refuse NotAppOwned when it.origin !== "app_owned" says `Delegated task ${input.taskId} is not an app-owned task of thread ${input.parentThreadId}.`
   emits "subagent.updated", "run.updated", "message.updated"
 }
 
 action DisposeCompletionDelivery on Subagent {
   by user, system
   command "delegated_task.completion-delivery.dispose"
+  input taskId: NodeId
+  input parentThreadId: ThreadId
+  missing says `Delegated task ${input.taskId} is not an app-owned task of thread ${input.parentThreadId}.`
+  refuse NotAppOwned when it.origin !== "app_owned" says `Delegated task ${input.taskId} is not an app-owned task of thread ${input.parentThreadId}.`
   emits "subagent.updated", "run.updated", "message.updated"
 }
 
