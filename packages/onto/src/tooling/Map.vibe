@@ -27,3 +27,18 @@ export function countLines(source: string): number {
   const lines = source.split("\n").length
   return source.endsWith("\n") ? lines - 1 : lines
 }
+
+/**
+ * Looks a reported path up in the line counts of the project's sources, which
+ * are keyed by absolute path. A tool may print the path from any directory, so
+ * a relative path matches the one source whose path ends with it.
+ */
+export function lineCountIn(counts: ReadonlyMap<string, number>): LineCount {
+  return (path) => {
+    const exact = counts.get(path)
+    if (exact !== undefined) return exact
+    const tail = "/" + path.split("\\").join("/").replace(/^(?:\.\/)+/, "")
+    const matches = [...counts].filter(([file]) => file.split("\\").join("/").endsWith(tail))
+    return matches.length === 1 ? matches[0]?.[1] : undefined
+  }
+}

@@ -79,6 +79,7 @@ effect function readConfig(root: string) {
 effect function walk(directory: string, excluded: ReadonlySet<string>, found: Array<string>, lowered: Array<string>): void!PlatformError.PlatformError!(FileSystem.FileSystem | Path.Path) {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
+  if (excluded.has(directory)) return
   const names = fs.readDirectory(directory) catch () => []
   for (const name of names) {
     const full = path.join(directory, name)
