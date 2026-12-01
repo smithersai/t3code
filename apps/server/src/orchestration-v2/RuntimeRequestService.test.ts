@@ -98,3 +98,100 @@ it.effect.each(["expired", "resolved"] as const)(
     }).pipe(Effect.provide(layerTest));
   },
 );
+
+it.effect.each([
+  { label: "missing request", request: undefined, expectedReason: "request-missing" as const },
+  {
+    label: "pending request",
+    request: { status: "pending" as const, responseCapability: { type: "live" as const } },
+    expectedReason: "request-not-ready" as const,
+  },
+  {
+    label: "cancelled request",
+    request: { status: "cancelled" as const, responseCapability: { type: "live" as const } },
+    expectedReason: "request-not-ready" as const,
+  },
+  {
+    label: "different live session",
+    request: {
+      status: "resolved" as const,
+      responseCapability: {
+        type: "live" as const,
+        providerSessionId: ProviderSessionId.make("provider-session-other"),
+      },
+    },
+    expectedReason: "request-not-resumable" as const,
+  },
+  {
+    label: "message capability",
+    request: {
+      status: "resolved" as const,
+      responseCapability: { type: "message" as const },
+    },
+    expectedReason: "request-not-resumable" as const,
+  },
+  {
+    label: "not resumable capability",
+    request: {
+      status: "resolved" as const,
+      responseCapability: { type: "not_resumable" as const, reason: "Interrupted." },
+    },
+    expectedReason: "request-not-resumable" as const,
+  },
+])("refuses delivery for $label", ({ request, expectedReason }) => {
+  const threadId = ThreadId.make("thread-runtime-request-refusals");
+  const providerSessionId = ProviderSessionId.make("provider-session-runtime-request-refusals");
+  const requestId = RuntimeRequestId.make("request-refusal");
+  const getSession = vi.fn(() => Effect.succeedNone);
+  const stored =
+    request === undefined
+      ? undefined
+      : {
+          id: requestId,
+          nodeId: NodeId.make("node-runtime-request-refusal"),
+          providerTurnId: null,
+          nativeRequestRef: null,
+          kind: "command" as const,
+          status: request.status,
+          responseCapability:
+            request.responseCapability.type === "live"
+              ? {
+                  type: "live" as const,
+                  providerSessionId:
+                    "providerSessionId" in request.responseCapability
+                      ? request.responseCapability.providerSessionId
+                      : providerSessionId,
+                }
+              : request.responseCapability,
+          createdAt: DateTime.makeUnsafe("2026-07-29T00:00:00.000Z"),
+          resolvedAt:
+            request.status === "resolved" ? DateTime.makeUnsafe("2026-07-29T00:00:01.000Z") : null,
+        };
+  const layerTest = RuntimeRequestService.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getRuntimeRequest: () => Effect.succeed(stored as never),
+        }),
+        Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
+          get: getSession,
+        }),
+      ),
+    ),
+  );
+
+  return Effect.gen(function* () {
+    const service = yield* RuntimeRequestService.RuntimeRequestServiceV2;
+    const error = yield* service
+      .respond({
+        threadId,
+        providerSessionId,
+        requestId,
+        decision: "accept",
+      })
+      .pipe(Effect.flip);
+    assert.equal(error.reason, expectedReason);
+    assert.isUndefined(error.cause);
+    assert.equal(getSession.mock.calls.length, 0);
+  }).pipe(Effect.provide(layerTest));
+});

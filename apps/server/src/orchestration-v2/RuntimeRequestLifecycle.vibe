@@ -1,0 +1,136 @@
+import type {
+  OrchestrationV2RuntimeRequest,
+  ProviderApprovalDecision,
+  ProviderSessionId,
+  ProviderUserInputAnswers,
+  RuntimeRequestId,
+} from "@t3tools/contracts"
+import type * as DateTime from "effect/DateTime"
+
+type Request = OrchestrationV2RuntimeRequest
+
+/** A request no answer has reached. Resolving takes this type, so it cannot run on a settled request. */
+export type PendingRequest = Request & { readonly status: "pending" }
+export type SettledStatus = Exclude<Request["status"], "pending">
+export type ResolvedRequest = Request & {
+  readonly status: "resolved"
+  readonly resolvedAt: DateTime.Utc
+}
+
+export interface Answer {
+  readonly decision?: ProviderApprovalDecision | undefined
+  readonly feedback?: string | undefined
+}
+
+export data Refusal {
+  Missing
+  Settled { status: SettledStatus }
+  NotResumable { reason: string }
+  FeedbackNotAllowed
+}
+
+export data Route {
+  /** The provider process still holds the callback. */
+  Provider { request: PendingRequest; providerSessionId: ProviderSessionId }
+  /** The provider let go of the question, so the answer is sent as a new message. */
+  Message { request: PendingRequest }
+  Refused { refusal: Refusal }
+}
+
+export function isPending(request: Request): request is PendingRequest {
+  return request.status === "pending"
+}
+
+export function route(request: Request | undefined, answer: Answer): Route {
+  if (request === undefined) return Route.Refused({ refusal: Refusal.Missing() })
+  if (request.status !== "pending") {
+    return Route.Refused({ refusal: Refusal.Settled({ status: request.status }) })
+  }
+  const pending: PendingRequest = { ...request, status: request.status }
+  return match (pending.responseCapability) {
+    when { type: "not_resumable", let reason }: Route.Refused({ refusal: Refusal.NotResumable({ reason }) });
+    when { type: "message" }: answer.feedback !== undefined
+      ? Route.Refused({ refusal: Refusal.FeedbackNotAllowed() })
+      : Route.Message({ request: pending });
+    when { type: "live" } and let live: answer.feedback !== undefined
+        && (!live.supportsFeedback
+          || pending.kind === "user_input"
+          || answer.decision !== "decline"
+          || !answer.feedback.trim())
+      ? Route.Refused({ refusal: Refusal.FeedbackNotAllowed() })
+      : Route.Provider({ request: pending, providerSessionId: live.providerSessionId });
+  }
+}
+
+export function refusalCause(requestId: RuntimeRequestId, refusal: Refusal): string {
+  return match (refusal) {
+    when { _tag: "Missing" }: `Runtime request ${requestId} was not found.`;
+    when { _tag: "Settled", let status }: `Runtime request ${requestId} is ${status}.`;
+    when { _tag: "NotResumable", let reason }: reason;
+    when { _tag: "FeedbackNotAllowed" }: "Feedback requires a live approval that supports it and a decline decision.";
+  }
+}
+
+export function nodeStatusAfter(decision: ProviderApprovalDecision | undefined): "completed" | "cancelled" {
+  return match (decision) {
+    when "decline": "cancelled";
+    when "cancel": "cancelled";
+    when "accept": "completed";
+    when "acceptForSession": "completed";
+    when "acceptAlways": "completed";
+    when undefined: "completed";
+  }
+}
+
+export function resolve(
+  request: PendingRequest,
+  answer: Answer & { readonly answers?: ProviderUserInputAnswers | undefined },
+  now: DateTime.Utc,
+): ResolvedRequest {
+  return {
+    ...request,
+    status: "resolved",
+    resolvedAt: now,
+    ...(answer.decision === undefined ? {} : { decision: answer.decision }),
+    ...(answer.feedback === undefined ? {} : { feedback: answer.feedback }),
+    ...(answer.answers === undefined ? {} : { answers: answer.answers }),
+  }
+}
+
+export type DismissRefusal = "already-answered" | "requires-answer"
+
+/** Only a pending message-backed user-input question can be dismissed without answering the provider. */
+export function dismissRefusal(request: Request | undefined): DismissRefusal | undefined {
+  if (request === undefined || !isPending(request)) return "already-answered"
+  if (request.kind !== "user_input") return "requires-answer"
+  return match (request.responseCapability) {
+    when { type: "message" }: undefined;
+    when { type: "live" }: "requires-answer";
+    when { type: "not_resumable" }: "requires-answer";
+  }
+}
+
+export function dismissRefusalCause(refusal: DismissRefusal): string {
+  return match (refusal) {
+    when "already-answered": "This question has already been answered.";
+    when "requires-answer": "This question needs an answer. Answer it or stop the turn.";
+  }
+}
+
+export type DeliveryRefusal = "request-missing" | "request-not-ready" | "request-not-resumable"
+
+/** Dispatch records the answer before delivery runs, so delivery needs a resolved request on the same live session. */
+export function deliveryRefusal(
+  request: Request | undefined,
+  providerSessionId: ProviderSessionId,
+): DeliveryRefusal | undefined {
+  if (request === undefined) return "request-missing"
+  if (request.status !== "resolved") return "request-not-ready"
+  return match (request.responseCapability) {
+    when { type: "live", providerSessionId: let owner }: owner === providerSessionId
+      ? undefined
+      : "request-not-resumable";
+    when { type: "message" }: "request-not-resumable";
+    when { type: "not_resumable" }: "request-not-resumable";
+  }
+}
