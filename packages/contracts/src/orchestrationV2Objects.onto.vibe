@@ -1,0 +1,93 @@
+// The orchestration objects whose wire schema is declared here, in onto
+// (packages/onto), and nowhere else. orchestrationV2Objects.onto.vibe is the
+// lowered module: never edit it; change this file and run `onto compile`.
+// orchestrationV2.ts re-exports every name, so importers do not change.
+import * as Schema from "effect/Schema"
+
+import {
+  CheckpointId,
+  CheckpointRef,
+  CheckpointScopeId,
+  NodeId,
+  NonNegativeInt,
+  PositiveInt,
+  ProviderSessionId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+  TrimmedNonEmptyString,
+} from "./baseSchemas.vibe"
+import { ProviderDriverKind } from "./providerInstance.vibe"
+import { ProviderApprovalDecision, ProviderRequestKind, ProviderUserInputAnswers } from "./providerPolicy.vibe"
+
+export const OrchestrationV2NativeRefStrength = Schema.Literals(["strong", "weak", "none"])
+export type OrchestrationV2NativeRefStrength = typeof OrchestrationV2NativeRefStrength.Type
+
+export const OrchestrationV2ProviderRef = Schema.Struct({
+  driver: ProviderDriverKind,
+  nativeId: Schema.NullOr(TrimmedNonEmptyString),
+  strength: OrchestrationV2NativeRefStrength,
+  fingerprint: Schema.optional(TrimmedNonEmptyString),
+  ordinal: Schema.optional(NonNegativeInt),
+}); export type OrchestrationV2ProviderRef = typeof OrchestrationV2ProviderRef.Type
+
+export const OrchestrationV2CheckpointScope = Schema.Struct({
+  id: CheckpointScopeId,
+  threadId: ThreadId,
+  runId: Schema.NullOr(RunId),
+  nodeId: NodeId,
+  parentScopeId: Schema.NullOr(CheckpointScopeId),
+  providerThreadId: Schema.NullOr(ProviderThreadId),
+  kind: Schema.Literals(["root_run", "subagent", "tool", "provider_thread", "manual"]),
+  ordinalWithinParent: NonNegativeInt,
+  advancesAppRunCount: Schema.Boolean,
+  cwd: TrimmedNonEmptyString,
+  createdAt: Schema.DateTimeUtc,
+}); export type OrchestrationV2CheckpointScope = typeof OrchestrationV2CheckpointScope.Type
+
+export const OrchestrationV2ProviderSessionDetached = Schema.Struct({
+  providerSessionId: ProviderSessionId,
+  detachedAt: Schema.DateTimeUtc,
+  reason: Schema.optional(Schema.String),
+}); export type OrchestrationV2ProviderSessionDetached = typeof OrchestrationV2ProviderSessionDetached.Type
+
+export const OrchestrationV2RuntimeRequest = Schema.Struct({
+  id: RuntimeRequestId,
+  nodeId: NodeId,
+  providerTurnId: Schema.NullOr(ProviderTurnId),
+  nativeRequestRef: Schema.NullOr(OrchestrationV2ProviderRef),
+  kind: Schema.Union([ProviderRequestKind, Schema.Literals(["dynamic_tool_call", "user_input", "auth_refresh"])]),
+  status: Schema.Literals(["pending", "resolved", "expired", "cancelled"]),
+  responseCapability: Schema.Union([Schema.Struct({ type: Schema.Literal("live"), providerSessionId: ProviderSessionId, supportsFeedback: Schema.optional(Schema.Boolean) }), Schema.Struct({ type: Schema.Literal("message") }), Schema.Struct({ type: Schema.Literal("not_resumable"), reason: Schema.String })]),
+  createdAt: Schema.DateTimeUtc,
+  resolvedAt: Schema.NullOr(Schema.DateTimeUtc),
+  decision: Schema.optional(ProviderApprovalDecision),
+  feedback: Schema.optional(Schema.String),
+  answers: Schema.optional(ProviderUserInputAnswers),
+}); export type OrchestrationV2RuntimeRequest = typeof OrchestrationV2RuntimeRequest.Type
+
+export const OrchestrationV2CheckpointFileSummary = Schema.Struct({
+  path: TrimmedNonEmptyString,
+  kind: TrimmedNonEmptyString,
+  additions: NonNegativeInt,
+  deletions: NonNegativeInt,
+}); export type OrchestrationV2CheckpointFileSummary = typeof OrchestrationV2CheckpointFileSummary.Type
+
+export const OrchestrationV2Checkpoint = Schema.Struct({
+  id: CheckpointId,
+  threadId: ThreadId,
+  scopeId: CheckpointScopeId,
+  runId: Schema.NullOr(RunId),
+  nodeId: NodeId,
+  parentCheckpointId: Schema.NullOr(CheckpointId),
+  ordinalWithinScope: NonNegativeInt,
+  appRunOrdinal: Schema.NullOr(PositiveInt),
+  ref: CheckpointRef,
+  status: Schema.Literals(["ready", "missing", "error", "stale"]),
+  files: Schema.Array(OrchestrationV2CheckpointFileSummary),
+  capturedAt: Schema.DateTimeUtc,
+}); export type OrchestrationV2Checkpoint = typeof OrchestrationV2Checkpoint.Type
+export const ontology: Onto.Description = {"objects":[],"shapes":[],"links":[],"lifecycles":[],"actions":[],"derived":[],"events":[],"wires":[{"name":"OrchestrationV2ProviderRef","fields":[{"name":"driver","type":"ProviderDriverKind","optional":false},{"name":"nativeId","type":"TrimmedNonEmptyString | null","optional":false},{"name":"strength","type":"OrchestrationV2NativeRefStrength","optional":false},{"name":"fingerprint","type":"TrimmedNonEmptyString","optional":true},{"name":"ordinal","type":"NonNegativeInt","optional":true}]},{"name":"OrchestrationV2CheckpointScope","fields":[{"name":"id","type":"CheckpointScopeId","optional":false},{"name":"threadId","type":"ThreadId","optional":false},{"name":"runId","type":"RunId | null","optional":false},{"name":"nodeId","type":"NodeId","optional":false},{"name":"parentScopeId","type":"CheckpointScopeId | null","optional":false},{"name":"providerThreadId","type":"ProviderThreadId | null","optional":false},{"name":"kind","type":"\"root_run\" | \"subagent\" | \"tool\" | \"provider_thread\" | \"manual\"","optional":false},{"name":"ordinalWithinParent","type":"NonNegativeInt","optional":false},{"name":"advancesAppRunCount","type":"boolean","optional":false},{"name":"cwd","type":"TrimmedNonEmptyString","optional":false},{"name":"createdAt","type":"DateTime.Utc","optional":false}]},{"name":"OrchestrationV2ProviderSessionDetached","fields":[{"name":"providerSessionId","type":"ProviderSessionId","optional":false},{"name":"detachedAt","type":"DateTime.Utc","optional":false},{"name":"reason","type":"string","optional":true}]},{"name":"OrchestrationV2RuntimeRequest","fields":[{"name":"id","type":"RuntimeRequestId","optional":false},{"name":"nodeId","type":"NodeId","optional":false},{"name":"providerTurnId","type":"ProviderTurnId | null","optional":false},{"name":"nativeRequestRef","type":"OrchestrationV2ProviderRef | null","optional":false},{"name":"kind","type":"ProviderRequestKind | \"dynamic_tool_call\" | \"user_input\" | \"auth_refresh\"","optional":false},{"name":"status","type":"\"pending\" | \"resolved\" | \"expired\" | \"cancelled\"","optional":false},{"name":"responseCapability","type":"{ type: \"live\", providerSessionId: ProviderSessionId, supportsFeedback?: boolean } | { type: \"message\" } | { type: \"not_resumable\", reason: string }","optional":false},{"name":"createdAt","type":"DateTime.Utc","optional":false},{"name":"resolvedAt","type":"DateTime.Utc | null","optional":false},{"name":"decision","type":"ProviderApprovalDecision","optional":true},{"name":"feedback","type":"string","optional":true},{"name":"answers","type":"ProviderUserInputAnswers","optional":true}]},{"name":"OrchestrationV2CheckpointFileSummary","fields":[{"name":"path","type":"TrimmedNonEmptyString","optional":false},{"name":"kind","type":"TrimmedNonEmptyString","optional":false},{"name":"additions","type":"NonNegativeInt","optional":false},{"name":"deletions","type":"NonNegativeInt","optional":false}]},{"name":"OrchestrationV2Checkpoint","fields":[{"name":"id","type":"CheckpointId","optional":false},{"name":"threadId","type":"ThreadId","optional":false},{"name":"scopeId","type":"CheckpointScopeId","optional":false},{"name":"runId","type":"RunId | null","optional":false},{"name":"nodeId","type":"NodeId","optional":false},{"name":"parentCheckpointId","type":"CheckpointId | null","optional":false},{"name":"ordinalWithinScope","type":"NonNegativeInt","optional":false},{"name":"appRunOrdinal","type":"PositiveInt | null","optional":false},{"name":"ref","type":"CheckpointRef","optional":false},{"name":"status","type":"\"ready\" | \"missing\" | \"error\" | \"stale\"","optional":false},{"name":"files","type":"OrchestrationV2CheckpointFileSummary[]","optional":false},{"name":"capturedAt","type":"DateTime.Utc","optional":false}]}]}
+import * as Onto from "./ontoRuntime.ts"
