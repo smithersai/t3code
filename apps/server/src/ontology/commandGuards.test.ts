@@ -211,3 +211,20 @@ it.prop(
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
+
+// provider-session.detach, before: refused only a session the thread does not have, in any state.
+it.prop(
+  "the detach command refuses only a session missing from the thread, with its message",
+  { present: Schema.Boolean, status: Schema.Literals(Ontology.ProviderSessionStatusStates) },
+  ({ present, status }) => {
+    const session = present ? ({ id: "session:1", status } as never) : undefined;
+    const decision = Ontology.decideReleaseProviderSession(session, {
+      providerSessionId: "session:1" as never,
+      threadId: "thread:1" as never,
+    });
+    const missing = decision._tag === "Refused" && decision.cause === "Missing";
+    return missing === !present
+      && (!missing || decision.message === "Provider session session:1 does not belong to thread thread:1.");
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
