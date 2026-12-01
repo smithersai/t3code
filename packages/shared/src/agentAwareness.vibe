@@ -2,6 +2,13 @@ import type { EnvironmentId, OrchestrationV2ThreadShell, Project, ThreadId } fro
 
 import { backgroundWorkHoldsCompletion } from "./orchestrationV2PendingBackgroundWork.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 export type AgentAwarenessPhase =
   | "starting"
   | "running"
@@ -28,7 +35,7 @@ function buildAgentAwarenessDeepLink(input: {
   readonly environmentId: EnvironmentId
   readonly threadId: ThreadId
 }): string {
-  return `/threads/${encodeURIComponent(input.environmentId)}/${encodeURIComponent(input.threadId)}`
+  return `/threads/${encodeUriComponent(input.environmentId)}/${encodeUriComponent(input.threadId)}`
 }
 
 export interface ProjectThreadAwarenessV2Input {

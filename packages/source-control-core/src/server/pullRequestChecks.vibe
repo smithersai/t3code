@@ -1,5 +1,12 @@
 import type { PullRequestCheck } from "@t3tools/contracts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const zonedDateTimePattern =
   /^(?:\d{4}|[+-]\d{6})-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])T(?:(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?|24:00(?::00(?:\.0+)?)?)(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/i
 
@@ -56,7 +63,7 @@ export function dedupeChecks(
 ): ReadonlyArray<PullRequestCheck> {
   const newestByCheck = new Map<string, (typeof entries)[number]>()
   for (const entry of entries) {
-    const key = JSON.stringify([entry.workflowName ?? "", entry.check.name])
+    const key = jsonStringify([entry.workflowName ?? "", entry.check.name])
     const kept = newestByCheck.get(key)
     if (kept === undefined || isAtLeastAsNew(entry.at, kept.at)) newestByCheck.set(key, entry)
   }
