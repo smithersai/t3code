@@ -138,6 +138,7 @@ import { ProviderAdapterRegistryV2 } from "./ProviderAdapterRegistry.vibe"
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests"
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure"
 import * as RunExecutionService from "./RunExecutionService.vibe"
+import { cancelledRun, declared } from "../ontology/decided.vibe"
 import * as Ontology from "../ontology/t3code.onto.vibe"
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.vibe"
 import { ProviderSwitchServiceV2 } from "./ProviderSwitchService.vibe"
@@ -1089,14 +1090,6 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: decision.message,
         }),
       )
-      : Effect.succeed(decision as Extract<Decision, { readonly _tag: "Allowed" }>)
-
-  /** The same outside a command, where the server itself moves an object. A refusal there is a defect of the server. */
-  const declared = <Decision extends { readonly _tag: "Allowed" } | { readonly _tag: "Refused"; readonly message: string }>(
-    decision: Decision,
-  ): Extract<Decision, { readonly _tag: "Allowed" }>!never =>
-    decision._tag === "Refused"
-      ? Effect.die(new Error(`ontology: ${decision.message}`))
       : Effect.succeed(decision as Extract<Decision, { readonly _tag: "Allowed" }>)
 
   // Runs in every command transaction; avoid reading thousands of finished leaf nodes.
@@ -3645,22 +3638,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           turnItemRunIds: preparingRuns.map((run) => run.id),
         })).turnItems
       for (const run of projection.runs.filter((candidate) => activeRunIds.has(candidate.id))) {
-        const change = { status: "cancelled", queuePosition: null, completedAt: now } as const
-        const scope = {
-          threadId: command.threadId,
-          runId: run.id,
-          providerInstanceId: run.providerInstanceId,
-          occurredAt: now,
-        }
         // A queued run is taken out of the queue; one that was preparing is ended by the server.
         yield* emitEvent(
-          run.status === "queued"
-            ? Ontology.emitCancelQueuedRun(
-              yield* allow(command, Ontology.decideCancelQueuedRun(run, { runId: run.id })),
-              change,
-              scope,
-            )
-            : Ontology.emitCancelRun(yield* allow(command, Ontology.decideCancelRun(run, {})), change, scope),
+          yield* cancelledRun(run, now, {
+            threadId: command.threadId,
+            runId: run.id,
+            providerInstanceId: run.providerInstanceId,
+            occurredAt: now,
+          }),
         )
       }
       for (const run of preparingRuns) {
