@@ -1,6 +1,6 @@
 # The onto language
 
-onto is a superset of [Vibe](https://vibelang.sh). A `.onto` file is a Vibe module plus seven declaration forms for a domain's ontology: `object`, `shape`, `link`, `lifecycle`, `action`, `derive` and `event`. The compiler (`src/compiler/`, written in Vibe) lowers each form to typed Vibe on the lines the form occupied and leaves every other line alone. `vibe` then type-checks the result.
+onto is a superset of [Vibe](https://vibelang.sh). A `.onto` file is a Vibe module plus seven declaration forms for a domain's ontology: `object`, `shape`, `link`, `lifecycle`, `action`, `derive` and `event`, plus the forms below them, `variant` and the `singleton` modifier among them. The compiler (`src/compiler/`, written in Vibe) lowers each form to typed Vibe on the lines the form occupied and leaves every other line alone. `vibe` then type-checks the result.
 
 The model is Palantir's ontology: object types with properties and a key, link types read in both directions, action types that are the only way state changes and that say who may run them and when, functions for derived values, and interfaces for shared shapes.
 
@@ -8,9 +8,9 @@ The model is Palantir's ontology: object types with properties and a key, link t
 
 ```
 file        := (declaration | vibe-line)*
-declaration := object | shape | link | lifecycle | action | derive | event | role | use
+declaration := object | shape | link | lifecycle | action | derive | event | role | use | variant
 
-object      := "object" Name ("backed by" Type)? ("is" Name ("," Name)*)? "{" property* "}"
+object      := "object" Name ("backed by" Type)? ("is" Name ("," Name)*)? "{" "singleton"? property* "}"
 shape       := "shape" Name "{" property* "}"
 property    := "key"? name "?"? ":" Type
 
@@ -50,6 +50,9 @@ storage-line := "column" name sql-type "null"? ("as" sql-name)?     sql-type := 
 projection  := "projection" Name "of" Type "from" Type "{" projection-line* "}"
 projection-line := "touch" "=" Expression
              | "on" string ("," string)* "=" Expression
+
+variant     := "variant" Name "backed by" Type "on" name "{" "singleton"? property* case* "}"
+case        := "case" state property*
 ```
 
 A declaration starts at the beginning of a line, outside any braces, with one of the nine keywords and a name. `derive` and `event` are one line; every other form runs to the first later line that holds only `}`. One statement per line. `//` comments are allowed. `Type` and `Expression` are ordinary Vibe and are checked by the Vibe compiler, on the same line you wrote them. In an expression, `it` is the object and `input` is the action's input. `export` before a keyword is accepted; every lowered declaration is exported either way.
@@ -260,6 +263,52 @@ export function decideThreadCommand(it: Thread | undefined, input: ThreadCommand
 ```
 
 The server hands it the command it received. A command type no action declares is not in `ThreadCommand`, so the call does not compile until the action is written.
+
+### singleton
+
+An object there is exactly one of, such as the app's own update state on one install. It has no key: write `singleton` as the first line of the body instead of a `key` property.
+
+```onto
+object DesktopUpdate backed by DesktopUpdateState {
+  singleton
+  enabled: boolean
+  status: "disabled" | "idle" | "checking"
+}
+```
+
+The object lowers as before. The description marks it `"singleton": true` and its `key` is `""`. A singleton with a `key` is refused, and so is a link that ends at a singleton: nothing needs to hold the key of the only one.
+
+### variant
+
+An object backed by a discriminated union, with one lifecycle state per union member. Use it when each state carries its own fields, so that no single object type can list them: `{ status: "idle" } | { status: "running", stage, … } | { status: "failed", message, … }`. `on` names the discriminant. Each `case` is one member; the property lines after it are that member's fields. Property lines before the first `case` (a `key`, say) are fields every member has.
+
+```onto
+variant ServerUpdate backed by ServerUpdateState on status {
+  singleton
+  case idle
+  case running
+    stage: ServerUpdateStage
+    fromVersion: string
+    targetVersion: string
+  case failed
+    stage: ServerUpdateStage
+    fromVersion: string
+    targetVersion: string
+    message: string
+}
+```
+
+lowers to the object (`export type ServerUpdate = ServerUpdateState`, with the discriminant checked like any property), plus, on the `variant` line and on each `case` line:
+
+```vibe
+export const ServerUpdateCases = ["idle", "running", "failed"] as const; export type ServerUpdateCase = (typeof ServerUpdateCases)[number]; type ServerUpdate_cases = Onto.Exact<ServerUpdate["status"], ServerUpdateCase>
+export type ServerUpdateRunning = Extract<ServerUpdate, { readonly status: "running" }>; type ServerUpdateRunning_fields = Onto.Exact<keyof ServerUpdateRunning, "status" | "stage" | "fromVersion" | "targetVersion">; export function isServerUpdateRunning(it: ServerUpdate): it is ServerUpdateRunning { return it.status === "running" }; export function makeServerUpdateRunning(fields: Omit<ServerUpdateRunning, "status">): ServerUpdateRunning { return { ...fields, status: "running" } }
+type ServerUpdateRunning_stage = Onto.Property<ServerUpdateRunning, "stage", ServerUpdateStage>
+```
+
+The member's type, guard and constructor are named after its state (`up-to-date` gives `…UpToDate`). Three compile-time checks keep the variant and the union equal: the cases are exactly the union's discriminant values; each member has exactly the fields its `case` lists, so a field added to the contract fails on that `case` line until it is declared; each field's type fits.
+
+A variant is an object. Lifecycles, actions, links and derived values name it like any other. A lifecycle of its discriminant must list exactly its cases as states, one each. An action may `set` the discriminant, the fields before the first `case`, and any field every member has with the same type; a field only some members have is set by building the member with its `make…` constructor. `examples/job.onto` is a complete example.
 
 ### derive
 
@@ -654,7 +703,7 @@ Every error is `file:line: message`, and the message names the valid choices. Al
 | An event a projection handles twice | ``projection P already handles "a" on line 2. An event updates a read model one way.`` |
 | Two claims on one transition with nothing to tell them apart | ``lifecycle S: Close (line 8) and Resolve both claim `open -> closed` with nothing to tell them apart. Give each a different `when "condition"`.``                     |
 
-Also refused: an object without exactly one key; a duplicate name; a link whose `via` property the `from` object lacks; a link that ends at `many`; a lifecycle of an undeclared object or property; a move out of a terminal state; an action on an undeclared object; an action with no `by`; an action used by two lifecycles; an action that both creates and changes; a `derive` on an undeclared object; an object that `is` a shape without having its properties; an unknown statement in any form (the message lists the valid ones).
+Also refused: an object without exactly one key (or a singleton with one); a link that ends at a singleton; a variant with no `backed by`, no `case`, a duplicate case, a key inside a case, or a field named like its discriminant; a lifecycle of the discriminant of a variant whose states are not exactly its cases; a duplicate name; a link whose `via` property the `from` object lacks; a link that ends at `many`; a lifecycle of an undeclared object or property; a move out of a terminal state; an action on an undeclared object; an action with no `by`; an action used by two lifecycles; an action that both creates and changes; a `derive` on an undeclared object; an object that `is` a shape without having its properties; an unknown statement in any form (the message lists the valid ones).
 
 Type errors inside `Type` and `Expression` text come from `vibe`, with the `.onto` line number, because lowered code keeps its line.
 
