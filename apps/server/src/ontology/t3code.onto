@@ -863,7 +863,7 @@ lifecycle RunStatus of Run.status {
   preparing -> failed by FailPreparedRun
   failed -> preparing by RetryPreparedRun
   starting -> running by BeginRun
-  running -> waiting by AwaitRun when "it asks for an approval or an answer"
+  running -> waiting by AwaitRun when "the provider's turn ended and the run waits for its checkpoint or an answer"
   starting -> waiting by AwaitRun when "it asks before the provider reports a start"
   waiting -> running by ResumeRun
   running -> completed by CompleteRun when "the provider finished"
@@ -1023,7 +1023,7 @@ action RetryPreparedRun on Run {
   input runId: RunId
   missing says `Run ${input.runId} has no failed workspace preparation to retry.`
   invalid says `Run ${input.runId} has no failed workspace preparation to retry.`
-  sets status
+  sets status, completedAt
   emits "run.updated"
 }
 
@@ -1118,6 +1118,9 @@ lifecycle SubagentStatus of Subagent.status {
   running -> cancelled by CompleteRemoteDelegatedTask when "the other machine reports it cancelled"
   running -> interrupted by CompleteRemoteDelegatedTask when "the other machine reports it interrupted"
   idle -> running by ReportSubagentState when "the provider wakes it"
+  idle -> pending by ReportSubagentState when "the provider queues it"
+  pending -> idle by ReportSubagentState when "the provider puts it back"
+  completed -> failed by ReportSubagentState when "the child failed after it reported a result"
   pending -> running by ReportSubagentState when "the provider starts it"
   running -> waiting by ReportSubagentState when "it waits for an answer"
   waiting -> running by ReportSubagentState when "it resumes"

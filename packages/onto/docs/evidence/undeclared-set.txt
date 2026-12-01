@@ -1,0 +1,8 @@
+# apps/server: prepared-run.retry clears the run's completedAt. The ontology said RetryPreparedRun `sets status`.
+$ cd apps/server && vibelang --noEmit
+src/orchestration-v2/Orchestrator.vibe(9509,82): error TS2353: Object literal may only specify known properties, and 'completedAt' does not exist in type '{ readonly status: "preparing"; }'.
+
+# The fix is one word in t3code.onto:
+#   action RetryPreparedRun on Run {
+# -   sets status
+# +   sets status, completedAt
