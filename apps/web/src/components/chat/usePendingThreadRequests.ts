@@ -44,6 +44,7 @@ import {
   derivePendingUserInputs,
   type PendingUserInput,
 } from "../../session-logic.vibe";
+import { pendingRequestOffers } from "../../ontology/offers.vibe";
 import { readEnvironmentScope } from "../../state/session.vibe";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command.vibe";
@@ -161,6 +162,9 @@ export function usePendingThreadRequests(input: {
       ? NO_PENDING_USER_INPUTS
       : derivePendingUserInputs(pendingRequests.userInputs);
   const activePendingUserInput = pendingUserInputs[0] ?? null;
+  // Whether a request can still be answered is the ontology's decision, not this hook's.
+  const canRespondTo = (requestId: RuntimeRequestId) =>
+    pendingRequestOffers(serverProjection?.runtimeRequests ?? [], requestId).respond.enabled;
   const activePendingRequestKey = userInputDraftKey(
     environmentId,
     activeThreadId,
@@ -250,7 +254,7 @@ export function usePendingThreadRequests(input: {
     ? buildPendingUserInputAnswers(activePendingUserInput.questions, activePendingDraftAnswers)
     : null;
   const activePendingIsResponding = activePendingUserInput
-    ? activePendingUserInput.responseCapability === "not_resumable" ||
+    ? !canRespondTo(activePendingUserInput.requestId) ||
       respondingUserInputRequestIds.includes(activePendingUserInput.requestId)
     : false;
   const activePendingApproval = pendingApprovals[0] ?? null;
@@ -299,7 +303,7 @@ export function usePendingThreadRequests(input: {
     if (!activeThreadId || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
       return;
     const pendingInput = pendingUserInputs.find((input) => input.requestId === requestId);
-    if (!pendingInput || pendingInput.responseCapability === "not_resumable") return;
+    if (!pendingInput || !canRespondTo(pendingInput.requestId)) return;
     const responseKey = JSON.stringify([environmentId, activeThreadId, requestId]);
     if (userInputResponsesInFlight.current.has(responseKey)) return;
     const attachmentsByQuestionId = new Map<string, UserInputAttachments[string]>();
@@ -460,7 +464,7 @@ export function usePendingThreadRequests(input: {
   const onAdvanceActivePendingUserInput = () => {
     if (
       !activePendingUserInput ||
-      activePendingUserInput.responseCapability === "not_resumable" ||
+      !canRespondTo(activePendingUserInput.requestId) ||
       !activePendingProgress
     ) {
       return;
