@@ -37,7 +37,9 @@ export function knownState(states: ReadonlyArray<string>, state: unknown): boole
 /** What the queue offers on one of its rows. `run` is `null` until the server has saved the row's run. */
 export function queuedRunOffers(run: Run | null): QueuedRunOffers {
   if (run === null) return UNSAVED_QUEUED_RUN
-  if (!knownState(RunStatusStates, run.status)) return { start: SERVER_DECIDES, edit: SERVER_DECIDES, cancel: SERVER_DECIDES }
+  if (!knownState(RunStatusStates, run.status)) {
+    return { start: SERVER_DECIDES, edit: SERVER_DECIDES, cancel: SERVER_DECIDES }
+  }
   const decide = Web.QueuedRuns.decide
   return {
     start: offer(decide.StartQueuedRun(run, {})),

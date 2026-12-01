@@ -42,8 +42,7 @@ import { removeInlineContextReference } from "~/lib/composerContextReferences"
 
 module throwing {
   export const jsonParse = (text: string): unknown => JSON.parse(text)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonParse, jsonStringify } from throwing
