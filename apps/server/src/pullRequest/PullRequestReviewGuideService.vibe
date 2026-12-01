@@ -36,7 +36,7 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.vibe"
 import { PATCH_RENDER_PREFIX_ARGS } from "../vcs/GitVcsDriverCore.vibe"
 import * as PullRequestService from "./PullRequestService.vibe"
 import { pullRequestSyncKey } from "./pullRequestSyncKey.ts"
-import { reviewGuideInputFromPullRequest } from "./pullRequestReviewGuideInput.ts"
+import { reviewGuideInputFromPullRequest } from "./pullRequestReviewGuideInput.vibe"
 import { normalizeReviewGuide, parseReviewGuideChange } from "./pullRequestReviewGuideNormalize.ts"
 
 module throwing {

@@ -96,7 +96,7 @@ import {
 import * as PullRequestReadCache from "./PullRequestReadCache.vibe"
 import * as PullRequestProviderRegistry from "./PullRequestProviderRegistry.vibe"
 import * as ViewedFiles from "./pullRequestViewedFiles.vibe"
-import { toChangeBreakdown } from "./pullRequestChangeBreakdown.ts"
+import { toChangeBreakdown } from "./pullRequestChangeBreakdown.vibe"
 
 module throwing {
   export const encodeUriComponent = (component: string | number | boolean): string =>
