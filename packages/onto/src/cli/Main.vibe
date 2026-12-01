@@ -9,7 +9,7 @@ import { toJson, type Json } from "../compiler/Text.vibe"
 import { explain, markdown } from "../runtime/Explain.vibe"
 import { mermaid, svg } from "../runtime/Graph.vibe"
 import { can } from "../runtime/Onto.vibe"
-import { countLines, mapText } from "../tooling/Map.vibe"
+import { countLines, lineCountIn, mapText } from "../tooling/Map.vibe"
 import { ontoChanges, runMapped } from "../tooling/Run.vibe"
 import * as Project from "../tooling/Project.vibe"
 import { argv, cwd, exitCode } from "./Host.ts"
@@ -115,17 +115,11 @@ effect function runAll(args: ReadonlyArray<string>) {
   }
 }
 
-/** The line count of every source, under its absolute path and its path from the root. */
+/** The line count of every source, by absolute path. */
 effect function lineCounts(project: Project.Project) {
   const fs = try FileSystem.FileSystem
-  const path = try Path.Path
   const counts = new Map<string, number>()
-  for (const file of project.sources) {
-    const count = countLines(try fs.readFileString(file))
-    counts.set(file, count)
-    counts.set(path.relative(project.root, file), count)
-    counts.set(path.relative(cwd(), file), count)
-  }
+  for (const file of project.sources) counts.set(file, countLines(try fs.readFileString(file)))
   return counts
 }
 
@@ -136,7 +130,7 @@ effect function runCommand(args: ReadonlyArray<string>) {
   const project = try compileAll(true)
   const counts = try lineCounts(project)
   if (args.slice(0, separator).includes("--watch")) fork watch()
-  const code = try runMapped(command, rest, (line) => mapText(line, (file) => counts.get(file)))
+  const code = try runMapped(command, rest, (line) => mapText(line, lineCountIn(counts)))
   if (code !== 0) try sync(() => exitCode(code))
 }
 

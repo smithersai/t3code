@@ -32,6 +32,7 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/node": "catalog:",
+    "fast-check": "4.10.2",
     "typescript": "catalog:",
     "vibelang": "catalog:",
     "vibelang-vite": "catalog:",
