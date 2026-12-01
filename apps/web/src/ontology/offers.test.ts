@@ -45,6 +45,33 @@ describe("threadOffers", () => {
   });
 });
 
+describe("threadOffers on the shell the thread list holds", () => {
+  it("answers on the raw shell exactly as the full deciders do on its Thread (property)", () => {
+    fc.assert(
+      fc.property(anyShell, (shell) => {
+        const raw = shell as unknown as OrchestrationV2ThreadShell;
+        const thread = threadOf(raw);
+        const offers = threadOffers(raw);
+        const input = { threadId };
+        const full: Record<string, ReturnType<typeof Ontology.decideArchiveThread>["_tag"]> = {
+          ArchiveThread: Ontology.decideArchiveThread(thread, input)._tag,
+          UnarchiveThread: Ontology.decideUnarchiveThread(thread, input)._tag,
+          DeleteThread: Ontology.decideDeleteThread(thread, {})._tag,
+          PinThread: Ontology.decidePinThread(thread, input)._tag,
+          SettleThread: Ontology.decideSettleThread(thread, input)._tag,
+          MarkThreadUnread: Ontology.decideMarkThreadUnread(thread, input)._tag,
+          StopThread: Ontology.decideStopThread(thread, {})._tag,
+          ResumeQueue: Ontology.decideResumeQueue(thread, input)._tag,
+        };
+        for (const [action, tag] of Object.entries(full)) {
+          expect(offers[action as ThreadAction].enabled).toBe(tag === "Allowed");
+        }
+      }),
+      { seed: 20261201, numRuns: 300 },
+    );
+  });
+});
+
 describe("stopChangesSubagent", () => {
   it("offers stop exactly in the states StopSubagent moves out of", () => {
     const offered = Ontology.SubagentStatusStates.filter((status) => stopChangesSubagent(status));
