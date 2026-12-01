@@ -319,8 +319,10 @@ derive presence on Thread: "active" | "archived" | "deleted" = it.deletedAt !== 
 ```
 
 ```vibe
-export function presence(it: Thread): "active" | "archived" | "deleted" { return it.deletedAt !== null ? "deleted" : it.archivedAt !== null ? "archived" : "active" }
+export function presence(it: Pick<Thread, "deletedAt" | "archivedAt">): "active" | "archived" | "deleted" { return it.deletedAt !== null ? "deleted" : it.archivedAt !== null ? "archived" : "active" }
 ```
+
+A derived value that reads its object only through `it.<property>` takes a `Pick` of those properties, so a client's projection that carries them (a feed row with a run's `status`, say) asks the same rule as the server. One that uses `it` whole, passing it to another function, takes the whole object.
 
 A lifecycle may track a derived value (`lifecycle ThreadPresence of Thread.presence`), which is how a state that is spread over two nullable timestamps gets one state machine.
 

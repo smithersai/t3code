@@ -112,7 +112,7 @@ it.effect("lowers each form on the lines it occupied", effect () => {
         "export function decideCloseTicket(it: Ticket | undefined, input: CloseTicketInput): Onto.Decision<\"CloseTicket\", Ticket, TicketStatus, TicketStatus, CloseTicketCause>",
       ),
     )
-    assert.strictEqual(lines[55], "export function isOpen(it: Ticket): boolean { return it.status === \"open\" }")
+    assert.strictEqual(lines[55], "export function isOpen(it: Pick<Ticket, \"status\">): boolean { return it.status === \"open\" }")
     assert.strictEqual(lines[57], "export const answer = 42")
     assert.ok(lines[58]?.startsWith("export const ontology: Onto.Description = {"))
     assert.strictEqual(lines[59], "import * as Onto from \"@t3tools/onto/runtime\"")
