@@ -602,7 +602,7 @@ Each case returns its effect; `touch` runs after it unless the event is listed i
 
 ### translate and provider
 
-What a coding agent's adapter sends, and what each thing it sends does to an ontology. Both forms live in their own file and read another ontology through an ordinary Vibe import of its lowered module; `in T3` names that import. From `apps/server/src/provider/providers.onto`:
+What a coding agent's adapter sends, and what each thing it sends does to an ontology. Both forms live in their own file and read another ontology through an ordinary Vibe import of its lowered module; `in T3` names that import. From `packages/provider-core/src/server/providers.onto`:
 
 ```onto
 import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter"
@@ -642,7 +642,38 @@ export const CodexProvider: Onto.ProviderDeclaration<ProviderEventType> = { name
 
 A `decide<Event>` decider takes the stored object (`undefined` before it exists, which is the state `new`) and the snapshot, and returns `Unchanged` when the state is the same, `Moved` with the provider action of the lifecycle that makes the move, or `Refused` with cause `NoMove` and a message that names what a provider may do from there. `ProviderEvent["provider_turn.updated"]` answers "what does a provider sending this do".
 
-What fails to compile, in Vibe: an event of the union with no line, or a line for an event the union does not have (`Onto.Exact`); a `with` field that does not carry the named object; a `sends` entry that is not a mapped event. What `onto check` refuses: a `translate` whose `in` alias is not an imported `.onto.vibe` module; an object the used ontology does not declare; `moves` on an object without a lifecycle; `causes` naming an action that does not exist or is not `by provider`; an action `by provider` without a `command` that no event causes (through a `moves` line on its object or a `causes`; an action with a command reaches the server as that command); a mapped event no provider sends; a provider that sends an unmapped event, has no `driver` or `speaks`, or repeats another provider's driver; the same event mapped twice. `onto compile` and `onto check` load each `import * as Alias from "./name.onto.vibe"` from the `name.onto` beside it; `lower(source, { uses: { Alias: description } })` does the same in code.
+What fails to compile, in Vibe: an event of the union with no line, or a line for an event the union does not have (`Onto.Exact`); a `with` field that does not carry the named object; a `sends` entry that is not a mapped event. What `onto check` refuses: a `translate` whose `in` alias is not an imported `.onto.vibe` module; an object the used ontology does not declare; `moves` on an object without a lifecycle; `causes` naming an action that does not exist or is not `by provider`; an action `by provider` without a `command` that no event causes (through a `moves` line on its object or a `causes`; an action with a command reaches the server as that command); a mapped event no provider sends; a provider that sends an unmapped event, has no `driver` or `speaks`, or repeats another provider's driver; the same event mapped twice. `onto compile` and `onto check` load each `import * as Alias from "./name.onto.vibe"` from the `name.onto` beside it, and an alias that `onto.config.json` names under `uses` (`{ "<file.onto>": { "T3": "<t3code.onto>" } }`) from the file it names, which is how a file imports the shared ontology from a package (`import * as T3 from "@t3tools/contracts/ontology"`); `lower(source, { uses: { Alias: description } })` does the same in code.
+
+#### What a provider can do: `capabilities`, `can`, `cannot`, `is`, `like`
+
+A `provider` may say what its adapter can do. From `packages/provider-core/src/server/providers.onto`:
+
+```onto
+provider Pi {
+  driver "pi"
+  speaks ProviderEvent
+  sends "provider_session.updated", "provider_turn.updated"
+  capabilities OrchestrationV2ProviderCapabilities
+  is runtimePolicy.enforcement "client-boundary"
+  can sessions supportsModelSwitchInSession, supportsProviderSwitchingViaHandoff
+  // Restart on mode changes so the permission hook retains one immutable lifetime policy.
+  cannot sessions supportsMultipleProviderThreadsPerSession, supportsRuntimeModeSwitchInSession, pendingRequestsSurviveRestart
+}
+
+provider Grok {
+  …
+  capabilities OrchestrationV2ProviderCapabilities like AcpRegistry
+  can tools supportsMcpTools
+}
+```
+
+```
+capability  := "capabilities" Type ("like" Name)?
+             | ("can" | "cannot") group name ("," name)*
+             | "is" group "." name value        (a string, number, true, false or null)
+```
+
+`can` sets the named flags of a group to `true`, `cannot` to `false`, `is` sets one value. They lower to one constant on the provider's closing line, `export const PiCapabilities = { runtimePolicy: { … }, sessions: { … }, … } satisfies OrchestrationV2ProviderCapabilities`, so a flag left out, misspelled or of the wrong type does not compile. `like Other` starts from `OtherCapabilities` (`{ ...OtherCapabilities, tools: { ...OtherCapabilities.tools, supportsMcpTools: true } }`), changing only the groups and keys its own lines name. Each adapter returns its provider's constant. `onto check` refuses a capability named twice, capability lines without `capabilities Type`, and a `like` that does not name a provider with capabilities declared earlier in the file.
 
 #### How each event is stored: `as`, `at`, `through`
 
