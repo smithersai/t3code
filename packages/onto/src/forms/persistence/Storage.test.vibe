@@ -28,7 +28,7 @@ it.effect("lowers a storage to the table's shape and the row SQL", effect () => 
   try Effect.try(() => {
     assert.strictEqual(
       lines[9],
-      "export const ReceiptTable = {\"object\":\"Receipt\",\"table\":\"command_receipts\",\"columns\":[{\"property\":\"commandId\",\"column\":\"command_id\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":true},{\"property\":\"aggregateKind\",\"column\":\"aggregate_kind\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false},{\"property\":\"resultSequence\",\"column\":\"result_seq\",\"type\":\"INTEGER\",\"nullable\":false,\"primaryKey\":false},{\"property\":\"error\",\"column\":\"error\",\"type\":\"TEXT\",\"nullable\":true,\"primaryKey\":false}],\"primaryKey\":[\"command_id\"],\"indexes\":[{\"name\":\"command_receipts_sequence\",\"unique\":false,\"columns\":[\"result_seq\"]},{\"name\":\"command_receipts_kind\",\"unique\":true,\"columns\":[\"aggregate_kind\",\"command_id\"]}],\"withoutRowid\":false} as const",
+      "export const ReceiptTable = {\"object\":\"Receipt\",\"table\":\"command_receipts\",\"columns\":[{\"property\":\"commandId\",\"column\":\"command_id\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":true},{\"property\":\"aggregateKind\",\"column\":\"aggregate_kind\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false},{\"property\":\"resultSequence\",\"column\":\"result_seq\",\"type\":\"INTEGER\",\"nullable\":false,\"primaryKey\":false},{\"property\":\"error\",\"column\":\"error\",\"type\":\"TEXT\",\"nullable\":true,\"primaryKey\":false}],\"primaryKey\":[\"command_id\"],\"indexes\":[{\"name\":\"command_receipts_sequence\",\"unique\":false,\"columns\":[\"result_seq\"]},{\"name\":\"command_receipts_kind\",\"unique\":true,\"columns\":[\"aggregate_kind\",\"command_id\"]}],\"unique\":[],\"withoutRowid\":false} as const",
     )
     for (const line of [10, 11, 12, 13, 14, 15]) assert.strictEqual(lines[line], "")
     const sql = lines[16] ?? ""
@@ -105,7 +105,7 @@ it("refuses an unknown object, SQL type, key, index and statement", () => {
     ),
     [
       "6: column id has SQL type `VARCHAR`. SQL types: TEXT, INTEGER, REAL, BLOB, NUMERIC.",
-      "10: `partition by id` is not a storage statement. Statements: `column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [as <column>]`, `primary key <property>, …`, `[unique] index <name> on <property>, …`, `without rowid`.",
+      "10: `partition by id` is not a storage statement. Statements: `column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [as <column>]`, `primary key <property>, …`, `[unique] index <name> on <property>, …`, `unique <property>, …`, `without rowid`.",
     ],
   )
   assert.deepStrictEqual(
@@ -180,3 +180,19 @@ it.prop(
   },
   { arbitrary: { seed: 20261201, runs: 300 } },
 )
+
+it.effect("a table-level unique constraint is part of the declared shape", effect () => {
+  const source =
+    "object Link {\n  key id: string\n  credential: string\n}\nstorage Link in links {\n  column id TEXT\n  column credential TEXT\n  unique credential\n}\n"
+  const result = try lower(source)
+  try Effect.try(() => assert.ok(result.code.split("\n")[4]?.includes("\"unique\":[[\"credential\"]]")))
+})
+
+it("refuses a unique constraint on a property with no column", () => {
+  assert.deepStrictEqual(
+    check(`${OBJECT}storage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n  unique title\n}\n`),
+    [
+      "8: unique of Ticket names `title`, which has no column. Columns: id, note.",
+    ],
+  )
+})
