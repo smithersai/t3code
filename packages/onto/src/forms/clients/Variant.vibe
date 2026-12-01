@@ -44,7 +44,7 @@ export interface Variant {
 
 const NAME = "[A-Za-z_$][\\w$]*"
 const TAG = /^case[ \t]+([A-Za-z_$][\w$-]*)$/
-const HEADER = new RegExp(`^backed[ \\t]+by[ \\t]+(.+)[ \\t]+on[ \\t]+(${NAME})$`)
+const HEADER = new RegExp(`^(?:backed[ \\t]+by[ \\t]+(.+)[ \\t]+)?on[ \\t]+(${NAME})$`)
 
 function list(values: ReadonlyArray<string>): string {
   return values.length === 0 ? "(none declared)" : values.join(", ")
@@ -62,7 +62,7 @@ function sameProperty(a: Property, b: Property): boolean {
 export function parseVariant(block: Block, diagnostics: Array<Diagnostic>): Variant {
   const header = block.header.match(HEADER)
   if (header === null) {
-    diagnostics.push({ line: block.line, message: `Write \`variant ${block.name} backed by UnionType on discriminant {\`, naming the union and the property that tells its members apart.` })
+    diagnostics.push({ line: block.line, message: `Write \`variant ${block.name} on discriminant {\`, naming the property that tells the members apart, or \`variant ${block.name} backed by UnionType on discriminant {\` when the union is declared elsewhere.` })
   }
   const common: Array<Property> = []
   const cases: Array<{ tag: string; line: number; properties: Array<Property> }> = []
@@ -126,7 +126,8 @@ export function variantObject(variant: Variant): ObjectType {
   return {
     name: variant.name,
     line: variant.line,
-    ...(variant.backing === undefined ? {} : { backing: variant.backing }),
+    // Without `backed by`, the variant declares the union itself, and the object is that union.
+    backing: variant.backing ?? union(variant),
     shapes: [],
     properties: [discriminant, ...variant.common, ...shared],
     ...(variant.singleton ? { singleton: true } : {}),
@@ -187,9 +188,6 @@ function checkLifecycles(variant: Variant, ontology: Ontology, diagnostics: Arra
 /** The variant rules, run after the ontology's own. */
 export function checkVariants(variants: ReadonlyArray<Variant>, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
   for (const variant of variants) {
-    if (variant.backing === undefined) {
-      diagnostics.push({ line: variant.line, message: `variant ${variant.name} needs \`backed by\` a discriminated union: \`variant ${variant.name} backed by ${variant.name}State on ${variant.discriminant === "" ? "status" : variant.discriminant} {\`.` })
-    }
     checkCases(variant, diagnostics)
     checkLifecycles(variant, ontology, diagnostics)
   }
@@ -198,6 +196,16 @@ export function checkVariants(variants: ReadonlyArray<Variant>, ontology: Ontolo
 function put(lines: Lines, line: number, code: string): void {
   const before = lines.get(line)
   lines.set(line, before === undefined || before === "" ? code : `${before}; ${code}`)
+}
+
+function member(variant: Variant, member: VariantCase): string {
+  const fields = [...variant.common, ...member.properties].map((field) => `; readonly ${field.name}${field.optional ? "?" : ""}: ${field.type}`)
+  return `{ readonly ${variant.discriminant}: ${quote(member.tag)}${fields.join("")} }`
+}
+
+/** Without `backed by`, the variant declares its union: one object type per case. */
+function union(variant: Variant): string {
+  return variant.cases.length === 0 ? "never" : variant.cases.map((each) => member(variant, each)).join(" | ")
 }
 
 function emitCase(variant: Variant, member: VariantCase, lines: Lines): void {

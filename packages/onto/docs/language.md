@@ -51,7 +51,7 @@ projection  := "projection" Name "of" Type "from" Type "{" projection-line* "}"
 projection-line := "touch" "=" Expression
              | "on" string ("," string)* "=" Expression
 
-variant     := "variant" Name "backed by" Type "on" name "{" "singleton"? property* case* "}"
+variant     := "variant" Name ("backed by" Type)? "on" name "{" "singleton"? property* case* "}"
 case        := "case" state property*
 ```
 
@@ -280,7 +280,7 @@ The object lowers as before. The description marks it `"singleton": true` and it
 
 ### variant
 
-An object backed by a discriminated union, with one lifecycle state per union member. Use it when each state carries its own fields, so that no single object type can list them: `{ status: "idle" } | { status: "running", stage, … } | { status: "failed", message, … }`. `on` names the discriminant. Each `case` is one member; the property lines after it are that member's fields. Property lines before the first `case` (a `key`, say) are fields every member has.
+An object backed by a discriminated union, with one lifecycle state per union member. Use it when each state carries its own fields, so that no single object type can list them: `{ status: "idle" } | { status: "running", stage, … } | { status: "failed", message, … }`. `on` names the discriminant. Each `case` is one member; the property lines after it are that member's fields. Property lines before the first `case` (a `key`, say) are fields every member has. With `backed by`, the union is declared elsewhere (a contract) and the variant is checked against it; without it, the variant declares the union: `export type ServerUpdate = { readonly status: "idle" } | { readonly status: "running"; readonly stage: ServerUpdateStage; … } | …`.
 
 ```onto
 variant ServerUpdate backed by ServerUpdateState on status {
@@ -703,7 +703,7 @@ Every error is `file:line: message`, and the message names the valid choices. Al
 | An event a projection handles twice | ``projection P already handles "a" on line 2. An event updates a read model one way.`` |
 | Two claims on one transition with nothing to tell them apart | ``lifecycle S: Close (line 8) and Resolve both claim `open -> closed` with nothing to tell them apart. Give each a different `when "condition"`.``                     |
 
-Also refused: an object without exactly one key (or a singleton with one); a link that ends at a singleton; a variant with no `backed by`, no `case`, a duplicate case, a key inside a case, or a field named like its discriminant; a lifecycle of the discriminant of a variant whose states are not exactly its cases; a duplicate name; a link whose `via` property the `from` object lacks; a link that ends at `many`; a lifecycle of an undeclared object or property; a move out of a terminal state; an action on an undeclared object; an action with no `by`; an action used by two lifecycles; an action that both creates and changes; a `derive` on an undeclared object; an object that `is` a shape without having its properties; an unknown statement in any form (the message lists the valid ones).
+Also refused: an object without exactly one key (or a singleton with one); a link that ends at a singleton; a variant with no `case`, a duplicate case, a key inside a case, or a field named like its discriminant; a lifecycle of the discriminant of a variant whose states are not exactly its cases; a duplicate name; a link whose `via` property the `from` object lacks; a link that ends at `many`; a lifecycle of an undeclared object or property; a move out of a terminal state; an action on an undeclared object; an action with no `by`; an action used by two lifecycles; an action that both creates and changes; a `derive` on an undeclared object; an object that `is` a shape without having its properties; an unknown statement in any form (the message lists the valid ones).
 
 Type errors inside `Type` and `Expression` text come from `vibe`, with the `.onto` line number, because lowered code keeps its line.
 

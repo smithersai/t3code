@@ -1126,6 +1126,10 @@
     "./ontology/desktop": {
       "types": "./src/ontology/desktop.onto.vibe",
       "default": "./src/ontology/desktop.onto.vibe"
+    },
+    "./ontology/serverUpdate": {
+      "types": "./src/ontology/serverUpdate.onto.vibe",
+      "default": "./src/ontology/serverUpdate.onto.vibe"
     }
   },
   "scripts": {
