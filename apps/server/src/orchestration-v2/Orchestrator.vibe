@@ -152,7 +152,7 @@ import {
   delegatedTaskProgress,
   subagentThreadTitle,
 } from "@t3tools/provider-core/server/subagentProjection"
-import { forkableSourceRunStatusError, isForkableSourceRunStatus, ThreadForkServiceV2 } from "./ThreadForkService.vibe"
+import { ThreadForkServiceV2 } from "./ThreadForkService.vibe"
 import { planThreadDeletion } from "./ThreadDeletion.vibe"
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as ServerSettings from "../serverSettings.vibe"
@@ -3926,22 +3926,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // The source is unlocked; validate the modes copied here, not an earlier read.
     yield* refuseAboveDispatchModeLimit(command, command.sourceThreadId, sourceProjection.thread)
 
-    const sourceRun = runForSourcePoint(sourceProjection, command.sourcePoint)
-
-    if (sourceRun === null) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `No stable source run was found for fork source ${command.sourcePoint.type}.`,
-      })
-    }
-    if (!isForkableSourceRunStatus(sourceRun.status)) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: forkableSourceRunStatusError(sourceRun),
-      })
-    }
+    const sourceRun = (yield* allow(
+      command,
+      Ontology.decideForkFromRun(runForSourcePoint(sourceProjection, command.sourcePoint) ?? undefined, {
+        sourcePointType: command.sourcePoint.type,
+      }),
+    )).object
     const sourceProviderThread = providerThreadForRun(sourceProjection, sourceRun)
     const now = command.createdAt ?? (yield* DateTime.now)
     const emitEvent = emit(events, command)
@@ -4028,47 +4018,25 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
       )
 
-    if (
-      sourceProjection.thread.lineage.relationshipToParent !== "fork"
-      || sourceProjection.thread.lineage.parentThreadId !== command.targetThreadId
-    ) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `Thread ${command.sourceThreadId} is not a fork of ${command.targetThreadId}.`,
-      })
-    }
-
-    const sourceRun = runForSourcePoint(sourceProjection, command.sourcePoint)
-    if (sourceRun === null) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `No stable source run was found for merge-back source ${command.sourcePoint.type}.`,
-      })
-    }
-    if (sourceRun.status !== "completed" && sourceRun.status !== "waiting") {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause:
-          `Merge-back source run ${sourceRun.id} is ${sourceRun.status}; only provider-finished runs are supported.`,
-      })
-    }
-
     const forkTransfer = sourceProjection.contextTransfers.findLast(
       (transfer) =>
         transfer.type === "fork"
         && transfer.sourceThreadId === command.targetThreadId
         && transfer.targetThreadId === command.sourceThreadId,
     )
-    if (forkTransfer === undefined) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `No fork transfer exists between ${command.targetThreadId} and ${command.sourceThreadId}.`,
-      })
-    }
+    const sourceRun = (yield* allow(
+      command,
+      Ontology.decideMergeBackFromRun(runForSourcePoint(sourceProjection, command.sourcePoint) ?? undefined, {
+        sourcePointType: command.sourcePoint.type,
+        sourceThreadId: command.sourceThreadId,
+        targetThreadId: command.targetThreadId,
+        forkOfTarget: sourceProjection.thread.lineage.relationshipToParent === "fork"
+          && sourceProjection.thread.lineage.parentThreadId === command.targetThreadId,
+        hasForkTransfer: forkTransfer !== undefined,
+      }),
+    )).object
+    // MergeBackFromRun refused a missing transfer; this only narrows the type.
+    if (forkTransfer === undefined) return
 
     const sourceProviderThread = providerThreadForRun(sourceProjection, sourceRun)
     const now = command.createdAt ?? (yield* DateTime.now)
