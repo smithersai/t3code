@@ -10,6 +10,7 @@ import * as SqlSchema from "effect/sql/SqlSchema"
 import { PullRequestReviewGuide, ThreadPullRequestKey } from "@t3tools/contracts"
 
 import { PersistenceDecodeError, PersistenceSqlError, type PullRequestReviewGuideRepositoryError } from "./Errors.vibe"
+import { upsertStoredPullRequestReviewGuide } from "./persistence.onto.vibe"
 
 const GuideRow = Schema.Struct({
   guide: Schema.fromJsonString(PullRequestReviewGuide),
@@ -58,11 +59,12 @@ const make = Effect.gen(function*() {
       return encodeGuide(guide).pipe(
         Effect.mapError((cause) => PersistenceDecodeError.fromSchemaError("PullRequestReviewGuide", cause)),
         Effect.flatMap((guideJson) =>
-          sql`
-            INSERT INTO pull_request_review_guides (host, repository, number, guide_json)
-            VALUES (${key.host}, ${key.repository}, ${key.number}, ${guideJson})
-            ON CONFLICT (host, repository, number) DO UPDATE SET guide_json = excluded.guide_json
-          `.pipe(
+          upsertStoredPullRequestReviewGuide(sql, {
+            host: key.host,
+            repository: key.repository,
+            number: key.number,
+            guideJson,
+          }).pipe(
             Effect.mapError(
               (cause) => new PersistenceSqlError({ operation: "putPullRequestReviewGuide", cause }),
             ),

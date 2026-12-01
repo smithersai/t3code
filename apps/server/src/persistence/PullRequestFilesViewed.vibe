@@ -8,6 +8,7 @@ import * as SqlClient from "effect/sql/SqlClient"
 import { SourceControlProviderKind } from "@t3tools/contracts"
 
 import { PersistenceDecodeError, PersistenceSqlError, type PullRequestFilesViewedRepositoryError } from "./Errors.vibe"
+import { deleteStoredPullRequestFileViewed, upsertStoredPullRequestFileViewed } from "./persistence.onto.vibe"
 
 export schema PullRequestFilesViewedScope {
   readonly provider: SourceControlProviderKind
@@ -92,39 +93,24 @@ const make = effect {
             input.files,
             (file) =>
               file.viewed
-                ? sql`
-                INSERT INTO pull_request_files_viewed (
-                  provider,
-                  host,
-                  repository,
-                  number,
-                  viewer,
-                  path,
-                  revision,
-                  viewed_at
-                )
-                VALUES (
-                  ${input.provider},
-                  ${input.host},
-                  ${input.repository},
-                  ${input.number},
-                  ${input.viewer},
-                  ${file.path},
-                  ${file.revision},
-                  ${input.viewedAt}
-                )
-                ON CONFLICT (provider, host, repository, number, viewer, path)
-                DO UPDATE SET revision = excluded.revision, viewed_at = excluded.viewed_at
-              `
-                : sql`
-                DELETE FROM pull_request_files_viewed
-                WHERE provider = ${input.provider}
-                  AND host = ${input.host}
-                  AND repository = ${input.repository}
-                  AND number = ${input.number}
-                  AND viewer = ${input.viewer}
-                  AND path = ${file.path}
-              `,
+                ? upsertStoredPullRequestFileViewed(sql, {
+                  provider: input.provider,
+                  host: input.host,
+                  repository: input.repository,
+                  number: input.number,
+                  viewer: input.viewer,
+                  path: file.path,
+                  revision: file.revision,
+                  viewedAt: input.viewedAt,
+                })
+                : deleteStoredPullRequestFileViewed(sql, {
+                  provider: input.provider,
+                  host: input.host,
+                  repository: input.repository,
+                  number: input.number,
+                  viewer: input.viewer,
+                  path: file.path,
+                }),
             { discard: true },
           ),
         )
