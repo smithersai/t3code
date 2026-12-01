@@ -9,4 +9,6 @@ export {
 } from "./compiler/Lower.vibe"
 export { describe } from "./compiler/Describe.vibe"
 export * from "./compiler/Model.vibe"
+export { offer, offered, type Decided, type Offer } from "./forms/web/Offer.vibe"
+export { type Base, type Screen, type ScreenDescription } from "./forms/web/Screen.vibe"
 export * as Onto from "./runtime/Onto.vibe"

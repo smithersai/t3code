@@ -11,6 +11,10 @@
       "types": "./src/index.vibe",
       "import": "./src/index.vibe"
     },
+    "./web": {
+      "types": "./src/forms/web/Offer.vibe",
+      "import": "./src/forms/web/Offer.vibe"
+    },
     "./runtime": {
       "types": "./src/runtime/Onto.vibe",
       "import": "./src/runtime/Onto.vibe"

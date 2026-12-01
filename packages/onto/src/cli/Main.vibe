@@ -9,6 +9,7 @@ import { analyze, formatDiagnostics, lower } from "../compiler/Lower.vibe"
 import { toJson, type Json } from "../compiler/Text.vibe"
 import { explain, markdown } from "../runtime/Explain.vibe"
 import { mermaid, svg } from "../runtime/Graph.vibe"
+import type { Base } from "../forms/web/Screen.vibe"
 import { can } from "../runtime/Onto.vibe"
 import { countLines, lineCountIn, mapText } from "../tooling/Map.vibe"
 import { ontoChanges, runMapped } from "../tooling/Run.vibe"
@@ -23,6 +24,9 @@ export const USAGE = `onto: a Vibe superset for a domain's ontology
 
   onto compile <file.onto> [--out <file.vibe>] [--runtime <module>]
       Lower the file to Vibe, line for line. Default output: <file.onto>.vibe
+  onto compile|check <file.onto> --with <base.onto> [--with-module <module>]
+      Let the file's screens refer to the objects and actions of <base.onto>.
+      The lowered file imports them from <module> (default: ./<base.onto>.vibe).
   onto compile --all [--watch]
       Lower every .onto file of the project in place (onto.config.json names
       the directories). --watch keeps lowering as the files change.
@@ -53,7 +57,7 @@ function flag(args: ReadonlyArray<string>, name: string): string | undefined {
 function positionals(args: ReadonlyArray<string>): ReadonlyArray<string> {
   return args.filter((arg, index) =>
     !arg.startsWith("--") && !(args[index - 1] ?? "").startsWith("--out")
-    && !(args[index - 1] ?? "").startsWith("--runtime")
+    && !(args[index - 1] ?? "").startsWith("--runtime") && !(args[index - 1] ?? "").startsWith("--with")
   )
 }
 
@@ -61,6 +65,19 @@ effect function read(file: string | undefined) {
   if (file === undefined) throw new UsageError({ message: "Name a .onto file." })
   const fs = try FileSystem.FileSystem
   return { file, source: try fs.readFileString(file) }
+}
+
+/** Reads the ontology named by `--with`, which must itself be sound. */
+effect function baseOf(args: ReadonlyArray<string>) {
+  const file = flag(args, "with")
+  if (file === undefined) return undefined
+  const input = try read(file)
+  const analysis = analyze(input.source)
+  if (analysis.diagnostics.length > 0) {
+    throw new UsageError({ message: formatDiagnostics(input.file, analysis.diagnostics) })
+  }
+  const base: Base = { ontology: analysis.ontology, module: flag(args, "with-module") ?? `./${file.split("/").at(-1) ?? file}.vibe` }
+  return base
 }
 
 /** The ontologies a file reads: each `import * as Alias from "./name.onto.vibe"` names the `.onto` beside that module. */
@@ -79,14 +96,14 @@ effect function uses(file: string, source: string) {
 }
 
 /** Reads and checks a file. Prints its diagnostics and fails when it is not sound. */
-effect function sound(file: string | undefined) {
+effect function sound(file: string | undefined, base?: Base) {
   const input = try read(file)
   const used = try uses(input.file, input.source)
-  const analysis = analyze(input.source, used)
+  const analysis = analyze(input.source, used, base)
   if (analysis.diagnostics.length > 0) {
     throw new UsageError({ message: formatDiagnostics(input.file, analysis.diagnostics) })
   }
-  return { ...input, uses: used, description: describe(analysis.ontology) }
+  return { ...input, uses: used, description: describe(analysis.ontology), screens: analysis.screens }
 }
 
 effect function write(out: string | undefined, text: string) {
@@ -188,15 +205,17 @@ export effect function run(args: ReadonlyArray<string>) {
     if (errors.length > 0) throw fail(errors)
     try Console.log(`onto: ${project.sources.length} sources, all sound.`)
   } else if (command === "compile") {
-    const input = try sound(file)
+    const base = try baseOf(args)
+    const input = try sound(file, base)
     const runtime = flag(args, "runtime")
-    const lowered = try lower(input.source, runtime === undefined ? { uses: input.uses } : { runtime, uses: input.uses })
+    const lowered = try lower(input.source, { ...(runtime === undefined ? {} : { runtime }), uses: input.uses, ...(base === undefined ? {} : { base }) })
     try write(flag(args, "out") ?? `${input.file}.vibe`, lowered.code)
   } else if (command === "check") {
-    const input = try sound(file)
+    const input = try sound(file, try baseOf(args))
     const d = input.description
+    const screens = input.screens.length === 0 ? "" : ` ${input.screens.length} screens offering ${new Set(input.screens.flatMap((screen) => screen.offers.map((offer) => offer.name))).size} actions.`
     try Console.log(
-      `${input.file}: sound. ${d.objects.length} objects, ${d.links.length} links, ${d.lifecycles.length} lifecycles, ${d.actions.length} actions, ${d.derived.length} derived, ${d.shapes.length} shapes, ${d.events.length} events.`,
+      `${input.file}: sound. ${d.objects.length} objects, ${d.links.length} links, ${d.lifecycles.length} lifecycles, ${d.actions.length} actions, ${d.derived.length} derived, ${d.shapes.length} shapes, ${d.events.length} events.${screens}`,
     )
   } else if (command === "describe") {
     try write(flag(args, "out"), toJson((try sound(file)).description as unknown as Json, "  ") + "\n")

@@ -10,6 +10,7 @@ import { OntoErrors } from "./Model.vibe"
 import { parse } from "./Parse.vibe"
 import { scan } from "./Scan.vibe"
 import { quote, toJson, type Json } from "./Text.vibe"
+import { BASE_ALIAS, checkScreens, describeScreens, emitScreens, parseScreens, type Base, type Screen } from "../forms/web/Screen.vibe"
 import { checkProviderForms, type Uses } from "../forms/providers/Check.vibe"
 import { emitProviderForms } from "../forms/providers/Emit.vibe"
 import { parseProviderForms } from "../forms/providers/Parse.vibe"
@@ -17,6 +18,8 @@ import { parseProviderForms } from "../forms/providers/Parse.vibe"
 export interface LowerOptions {
   /** The module the lowered code imports the onto runtime from. */
   readonly runtime?: string
+  /** Another ontology whose objects and actions this file's screens may refer to. */
+  readonly base?: Base
   /** Ontologies the file reads, by the alias it imports their lowered module as (`events … in T3`). */
   readonly uses?: Uses
 }
@@ -29,6 +32,7 @@ export interface Lowered {
 
 export interface Analysis {
   readonly ontology: Ontology
+  readonly screens: ReadonlyArray<Screen>
   readonly diagnostics: ReadonlyArray<Diagnostic>
   readonly spans: ReadonlyArray<{ readonly line: number; readonly endLine: number }>
 }
@@ -36,16 +40,21 @@ export interface Analysis {
 export const DEFAULT_RUNTIME = "@t3tools/onto/runtime"
 
 /** Scans, parses and checks a `.onto` source without lowering it. Never fails: problems are in `diagnostics`. */
-export function analyze(source: string, uses: Uses = {}): Analysis {
+export function analyze(source: string, uses: Uses = {}, base?: Base): Analysis {
   const diagnostics: Array<Diagnostic> = []
   const blocks = scan(source, diagnostics)
   const ontology = parse(blocks, diagnostics)
   const providerForms = parseProviderForms(blocks, diagnostics)
   // Ontology rules assume well-formed declarations, so syntax problems are reported first, alone.
-  if (diagnostics.length === 0) check(ontology, diagnostics)
+  const screens = parseScreens(blocks, diagnostics)
+  if (diagnostics.length === 0) {
+    check(ontology, diagnostics)
+    checkScreens(screens, ontology, base, diagnostics)
+  }
   if (diagnostics.length === 0) checkProviderForms(providerForms, uses, diagnostics)
   return {
     ontology,
+    screens,
     diagnostics: [...diagnostics].sort((a, b) => a.line - b.line),
     spans: blocks.map((block) => ({ line: block.line, endLine: block.endLine })),
   }
@@ -58,9 +67,10 @@ export function formatDiagnostics(file: string, diagnostics: ReadonlyArray<Diagn
 
 /** Lowers a `.onto` source to Vibe. Fails with every diagnostic when the ontology is not sound. */
 export effect function lower(source: string, options: LowerOptions = {}) {
-  const analysis = analyze(source, options.uses)
+  const analysis = analyze(source, options.uses, options.base)
   if (analysis.diagnostics.length > 0) throw new OntoErrors({ diagnostics: analysis.diagnostics })
   const emitted = emit(analysis.ontology)
+  emitScreens(analysis.screens, analysis.ontology, emitted)
   emitProviderForms(parseProviderForms(scan(source, []), []), options.uses ?? {}, emitted)
   const lines = source.split("\n")
   for (const span of analysis.spans) {
@@ -73,6 +83,12 @@ export effect function lower(source: string, options: LowerOptions = {}) {
     : `${body.endsWith("\n") ? "" : "\n"}export const ontology: Onto.Description = ${
       toJson(description as unknown as Json)
     }\nimport * as Onto from ${quote(options.runtime ?? DEFAULT_RUNTIME)}\n`
-  const lowered: Lowered = { code: body + footer, ontology: analysis.ontology, description }
+  const screens = analysis.screens.length === 0
+    ? ""
+    : `export const screens = ${toJson(describeScreens(analysis.screens) as unknown as Json)} as const\n`
+  const base = options.base === undefined || analysis.spans.length === 0
+    ? ""
+    : `import * as ${BASE_ALIAS} from ${quote(options.base.module)}\n`
+  const lowered: Lowered = { code: body + footer + screens + base, ontology: analysis.ontology, description }
   return lowered
 }
