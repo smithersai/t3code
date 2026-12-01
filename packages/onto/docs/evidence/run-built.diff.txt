@@ -1,0 +1,35 @@
+@@ -1364,6 +1387,7 @@
+       code: handoffUnsupported ? "context_handoff_unsupported" : "queued_start_failed",
+       class: handoffUnsupported ? "validation_error" : "unknown",
+     })
++    const failRun = yield* declared(Ontology.decideFailRun(queuedRun, {}))
+     yield* writeSystemEvents([
+       ...(attempt !== undefined && rootNode !== undefined
+         ? [
+@@ -1424,15 +1448,17 @@
+             },
+           },
+         ]),
+-      {
+-        type: "run.updated",
+-        threadId,
+-        runId: queuedRun.id,
+-        ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
+-        providerInstanceId: queuedRun.providerInstanceId,
+-        occurredAt: now,
+-        payload: { ...queuedRun, status: "failed", queuePosition: null, completedAt: now },
+-      },
++      Ontology.emitFailRun(
++        failRun,
++        { status: "failed", queuePosition: null, completedAt: now },
++        {
++          threadId,
++          runId: queuedRun.id,
++          ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
++          providerInstanceId: queuedRun.providerInstanceId,
++          occurredAt: now,
++        },
++      ),
+     ])
+   })
+ 
