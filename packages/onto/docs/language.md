@@ -41,15 +41,17 @@ role        := "role" name string
 use         := "use" Name ("(" name ")")? ("," Name ("(" name ")")?)* "from" string
 
 storage     := "storage" Name "in" sql-name "{" storage-line* "}"
-storage-line := "column" name sql-type "null"? ("as" sql-name)?     sql-type := "TEXT" | "INTEGER" | "REAL" | "BLOB" | "NUMERIC"
+storage-line := "column" name sql-type "null"? "json"? ("from" path | "given")? ("as" sql-name)?
+             | "document" sql-name "by" Expression                   sql-type := "TEXT" | "INTEGER" | "REAL" | "BLOB" | "NUMERIC"
              | "primary" "key" name ("," name)*
-             | "unique"? "index" sql-name "on" name ("," name)*
+             | "unique"? "index" sql-name "on" term ("," term)* ("where" SQL)?   term := name ("asc" | "desc")? | "(" SQL ")"
              | "unique" name ("," name)*
              | "without" "rowid"
 
-projection  := "projection" Name "of" Type "from" Type "{" projection-line* "}"
+projection  := "projection" Name ("of" Type | "effect" "(" Parameters ")") "from" Type "{" projection-line* "}"
 projection-line := "touch" "=" Expression
              | "on" string ("," string)* "=" Expression
+             | "untouched" string ("," string)*                     (effect projections only)
 
 variant     := "variant" Name ("backed by" Type)? "on" name "{" "singleton"? property* case* "}"
 case        := "case" state property*
@@ -464,7 +466,7 @@ storage OrchestrationCommandReceipt in orchestration_command_receipts {
 }
 ```
 
-A column is named for its property in snake case unless `as` names it. `null` marks a nullable column, and it must agree with the property: a property whose type has `null` as a member needs `null`, and one without must not have it. Every property has exactly one column and every column names a property. The primary key is the object's `key` unless `primary key` lists the properties of a composite key. `unique credential` declares a table-level UNIQUE constraint; `unique index` declares a named unique index.
+A column is named for its property in snake case unless `as` names it. `null` marks a nullable column, and it must agree with the property: a property whose type has `null` as a member needs `null`, and one without must not have it. Every property has exactly one column and every column names a property. The primary key is the object's `key` (an object may mark several properties `key`, a composite key, in their key order) unless `primary key` lists them. `unique credential` declares a table-level UNIQUE constraint; `unique index` declares a named unique index.
 
 The first line lowers to the table's declared shape, and the closing line to the SQL for one row (from `apps/server/src/persistence/persistence.onto`):
 
@@ -476,7 +478,35 @@ export type OrchestrationCommandReceiptRow = typeof OrchestrationCommandReceipt.
 
 `upsert` updates every non-key column on a key conflict; `insert…IfAbsent` returns the key when it inserted and nothing when the row was there; `find` selects every column under its property's name. An object without `backed by` is a schema, and its rows are written in the schema's encoded form, the form `SqlSchema` passes to `execute`. The file must import `* as SqlClient from "effect/sql/SqlClient"`.
 
-The `…Table` value is what the migrations must build. A test runs every migration and compares each declared table with SQLite's `PRAGMA table_info` and `index_list` (`apps/server/src/persistence/persistence.onto.test.ts`). Shipped migrations are never edited, so when they and a declaration disagree, the declaration or a new migration changes. SQL that does something a storage cannot state (a filtered list, an update of some columns, a JSON column) stays hand-written in the repository.
+#### JSON columns, derived columns and documents
+
+```onto
+storage ProjectedThread in orchestration_v2_projection_threads {
+  document payload_json by OrchestrationV2AppThreadJson
+  column id TEXT as thread_id
+  column defaultProvider TEXT from providerInstanceId
+  column providerInstanceId TEXT null
+  column createdAt TEXT
+  index orchestration_v2_projection_threads_project_updated_idx on projectId, updatedAt
+}
+
+storage ProjectedRuntimeRequest in orchestration_v2_projection_runtime_requests {
+  document payload_json by OrchestrationV2RuntimeRequestJson
+  column id TEXT as runtime_request_id
+  column threadId TEXT given
+  index orchestration_v2_projection_requests_recovery_idx on threadId where status = 'pending'
+}
+```
+
+- `column p TEXT json` keeps property `p` as JSON text: written with `Schema.fromJsonString(Schema.Unknown)`, decoded the same way by `find`. A `json` column is TEXT.
+- `column c T from a.b` is a derived column: it has no property of its own and holds the value at path `a.b` of the encoded object (`effect_type` from `request.type`). The path's first name must be a property; a one-name path's nullability is checked like a column's. A name that is a property is refused: it is a plain column.
+- `document c by Schema` keeps the whole object, encoded by `Schema`, as JSON text in column `c`. The other columns then index the document: they read the encoded form (a `DateTime` is its ISO text, a boolean in an INTEGER column is 0 or 1), properties may go without a column, and a nullable column may keep a property that never holds null. `find` decodes the document.
+- `column c T given` takes its value from the caller, beside the document: `upsertX(sql, value, { c })`. Only a document storage takes it.
+- An index term is a property (or a derived or given column) with an optional `asc` or `desc`, or a parenthesized SQL expression. `where <SQL>` makes the index partial; the condition is SQL over column names, compared with the migration's text after spacing is made canonical.
+
+A storage with a `json` column or a `document` lowers to `encodeXRow(value)`, which encodes once, and SQL functions that return an `Effect` failing with the schema's error instead of throwing. The file must also import `* as Effect from "effect/Effect"` and `* as Schema from "effect/Schema"`. A storage without either lowers exactly as above.
+
+The `…Table` value is what the migrations must build. A test runs every migration and compares each declared table with SQLite's `PRAGMA table_info` and `index_list` and each index's DDL, and requires every table the migrations build to be declared or listed with the reason it is not (`apps/server/src/persistence/persistence.onto.test.ts`). Shipped migrations are never edited, so when they and a declaration disagree, the declaration or a new migration changes. SQL that does something a storage cannot state (a filtered list, an update of some columns, a merge with the stored row) stays hand-written in the repository, and says why.
 
 ### projection
 
@@ -503,6 +533,32 @@ export function applyThreadProjection(it: OrchestrationV2ThreadProjection, event
 ```
 
 In an expression, `it` is the read model before the event, `base` is the result of `touch` (declared before the first `on`), and `event` is narrowed to the types its line names. The switch has no default and the function returns the read model, so an event type no line handles fails to compile on the projection's first line, and a type the event union lacks fails on its `on` line. An event type handled twice is refused by onto. `<Name>Events` lists the handled types in order.
+
+#### Effect projections
+
+When the read model is tables, not a value, the cases are effects:
+
+```onto
+projection ProjectionRows effect (sql: SqlClient.SqlClient, kept: KeptProjectionWrites) from OrchestrationV2DomainEvent {
+  touch = kept.touchThread(event)
+  untouched "thread.created", "thread.archived"
+  on "thread.created", "thread.archived" = upsertProjectedThread(sql, event.payload)
+  on "node.updated" = upsertProjectedNode(sql, event.payload)
+  on "checkpoint.rollback-requested" = Effect.void
+}
+```
+
+lowers to
+
+```vibe
+export function applyProjectionRows(sql: SqlClient.SqlClient, kept: KeptProjectionWrites, event: OrchestrationV2DomainEvent) {
+  switch (event.type) { case "thread.created": case "thread.archived": return upsertProjectedThread(sql, event.payload)
+  case "node.updated": return Effect.andThen(upsertProjectedNode(sql, event.payload), () => kept.touchThread(event))
+  case "checkpoint.rollback-requested": return Effect.andThen(Effect.void, () => kept.touchThread(event))
+} const unhandled: never = event; return unhandled }; export const ProjectionRowsEvents = [ … ] as const
+```
+
+Each case returns its effect; `touch` runs after it unless the event is listed in `untouched`. After the switch `event` must be `never`, so an event type no case handles fails to compile. A case that needs more than a declared write calls a parameter (`kept` above) whose functions stay hand-written, each saying why. The file imports `* as Effect from "effect/Effect"`.
 
 ### translate and provider
 
@@ -705,7 +761,7 @@ Every error is `file:line: message`, and the message names the valid choices. Al
 | An event a projection handles twice | ``projection P already handles "a" on line 2. An event updates a read model one way.`` |
 | Two claims on one transition with nothing to tell them apart | ``lifecycle S: Close (line 8) and Resolve both claim `open -> closed` with nothing to tell them apart. Give each a different `when "condition"`.``                     |
 
-Also refused: two actions on one object that run the same `command` (the command decider would pick only the first); an object with no key that is not a `singleton` (an object may have several keys, a composite key), or a singleton with a key; a link that ends at a singleton; a variant with no `case`, a duplicate case, a key inside a case, or a field named like its discriminant; a lifecycle of the discriminant of a variant whose states are not exactly its cases; a duplicate name; a link whose `via` property the `from` object lacks; a link that ends at `many`; a lifecycle of an undeclared object or property; a move out of a terminal state; an action on an undeclared object; an action with no `by`; an action used by two lifecycles; an action that both creates and changes; a `derive` on an undeclared object; an object that `is` a shape without having its properties; an unknown statement in any form (the message lists the valid ones).
+Also refused: two actions on one object that run the same `command` (the command decider would pick only the first); an object with no key that is not a `singleton` (an object may have several keys, a composite key), or a singleton with a key; a link to an object whose key is composite; a link that ends at a singleton; a variant with no `case`, a duplicate case, a key inside a case, or a field named like its discriminant; a lifecycle of the discriminant of a variant whose states are not exactly its cases; a duplicate name; a link whose `via` property the `from` object lacks; a link that ends at `many`; a lifecycle of an undeclared object or property; a move out of a terminal state; an action on an undeclared object; an action with no `by`; an action used by two lifecycles; an action that both creates and changes; a `derive` on an undeclared object; an object that `is` a shape without having its properties; an unknown statement in any form (the message lists the valid ones).
 
 Type errors inside `Type` and `Expression` text come from `vibe`, with the `.onto` line number, because lowered code keeps its line.
 
