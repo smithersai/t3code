@@ -38,6 +38,13 @@ import type { EnvironmentRegistry } from "../connection/registry.vibe"
 import { createFileMetadataAtoms } from "#vibelang/emitted/src/state/fileMetadata"
 import { resolveWorkspaceFilePath } from "@t3tools/shared/path"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export type { CreateProjectInput, DeleteProjectInput, UpdateProjectInput } from "../operations/commands.vibe"
 
 export interface OptimisticProjectFile {
@@ -52,7 +59,7 @@ export interface OptimisticProjectFileTarget {
 }
 
 function optimisticProjectFileKey(target: OptimisticProjectFileTarget): string {
-  return JSON.stringify([target.environmentId, target.cwd, target.relativePath])
+  return jsonStringify([target.environmentId, target.cwd, target.relativePath])
 }
 
 function writtenFilePaths(
@@ -90,7 +97,7 @@ export function createProjectEnvironmentAtoms<R, E>(
   const projectConcurrency = {
     mode: "serial" as const,
     key: ({ environmentId, input }: { environmentId: string; input: { projectId: string } }) =>
-      JSON.stringify([environmentId, input.projectId]),
+      jsonStringify([environmentId, input.projectId]),
   }
   return {
     fileMetadata: fileMetadata.metadata,
@@ -204,7 +211,7 @@ export function createProjectEnvironmentAtoms<R, E>(
       scheduler: fileScheduler,
       concurrency: {
         mode: "serial",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.cwd, input.relativePath]),
+        key: ({ environmentId, input }) => jsonStringify([environmentId, input.cwd, input.relativePath]),
       },
       execute: (input) =>
         requestGuarded(WS_METHODS.projectsWriteFile, input).pipe(

@@ -1,17 +1,24 @@
 import { EnvironmentId, ProjectId, ThreadId, type ScopedProjectRef, type ScopedThreadRef } from "@t3tools/contracts"
 import * as Schema from "effect/Schema"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export schema error InvalidScopedProjectKeyError {
   readonly key: string
   override get message(): string {
-    return `Invalid scoped project atom key: ${JSON.stringify(this.key)}.`
+    return `Invalid scoped project atom key: ${jsonStringify(this.key)}.`
   }
 }
 
 export schema error InvalidScopedThreadKeyError {
   readonly key: string
   override get message(): string {
-    return `Invalid scoped thread atom key: ${JSON.stringify(this.key)}.`
+    return `Invalid scoped thread atom key: ${jsonStringify(this.key)}.`
   }
 }
 
@@ -20,7 +27,7 @@ export schema error InvalidScopedProjectRefCollectionKeyError {
   readonly key: string
   cause: InvalidScopedProjectRefCollectionKeyErrorCauseField
   override get message(): string {
-    return `Invalid scoped project reference collection atom key: ${JSON.stringify(this.key)}.`
+    return `Invalid scoped project reference collection atom key: ${jsonStringify(this.key)}.`
   }
 }
 
@@ -37,7 +44,7 @@ export function threadKey(ref: ScopedThreadRef): string {
 }
 
 export function projectRefCollectionKey(refs: ReadonlyArray<ScopedProjectRef>): string {
-  return JSON.stringify(refs.map((ref) => [ref.environmentId, ref.projectId]))
+  return jsonStringify(refs.map((ref) => [ref.environmentId, ref.projectId]))
 }
 
 export function parseProjectKey(key: string): ScopedProjectRef {

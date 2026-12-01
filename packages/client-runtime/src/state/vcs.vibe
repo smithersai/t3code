@@ -34,6 +34,13 @@ import {
   withVcsRefsPersistenceLock,
 } from "#vibelang/emitted/src/state/vcsRefInvalidation"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const OFFLINE_BRANCH_LIST_LIMIT = 100
 const VCS_REFS_IDLE_TTL_MS = 30_000
 const VCS_STATUS_IDLE_TTL_MS = 10_000
@@ -261,7 +268,7 @@ export function createVcsEnvironmentAtoms<R, E>(
   const listRefs = (target: {
     readonly environmentId: EnvironmentId
     readonly input: VcsListRefsInput
-  }) => listRefsFamily(JSON.stringify([target.environmentId, target.input]))
+  }) => listRefsFamily(jsonStringify([target.environmentId, target.input]))
   const invalidateRefs = (
     target: { readonly environmentId: EnvironmentId; readonly input: { readonly cwd: string } },
     registry: AtomRegistry.AtomRegistry,

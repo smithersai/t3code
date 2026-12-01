@@ -9,6 +9,15 @@ import { type DeviceHubAccess, withDeviceHubQuery } from "./hubAccess.ts"
 import type { DevicePlatform } from "@t3tools/contracts"
 import * as StreamPlatform from platform
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeUriComponent, jsonStringify } from throwing
+
 module platform {
   // @effect-diagnostics globalFetch:off globalTimers:off - This browser and WebView transport runs without an Effect runtime.
 
@@ -235,7 +244,7 @@ function utf8ByteLength(codePoint: number): number {
 }
 
 function taggedJson(tag: number, payload: unknown): Uint8Array<ArrayBuffer> {
-  const json = encoder.encode(JSON.stringify(payload))
+  const json = encoder.encode(jsonStringify(payload))
   const out = new Uint8Array(1 + json.length)
   out[0] = tag
   out.set(json, 1)
@@ -443,7 +452,7 @@ export function createDeviceStreamClient(
   const { access, platform, deviceId } = target
   const sink = "present" in output ? output : createCanvasFrameSink(output)
   const vendor = platform === "ios" ? "/vendor/serve-sim" : "/vendor/serve-emu"
-  const device = encodeURIComponent(deviceId)
+  const device = encodeUriComponent(deviceId)
   const httpUrl = (path: string) => withDeviceHubQuery(`${access.httpBase}${vendor}${path}`, access)
   const wsUrl = (path: string) => withDeviceHubQuery(`${access.wsBase}${vendor}${path}`, access)
   const useWebCodecs = StreamPlatform.isWebCodecsSupported() && !(platform === "ios" && target.preferMjpeg)
@@ -719,7 +728,7 @@ export function createDeviceStreamClient(
 
   const requestKeyframe = () => {
     if (platform === "android" && socket?.readyState === StreamPlatform.readWebSocketOpen()) {
-      socket.send(JSON.stringify({ type: "reset-video", ack: false }))
+      socket.send(jsonStringify({ type: "reset-video", ack: false }))
     }
   }
 
@@ -918,7 +927,7 @@ export function createDeviceStreamClient(
       method: "POST",
       keepalive: true,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ sessionId: current.sessionId }),
+      body: jsonStringify({ sessionId: current.sessionId }),
       credentials: access.credentials ? "include" : "same-origin",
     }).catch(() => {})
   }
@@ -1391,7 +1400,7 @@ export function createDeviceStreamClient(
         return
       }
       const action = phase === "begin" ? "down" : phase === "move" ? "move" : "up"
-      send(JSON.stringify({ type: "touch", action, x, y }))
+      send(jsonStringify({ type: "touch", action, x, y }))
     },
     sendKey: (event, phase) => {
       if (platform === "ios") {
@@ -1400,11 +1409,11 @@ export function createDeviceStreamClient(
         return
       }
       if (phase !== "down") return
-      if (event.key === "Escape") return send(JSON.stringify({ type: "back" }))
+      if (event.key === "Escape") return send(jsonStringify({ type: "back" }))
       const keycode = ANDROID_KEYCODE_BY_KEY[event.key]
-      if (keycode !== undefined) return send(JSON.stringify({ type: "key", keycode }))
+      if (keycode !== undefined) return send(jsonStringify({ type: "key", keycode }))
       if (event.key.length === 1 && !event.metaKey && !event.ctrlKey) {
-        send(JSON.stringify({ type: "text", text: event.key }))
+        send(jsonStringify({ type: "text", text: event.key }))
       }
     },
     sendText: (text) => {
@@ -1415,7 +1424,7 @@ export function createDeviceStreamClient(
       for (const character of text) {
         const characterBytes = utf8ByteLength(character.codePointAt(0)!)
         if (chunkBytes + characterBytes > ANDROID_MAX_TEXT_BYTES) {
-          send(JSON.stringify({ type: "text", text: chunk }))
+          send(jsonStringify({ type: "text", text: chunk }))
           if (++sentChunks >= ANDROID_MAX_TEXT_CHUNKS) return
           chunk = ""
           chunkBytes = 0
@@ -1423,7 +1432,7 @@ export function createDeviceStreamClient(
         chunk += character
         chunkBytes += characterBytes
       }
-      if (chunk.length > 0) send(JSON.stringify({ type: "text", text: chunk }))
+      if (chunk.length > 0) send(jsonStringify({ type: "text", text: chunk }))
     },
     pressButton: (button) => {
       if (platform === "ios") {
@@ -1439,7 +1448,7 @@ export function createDeviceStreamClient(
       }
       const type = button === "appSwitcher" ? "recents" : button
       if (type === "home" || type === "back" || type === "recents" || type === "power") {
-        send(JSON.stringify({ type }))
+        send(jsonStringify({ type }))
       }
     },
     rotate: () => {

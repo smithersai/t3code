@@ -24,6 +24,13 @@ import { createCommandPermissions } from "./commandPermissions.vibe"
 import { vcsCommandScheduler } from "./vcsCommandScheduler.ts"
 import { invalidateCachedVcsRefs } from "./vcsRefInvalidation.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export schema VcsActionOperation =
   | "refresh_status"
   | "run_change_request"
@@ -164,7 +171,7 @@ function getVcsActionTargetKey(target: VcsActionTarget): string | null {
   if (target.environmentId === null || target.cwd === null) {
     return null
   }
-  return JSON.stringify([target.environmentId, target.cwd])
+  return jsonStringify([target.environmentId, target.cwd])
 }
 
 export function parseVcsActionTargetKey(key: string): ResolvedVcsActionTarget {
@@ -219,7 +226,7 @@ export function createVcsActionTransportId(
   target: ResolvedVcsActionTarget,
   actionId: string,
 ): string {
-  const targetKey = JSON.stringify([target.environmentId, target.cwd])
+  const targetKey = jsonStringify([target.environmentId, target.cwd])
   return `${targetKey.length}:${targetKey}${actionId}`
 }
 
@@ -401,7 +408,7 @@ export function createVcsActionManager<R, E>(
   const getRunStackedActionCommand = (requestedTarget: VcsActionTarget) => {
     const targetKey = getVcsActionTargetKey(requestedTarget)
     const commandKey = targetKey
-      ?? JSON.stringify([
+      ?? jsonStringify([
         "vcs-action-target:unavailable",
         requestedTarget.environmentId,
         requestedTarget.cwd,

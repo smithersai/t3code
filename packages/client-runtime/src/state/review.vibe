@@ -21,6 +21,13 @@ import {
 import type { EnvironmentRegistry } from "../connection/registry.vibe"
 import { parseAtomFamilyKey } from "./atomFamilyKey.ts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export function createReviewEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
   options: {
@@ -59,7 +66,7 @@ export function createReviewEnvironmentAtoms<R, E>(
       refreshTrigger: ({ environmentId, input }) =>
         input.preview === undefined
           ? undefined
-          : previewRevisionFamily(JSON.stringify({ environmentId, input: input.preview })),
+          : previewRevisionFamily(jsonStringify({ environmentId, input: input.preview })),
       execute: (input: {
         request: ReviewDiffPreviewInput & { file: NonNullable<ReviewDiffPreviewInput["file"]> }
         cacheKey: string
@@ -91,7 +98,7 @@ export function createReviewEnvironmentAtoms<R, E>(
       concurrency: {
         mode: "singleFlight",
         key: ({ environmentId, input }) =>
-          JSON.stringify([
+          jsonStringify([
             environmentId,
             input.cwd,
             input.sourceKind,

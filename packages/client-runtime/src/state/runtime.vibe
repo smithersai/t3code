@@ -2,6 +2,13 @@ import type { QueryPersistence } from "./queryPersistence.vibe"
 import { createCommandPermissions } from "#vibelang/emitted/src/state/commandPermissions"
 import { followStreamInEnvironment } from "#vibelang/emitted/src/state/environmentStreams"
 import { reuseUnchanged } from "#vibelang/emitted/src/state/serverConfigProjection"
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
 export { runStreamInEnvironment, followStreamInEnvironment } from "#vibelang/emitted/src/state/environmentStreams"
 import { type ClientGuardedRpcTag, EnvironmentId, type EnvironmentId as EnvironmentIdType } from "@t3tools/contracts"
 import * as Cause from "effect/Cause"
@@ -492,7 +499,7 @@ export function environmentRpcKey<Input>(target: {
   readonly environmentId: EnvironmentIdType
   readonly input: Input
 }): string {
-  return JSON.stringify([target.environmentId, target.input])
+  return jsonStringify([target.environmentId, target.input])
 }
 
 function parseEnvironmentRpcKey<Input>(key: string): {
@@ -763,12 +770,14 @@ export function createEnvironmentQueryAtomFamily<R, ER, Input, A, E>(
             )
         if (!options.persistence) return answer()
         const persistence = options.persistence
-        const cacheKey = JSON.stringify([options.label, target.input])
         const previous = Option.flatMap(
           get.self<AsyncResult.AsyncResult<A, unknown>>(),
           AsyncResult.value,
         )
         return Effect.gen(function*() {
+          const cacheKey = yield* Effect.orDie(
+            Effect.try({ try: () => JSON.stringify([options.label, target.input]), catch: (e) => e }),
+          )
           const cached = Option.isSome(previous)
             ? previous
             : yield* persistence.load(target.environmentId, cacheKey)

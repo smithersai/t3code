@@ -41,6 +41,13 @@ import * as PullRequestDiffLoader from "./pullRequestDiffHttp.vibe"
 import type { EnvironmentRegistry } from "../connection/registry.vibe"
 import * as EnvironmentSupervisor from "../connection/supervisor.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export { type PullRequestDiffLoadError, PullRequestDiffCredentialRejectedError } from "./pullRequestDiffHttp.vibe"
 export * as PullRequestDiffLoader from "./pullRequestDiffHttp.vibe"
 
@@ -387,7 +394,7 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       scheduler: commandScheduler,
       concurrency: {
         mode: "singleFlight",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId, input.cursor]),
+        key: ({ environmentId, input }) => jsonStringify([environmentId, input.threadId, input.cursor]),
       },
     }),
     diff: createEnvironmentQueryAtomFamily(runtime, {
@@ -404,7 +411,7 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       concurrency: {
         mode: "singleFlight",
         key: ({ environmentId, input }) =>
-          JSON.stringify([
+          jsonStringify([
             environmentId,
             input.projectId,
             input.host?.toLowerCase() ?? null,
@@ -444,7 +451,7 @@ export function createPullRequestEnvironmentAtoms<R, E>(
       concurrency: {
         mode: "serial",
         key: ({ environmentId, input }) =>
-          JSON.stringify([environmentId, input.projectId, input.repository, input.number]),
+          jsonStringify([environmentId, input.projectId, input.repository, input.number]),
       },
     }),
     runAction: createEnvironmentRpcCommand(runtime, {
