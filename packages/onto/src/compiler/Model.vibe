@@ -3,6 +3,7 @@
 // description of the whole ontology that people, agents and UIs read.
 
 import type { Storage } from "../forms/persistence/Storage.vibe"
+import type { Projection } from "../forms/persistence/Projection.vibe"
 
 import type { ContractDescription, ContractForms } from "../forms/contracts/Model.vibe"
 
@@ -16,7 +17,7 @@ export error OntoErrors {
   diagnostics: ReadonlyArray<Diagnostic>
 }
 
-export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event", "wire", "message", "api", "translate", "provider", "storage"] as const
+export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event", "wire", "message", "api", "translate", "provider", "storage", "projection"] as const
 export type Kind = (typeof KINDS)[number]
 
 export const ACTORS = ["user", "provider", "system"] as const
@@ -146,6 +147,7 @@ export interface Ontology {
   readonly events: ReadonlyArray<EventType>
   readonly contracts?: ContractForms
   readonly storages: ReadonlyArray<Storage>
+  readonly projections: ReadonlyArray<Projection>
 }
 
 /** The event an action's `emit<Action>` builds: the first one it emits that carries the action's own object. */

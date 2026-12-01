@@ -1,0 +1,69 @@
+import { assert, it } from "@effect/vitest"
+import * as Schema from "effect/Schema"
+import { emit } from "../../compiler/Emit.vibe"
+import { analyze, lower } from "../../compiler/Lower.vibe"
+
+const SOURCE = `type Board = { readonly title: string; readonly tickets: number; readonly at: string }
+type BoardEvent = { readonly type: "renamed"; readonly title: string; readonly at: string } | { readonly type: "ticket.added" | "ticket.moved"; readonly at: string }
+
+projection BoardView of Board from BoardEvent {
+  touch = { ...it, at: event.at }
+  // a rename changes only the title
+  on "renamed" = { ...base, title: event.title }
+  on "ticket.added", "ticket.moved" = { ...base, tickets: it.tickets + 1 }
+}
+`
+
+it.effect("lowers a projection to a switch with no default on the lines it occupied", effect () => {
+  const result = try lower(SOURCE)
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    assert.strictEqual(lines[3], "export function applyBoardView(it: Board, event: BoardEvent): Board {")
+    assert.strictEqual(lines[4], "  const base: Board = { ...it, at: event.at }")
+    assert.strictEqual(lines[5], "")
+    assert.strictEqual(lines[6], "  switch (event.type) { case \"renamed\": return { ...base, title: event.title }")
+    assert.strictEqual(lines[7], "  case \"ticket.added\": case \"ticket.moved\": return { ...base, tickets: it.tickets + 1 }")
+    assert.strictEqual(lines[8], "} }; export const BoardViewEvents = [\"renamed\", \"ticket.added\", \"ticket.moved\"] as const")
+    assert.ok(!result.code.includes("default"))
+  })
+})
+
+const check = (source: string) => analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+
+it("refuses an event handled twice, a late touch, an empty projection and unknown statements", () => {
+  assert.deepStrictEqual(check("projection P of M from E {\n  on \"a\" = it\n  touch = it\n  on \"b\", \"a\" = it\n  when \"c\" = it\n}\n"), [
+    "3: `touch` comes before the first `on` in projection P.",
+    "5: `when \"c\" = it` is not a projection statement. Statements: `touch = <expression>`, `on \"<event type>\", … = <expression>`.",
+  ])
+  assert.deepStrictEqual(check("projection P of M from E {\n  on \"a\" = it\n  on \"b\", \"a\" = it\n}\n"), [
+    "3: projection P already handles \"a\" on line 2. An event updates a read model one way.",
+  ])
+  assert.deepStrictEqual(check("projection P of M {\n}\n"), ["1: Write `projection P of <ReadModel> from <Event> {`."])
+  assert.deepStrictEqual(check("projection P of M from E {\n}\n"), ["1: projection P handles no event. Add `on \"<event type>\" = <expression>`."])
+})
+
+// For any assignment of event types to `on` lines, the checker reports each
+// repeat of an already handled type once, and the lowering has one `case`
+// per distinct type.
+it.prop(
+  "a projection handles each event type exactly once",
+  { lines: Schema.Array(Schema.Array(Schema.Literals(["a", "b", "c", "d", "e"])).check(Schema.isMinLength(1), Schema.isMaxLength(3))).check(Schema.isMinLength(1), Schema.isMaxLength(6)) },
+  ({ lines }) => {
+    const body = lines.map((types) => `  on ${types.map((type) => `"${type}"`).join(", ")} = it\n`).join("")
+    const source = `projection P of M from E {\n${body}}\n`
+    const seen = new Set<string>()
+    let repeats = 0
+    for (const types of lines) {
+      for (const type of types) {
+        if (seen.has(type)) repeats += 1
+        else seen.add(type)
+      }
+    }
+    const analysis = analyze(source)
+    assert.strictEqual(analysis.diagnostics.length, repeats)
+    const code = [...emit(analysis.ontology).values()].join("\n")
+    assert.strictEqual(code.match(/case "/g)?.length ?? 0, lines.flat().length)
+    assert.ok(code.includes(`export const PEvents = [${lines.flat().map((type) => `"${type}"`).join(", ")}] as const`))
+  },
+  { arbitrary: { seed: 20261201, runs: 300 } },
+)
