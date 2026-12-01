@@ -1,3 +1,10 @@
+// JSON calls that may throw, kept in one place (VIP-40); their callers catch.
+module throwing {
+  export const jsonParse = (text: string): unknown => JSON.parse(text)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonParse, jsonStringify } from throwing
 // The browser globals this module reaches, kept in one place (VIP-40).
 module platform {
   export function typeOfWindow() {
@@ -180,11 +187,11 @@ function readPersistedState(): UiState {
         if (!legacyRaw) {
           continue
         }
-        return parsePersistedState(JSON.parse(legacyRaw) as PersistedUiState)
+        return parsePersistedState(jsonParse(legacyRaw) as PersistedUiState)
       }
       return initialState
     }
-    return parsePersistedState(JSON.parse(raw) as PersistedUiState)
+    return parsePersistedState(jsonParse(raw) as PersistedUiState)
   } catch {
     return initialState
   }
@@ -230,7 +237,7 @@ export function persistState(state: UiState): void {
     )
     Platform.browserWindow().localStorage.setItem(
       PERSISTED_STATE_KEY,
-      JSON.stringify(
+      jsonStringify(
         {
           projectExpandedById,
           projectOrder: state.projectOrder,

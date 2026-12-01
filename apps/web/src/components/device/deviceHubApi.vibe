@@ -1,3 +1,9 @@
+// JSON calls that may throw, kept in one place (VIP-40); their callers catch.
+module throwing {
+  export const jsonParse = (text: string): unknown => JSON.parse(text)
+}
+
+import { jsonParse } from throwing
 // The browser globals this module reaches, kept in one place (VIP-40).
 module platform {
   export function browserGlobals() {
@@ -171,7 +177,7 @@ const openEventSource = (
   const source = new (Platform.browserGlobals().EventSource)(url, { withCredentials: target.access.credentials })
   source.addEventListener("message", (event) => {
     try {
-      onMessage(JSON.parse(String(event.data)))
+      onMessage(jsonParse(String(event.data)))
     } catch {}
   })
   return () => source.close()
