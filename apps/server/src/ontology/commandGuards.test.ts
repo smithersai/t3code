@@ -453,3 +453,23 @@ it.prop(
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
+
+// prepared-run.progress, before: preparedRunState, a preparing run whose attempt, root node, provider thread and
+// preparation item are all on record.
+it.prop(
+  "ReportPreparedRunProgress refuses where the old preparation check refused, with its message",
+  { present: Schema.Boolean, status: Schema.Literals(RUN_STATES), recorded: Schema.Boolean },
+  (fields) => {
+    const run = fields.present ? ({ id: "run:p", status: fields.status } as never) : undefined;
+    const old =
+      !fields.present || fields.status !== "preparing" || !fields.recorded
+        ? "Run run:p is not awaiting workspace preparation."
+        : undefined;
+    const decision = Ontology.decideReportPreparedRunProgress(run, {
+      runId: "run:p" as never,
+      preparationRecorded: fields.recorded,
+    });
+    return message(decision) === old;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
