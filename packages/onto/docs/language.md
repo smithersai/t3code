@@ -217,13 +217,24 @@ export function decideRespondToRuntimeRequest(it: RuntimeRequest | undefined, in
   if (it === undefined) return Onto.refused("RespondToRuntimeRequest", "Missing", RespondToRuntimeRequest_missing(input))
   const from = it.status
   const targets = RuntimeRequestStatusMoves(from).RespondToRuntimeRequest ?? []
-  if (targets.length === 0) return Onto.refused("RespondToRuntimeRequest", "InvalidState", RespondToRuntimeRequest_invalid(it, input))
-  return RespondToRuntimeRequest_refuse_NotResumable(it, input) ?? RespondToRuntimeRequest_refuse_FeedbackNotAllowed(it, input)
+  if (targets.length === 0) return Onto.refused("RespondToRuntimeRequest", "InvalidState", RespondToRuntimeRequest_invalid(it, input), it)
+  return Onto.refusing(RespondToRuntimeRequest_refuse_NotResumable(it, input), it) ?? Onto.refusing(RespondToRuntimeRequest_refuse_FeedbackNotAllowed(it, input), it)
     ?? Onto.allowed({ action: "RespondToRuntimeRequest", object: it, from, targets, sets: ["status", "resolvedAt", "decision", "feedback"], emits: ["runtime-request.updated", "node.updated", "turn-item.updated"] })
 }
 ```
 
 A decider returns `Allowed` (the object, the state it is in, the states it may move to, the properties to set, the events to emit and the type of the event it builds) or `Refused` with a typed `cause` and a `message`. `Missing` and `InvalidState` are built in; an action that creates its object refuses with `AlreadyExists` instead. Refusals are tried in the order written.
+
+#### The object a refusal carries
+
+`Refused` has an optional `object`: the object the decider refused. `InvalidState` and every declared `refuse` of an object that exists carry it; `Missing` and `AlreadyExists` do not, and their `Refused` has no `object` key at all (so a test that compares a `Missing` refusal whole still holds). The type is `Onto.Refused<Action, Cause, Object>`, and a decider's `Decision` fills `Object` with its object type, so the caller reads the refused object's properties, typed, to build its own error:
+
+```vibe
+const use = AuthOntology.decideVerifyWebSocketSession(row, { now })
+if (use._tag === "Refused" && use.cause === "Revoked") return new WebSocketSessionRevokedError({ sessionId, revokedAt: use.object?.revokedAt ... })
+```
+
+`Onto.refused(action, cause, message, object?)` builds one by hand; `Onto.refusing(refusal, object)` adds the object to a refusal a `refuse` line returned, and is what the decider wraps each of them in. The form lives in `src/runtime/Onto.vibe`; its tests are `src/runtime/Refused.test.vibe`.
 
 #### The event an action builds
 
