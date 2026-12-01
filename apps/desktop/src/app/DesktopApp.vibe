@@ -182,7 +182,7 @@ const bootstrap = effect {
   try electronProtocol.registerDesktopProtocol({
     scheme: ElectronProtocol.getDesktopScheme(environment.isDevelopment),
     ...(environment.isDevelopment
-      ? { targetOrigin: Option.getOrThrow(environment.devServerUrl) }
+      ? { targetOrigin: try Effect.orDie(Effect.try({ try: () => Option.getOrThrow(environment.devServerUrl), catch: (e) => e })) }
       : { assetDirectory: environment.clientAssetsDir }),
     clerkFrontendApiHostname: DesktopClerk.desktopClerkFrontendApiHostname,
   })
