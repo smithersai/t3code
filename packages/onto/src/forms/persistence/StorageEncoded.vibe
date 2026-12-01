@@ -59,7 +59,7 @@ function encoder(storage: Storage, object: ObjectType, valueType: string): strin
 function finder(storage: Storage, name: string, keyType: string, where: string): string {
   const document = storage.document
   if (document !== undefined) {
-    return `export function find${name}(sql: SqlClient.SqlClient, key: ${keyType}) { return Effect.flatMap(sql<{ readonly document: string }>\`SELECT ${document.column} AS document FROM ${storage.table} WHERE ${where}\`, (rows) => Effect.forEach(rows, (row) => Schema.decodeUnknownEffect(${name}Document)(row.document))) }`
+    return `export function find${name}(sql: SqlClient.SqlClient, key: ${keyType}) { return Effect.flatMap(sql<{ readonly document: string }>\`SELECT ${document.column} AS document FROM ${storage.table} WHERE ${where}\`, (rows) => Effect.forEach(rows, (row) => Schema.decodeEffect(${name}Document)(row.document))) }`
   }
   const kept = storage.columns.filter((column) => column.from === undefined && column.given !== true)
   const select = kept.map((column) => `${column.column} AS ${quote(column.property)}`).join(", ")

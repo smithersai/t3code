@@ -361,3 +361,14 @@ it("an optional property may be kept in a nullable column, never a NOT NULL one"
   const object = "object Seen {\n  key id: string\n  at?: string\n}\n"
   assert.deepStrictEqual(check(`${object}storage Seen in seen {\n  column id TEXT\n  column at TEXT null\n}\n`), [])
 })
+
+it("a document's column may be nullable for a property that never is; a plain storage's may not", () => {
+  const object = "object Seen {\n  key id: string\n  at: string\n}\n"
+  assert.deepStrictEqual(
+    check(`${object}storage Seen in seen {\n  document payload_json by S\n  column id TEXT\n  column at TEXT null\n}\n`),
+    [],
+  )
+  assert.deepStrictEqual(check(`${object}storage Seen in seen {\n  column id TEXT\n  column at TEXT null\n}\n`), [
+    "7: column at is `null`, but Seen.at is `string`, which holds no null. Remove `null` or add `| null` to the property.",
+  ])
+})
