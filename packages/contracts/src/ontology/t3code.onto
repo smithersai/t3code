@@ -1368,9 +1368,14 @@ action FinishProviderWork on ProviderSession {
   emits "provider-session.updated"
 }
 
+// The detach command names the session and its thread; shutdown and recovery release a session they hold.
+// The clients offer detach only from a live state. The server also detaches a stopped session: it unbinds it.
 action ReleaseProviderSession on ProviderSession {
   by user, system
   command "provider-session.detach"
+  input providerSessionId?: ProviderSessionId
+  input threadId?: ThreadId
+  missing says `Provider session ${input.providerSessionId} does not belong to thread ${input.threadId}.`
   sets status, lastError, updatedAt
   emits "provider-session.detached", "provider-session.updated"
 }
