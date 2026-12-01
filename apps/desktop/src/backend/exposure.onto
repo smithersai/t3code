@@ -1,0 +1,37 @@
+// The ontology of how far the desktop's local server is reachable: loopback
+// only, or the network. Written in onto (packages/onto); the lowered module is
+// exposure.onto.vibe. DesktopServerExposure.vibe resolves addresses and
+// persists the setting; it asks these deciders whether a mode may be set and
+// whether Tailscale may be probed, instead of deciding by hand.
+import type { DesktopServerExposureState } from "@t3tools/contracts"
+
+// One per desktop app: the exposure of its own local server.
+object DesktopServerExposure backed by DesktopServerExposureState {
+  singleton
+  mode: "local-only" | "network-accessible"
+  endpointUrl: string | null
+  advertisedHost: string | null
+  tailscaleServeEnabled: boolean
+  tailscaleServePort: number
+}
+
+lifecycle ExposureMode of DesktopServerExposure.mode {
+  states local-only, network-accessible
+  initial local-only, network-accessible
+  local-only -> network-accessible by SetExposureMode
+  network-accessible -> local-only by SetExposureMode
+  stay local-only, network-accessible by SetExposureMode
+}
+
+// Network access needs an address another device can reach: a LAN address, or a Tailscale one.
+action SetExposureMode on DesktopServerExposure {
+  by user
+  input mode: "local-only" | "network-accessible"
+  input lanEndpointUrl: string | null
+  input hasTailscaleAddress: boolean
+  refuse NoNetworkAddress when input.mode === "network-accessible" && input.lanEndpointUrl === null && !input.hasTailscaleAddress says "No network address is available to expose the server on."
+  sets mode, endpointUrl, advertisedHost
+}
+
+// Asking Tailscale for its status can raise a macOS permission prompt, so it is asked only when the server may be reached through it.
+derive probesTailscale on DesktopServerExposure: boolean = it.mode === "network-accessible" || it.tailscaleServeEnabled
