@@ -1,0 +1,101 @@
+// The `onto` command: compile a `.onto` file to Vibe, check it, draw it,
+// explain one declaration in sentences, or ask whether an action is valid.
+
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { describe } from "../compiler/Describe.vibe"
+import { analyze, formatDiagnostics, lower } from "../compiler/Lower.vibe"
+import { toJson, type Json } from "../compiler/Text.vibe"
+import { explain } from "../runtime/Explain.vibe"
+import { mermaid, svg } from "../runtime/Graph.vibe"
+import { can } from "../runtime/Onto.vibe"
+import { argv, exitCode } from "./Host.ts"
+
+export error UsageError {
+  message: string
+}
+
+export const USAGE = `onto: a Vibe superset for a domain's ontology
+
+  onto compile <file.onto> [--out <file.vibe>] [--runtime <module>]
+      Lower the file to Vibe, line for line. Default output: <file.onto>.vibe
+  onto check <file.onto>
+      Report every ontology error with its line. Exit code 1 when there are any.
+  onto describe <file.onto> [--out <file.json>]
+      Write the machine-readable description (JSON).
+  onto graph <file.onto> [--out <file.svg>] [--mermaid]
+      Write the diagram: objects as boxes, links as lines, actions as verbs.
+  onto explain <file.onto> <Name>
+      Say one object, action, lifecycle, link or derived value in sentences.
+  onto can <file.onto> <Action> <state>
+      Say whether the action is valid in that state. Exit code 2 when it is not.`
+
+function flag(args: ReadonlyArray<string>, name: string): string | undefined {
+  const index = args.indexOf(`--${name}`)
+  return index === -1 ? undefined : args[index + 1]
+}
+
+function positionals(args: ReadonlyArray<string>): ReadonlyArray<string> {
+  return args.filter((arg, index) => !arg.startsWith("--") && !(args[index - 1] ?? "").startsWith("--out") && !(args[index - 1] ?? "").startsWith("--runtime"))
+}
+
+effect function read(file: string | undefined) {
+  if (file === undefined) throw new UsageError({ message: "Name a .onto file." })
+  const fs = try FileSystem.FileSystem
+  return { file, source: try fs.readFileString(file) }
+}
+
+/** Reads and checks a file. Prints its diagnostics and fails when it is not sound. */
+effect function sound(file: string | undefined) {
+  const input = try read(file)
+  const analysis = analyze(input.source)
+  if (analysis.diagnostics.length > 0) {
+    throw new UsageError({ message: formatDiagnostics(input.file, analysis.diagnostics) })
+  }
+  return { ...input, description: describe(analysis.ontology) }
+}
+
+effect function write(out: string | undefined, text: string) {
+  if (out === undefined) return try Console.log(text)
+  const fs = try FileSystem.FileSystem
+  try fs.writeFileString(out, text)
+  try Console.log(`wrote ${out}`)
+}
+
+export effect function run(args: ReadonlyArray<string>) {
+  const [command, file, first, second] = positionals(args)
+  if (command === "compile") {
+    const input = try sound(file)
+    const runtime = flag(args, "runtime")
+    const lowered = try lower(input.source, runtime === undefined ? {} : { runtime })
+    try write(flag(args, "out") ?? `${input.file}.vibe`, lowered.code)
+  } else if (command === "check") {
+    const input = try sound(file)
+    const d = input.description
+    try Console.log(`${input.file}: sound. ${d.objects.length} objects, ${d.links.length} links, ${d.lifecycles.length} lifecycles, ${d.actions.length} actions, ${d.derived.length} derived, ${d.shapes.length} shapes.`)
+  } else if (command === "describe") {
+    try write(flag(args, "out"), toJson((try sound(file)).description as unknown as Json, "  ") + "\n")
+  } else if (command === "graph") {
+    const description = (try sound(file)).description
+    try write(flag(args, "out"), args.includes("--mermaid") ? mermaid(description) : svg(description))
+  } else if (command === "explain") {
+    if (first === undefined) throw new UsageError({ message: "explain needs a name: onto explain <file.onto> <Name>" })
+    try Console.log(explain((try sound(file)).description, first))
+  } else if (command === "can") {
+    if (first === undefined || second === undefined) throw new UsageError({ message: "can needs an action and a state: onto can <file.onto> <Action> <state>" })
+    const answer = can((try sound(file)).description, first, second)
+    try Console.log(answer.reason)
+    if (!answer.valid) try sync(() => exitCode(2))
+  } else {
+    try Console.log(USAGE)
+  }
+}
+
+export effect function main() {
+  run(argv()) catch effect (error) => {
+    try Console.error(error.message)
+    try sync(() => exitCode(1))
+  }
+}
+
+NodeRuntime.runMain(Effect.provide(main(), NodeServices.layer))
