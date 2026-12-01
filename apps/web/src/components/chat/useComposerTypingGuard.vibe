@@ -1,12 +1,26 @@
-import { useEffect, useState } from "react";
+// Built-in calls that may throw, kept in one place (VIP-40).
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserWindow() {
+    return window
+  }
+}
+
+import * as Platform from platform
+import { useEffect, useState } from "react"
 import {
   COMPOSER_TYPING_IDLE_MS,
   createComposerTypingGuardState,
   updateComposerTypingGuard,
-} from "./composerTypingGuard";
+} from "./composerTypingGuard"
 
 export function useComposerTypingGuard(scope: string, requestIds: readonly string[]) {
-  const requestsKey = JSON.stringify(requestIds);
+  const requestsKey = jsonStringify(requestIds)
   const [snapshot, setSnapshot] = useState(() => ({
     scope,
     requestsKey,
@@ -15,8 +29,8 @@ export function useComposerTypingGuard(scope: string, requestIds: readonly strin
       requestIds,
       now: Date.now(),
     }),
-  }));
-  const state = snapshot.state;
+  }))
+  const state = snapshot.state
   if (snapshot.scope !== scope || snapshot.requestsKey !== requestsKey) {
     setSnapshot((current) => ({
       scope,
@@ -27,26 +41,26 @@ export function useComposerTypingGuard(scope: string, requestIds: readonly strin
           : { ...createComposerTypingGuardState(), focused: current.state.focused },
         { type: "requests", requestIds, now: Date.now() },
       ),
-    }));
+    }))
   }
   const dispatch = (event: Parameters<typeof updateComposerTypingGuard>[1]) => {
     setSnapshot((current) => ({
       ...current,
       state: updateComposerTypingGuard(current.state, event),
-    }));
-  };
-  const onDraftChange = () => dispatch({ type: "type", now: Date.now() });
-  const onFocus = () => dispatch({ type: "focus" });
-  const onBlur = () => dispatch({ type: "blur" });
-  const onSend = () => dispatch({ type: "send" });
+    }))
+  }
+  const onDraftChange = () => dispatch({ type: "type", now: Date.now() })
+  const onFocus = () => dispatch({ type: "focus" })
+  const onBlur = () => dispatch({ type: "blur" })
+  const onSend = () => dispatch({ type: "send" })
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- schedules a timer that releases held requests once typing has been idle long enough
   useEffect(() => {
-    if (state.held.size === 0) return;
-    const timeout = window.setTimeout(
+    if (state.held.size === 0) return
+    const timeout = Platform.browserWindow().setTimeout(
       () => dispatch({ type: "idle" }),
       Math.max(0, state.lastTypedAt + COMPOSER_TYPING_IDLE_MS - Date.now()),
-    );
-    return () => window.clearTimeout(timeout);
-  }, [state.held, state.lastTypedAt, dispatch]);
-  return { heldRequestIds: state.held, onDraftChange, onFocus, onBlur, onSend };
+    )
+    return () => Platform.browserWindow().clearTimeout(timeout)
+  }, [state.held, state.lastTypedAt, dispatch])
+  return { heldRequestIds: state.held, onDraftChange, onFocus, onBlur, onSend }
 }

@@ -1,11 +1,11 @@
-import { type ComposerImageAttachment, type DraftId } from "../../composerDraftStore";
-import { type ScopedThreadRef } from "@t3tools/contracts";
+import { type ComposerImageAttachment, type DraftId } from "../../composerDraftStore"
+import { type ScopedThreadRef } from "@t3tools/contracts"
 import {
   getPendingSnapShotAnimations,
   pendingSnapShotAnimationIdsForTarget,
   subscribeToPendingSnapShotAnimations,
-} from "../../lib/snapShotAnimation";
-import { useSyncExternalStore } from "react";
+} from "../../lib/snapShotAnimation"
+import { useSyncExternalStore } from "react"
 
 /**
  * Follows the SnapShots still animating into this draft and splits the draft's images into
@@ -20,14 +20,14 @@ export function useComposerImageGroups(
     subscribeToPendingSnapShotAnimations,
     getPendingSnapShotAnimations,
     getPendingSnapShotAnimations,
-  );
+  )
   const pendingSnapShotIds = pendingSnapShotAnimationIdsForTarget(
     pendingSnapShotAnimations,
     composerDraftTarget,
-  );
+  )
   const previewAnnotationIds = new Set(
     composerPreviewAnnotations.map((annotation) => annotation.id),
-  );
+  )
   return {
     pendingSnapShotAnimations,
     pendingSnapShotIds,
@@ -36,5 +36,5 @@ export function useComposerImageGroups(
       (id) => !composerImages.some((image) => image.id === id),
     ),
     standaloneComposerImages: composerImages.filter((image) => !previewAnnotationIds.has(image.id)),
-  };
+  }
 }
