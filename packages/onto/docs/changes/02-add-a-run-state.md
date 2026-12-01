@@ -8,7 +8,7 @@
 $ diff
 @@ -437,7 +437,7 @@
  // --- runs: one user message answered by a provider ---------------------------------
- 
+
  lifecycle RunStatus of Run.status {
 -  states preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back
 +  states preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back, paused
@@ -26,7 +26,7 @@ Add the moves in and out. It refuses a move by an action that does not exist, an
 $ diff
 @@ -437,7 +437,7 @@
  // --- runs: one user message answered by a provider ---------------------------------
- 
+
  lifecycle RunStatus of Run.status {
 -  states preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back
 +  states preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back, paused
@@ -40,7 +40,7 @@ $ diff
 +  running -> paused by PauseRun
 +  paused -> running by ResumeRun
  }
- 
+
  action DispatchMessage on Run {
 
 $ onto check

@@ -12,7 +12,7 @@ $ diff
    refuse NotResumable when it.responseCapability.type !== "live" || it.responseCapability.providerSessionId !== input.providerSessionId says "request-not-resumable"
 +  refuse TurnGone when it.providerTurnId === null says "request-turn-gone"
  }
- 
+
  derive isAnswerable on RuntimeRequest: boolean = it.status === "pending" && it.responseCapability.type !== "not_resumable"
 
 $ onto check

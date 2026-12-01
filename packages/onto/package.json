@@ -1,11 +1,11 @@
 {
   "name": "@t3tools/onto",
   "private": true,
-  "type": "module",
   "description": "onto: a Vibe superset for writing a domain's ontology. Objects, links, lifecycles and actions in a .onto file, lowered to typed Vibe.",
   "bin": {
     "onto": "./bin/onto.mjs"
   },
+  "type": "module",
   "exports": {
     ".": {
       "types": "./src/index.vibe",

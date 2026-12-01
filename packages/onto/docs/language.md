@@ -295,16 +295,16 @@ After the last line, the lowered module exports `ontology`, a plain JSON value o
 
 Every error is `file:line: message`, and the message names the valid choices. All errors are reported at once.
 
-| Rule | Example message |
-| --- | --- |
-| A link to an undeclared object | ``link TicketBoard points at `Bord`, which is not a declared object. Objects: Ticket.`` |
-| An action that sets a property the object does not have | ``action Close sets `state`, which Ticket does not have. Ticket has id, status.`` |
-| A transition from or to an undeclared state | ``lifecycle S moves to `closd`, which is not one of its states. States: open, closed.`` |
-| A state nothing reaches | ``lifecycle S has state `archived`, which nothing reaches. Add `<state> -> archived by <Action>`, list it under `initial`, or remove it.`` |
-| An action no lifecycle uses | ``action Close is used by no lifecycle, so nothing says when it is valid. Add `<state> -> <state> by Close` or `stay <states> by Close` to a lifecycle of Ticket: S.`` |
-| An action that emits an undeclared event | ``action OpenTicket emits `ticket.opend`, which is not a declared event. Events: ticket.opened, ticket.closed, audit.written.`` |
-| An event that carries an undeclared object | ``event TicketOpened carries `Tiket`, which is not a declared object. Objects: Ticket.`` |
-| Two claims on one transition with nothing to tell them apart | ``lifecycle S: Close (line 8) and Resolve both claim `open -> closed` with nothing to tell them apart. Give each a different `when "condition"`.`` |
+| Rule                                                         | Example message                                                                                                                                                        |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A link to an undeclared object                               | ``link TicketBoard points at `Bord`, which is not a declared object. Objects: Ticket.``                                                                                |
+| An action that sets a property the object does not have      | ``action Close sets `state`, which Ticket does not have. Ticket has id, status.``                                                                                      |
+| A transition from or to an undeclared state                  | ``lifecycle S moves to `closd`, which is not one of its states. States: open, closed.``                                                                                |
+| A state nothing reaches                                      | ``lifecycle S has state `archived`, which nothing reaches. Add `<state> -> archived by <Action>`, list it under `initial`, or remove it.``                             |
+| An action no lifecycle uses                                  | ``action Close is used by no lifecycle, so nothing says when it is valid. Add `<state> -> <state> by Close` or `stay <states> by Close` to a lifecycle of Ticket: S.`` |
+| An action that emits an undeclared event                     | ``action OpenTicket emits `ticket.opend`, which is not a declared event. Events: ticket.opened, ticket.closed, audit.written.``                                        |
+| An event that carries an undeclared object                   | ``event TicketOpened carries `Tiket`, which is not a declared object. Objects: Ticket.``                                                                               |
+| Two claims on one transition with nothing to tell them apart | ``lifecycle S: Close (line 8) and Resolve both claim `open -> closed` with nothing to tell them apart. Give each a different `when "condition"`.``                     |
 
 Also refused: an object without exactly one key; a duplicate name; a link whose `via` property the `from` object lacks; a link that ends at `many`; a lifecycle of an undeclared object or property; a move out of a terminal state; an action on an undeclared object; an action with no `by`; an action used by two lifecycles; an action that both creates and changes; a `derive` on an undeclared object; an object that `is` a shape without having its properties; an unknown statement in any form (the message lists the valid ones).
 
