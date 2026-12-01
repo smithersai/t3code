@@ -348,7 +348,11 @@ function checkColumns(storage: Storage, object: ObjectType, diagnostics: Array<D
             list(propertyNames)
           }.`,
       })
-    } else if ((holdsNull(property) || (property.optional && column.nullable)) !== column.nullable) {
+    } else if (
+      (holdsNull(property) || (column.nullable && (property.optional || storage.document !== undefined))) !==
+        column.nullable
+    ) {
+      // A document's columns are only an index on it, so a nullable column may keep a property that never is.
       diagnostics.push({
         line: column.line,
         message: column.nullable
