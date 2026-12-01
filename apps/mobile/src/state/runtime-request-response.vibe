@@ -1,0 +1,7 @@
+import { isAvailable } from "@t3tools/client-runtime/ontology/actions"
+import * as Ontology from "@t3tools/contracts/ontology"
+
+/** Whether the user may still answer the request, by the lifecycle the server decides with. */
+export function awaitsUserResponse(request: Pick<Ontology.RuntimeRequest, "status">): boolean {
+  return isAvailable(Ontology.ontology, "RespondToRuntimeRequest", request.status, "user").available
+}
