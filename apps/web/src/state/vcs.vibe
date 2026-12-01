@@ -2,13 +2,13 @@ import {
   createVcsActionManager,
   createVcsEnvironmentAtoms,
   createVcsStatusRevalidationAtomFamily,
-} from "@t3tools/client-runtime/state/vcs";
+} from "@t3tools/client-runtime/state/vcs"
 
-import { connectionAtomRuntime } from "../connection/runtime.vibe";
-import { subscribeDocumentReturn } from "../lib/documentActivity";
+import { connectionAtomRuntime } from "../connection/runtime.vibe"
+import { subscribeDocumentReturn } from "../lib/documentActivity"
 
-export const vcsEnvironment = createVcsEnvironmentAtoms(connectionAtomRuntime);
-export const vcsActionManager = createVcsActionManager(connectionAtomRuntime);
+export const vcsEnvironment = createVcsEnvironmentAtoms(connectionAtomRuntime)
+export const vcsActionManager = createVcsActionManager(connectionAtomRuntime)
 
 /**
  * Refreshes a checkout's status when the user comes back to the window, where
@@ -18,4 +18,4 @@ export const vcsStatusRevalidation = createVcsStatusRevalidationAtomFamily({
   refreshStatus: vcsEnvironment.refreshStatus,
   subscribeWake: subscribeDocumentReturn,
   wakeDebounceMs: 250,
-});
+})
