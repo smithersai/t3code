@@ -10,10 +10,15 @@ import { OntoErrors } from "./Model.vibe"
 import { parse } from "./Parse.vibe"
 import { scan } from "./Scan.vibe"
 import { quote, toJson, type Json } from "./Text.vibe"
+import { checkProviderForms, type Uses } from "../forms/providers/Check.vibe"
+import { emitProviderForms } from "../forms/providers/Emit.vibe"
+import { parseProviderForms } from "../forms/providers/Parse.vibe"
 
 export interface LowerOptions {
   /** The module the lowered code imports the onto runtime from. */
   readonly runtime?: string
+  /** Ontologies the file reads, by the alias it imports their lowered module as (`events … in T3`). */
+  readonly uses?: Uses
 }
 
 export interface Lowered {
@@ -31,12 +36,14 @@ export interface Analysis {
 export const DEFAULT_RUNTIME = "@t3tools/onto/runtime"
 
 /** Scans, parses and checks a `.onto` source without lowering it. Never fails: problems are in `diagnostics`. */
-export function analyze(source: string): Analysis {
+export function analyze(source: string, uses: Uses = {}): Analysis {
   const diagnostics: Array<Diagnostic> = []
   const blocks = scan(source, diagnostics)
   const ontology = parse(blocks, diagnostics)
+  const providerForms = parseProviderForms(blocks, diagnostics)
   // Ontology rules assume well-formed declarations, so syntax problems are reported first, alone.
   if (diagnostics.length === 0) check(ontology, diagnostics)
+  if (diagnostics.length === 0) checkProviderForms(providerForms, uses, diagnostics)
   return {
     ontology,
     diagnostics: [...diagnostics].sort((a, b) => a.line - b.line),
@@ -51,9 +58,10 @@ export function formatDiagnostics(file: string, diagnostics: ReadonlyArray<Diagn
 
 /** Lowers a `.onto` source to Vibe. Fails with every diagnostic when the ontology is not sound. */
 export effect function lower(source: string, options: LowerOptions = {}) {
-  const analysis = analyze(source)
+  const analysis = analyze(source, options.uses)
   if (analysis.diagnostics.length > 0) throw new OntoErrors({ diagnostics: analysis.diagnostics })
   const emitted = emit(analysis.ontology)
+  emitProviderForms(parseProviderForms(scan(source, []), []), options.uses ?? {}, emitted)
   const lines = source.split("\n")
   for (const span of analysis.spans) {
     for (let line = span.line; line <= span.endLine; line += 1) lines[line - 1] = emitted.get(line) ?? ""

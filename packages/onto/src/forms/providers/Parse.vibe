@@ -1,0 +1,94 @@
+// Parses the `translate` and `provider` forms. Each statement is one line.
+
+import type { Diagnostic } from "../../compiler/Model.vibe"
+import type { Block, Statement } from "../../compiler/Scan.vibe"
+import type { EventMap, EventRule, ProviderDeclaration, ProviderForms } from "./Model.vibe"
+
+const NAME = "[A-Za-z_$][\\w$]*"
+const EVENT = `"([^"]+)"`
+const SNAPSHOT = new RegExp(`^${EVENT}[ \\t]+(moves|records)[ \\t]+(${NAME})[ \\t]+with[ \\t]+(${NAME})(?:[ \\t]+causes[ \\t]+(.+))?$`)
+const CAUSES = new RegExp(`^${EVENT}[ \\t]+causes[ \\t]+(.+)$`)
+const IGNORES = new RegExp(`^${EVENT}[ \\t]+ignores[ \\t]+"([^"]*)"$`)
+
+function names(text: string | undefined): ReadonlyArray<string> {
+  return (text ?? "").split(",").map((part) => part.trim()).filter((part) => part !== "")
+}
+
+function rule(statement: Statement, diagnostics: Array<Diagnostic>): EventRule | undefined {
+  const snapshot = statement.text.match(SNAPSHOT)
+  if (snapshot !== null) {
+    return {
+      event: snapshot[1] ?? "",
+      verb: snapshot[2] === "moves" ? "moves" : "records",
+      object: snapshot[3] ?? "",
+      field: snapshot[4] ?? "",
+      causes: names(snapshot[5]),
+      line: statement.line,
+    }
+  }
+  const causes = statement.text.match(CAUSES)
+  if (causes !== null) return { event: causes[1] ?? "", verb: "causes", causes: names(causes[2]), line: statement.line }
+  const ignores = statement.text.match(IGNORES)
+  if (ignores !== null) return { event: ignores[1] ?? "", verb: "ignores", causes: [], reason: ignores[2] ?? "", line: statement.line }
+  diagnostics.push({
+    line: statement.line,
+    message: "A translate line is `\"event\" moves Object with field`, `\"event\" records Object with field`, either followed by `causes Action, Action`, or `\"event\" causes Action, Action`, or `\"event\" ignores \"why\"`.",
+  })
+  return undefined
+}
+
+export function parseEvents(block: Block, diagnostics: Array<Diagnostic>): EventMap {
+  const header = block.header.match(new RegExp(`^of[ \\t]+(.+?)[ \\t]+in[ \\t]+(${NAME})$`))
+  if (header === null) {
+    diagnostics.push({ line: block.line, message: `Write \`translate ${block.name} of EventUnion in Ontology {\`, where Ontology is the import alias of a lowered .onto module.` })
+  }
+  const rules: Array<EventRule> = []
+  for (const statement of block.statements) {
+    const parsed = rule(statement, diagnostics)
+    if (parsed === undefined) continue
+    const earlier = rules.find((candidate) => candidate.event === parsed.event)
+    if (earlier !== undefined) {
+      diagnostics.push({ line: statement.line, message: `translate ${block.name} maps "${parsed.event}" twice (line ${earlier.line}). One line per event: add \`causes\` to the first.` })
+      continue
+    }
+    rules.push(parsed)
+  }
+  return { name: block.name, line: block.line, endLine: block.endLine, union: (header?.[1] ?? "never").trim(), uses: header?.[2] ?? "", rules }
+}
+
+export function parseProvider(block: Block, diagnostics: Array<Diagnostic>): ProviderDeclaration {
+  if (block.header !== "") diagnostics.push({ line: block.line, message: `Write \`provider ${block.name} {\`.` })
+  let driver: string | undefined
+  let speaks: string | undefined
+  const sends: Array<string> = []
+  let sendsLine = block.line
+  for (const statement of block.statements) {
+    const key = statement.text.split(/[ \t]+/)[0] ?? ""
+    const rest = statement.text.slice(key.length).trim()
+    if (key === "driver" && /^"[^"]+"$/.test(rest)) driver = rest.slice(1, -1)
+    else if (key === "speaks" && new RegExp(`^${NAME}$`).test(rest)) speaks = rest
+    else if (key === "sends") {
+      sends.push(...names(rest).map((name) => name.replace(/^"|"$/g, "")))
+      sendsLine = statement.line
+    } else {
+      diagnostics.push({ line: statement.line, message: `A provider line is \`driver "kind"\`, \`speaks TranslateName\` or \`sends "event", "event"\`; \`${statement.text}\` is none of them.` })
+    }
+  }
+  return {
+    name: block.name,
+    line: block.line,
+    endLine: block.endLine,
+    sends,
+    sendsLine,
+    ...(driver === undefined ? {} : { driver }),
+    ...(speaks === undefined ? {} : { speaks }),
+  }
+}
+
+/** The provider forms among the scanned declarations. */
+export function parseProviderForms(blocks: ReadonlyArray<Block>, diagnostics: Array<Diagnostic>): ProviderForms {
+  return {
+    events: blocks.filter((block) => block.kind === "translate").map((block) => parseEvents(block, diagnostics)),
+    providers: blocks.filter((block) => block.kind === "provider").map((block) => parseProvider(block, diagnostics)),
+  }
+}

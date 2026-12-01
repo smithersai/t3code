@@ -4,6 +4,8 @@
 
 import type { ActionDescription, Description } from "../compiler/Model.vibe"
 
+export * from "../forms/providers/Runtime.vibe"
+
 export type {
   ActionDescription,
   Actor,
