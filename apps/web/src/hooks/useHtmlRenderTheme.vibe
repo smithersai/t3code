@@ -52,4 +52,4 @@ module throwing {
   }
 }
 
-export * from throwing
+export { useHtmlRenderTheme } from throwing

@@ -42,4 +42,4 @@ module throwing {
   }
 }
 
-export * from throwing
+export { useSidebarProjectGroups } from throwing

@@ -113,4 +113,4 @@ module throwing {
   }
 }
 
-export * from throwing
+export { type TimelineMinimapItem, deriveTimelineMinimapItems, resolveTimelineMinimapPreview } from throwing

@@ -778,4 +778,10 @@ module throwing {
   }
 }
 
-export * from throwing
+export {
+  type OpenVsxThemeSort,
+  type OpenVsxThemeExtension,
+  type OpenVsxThemeSearchOptions,
+  searchOpenVsxThemes,
+  importOpenVsxThemeExtension,
+} from throwing
