@@ -1,0 +1,35 @@
+// Where T3 Code keeps its persistent objects: one `storage` per table, each
+// column tied to a property of the object it stores. `persistence.onto.test.ts`
+// runs every migration and checks that the tables they build have exactly the
+// declared columns, nullability, primary keys and indexes. The repositories
+// read and write rows through the SQL lowered here; hand-written SQL remains
+// only where a statement does something a storage declaration cannot state.
+
+import { CommandId, IsoDateTime, NonNegativeInt, ProjectId, ThreadId } from "@t3tools/contracts"
+import * as SqlClient from "effect/sql/SqlClient"
+
+// --- command receipts: one per accepted or rejected orchestration command ---
+
+object OrchestrationCommandReceipt {
+  key commandId: CommandId
+  aggregateKind: "project" | "thread"
+  aggregateId: ProjectId | ThreadId
+  commandType: string
+  acceptedAt: IsoDateTime
+  resultSequence: NonNegativeInt
+  status: "accepted" | "rejected"
+  error: string | null
+}
+
+storage OrchestrationCommandReceipt in orchestration_command_receipts {
+  column commandId TEXT
+  column aggregateKind TEXT
+  column aggregateId TEXT
+  column commandType TEXT
+  column acceptedAt TEXT
+  column resultSequence INTEGER
+  column status TEXT
+  column error TEXT null
+  index idx_orch_command_receipts_aggregate on aggregateKind, aggregateId
+  index idx_orch_command_receipts_sequence on resultSequence
+}
