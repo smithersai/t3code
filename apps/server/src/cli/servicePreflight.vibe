@@ -1,4 +1,4 @@
-import { runServicePreflight } from "../cloud/servicePreflight.ts"
+import { runServicePreflight } from "../cloud/servicePreflight.vibe"
 
 export const servicePreflightCommand = Command.make("__service-preflight", {
   databasePath: Flag.String("database-path"),

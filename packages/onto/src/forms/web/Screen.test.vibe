@@ -2,7 +2,8 @@ import { assert, it } from "@effect/vitest"
 import * as FastCheck from "fast-check"
 import { analyze, lower } from "../../compiler/Lower.vibe"
 import { offer, offered } from "./Offer.vibe"
-import type { Base } from "./Screen.vibe"
+import { describe } from "../../compiler/Describe.vibe"
+import type { Uses } from "./Screen.vibe"
 
 const BASE_SOURCE = `object Ticket {
   key id: string
@@ -38,9 +39,10 @@ action AuditTicket on Ticket {
 }
 `
 
-const base: Base = { ontology: analyze(BASE_SOURCE).ontology, module: "./tickets.onto.vibe" }
+// What the project hands a file that writes `import * as Tickets from "./tickets.onto.vibe"`.
+const uses: Uses = { Tickets: describe(analyze(BASE_SOURCE).ontology) }
 
-const SCREENS = `// the ticket app
+const SCREENS = `import * as Tickets from "./tickets.onto.vibe"
 screen Board {
   route "/board"
   shows Ticket
@@ -49,40 +51,41 @@ screen Board {
 }
 `
 
-const check = (source: string, against: Base | undefined = base) =>
-  analyze(source, {}, against).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+const check = (source: string, against: Uses = uses) =>
+  analyze(source, against).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
 
 it("accepts a screen that offers declared user actions on the objects it shows", () => {
   assert.deepStrictEqual(check(SCREENS), [])
-  assert.deepStrictEqual(check(`${BASE_SOURCE}${SCREENS}`, undefined), [])
+  assert.deepStrictEqual(check(`${BASE_SOURCE}${SCREENS}`, {}), [])
 })
 
-it.effect("lowers a screen on its own lines, with a decider per offer from the base module", effect () => {
-  const result = try lower(SCREENS, { base })
+it.effect("lowers a screen on its own lines, with a decider per offer through the alias the file imports", effect () => {
+  const result = try lower(SCREENS, { uses })
   const lines = result.code.split("\n")
   try Effect.try(() => {
-    assert.strictEqual(lines[0], "// the ticket app")
+    assert.strictEqual(lines[0], "import * as Tickets from \"./tickets.onto.vibe\"")
     assert.strictEqual(
       lines[1],
       "export type BoardObject = \"Ticket\"; export type BoardAction = \"OpenTicket\" | \"CloseTicket\"",
     )
     assert.strictEqual(lines[2], "")
-    assert.strictEqual(lines[3], "type Board_shows_Ticket = Base.Ticket")
+    assert.strictEqual(lines[3], "type Board_shows_Ticket = Tickets.Ticket")
     assert.strictEqual(
       lines[4],
-      "type Board_offers_OpenTicket = typeof Base.decideOpenTicket; type Board_offers_CloseTicket = typeof Base.decideCloseTicket",
+      "type Board_offers_OpenTicket = typeof Tickets.decideOpenTicket; type Board_offers_CloseTicket = typeof Tickets.decideCloseTicket",
     )
     assert.strictEqual(lines[5], "")
     assert.strictEqual(
       lines[6],
-      "export const Board = { name: \"Board\", route: \"/board\", shows: [\"Ticket\"], offers: [\"OpenTicket\", \"CloseTicket\"], decide: { OpenTicket: Base.decideOpenTicket, CloseTicket: Base.decideCloseTicket } } as const",
+      "export const Board = { name: \"Board\", route: \"/board\", shows: [\"Ticket\"], offers: [\"OpenTicket\", \"CloseTicket\"], decide: { OpenTicket: Tickets.decideOpenTicket, CloseTicket: Tickets.decideCloseTicket } } as const",
     )
     assert.ok(lines[7]?.startsWith("export const ontology: Onto.Description = {"))
     assert.strictEqual(
       lines[9],
       "export const screens = [{\"name\":\"Board\",\"route\":\"/board\",\"shows\":[\"Ticket\"],\"offers\":[\"OpenTicket\",\"CloseTicket\"],\"omits\":[{\"action\":\"RenameTicket\",\"reason\":\"Tickets are renamed from the command line only.\"}]}] as const",
     )
-    assert.strictEqual(lines[10], "import * as Base from \"./tickets.onto.vibe\"")
+    // The import is the author's line; lowering adds none.
+    assert.strictEqual(result.code.match(/import \* as Tickets/g)?.length, 1)
   })
 })
 
@@ -90,7 +93,7 @@ it.effect("refers to this file's own declarations without the base namespace", e
   const result = try lower(`${BASE_SOURCE}${SCREENS}`)
   try Effect.try(() => {
     assert.ok(result.code.includes("decide: { OpenTicket: decideOpenTicket, CloseTicket: decideCloseTicket }"))
-    assert.ok(!result.code.includes("Base."))
+    assert.ok(!result.code.includes("Tickets."))
   })
 })
 
@@ -159,7 +162,7 @@ it.effect("reports exactly the user actions no screen accounts for", effect () =
         const source = `screen First {\n  shows Ticket\n${
           offers(at("first"))
         }${omits}}\nscreen Second {\n  shows Ticket\n${offers(at("second"))}}\n`
-        const analysis = analyze(source, {}, base)
+        const analysis = analyze(source, uses)
         const missing = analysis.diagnostics.map((diagnostic) =>
           diagnostic.message.match(/^action (\w+) may be run by a user, and no screen offers it/)?.[1]
         )
@@ -186,13 +189,18 @@ it.effect("keeps every source line on its own line for any accepted set of scree
     const source = `screen First {\n${routed ? "  route \"/first\"\n" : ""}  shows Ticket\n${
       offers(at("first"))
     }${omits}}\n\nscreen Second {\n  shows Ticket\n${offers(at("second"))}}\n`
-    const result = try lower(source, { base })
+    const result = try lower(source, { uses })
     try Effect.try(() => {
-      assert.strictEqual(result.code.split("\n").length, source.split("\n").length + 4)
+      assert.strictEqual(result.code.split("\n").length, source.split("\n").length + 3)
       for (const name of [...at("first"), ...at("second")]) {
-        assert.ok(result.code.includes(`${name}: Base.decide${name}`))
+        assert.ok(result.code.includes(`${name}: Tickets.decide${name}`))
       }
       for (const name of at("omitted")) assert.ok(!result.code.includes(`decide${name}`))
     })
   }
+})
+
+it("refuses a name that two used ontologies both declare", () => {
+  const messages = check(SCREENS, { ...uses, Other: uses["Tickets"] ?? describe(analyze("").ontology) })
+  assert.ok(messages.some((message) => message.includes("names `Ticket`, which Tickets and Other both declare")))
 })

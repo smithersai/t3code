@@ -37,7 +37,7 @@ import {
   handoffSettings,
   MAX_REPORTED_DEPTH,
   toolOutcome,
-} from "../telemetry/ProviderDimensions.ts"
+} from "../telemetry/ProviderDimensions.vibe"
 import { advertisedJsonSchema } from "./advertisedJsonSchema.vibe"
 import * as McpInvocationContext from "./McpInvocationContext.vibe"
 import * as McpToolAccess from "./McpToolAccess.vibe"

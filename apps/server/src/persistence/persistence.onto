@@ -13,6 +13,7 @@ import {
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts"
+import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import * as SqlClient from "effect/sql/SqlClient"
 
@@ -77,14 +78,14 @@ storage ProviderSessionRuntime in provider_session_runtime {
   index idx_provider_session_runtime_status on status
 }
 
-// A stored session, one row per issued credential, in its column form. The
-// repository writes and filters sessions with hand-written SQL that nests the
-// client columns and encodes DateTime values; this declaration fixes the table.
+// A stored session, one row per issued credential, in its column form, scopes
+// as JSON. AuthSessions.vibe creates sessions through the lowered insert; its
+// reads and conditional updates (revoke, touch) stay hand-written.
 
 object StoredAuthSession {
   key sessionId: AuthSessionId
   subject: string
-  scopes: string
+  scopes: ReadonlyArray<string>
   method: string
   clientLabel: string | null
   clientIpAddress: string | null
@@ -103,7 +104,7 @@ object StoredAuthSession {
 storage StoredAuthSession in auth_sessions {
   column sessionId TEXT
   column subject TEXT
-  column scopes TEXT
+  column scopes TEXT json
   column method TEXT
   column clientLabel TEXT null
   column clientIpAddress TEXT null
@@ -120,16 +121,15 @@ storage StoredAuthSession in auth_sessions {
   index idx_auth_sessions_active on revokedAt, expiresAt, issuedAt
 }
 
-// A pairing link: a one-time credential that pairs a new client. Its
-// repository's SQL consumes and revokes links conditionally, so it stays
-// hand-written; this declaration fixes the table, including that a credential
-// is unique.
+// A pairing link: a one-time credential that pairs a new client, scopes as
+// JSON. AuthPairingLinks.vibe creates links through the lowered insert; it
+// consumes and revokes them with conditional SQL, which stays hand-written.
 
 object StoredPairingLink {
   key id: string
   credential: string
   method: string
-  scopes: string
+  scopes: ReadonlyArray<string>
   subject: string
   label: string | null
   createdAt: string
@@ -143,7 +143,7 @@ storage StoredPairingLink in auth_pairing_links {
   column id TEXT
   column credential TEXT
   column method TEXT
-  column scopes TEXT
+  column scopes TEXT json
   column subject TEXT
   column label TEXT null
   column createdAt TEXT
@@ -157,9 +157,7 @@ storage StoredPairingLink in auth_pairing_links {
 
 // The event store: one row per application event, in append order. Appends
 // and reads stay hand-written in OrchestrationEventStore.vibe (sequence is
-// assigned by SQLite, reads page and filter). The partial index
-// orchestration_events_v2_created_threads_idx also has a WHERE this
-// declaration does not state.
+// assigned by SQLite, reads page and filter).
 
 object StoredOrchestrationEvent {
   key sequence: number
@@ -199,48 +197,545 @@ storage StoredOrchestrationEvent in orchestration_events {
   index idx_orch_events_command_id on commandId
   index idx_orch_events_correlation_id on correlationId
   index idx_orchestration_events_application_sequence on applicationEventVersion, sequence
-  index idx_orchestration_events_application_high_water on sequence
-  index idx_orchestration_events_agent_stream_sequence on streamId, sequence
-  index orchestration_events_v2_created_threads_idx on streamId
+  index idx_orchestration_events_application_high_water on sequence where aggregate_kind = 'project' OR (application_event_version = 2 AND aggregate_kind = 'thread')
+  index idx_orchestration_events_agent_stream_sequence on streamId, sequence where application_event_version = 2 AND aggregate_kind = 'thread'
+  index orchestration_events_v2_created_threads_idx on streamId where application_event_version = 2 AND aggregate_kind = 'thread' AND event_type = 'thread.created'
 }
 
-// The effect outbox, in its column form. Its lifecycle is declared in
-// orchestration-v2/outbox.onto. EffectOutbox.vibe keeps its SQL by hand: it
-// claims with a per-thread ordering subquery and moves state conditionally.
+// The remaining tables, one row object each: v2 command receipts and events,
+// legacy imports and projections, launch workflows, MCP context, peer links,
+// pull request state and scheduled tasks with their webhooks. Their
+// repositories keep their SQL by hand for now; the shape is fixed here.
 
-object StoredOrchestrationEffect {
-  key effectId: string
-  commandId: string
-  threadId: string
-  effectType: string
-  payloadJson: string
-  status: string
-  attemptCount: number
-  availableAt: string
-  leaseOwner: string | null
-  leaseExpiresAt: string | null
-  createdAt: string
+object StoredMcpAppModelContext {
+  key threadId: string
+  key itemId: string
+  server: string
+  tool: string
+  text: string
   updatedAt: string
-  completedAt: string | null
+}
+
+storage StoredMcpAppModelContext in mcp_app_model_context {
+  column threadId TEXT
+  column itemId TEXT
+  column server TEXT
+  column tool TEXT
+  column text TEXT
+  column updatedAt TEXT
+}
+
+object StoredOrchestrationV2CommandReceipt {
+  key commandId: string
+  threadId: string
+  commandType: string
+  acceptedAt: string
+  resultSequence: number
+  status: string
+  error: string | null
+}
+
+storage StoredOrchestrationV2CommandReceipt in orchestration_v2_command_receipts {
+  column commandId TEXT
+  column threadId TEXT
+  column commandType TEXT
+  column acceptedAt TEXT
+  column resultSequence INTEGER
+  column status TEXT
+  column error TEXT null
+  index orchestration_v2_command_receipts_thread_sequence_idx on threadId, resultSequence
+}
+
+object StoredOrchestrationV2Event {
+  key sequence: number
+  eventId: string
+  commandId: string | null
+  threadId: string
+  runId: string | null
+  nodeId: string | null
+  provider: string | null
+  rawEventId: string | null
+  eventType: string
+  occurredAt: string
+  payloadJson: string
+  driver: string | null
+  providerInstanceId: string | null
+}
+
+storage StoredOrchestrationV2Event in orchestration_v2_events {
+  column sequence INTEGER
+  column eventId TEXT
+  column commandId TEXT null
+  column threadId TEXT
+  column runId TEXT null
+  column nodeId TEXT null
+  column provider TEXT null
+  column rawEventId TEXT null
+  column eventType TEXT
+  column occurredAt TEXT
+  column payloadJson TEXT
+  column driver TEXT null
+  column providerInstanceId TEXT null
+  unique eventId
+  index orchestration_v2_events_command_idx on commandId, sequence
+  index orchestration_v2_events_instance_sequence_idx on providerInstanceId, sequence
+  index orchestration_v2_events_node_sequence_idx on nodeId, sequence
+  index orchestration_v2_events_raw_event_idx on rawEventId
+  index orchestration_v2_events_run_sequence_idx on runId, sequence
+  index orchestration_v2_events_thread_sequence_idx on threadId, sequence
+  index orchestration_v2_events_thread_type_sequence_idx on threadId, eventType, sequence
+}
+
+object StoredLegacyThreadImport {
+  key threadId: string
+  sourceUpdatedAt: string
+  shellImportedAt: string
+  transcriptImportedAt: string | null
+  importedMessageCount: number
   lastError: string | null
 }
 
-storage StoredOrchestrationEffect in orchestration_v2_effect_outbox {
-  column effectId TEXT
+storage StoredLegacyThreadImport in orchestration_v2_legacy_imports {
+  column threadId TEXT
+  column sourceUpdatedAt TEXT
+  column shellImportedAt TEXT
+  column transcriptImportedAt TEXT null
+  column importedMessageCount INTEGER
+  column lastError TEXT null
+  index orchestration_v2_legacy_imports_pending_transcript_idx on transcriptImportedAt, shellImportedAt, threadId
+}
+
+object StoredThreadLaunchWorkflow {
+  key commandId: string
+  threadId: string
+  projectId: string
+  status: string
+  title: string
+  worktreePath: string | null
+  branch: string | null
+  setupCommitted: number
+  threadCommitted: number
+  messageCommitted: number
+  lastError: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+storage StoredThreadLaunchWorkflow in orchestration_v2_thread_launch_workflows {
   column commandId TEXT
   column threadId TEXT
-  column effectType TEXT
-  column payloadJson TEXT
+  column projectId TEXT
   column status TEXT
-  column attemptCount INTEGER
-  column availableAt TEXT
-  column leaseOwner TEXT null
-  column leaseExpiresAt TEXT null
+  column title TEXT
+  column worktreePath TEXT null
+  column branch TEXT null
+  column setupCommitted INTEGER
+  column threadCommitted INTEGER
+  column messageCommitted INTEGER
+  column lastError TEXT null
   column createdAt TEXT
   column updatedAt TEXT
-  column completedAt TEXT null
+}
+
+object StoredTurnItemPosition {
+  key threadId: string
+  key turnItemId: string
+  ordinal: number
+}
+
+storage StoredTurnItemPosition in orchestration_v2_turn_item_positions {
+  column threadId TEXT
+  column turnItemId TEXT
+  column ordinal INTEGER
+  unique threadId, ordinal
+}
+
+object StoredPeerEnvironmentLink {
+  key environmentId: string
+  secretName: string
+  label: string
+  urlsJson: string
+  access: string
+  linkedAt: string
+  expiresAt: string
+  lastReachedAt: string | null
+  lastError: string | null
+  fenced: number
+}
+
+storage StoredPeerEnvironmentLink in peer_environment_links {
+  column environmentId TEXT
+  column secretName TEXT
+  column label TEXT
+  column urlsJson TEXT
+  column access TEXT
+  column linkedAt TEXT
+  column expiresAt TEXT
+  column lastReachedAt TEXT null
   column lastError TEXT null
-  index orchestration_v2_effect_outbox_thread_status_idx on threadId, status, effectType
-  index orchestration_v2_effect_outbox_command_idx on commandId, effectId
-  index orchestration_v2_effect_outbox_claim_idx on status, availableAt, leaseExpiresAt, createdAt
+  column fenced INTEGER
+}
+
+object StoredLegacyProject {
+  key projectId: string
+  title: string
+  workspaceRoot: string
+  scriptsJson: string
+  createdAt: string
+  updatedAt: string
+  deletedAt: string | null
+  defaultModelSelectionJson: string | null
+  defaultThreadEnvMode: string | null
+  faviconPath: string | null
+  autoPull: number
+  projectIconJson: string | null
+}
+
+storage StoredLegacyProject in projection_projects {
+  column projectId TEXT
+  column title TEXT
+  column workspaceRoot TEXT
+  column scriptsJson TEXT
+  column createdAt TEXT
+  column updatedAt TEXT
+  column deletedAt TEXT null
+  column defaultModelSelectionJson TEXT null
+  column defaultThreadEnvMode TEXT null
+  column faviconPath TEXT null
+  column autoPull INTEGER
+  column projectIconJson TEXT null
+  index idx_projection_projects_updated_at on updatedAt
+  index idx_projection_projects_workspace_root_deleted_at on workspaceRoot, deletedAt
+}
+
+object StoredLegacyThreadMessage {
+  key messageId: string
+  threadId: string
+  turnId: string | null
+  role: string
+  text: string
+  isStreaming: number
+  createdAt: string
+  updatedAt: string
+  attachmentsJson: string | null
+  contextJson: string | null
+}
+
+storage StoredLegacyThreadMessage in projection_thread_messages {
+  column messageId TEXT
+  column threadId TEXT
+  column turnId TEXT null
+  column role TEXT
+  column text TEXT
+  column isStreaming INTEGER
+  column createdAt TEXT
+  column updatedAt TEXT
+  column attachmentsJson TEXT null
+  column contextJson TEXT null
+  index idx_projection_thread_messages_thread_created_id on threadId, createdAt, messageId
+}
+
+object StoredThreadPullRequest {
+  key threadId: string
+  key host: string
+  key repository: string
+  key number: number
+  url: string
+  source: string
+  linkedAt: string
+  snapshotJson: string | null
+  stackJson: string | null
+}
+
+storage StoredThreadPullRequest in projection_thread_pull_requests {
+  column threadId TEXT
+  column host TEXT
+  column repository TEXT
+  column number INTEGER
+  column url TEXT
+  column source TEXT
+  column linkedAt TEXT
+  column snapshotJson TEXT null
+  column stackJson TEXT null
+  index idx_projection_thread_pull_requests_pr on host, repository, number
+}
+
+object StoredLegacyThreadSession {
+  key threadId: string
+  status: string
+  providerName: string | null
+  providerSessionId: string | null
+  providerThreadId: string | null
+  activeTurnId: string | null
+  lastError: string | null
+  updatedAt: string
+  runtimeMode: string
+  providerInstanceId: string | null
+}
+
+storage StoredLegacyThreadSession in projection_thread_sessions {
+  column threadId TEXT
+  column status TEXT
+  column providerName TEXT null
+  column providerSessionId TEXT null
+  column providerThreadId TEXT null
+  column activeTurnId TEXT null
+  column lastError TEXT null
+  column updatedAt TEXT
+  column runtimeMode TEXT
+  column providerInstanceId TEXT null
+  index idx_projection_thread_sessions_instance on providerInstanceId
+  index idx_projection_thread_sessions_provider_session on providerSessionId
+}
+
+object StoredLegacyThread {
+  key threadId: string
+  projectId: string
+  title: string
+  branch: string | null
+  worktreePath: string | null
+  latestTurnId: string | null
+  createdAt: string
+  updatedAt: string
+  deletedAt: string | null
+  runtimeMode: string
+  interactionMode: string
+  modelSelectionJson: string | null
+  archivedAt: string | null
+  latestUserMessageAt: string | null
+  pendingApprovalCount: number
+  pendingUserInputCount: number
+  hasActionableProposedPlan: number
+  settledOverride: string | null
+  settledAt: string | null
+  snoozedUntil: string | null
+  snoozedAt: string | null
+  titleRegenerationRequestId: string | null
+  titleRegenerationStartedAt: string | null
+  pinnedAt: string | null
+  pinOrderKey: string | null
+  linkedPullRequestJson: string | null
+  unsettledAt: string | null
+  branchPullRequestJson: string | null
+  activeOrderKey: string | null
+  titleStateJson: string | null
+  autoSettleDisabledAt: string | null
+}
+
+storage StoredLegacyThread in projection_threads {
+  column threadId TEXT
+  column projectId TEXT
+  column title TEXT
+  column branch TEXT null
+  column worktreePath TEXT null
+  column latestTurnId TEXT null
+  column createdAt TEXT
+  column updatedAt TEXT
+  column deletedAt TEXT null
+  column runtimeMode TEXT
+  column interactionMode TEXT
+  column modelSelectionJson TEXT null
+  column archivedAt TEXT null
+  column latestUserMessageAt TEXT null
+  column pendingApprovalCount INTEGER
+  column pendingUserInputCount INTEGER
+  column hasActionableProposedPlan INTEGER
+  column settledOverride TEXT null
+  column settledAt TEXT null
+  column snoozedUntil TEXT null
+  column snoozedAt TEXT null
+  column titleRegenerationRequestId TEXT null
+  column titleRegenerationStartedAt TEXT null
+  column pinnedAt TEXT null
+  column pinOrderKey TEXT null
+  column linkedPullRequestJson TEXT null
+  column unsettledAt TEXT null
+  column branchPullRequestJson TEXT null
+  column activeOrderKey TEXT null
+  column titleStateJson TEXT null
+  column autoSettleDisabledAt TEXT null
+  index idx_projection_threads_project_archived_at on projectId, archivedAt
+  index idx_projection_threads_project_deleted_created on projectId, deletedAt, createdAt
+  index idx_projection_threads_shell_active on deletedAt, archivedAt, projectId, createdAt, threadId
+  index idx_projection_threads_shell_archived on deletedAt, archivedAt, projectId, threadId
+}
+
+object StoredPullRequestFileViewed {
+  key provider: string
+  key host: string
+  key repository: string
+  key number: number
+  key viewer: string
+  key path: string
+  revision: string | null
+  viewedAt: string
+}
+
+storage StoredPullRequestFileViewed in pull_request_files_viewed {
+  column provider TEXT
+  column host TEXT
+  column repository TEXT
+  column number INTEGER
+  column viewer TEXT
+  column path TEXT
+  column revision TEXT null
+  column viewedAt TEXT
+  without rowid
+}
+
+object StoredPullRequestReviewGuide {
+  key host: string
+  key repository: string
+  key number: number
+  guideJson: string
+}
+
+storage StoredPullRequestReviewGuide in pull_request_review_guides {
+  column host TEXT
+  column repository TEXT
+  column number INTEGER
+  column guideJson TEXT
+  without rowid
+}
+
+object StoredWebhookDelivery {
+  key deliveryId: string
+  taskId: string
+  receivedAt: string
+  method: string
+  query: string
+  headersJson: string
+  body: string
+  bodyBytes: number
+  bodyTruncated: number
+  outcome: string
+  signatureVerified: number
+  missingFieldsJson: string
+  renderedPrompt: string | null
+  error: string | null
+}
+
+storage StoredWebhookDelivery in scheduled_task_webhook_deliveries {
+  column deliveryId TEXT
+  column taskId TEXT
+  column receivedAt TEXT
+  column method TEXT
+  column query TEXT
+  column headersJson TEXT
+  column body TEXT
+  column bodyBytes INTEGER
+  column bodyTruncated INTEGER
+  column outcome TEXT
+  column signatureVerified INTEGER
+  column missingFieldsJson TEXT
+  column renderedPrompt TEXT null
+  column error TEXT null
+  index idx_scheduled_task_webhook_deliveries_task on taskId, receivedAt
+}
+
+object StoredPendingWebhook {
+  key deliveryId: string
+  taskId: string
+  coalesceKey: string
+  dueAt: number
+  state: string
+  taskJson: string
+  requestJson: string
+  deliveryIdsJson: string
+}
+
+storage StoredPendingWebhook in scheduled_task_webhook_pending {
+  column deliveryId TEXT
+  column taskId TEXT
+  column coalesceKey TEXT
+  column dueAt INTEGER
+  column state TEXT
+  column taskJson TEXT
+  column requestJson TEXT
+  column deliveryIdsJson TEXT
+  index idx_webhook_pending_due on state, dueAt
+  unique index idx_webhook_pending_key on taskId, coalesceKey where state = 'pending'
+}
+
+object StoredWebhookRelayDelivery {
+  key relayDeliveryId: string
+  taskId: string
+  seenAt: string
+}
+
+storage StoredWebhookRelayDelivery in scheduled_task_webhook_relay_deliveries {
+  column relayDeliveryId TEXT
+  column taskId TEXT
+  column seenAt TEXT
+  index idx_scheduled_task_webhook_relay_deliveries_seen on seenAt
+}
+
+object StoredWebhookReplayKey {
+  key taskId: string
+  key replayKey: string
+  deliveryId: string
+  expiresAt: number
+}
+
+storage StoredWebhookReplayKey in scheduled_task_webhook_replay_keys {
+  column taskId TEXT
+  column replayKey TEXT
+  column deliveryId TEXT
+  column expiresAt INTEGER
+  index idx_webhook_replay_delivery on deliveryId
+  index idx_webhook_replay_expiry on expiresAt
+}
+
+object StoredScheduledTask {
+  key taskId: string
+  title: string
+  prompt: string
+  enabled: number
+  scheduleJson: string
+  projectId: string
+  threadId: string | null
+  workspaceStrategyJson: string
+  modelSelectionJson: string
+  runtimeMode: string
+  interactionMode: string
+  createdBy: string
+  creationSource: string
+  createdAt: string
+  updatedAt: string
+  nextRunAt: string | null
+  lastRunAt: string | null
+  lastRunStatus: string
+  lastRunError: string | null
+  runCount: number
+  webhookToken: string | null
+  webhookSecret: string | null
+  lastRunWebhookDeliveryId: string | null
+}
+
+storage StoredScheduledTask in scheduled_tasks {
+  column taskId TEXT
+  column title TEXT
+  column prompt TEXT
+  column enabled INTEGER
+  column scheduleJson TEXT
+  column projectId TEXT
+  column threadId TEXT null
+  column workspaceStrategyJson TEXT
+  column modelSelectionJson TEXT
+  column runtimeMode TEXT
+  column interactionMode TEXT
+  column createdBy TEXT
+  column creationSource TEXT
+  column createdAt TEXT
+  column updatedAt TEXT
+  column nextRunAt TEXT null
+  column lastRunAt TEXT null
+  column lastRunStatus TEXT
+  column lastRunError TEXT null
+  column runCount INTEGER
+  column webhookToken TEXT null
+  column webhookSecret TEXT null
+  column lastRunWebhookDeliveryId TEXT null
+  index idx_scheduled_tasks_due on enabled, nextRunAt where enabled = 1 AND next_run_at IS NOT NULL
+  index idx_scheduled_tasks_project on projectId, updatedAt
 }

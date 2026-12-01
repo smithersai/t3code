@@ -30,7 +30,7 @@ import { PREFERRED_DEFAULT_CODEX_MODELS, ServerSettingsError } from "@t3tools/co
 
 import { codexModelFamily, createModelCapabilities, formatCodexModelName } from "@t3tools/shared/model"
 import { resolveSpawnCommand } from "@t3tools/shared/shell"
-import { codexAppServerArgs, resolveCodexLaunchArgs } from "./codexLaunchArgs.ts"
+import { codexAppServerArgs, resolveCodexLaunchArgs } from "./codexLaunchArgs.vibe"
 import { readProcessCwd, readProcessEnv } from platform
 import {
   buildServerProvider,

@@ -14,7 +14,7 @@ import * as Orchestrator from "../orchestration-v2/Orchestrator.vibe"
 import * as ProviderRegistry from "../provider/ProviderRegistry.vibe"
 import { forkParked } from "../serverActivation.vibe"
 import * as AnalyticsService from "./AnalyticsService.vibe"
-import { crossProvider, providerDimensions } from "./ProviderDimensions.ts"
+import { crossProvider, providerDimensions } from "./ProviderDimensions.vibe"
 
 type SubagentEvent = Extract<OrchestrationV2DomainEvent, { readonly type: "subagent.updated" }>
 

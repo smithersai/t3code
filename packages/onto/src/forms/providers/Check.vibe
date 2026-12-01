@@ -6,6 +6,7 @@
 import type { ActionDescription, Description, Diagnostic } from "../../compiler/Model.vibe"
 import type { EventMap, EventRule, ProviderDeclaration, ProviderForms } from "./Model.vibe"
 import { checkStoring } from "./Normalize.vibe"
+import { checkCapabilities } from "./Capabilities.vibe"
 
 /** Ontologies the provider forms read, by the import alias the `.onto` file gives their lowered module. */
 export type Uses = { readonly [alias: string]: Description }
@@ -146,6 +147,7 @@ export function checkProviderForms(forms: ProviderForms, uses: Uses, diagnostics
   const drivers = new Map<string, number>()
   for (const provider of forms.providers) {
     checkProvider(provider, forms, diagnostics)
+    checkCapabilities(provider, forms.providers, diagnostics)
     if (provider.driver === undefined) continue
     const first = drivers.get(provider.driver)
     if (first === undefined) drivers.set(provider.driver, provider.line)

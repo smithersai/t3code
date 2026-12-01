@@ -21,6 +21,7 @@ module throwing {
 }
 
 import { jsonStringify } from throwing
+import { insertStoredPairingLink } from "./persistence.onto.vibe"
 
 export const AuthPairingLinkRecord = Schema.Struct({
   id: Schema.String,
@@ -133,37 +134,20 @@ export const make = Effect.gen(function*() {
 
   const createPairingLinkRow = SqlSchema.void({
     Request: CreateAuthPairingLinkInput,
-    execute: (input) => Effect.flatten(Effect.orDie(Effect.try({
-      try: () => sql`
-        INSERT INTO auth_pairing_links (
-          id,
-          credential,
-          method,
-          scopes,
-          subject,
-          label,
-          proof_key_thumbprint,
-          created_at,
-          expires_at,
-          consumed_at,
-          revoked_at
-        )
-        VALUES (
-          ${input.id},
-          ${input.credential},
-          ${input.method},
-          ${jsonStringify(input.scopes)},
-          ${input.subject},
-          ${input.label},
-          ${input.proofKeyThumbprint},
-          ${input.createdAt},
-          ${input.expiresAt},
-          NULL,
-          NULL
-        )
-      `,
-      catch: (e) => e,
-    }))),
+    execute: (input) =>
+      insertStoredPairingLink(sql, {
+        id: input.id,
+        credential: input.credential,
+        method: input.method,
+        scopes: input.scopes,
+        subject: input.subject,
+        label: input.label,
+        createdAt: input.createdAt,
+        expiresAt: input.expiresAt,
+        consumedAt: null,
+        revokedAt: null,
+        proofKeyThumbprint: input.proofKeyThumbprint,
+      }),
   })
 
   const consumeAvailablePairingLinkRow = SqlSchema.findOneOption({

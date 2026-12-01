@@ -11,6 +11,7 @@ import { causedBy, type Uses } from "./Check.vibe"
 import type { EventMap, EventRule, ProviderDeclaration, ProviderForms } from "./Model.vibe"
 import { pascal } from "./Model.vibe"
 import { emitStoring } from "./Normalize.vibe"
+import { emitCapabilities } from "./Capabilities.vibe"
 
 type Lines = Map<number, string>
 
@@ -102,6 +103,7 @@ function emitProvider(provider: ProviderDeclaration, lines: Lines): void {
       quote(provider.name)
     }, driver: ${quote(provider.driver ?? "")}, speaks: ${quote(speaks)}, sends: ${provider.name}_sends }`,
   )
+  emitCapabilities(provider, (line, code) => put(lines, line, code))
 }
 
 /** Lowers the provider forms into `lines`, keyed by `.onto` line. */

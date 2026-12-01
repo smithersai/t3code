@@ -37,7 +37,7 @@ import {
   PinnedRuntimePreflightBlockedError,
   prunePinnedRuntimes,
 } from "./pinnedRuntime.vibe"
-import { decodeServicePreflightResult } from "./servicePreflight.ts"
+import { decodeServicePreflightResult } from "./servicePreflight.vibe"
 import * as ServiceLauncherClient from "./serviceLauncherClient.vibe"
 import { isExactServiceVersion, SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts"
 

@@ -49,11 +49,15 @@ lifecycle ScheduledTaskActivity of ScheduledTask.activity {
 // Both arrive as the scheduledTasks.setEnabled request; `enabled` picks the action.
 action PauseScheduledTask on ScheduledTask {
   by user
+  rpc "scheduledTasks.setEnabled"
+  requires "orchestration:operate"
   sets enabled, nextRunAt
 }
 
 action ResumeScheduledTask on ScheduledTask {
   by user
+  rpc "scheduledTasks.setEnabled"
+  requires "orchestration:operate"
   sets enabled, nextRunAt
 }
 

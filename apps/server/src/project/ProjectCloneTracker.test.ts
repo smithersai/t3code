@@ -15,7 +15,7 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as SourceControlRepositoryService from "../sourceControl/SourceControlRepositoryService.vibe";
 import * as ProjectCloneTracker from "./ProjectCloneTracker.vibe";
-import { parseGitCloneProgressLine } from "./gitCloneProgress.ts";
+import { parseGitCloneProgressLine } from "./gitCloneProgress.vibe";
 
 const projectId = ProjectId.make("project-1");
 const startInput = {

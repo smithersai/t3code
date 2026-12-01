@@ -1,6 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { guestThreadModel } from "./guestView.ts";
+import { guestThreadModel } from "./guestView.vibe";
 
 describe("guestThreadModel", () => {
   const providers = [

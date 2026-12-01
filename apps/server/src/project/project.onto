@@ -35,6 +35,8 @@ lifecycle ProjectClonePhase of ProjectClone.phase {
 
 action StartProjectClone on ProjectClone {
   by user
+  rpc "projectClone.start"
+  requires "source-control:write"
 }
 
 action FinishProjectClone on ProjectClone {
@@ -45,6 +47,8 @@ action FinishProjectClone on ProjectClone {
 // Cancel interrupts the clone's fiber; a clone past the point of no return has none.
 action CancelProjectClone on ProjectClone {
   by user
+  rpc "projectClone.cancel"
+  requires "source-control:write"
   input cancellable: boolean
   refuse Uncancellable when !input.cancellable says "The clone can no longer be cancelled."
   sets phase
@@ -52,6 +56,8 @@ action CancelProjectClone on ProjectClone {
 
 action RetryProjectClone on ProjectClone {
   by user
+  rpc "projectClone.retry"
+  requires "source-control:write"
   sets phase
 }
 
@@ -98,6 +104,8 @@ action FinishWorktreeSetup on WorktreeSetup {
 // Cancel interrupts the setup's fiber; once the worktree is handed to the thread there is none.
 action CancelWorktreeSetup on WorktreeSetup {
   by user
+  rpc "worktreeSetup.cancel"
+  requires "orchestration:operate"
   input cancellable: boolean
   refuse Uncancellable when !input.cancellable says "The worktree setup can no longer be cancelled."
   sets phase

@@ -180,3 +180,52 @@ layer(Layer.fresh(EffectOutbox.layer.pipe(Layer.provideMerge(SqlitePersistence.l
     );
   },
 );
+
+// Whatever is enqueued, the lowered insert stores the row the hand-written one
+// did: the request encoded by its schema, its type beside it, pending, no attempts.
+layer(Layer.fresh(EffectOutbox.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory))))(
+  (it) => {
+    it.effect.prop(
+      "an enqueued entry is stored as the outbox storage declares",
+      {
+        type: EffectType,
+        thread: Thread,
+        index: Schema.Int.check(Schema.isBetween({ minimum: 0, maximum: 99 })),
+      },
+      ({ type, thread, index }) =>
+        Effect.gen(function* () {
+          const sql = yield* SqlClient.SqlClient;
+          const outbox = yield* EffectOutbox.EffectOutboxV2;
+          yield* sql`DELETE FROM orchestration_v2_effect_outbox`;
+          const request = requestOf(type, index);
+          yield* outbox.enqueue([
+            {
+              id: "effect-stored",
+              commandId: CommandId.make("command-stored"),
+              threadId: ThreadId.make(thread),
+              request,
+            },
+          ]);
+          const rows = yield* sql<{
+            readonly effect_type: string;
+            readonly payload_json: string;
+            readonly status: string;
+            readonly attempt_count: number;
+            readonly lease_owner: string | null;
+          }>`SELECT effect_type, payload_json, status, attempt_count, lease_owner FROM orchestration_v2_effect_outbox`;
+          assert.deepStrictEqual(rows, [
+            {
+              effect_type: request.type,
+              payload_json: yield* Schema.encodeEffect(
+                Schema.fromJsonString(EffectOutbox.OrchestrationEffectRequestV2),
+              )(request),
+              status: "pending",
+              attempt_count: 0,
+              lease_owner: null,
+            },
+          ]);
+        }),
+      { arbitrary: { seed: 20261201, runs: 200 } },
+    );
+  },
+);

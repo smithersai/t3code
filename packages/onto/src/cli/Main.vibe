@@ -9,7 +9,6 @@ import { analyze, formatDiagnostics, lower } from "../compiler/Lower.vibe"
 import { toJson, type Json } from "../compiler/Text.vibe"
 import { explain, markdown } from "../runtime/Explain.vibe"
 import { mermaid, svg } from "../runtime/Graph.vibe"
-import type { Base } from "../forms/web/Screen.vibe"
 import { can } from "../runtime/Onto.vibe"
 import { countLines, lineCountIn, linePairsIn, mapText, type Texts } from "../tooling/Map.vibe"
 import { ontoChanges, runMapped } from "../tooling/Run.vibe"
@@ -25,9 +24,10 @@ export const USAGE = `onto: a Vibe superset for a domain's ontology
 
   onto compile <file.onto> [--out <file.vibe>] [--runtime <module>]
       Lower the file to Vibe, line for line. Default output: <file.onto>.vibe
-  onto compile|check <file.onto> --with <base.onto> [--with-module <module>]
-      Let the file's screens refer to the objects and actions of <base.onto>.
-      The lowered file imports them from <module> (default: ./<base.onto>.vibe).
+  onto compile|check <file.onto> --uses <Alias>=<used.onto> [--uses …]
+      Name the ontology behind an alias the file imports from a package
+      (import * as Alias from "@scope/pkg/ontology"). An import of a lowered
+      file beside the source (./x.onto.vibe) is found without it.
   onto compile --all [--watch]
       Lower every .onto file of the project in place (onto.config.json names
       the directories). --watch keeps lowering as the files change.
@@ -58,7 +58,7 @@ function flag(args: ReadonlyArray<string>, name: string): string | undefined {
 function positionals(args: ReadonlyArray<string>): ReadonlyArray<string> {
   return args.filter((arg, index) =>
     !arg.startsWith("--") && !(args[index - 1] ?? "").startsWith("--out")
-    && !(args[index - 1] ?? "").startsWith("--runtime") && !(args[index - 1] ?? "").startsWith("--with")
+    && !(args[index - 1] ?? "").startsWith("--runtime") && !(args[index - 1] ?? "").startsWith("--uses")
   )
 }
 
@@ -68,20 +68,28 @@ effect function read(file: string | undefined) {
   return { file, source: try fs.readFileString(file) }
 }
 
-/** Reads the ontology named by `--with`, which must itself be sound. */
-effect function baseOf(args: ReadonlyArray<string>) {
-  const file = flag(args, "with")
-  if (file === undefined) return undefined
+/** Reads a used ontology, which must itself be sound, as the description other files see. */
+effect function used(file: string) {
   const input = try read(file)
   const analysis = analyze(input.source)
   if (analysis.diagnostics.length > 0) {
     throw new UsageError({ message: formatDiagnostics(input.file, analysis.diagnostics) })
   }
-  const base: Base = {
-    ontology: analysis.ontology,
-    module: flag(args, "with-module") ?? `./${file.split("/").at(-1) ?? file}.vibe`,
+  return describe(analysis.ontology)
+}
+
+/** The ontologies named on the command line: each `--uses Alias=file.onto`. */
+effect function namedUses(args: ReadonlyArray<string>) {
+  const found: { [alias: string]: Description } = {}
+  for (const [index, arg] of args.entries()) {
+    if (arg !== "--uses") continue
+    const [alias, file] = (args[index + 1] ?? "").split("=")
+    if (alias === undefined || alias === "" || file === undefined || file === "") {
+      throw new UsageError({ message: "Write --uses <Alias>=<file.onto>." })
+    }
+    found[alias] = try used(file)
   }
-  return base
+  return found
 }
 
 /** The ontologies a file reads: each `import * as Alias from "./name.onto.vibe"` names the `.onto` beside that module. */
@@ -93,25 +101,20 @@ effect function uses(file: string, source: string) {
       /^import[ \t]+\*[ \t]+as[ \t]+([A-Za-z_$][\w$]*)[ \t]+from[ \t]+"([^"]+\.onto)\.vibe"/gm,
     )
   ) {
-    const used = try read(`${directory}${match[2] ?? ""}`)
-    const analysis = analyze(used.source)
-    if (analysis.diagnostics.length > 0) {
-      throw new UsageError({ message: formatDiagnostics(used.file, analysis.diagnostics) })
-    }
-    found[match[1] ?? ""] = describe(analysis.ontology)
+    found[match[1] ?? ""] = try used(`${directory}${match[2] ?? ""}`)
   }
   return found
 }
 
 /** Reads and checks a file. Prints its diagnostics and fails when it is not sound. */
-effect function sound(file: string | undefined, base?: Base) {
+effect function sound(file: string | undefined, named: { readonly [alias: string]: Description } = {}) {
   const input = try read(file)
-  const used = try uses(input.file, input.source)
-  const analysis = analyze(input.source, used, base)
+  const reads = { ...(try uses(input.file, input.source)), ...named }
+  const analysis = analyze(input.source, reads)
   if (analysis.diagnostics.length > 0) {
     throw new UsageError({ message: formatDiagnostics(input.file, analysis.diagnostics) })
   }
-  return { ...input, uses: used, description: describe(analysis.ontology), screens: analysis.screens }
+  return { ...input, uses: reads, description: describe(analysis.ontology), screens: analysis.screens }
 }
 
 effect function write(out: string | undefined, text: string) {
@@ -234,17 +237,12 @@ export effect function run(args: ReadonlyArray<string>) {
     if (errors.length > 0) throw fail(errors)
     try Console.log(`onto: ${project.sources.length} sources, all sound.`)
   } else if (command === "compile") {
-    const base = try baseOf(args)
-    const input = try sound(file, base)
+    const input = try sound(file, try namedUses(args))
     const runtime = flag(args, "runtime")
-    const lowered = try lower(input.source, {
-      ...(runtime === undefined ? {} : { runtime }),
-      uses: input.uses,
-      ...(base === undefined ? {} : { base }),
-    })
+    const lowered = try lower(input.source, { ...(runtime === undefined ? {} : { runtime }), uses: input.uses })
     try write(flag(args, "out") ?? `${input.file}.vibe`, lowered.code)
   } else if (command === "check") {
-    const input = try sound(file, try baseOf(args))
+    const input = try sound(file, try namedUses(args))
     const d = input.description
     const screens = input.screens.length === 0
       ? ""

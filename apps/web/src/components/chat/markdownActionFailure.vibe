@@ -1,0 +1,23 @@
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserGlobals() {
+    return globalThis
+  }
+}
+
+import * as Platform from platform
+interface MarkdownActionFailureContext {
+  readonly operation: string
+  readonly target?: string
+  readonly format?: "markdown" | "csv"
+  readonly language?: string
+  readonly fenceTitle?: string
+  readonly copyTarget?: string
+}
+
+export function reportMarkdownActionFailure(
+  context: MarkdownActionFailureContext,
+  cause: unknown,
+): void {
+  Platform.browserGlobals().console.error("[chat-markdown] action failed", context, cause)
+}

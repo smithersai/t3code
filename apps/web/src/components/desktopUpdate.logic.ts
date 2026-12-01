@@ -1,3 +1,4 @@
+import * as Desktop from "@t3tools/client-runtime/ontology/desktop";
 import type { DesktopUpdateActionResult, DesktopUpdateState } from "@t3tools/contracts";
 
 export type DesktopUpdateButtonAction = "download" | "install" | "none";
@@ -41,25 +42,14 @@ export function getDesktopUpdateReleaseHistoryUrl(
   return desktopReleaseRepositoryUrl(repository);
 }
 
+// Which button the update offers is desktop.onto's decision, the same one the desktop's main
+// process asks before it acts: install what InstallUpdate allows, else download what
+// StartDownload allows. An update in `error` is not downloadable; its way back is a check.
 export function resolveDesktopUpdateButtonAction(
   state: DesktopUpdateState,
 ): DesktopUpdateButtonAction {
-  if (
-    state.downloadedVersion &&
-    (state.status === "downloaded" ||
-      (state.status === "error" &&
-        (state.errorContext === null || state.errorContext === "install")))
-  ) {
-    return "install";
-  }
-  if (state.status === "available") {
-    return "download";
-  }
-  if (state.status === "error") {
-    if (state.errorContext === "download" && state.availableVersion) {
-      return "download";
-    }
-  }
+  if (Desktop.decideInstallUpdate(state, {})._tag === "Allowed") return "install";
+  if (Desktop.decideStartDownload(state, {})._tag === "Allowed") return "download";
   return "none";
 }
 
@@ -107,7 +97,7 @@ export function getDesktopUpdateButtonTooltip(state: DesktopUpdateState): string
   }
   if (state.status === "error") {
     if (state.errorContext === "download" && state.availableVersion) {
-      return `Download failed for ${state.availableVersion}. Click to retry.`;
+      return `Download failed for ${state.availableVersion}. Check for updates to try again.`;
     }
     if (state.errorContext === "install" && state.downloadedVersion) {
       return `Install failed for ${state.downloadedVersion}. Click to retry.`;
@@ -140,9 +130,7 @@ export function shouldToastDesktopUpdateActionResult(result: DesktopUpdateAction
 
 export function canCheckForUpdate(state: DesktopUpdateState | null): boolean {
   if (!state || !state.enabled) return false;
-  return (
-    state.status !== "checking" && state.status !== "downloading" && state.status !== "disabled"
-  );
+  return Desktop.decideCheckForUpdate(state, {})._tag === "Allowed";
 }
 
 export function getDesktopUpdateDisabledReason(

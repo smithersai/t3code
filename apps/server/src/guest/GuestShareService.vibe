@@ -52,7 +52,7 @@ import * as ProviderRegistry from "../provider/ProviderRegistry.vibe"
 import * as ServerSettings from "../serverSettings.vibe"
 import * as AnalyticsService from "../telemetry/AnalyticsService.vibe"
 import * as GuestOntology from "./guest.onto.vibe"
-import { guestShareView, guestThreadModel } from "./guestView.ts"
+import { guestShareView, guestThreadModel } from "./guestView.vibe"
 import { classifyGuestUploads, GUEST_UPLOAD_HEADER_BYTES, type GuestUpload } from "./guestAttachments.vibe"
 
 module throwing {

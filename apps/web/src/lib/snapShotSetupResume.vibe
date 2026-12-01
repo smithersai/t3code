@@ -1,0 +1,37 @@
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserWindow() {
+    return window
+  }
+}
+
+import * as Platform from platform
+const STORAGE_KEY = "t3code:snap-shot-setup-resume:v1"
+let startupChecked = false
+
+export function readSnapShotSetupResume(): { wasEnabled: boolean } | null {
+  try {
+    const value = Platform.browserWindow().localStorage.getItem(STORAGE_KEY)
+    if (value === "enabled" || value === "disabled") return { wasEnabled: value === "enabled" }
+  } catch {}
+  return null
+}
+
+export function saveSnapShotSetupResume(wasEnabled: boolean): void {
+  try {
+    Platform.browserWindow().localStorage.setItem(STORAGE_KEY, wasEnabled ? "enabled" : "disabled")
+  } catch {}
+}
+
+export function clearSnapShotSetupResume(): void {
+  try {
+    Platform.browserWindow().localStorage.removeItem(STORAGE_KEY)
+  } catch {}
+}
+
+// Check once per startup so opening System Settings cannot redirect later navigation.
+export function shouldResumeSnapShotSetupOnStartup(): boolean {
+  if (startupChecked) return false
+  startupChecked = true
+  return readSnapShotSetupResume() !== null
+}

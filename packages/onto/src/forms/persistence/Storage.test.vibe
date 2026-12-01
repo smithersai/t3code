@@ -1,7 +1,7 @@
 import { assert, it } from "@effect/vitest"
 import * as Schema from "effect/Schema"
 import { analyze, lower } from "../../compiler/Lower.vibe"
-import { snakeCase, unionMembers } from "./Storage.vibe"
+import { parseTerm, snakeCase, topLevelParts, unionMembers, type IndexTerm } from "./Storage.vibe"
 
 const SOURCE = `import * as SqlClient from "effect/sql/SqlClient"
 
@@ -105,7 +105,7 @@ it("refuses an unknown object, SQL type, key, index and statement", () => {
     ),
     [
       "6: column id has SQL type `VARCHAR`. SQL types: TEXT, INTEGER, REAL, BLOB, NUMERIC.",
-      "10: `partition by id` is not a storage statement. Statements: `column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [as <column>]`, `primary key <property>, …`, `[unique] index <name> on <property>, …`, `unique <property>, …`, `without rowid`.",
+      "10: `partition by id` is not a storage statement. Statements: `column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [json [by <Schema>]] [from <path> | given] [as <column>]`, `document <column> by <Schema>`, `primary key <property>, …`, `[unique] index <name> on <term>, … [where <sql>]`, `unique <property>, …`, `without rowid`.",
     ],
   )
   assert.deepStrictEqual(
@@ -195,4 +195,257 @@ it("refuses a unique constraint on a property with no column", () => {
       "8: unique of Ticket names `title`, which has no column. Columns: id, note.",
     ],
   )
+})
+
+const OUTBOX = `import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+import * as SqlClient from "effect/sql/SqlClient"
+
+object Effectful {
+  key effectId: string
+  request: { readonly type: string; readonly body: string }
+  note: string | null
+}
+
+storage Effectful in outbox {
+  column effectId TEXT
+  column request TEXT json as payload_json
+  column effectType TEXT from request.type
+  column note TEXT null
+  index outbox_type on effectType, effectId desc where note IS NOT NULL
+  index outbox_body on (json_extract(payload_json,  '$.body'))
+}
+`
+
+it.effect("a JSON column is encoded, a derived column reads its path, an index keeps order and WHERE", effect () => {
+  const result = try lower(OUTBOX)
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    const table = lines[10] ?? ""
+    assert.ok(
+      table.includes(
+        "{\"property\":\"request\",\"column\":\"payload_json\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"json\":true}",
+      ),
+    )
+    assert.ok(
+      table.includes(
+        "{\"property\":\"effectType\",\"column\":\"effect_type\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"from\":\"request.type\"}",
+      ),
+    )
+    assert.ok(
+      table.includes(
+        "{\"name\":\"outbox_type\",\"unique\":false,\"columns\":[\"effect_type\",\"effect_id DESC\"],\"where\":\"note IS NOT NULL\"}",
+      ),
+    )
+    assert.ok(
+      table.includes(
+        "{\"name\":\"outbox_body\",\"unique\":false,\"columns\":[\"json_extract(payload_json, '$.body')\"]}",
+      ),
+    )
+    const sql = lines[17] ?? ""
+    assert.ok(
+      sql.includes(
+        "export function encodeEffectfulRow(value: typeof Effectful.Encoded) { return Effect.map(Effect.all({ payload_json: encodeEffectfulJson(value.request) }), (json) => ({ effect_id: value.effectId, payload_json: json.payload_json, effect_type: value.request.type, note: value.note ?? null })) }",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "ON CONFLICT (effect_id) DO UPDATE SET payload_json = excluded.payload_json, effect_type = excluded.effect_type, note = excluded.note",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "SELECT effect_id AS \"effectId\", payload_json AS \"request\", note AS \"note\" FROM outbox WHERE effect_id = ${key.effectId}",
+      ),
+    )
+  })
+})
+
+const THREAD = `import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+import * as SqlClient from "effect/sql/SqlClient"
+
+const ThreadSchema = Schema.Struct({ id: Schema.String, title: Schema.String, archived: Schema.Boolean, owner: Schema.NullOr(Schema.String) })
+
+object Thread backed by typeof ThreadSchema.Type {
+  key id: string
+  title: string
+  archived: boolean
+  owner: string | null
+}
+
+storage Thread in threads {
+  document payload_json by ThreadSchema
+  column id TEXT as thread_id
+  column archived INTEGER
+  column ownerName TEXT null from owner
+}
+`
+
+it.effect("a document keeps the whole object; columns read its encoded form", effect () => {
+  const result = try lower(THREAD)
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    assert.ok(
+      lines[13]?.includes(
+        "{\"property\":\"\",\"column\":\"payload_json\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"document\":true}",
+      ),
+    )
+    const sql = lines[18] ?? ""
+    assert.ok(sql.includes("const decodeThreadDocument = Schema.decodeEffect(Schema.fromJsonString(ThreadSchema))"))
+    assert.ok(
+      sql.includes(
+        "Effect.flatMap(encodeThreadValue(value), (encoded) => Effect.map(Effect.all({ payload_json: encodeThreadJson(encoded) }), (json) => ({ thread_id: encoded.id, archived: ((value) => typeof value === \"boolean\" ? Number(value) : value)(encoded.archived), owner_name: encoded.owner ?? null, payload_json: json.payload_json })))",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "INSERT INTO threads (thread_id, archived, owner_name, payload_json) VALUES (${row.thread_id}, ${row.archived}, ${row.owner_name}, ${row.payload_json}) ON CONFLICT (thread_id) DO UPDATE SET archived = excluded.archived, owner_name = excluded.owner_name, payload_json = excluded.payload_json",
+      ),
+    )
+    assert.ok(sql.includes("SELECT payload_json AS document FROM threads WHERE thread_id = ${key.id}"))
+  })
+})
+
+it("a document lets properties go without a column; derived columns are checked", () => {
+  const object = "object Doc {\n  key id: string\n  owner: string | null\n  body: string\n}\n"
+  assert.deepStrictEqual(
+    check(
+      `${object}storage Doc in docs {\n  document payload_json by S\n  column id TEXT\n  column ownerName TEXT from owner\n  column body TEXT from body\n  column missing TEXT from nothing.here\n  column tags INTEGER json\n  column payloadJson TEXT from body\n}\n`,
+    ),
+    [
+      "7: storage Doc names column `payload_json` twice; the first is on line 13.",
+      "9: column ownerName is NOT NULL, but Doc.owner is `string | null`, which holds null. Write `column ownerName TEXT null from owner`.",
+      "10: column body is a property of Doc; it keeps the property, so drop `from`.",
+      "11: column missing is derived from `nothing.here`, but Doc has no `nothing`. Doc has id, owner, body.",
+      "12: column tags is `json`, so it is TEXT, not INTEGER.",
+      "12: storage Doc has column `tags` for `tags`, which Doc does not have. Doc has id, owner, body.",
+    ],
+  )
+  const columns = "  column id TEXT\n  column owner TEXT null\n  column body TEXT\n"
+  assert.deepStrictEqual(
+    check(`${object}storage Doc in docs {\n${columns}  index by_x on id, x desc, (lower(body)) where body <> ''\n}\n`),
+    [
+      "10: index by_x names `x`, which has no column in Doc. Columns: id, owner, body.",
+    ],
+  )
+  assert.deepStrictEqual(check(`${object}storage Doc in docs {\n${columns}  index by_bad on id + 1\n}\n`), [
+    "10: index by_bad has term `id + 1`. Write `<property> [asc|desc]` or `(<sql>)`.",
+  ])
+})
+
+it("an object may be identified by two properties, and a link may not point at it", () => {
+  const source =
+    "object Context {\n  key threadId: string\n  key itemId: string\n  text: string\n}\nstorage Context in contexts {\n  column threadId TEXT\n  column itemId TEXT\n  column text TEXT\n}\n"
+  assert.deepStrictEqual(check(source), [])
+  const lowered = analyze(source)
+  assert.strictEqual(lowered.diagnostics.length, 0)
+})
+
+it.effect("a composite object key keys the conflict and the lookup", effect () => {
+  const source =
+    "import * as SqlClient from \"effect/sql/SqlClient\"\nobject Context {\n  key threadId: string\n  key itemId: string\n  text: string\n}\nstorage Context in contexts {\n  column threadId TEXT\n  column itemId TEXT\n  column text TEXT\n}\n"
+  const result = try lower(source)
+  try Effect.try(() => {
+    assert.ok(result.code.includes("\"primaryKey\":[\"thread_id\",\"item_id\"]"))
+    assert.ok(result.code.includes("ON CONFLICT (thread_id, item_id) DO UPDATE SET text = excluded.text"))
+    assert.ok(result.code.includes("export type ContextKey = Pick<ContextRow, \"threadId\" | \"itemId\">"))
+    assert.ok(!result.code.includes("ContextId"))
+  })
+})
+
+// Any list of index terms, written with any spacing, parses back to the terms
+// it was written from, and commas inside an expression never split a term.
+it.prop(
+  "index terms survive any spacing and nested commas",
+  {
+    terms: Schema.Array(
+      Schema.Struct({
+        expression: Schema.Boolean,
+        name: Schema.Literals(["a", "threadId", "updated_at"]),
+        order: Schema.Literals(["", "asc", "desc"]),
+        spaces: Schema.Literals([" ", "  ", "\t"]),
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(6)),
+  },
+  ({ terms }) => {
+    const written = terms.map((term) =>
+      term.expression
+        ? `(json_extract(${term.name},${term.spaces}'$.a, b'))`
+        : `${term.name}${term.order === "" ? "" : `${term.spaces}${term.order}`}`
+    )
+    const parsed = topLevelParts(written.join(`,${terms[0]?.spaces ?? " "}`)).map(parseTerm)
+    const expected: Array<IndexTerm | undefined> = terms.map((term): IndexTerm =>
+      term.expression
+        ? { kind: "expression", sql: `json_extract(${term.name}, '$.a, b')` }
+        : { kind: "column", name: term.name, order: term.order === "asc" ? "ASC" : term.order === "desc" ? "DESC" : "" }
+    )
+    assert.deepStrictEqual(parsed, expected)
+  },
+  { arbitrary: { seed: 20261201, runs: 300 } },
+)
+
+it.effect("a given column takes its value from the caller, beside the document", effect () => {
+  const source = THREAD.replace(
+    "  column archived INTEGER\n",
+    "  column archived INTEGER\n  column projectId TEXT given\n",
+  )
+  const result = try lower(source)
+  try Effect.try(() => {
+    assert.ok(
+      result.code.includes(
+        "export function upsertThread(sql: SqlClient.SqlClient, value: Thread, given: { readonly projectId: string }) { return Effect.flatMap(encodeThreadRow(value, given)",
+      ),
+    )
+    assert.ok(result.code.includes("project_id: given.projectId"))
+    assert.ok(
+      result.code.includes(
+        "{\"property\":\"projectId\",\"column\":\"project_id\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"given\":true}",
+      ),
+    )
+  })
+})
+
+it("refuses a given column without a document", () => {
+  assert.deepStrictEqual(
+    check(
+      `${OBJECT}storage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n  column owner TEXT given\n}\n`,
+    ),
+    ["8: column owner is `given`, which only a storage with a `document` takes."],
+  )
+})
+
+it("an optional property may be kept in a nullable column, never a NOT NULL one", () => {
+  const object = "object Seen {\n  key id: string\n  at?: string\n}\n"
+  assert.deepStrictEqual(check(`${object}storage Seen in seen {\n  column id TEXT\n  column at TEXT null\n}\n`), [])
+})
+
+it("a document's column may be nullable for a property that never is; a plain storage's may not", () => {
+  const object = "object Seen {\n  key id: string\n  at: string\n}\n"
+  assert.deepStrictEqual(
+    check(
+      `${object}storage Seen in seen {\n  document payload_json by S\n  column id TEXT\n  column at TEXT null\n}\n`,
+    ),
+    [],
+  )
+  assert.deepStrictEqual(check(`${object}storage Seen in seen {\n  column id TEXT\n  column at TEXT null\n}\n`), [
+    "7: column at is `null`, but Seen.at is `string`, which holds no null. Remove `null` or add `| null` to the property.",
+  ])
+})
+
+it.effect("a JSON column may name the schema it encodes and decodes with", effect () => {
+  const result = try lower(
+    OUTBOX.replace(
+      "column request TEXT json as payload_json",
+      "column request TEXT json by RequestSchema as payload_json",
+    ),
+  )
+  try Effect.try(() => {
+    assert.ok(
+      result.code.includes("const Effectful_requestJson = Schema.fromJsonString(Schema.suspend(() => RequestSchema))"),
+    )
+    assert.ok(result.code.includes("payload_json: encodeEffectful_requestJson(value.request)"))
+    assert.ok(result.code.includes("request: decodeEffectful_requestJson(row.request)"))
+    assert.ok(result.code.includes("\"json\":\"RequestSchema\""))
+  })
 })

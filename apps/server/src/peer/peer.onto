@@ -34,6 +34,8 @@ lifecycle PeerLinkStanding of PeerLink.standing {
 
 action LinkPeer on PeerLink {
   by user, provider
+  rpc "peerLinks.link"
+  requires "access:write"
 }
 
 // An agent calls the peer through the link; an expired link needs a new pairing code.
@@ -79,6 +81,8 @@ action RequestEnvironmentLink on LinkRequest {
 // One answer per card: the card's run must still be known, and the card still open.
 action AnswerLinkRequest on LinkRequest {
   by user
+  rpc "peerLinks.answerRequest"
+  requires "access:write"
   missing says "This link request no longer exists."
   invalid says "This link request was already answered."
   sets linkStatus

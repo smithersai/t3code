@@ -23,6 +23,7 @@ import type {
 import { ACTORS, CARDINALITIES } from "./Model.vibe"
 import type { Block, Statement } from "./Scan.vibe"
 import { parseRole } from "../forms/roles/Role.vibe"
+import { type Access, parseAccessLine } from "../forms/scopes/Requires.vibe"
 import { parseUse } from "../forms/use/Use.vibe"
 import { parseStorage } from "../forms/persistence/Storage.vibe"
 import { parseContracts } from "../forms/contracts/Contracts.vibe"
@@ -295,6 +296,7 @@ export function parseAction(
   let command: string | undefined
   let missing: Says | undefined
   let invalid: Says | undefined
+  let access: Access = {}
   for (const statement of block.statements) {
     const key = statement.text.split(/[ \t]+/)[0] ?? ""
     const rest = statement.text.slice(key.length).trim()
@@ -309,7 +311,9 @@ export function parseAction(
       const parsed = refusal(statement, rest, diagnostics)
       if (parsed !== undefined) refusals.push(parsed)
     } else if (key === "sets") sets.push(...names(rest).map((name) => ({ property: name, line: statement.line })))
-    else if (key === "emits") emits.push(...names(rest).map((name) => name.replace(/^"|"$/g, "")))
+    else if (key === "rpc" || key === "requires") {
+      access = parseAccessLine(key, rest, statement.line, access, diagnostics)
+    } else if (key === "emits") emits.push(...names(rest).map((name) => name.replace(/^"|"$/g, "")))
     else {
       diagnostics.push({
         line: statement.line,
@@ -330,6 +334,7 @@ export function parseAction(
     ...(command === undefined ? {} : { command }),
     ...(missing === undefined ? {} : { missing }),
     ...(invalid === undefined ? {} : { invalid }),
+    ...(access.rpc === undefined && access.requires === undefined ? {} : { access }),
   }
 }
 

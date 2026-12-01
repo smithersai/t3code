@@ -10,15 +10,7 @@ import { OntoErrors } from "./Model.vibe"
 import { parse } from "./Parse.vibe"
 import { scan } from "./Scan.vibe"
 import { quote, toJson, type Json } from "./Text.vibe"
-import {
-  BASE_ALIAS,
-  checkScreens,
-  describeScreens,
-  emitScreens,
-  parseScreens,
-  type Base,
-  type Screen,
-} from "../forms/web/Screen.vibe"
+import { checkScreens, describeScreens, emitScreens, parseScreens, type Screen } from "../forms/web/Screen.vibe"
 import { checkProviderForms, type Uses } from "../forms/providers/Check.vibe"
 import { emitProviderForms } from "../forms/providers/Emit.vibe"
 import { parseProviderForms } from "../forms/providers/Parse.vibe"
@@ -27,9 +19,7 @@ import { checkVariants, emitVariants, parseVariants, withVariants, type Variant 
 export interface LowerOptions {
   /** The module the lowered code imports the onto runtime from. */
   readonly runtime?: string
-  /** Another ontology whose objects and actions this file's screens may refer to. */
-  readonly base?: Base
-  /** Ontologies the file reads, by the alias it imports their lowered module as (`events … in T3`). */
+  /** Ontologies the file reads, by the alias it imports their lowered module as (`translate … in T3`, a screen's `offers`). */
   readonly uses?: Uses
 }
 
@@ -50,7 +40,7 @@ export interface Analysis {
 export const DEFAULT_RUNTIME = "@t3tools/onto/runtime"
 
 /** Scans, parses and checks a `.onto` source without lowering it. Never fails: problems are in `diagnostics`. */
-export function analyze(source: string, uses: Uses = {}, base?: Base): Analysis {
+export function analyze(source: string, uses: Uses = {}): Analysis {
   const diagnostics: Array<Diagnostic> = []
   const blocks = scan(source, diagnostics)
   const variants = parseVariants(blocks, diagnostics)
@@ -61,7 +51,7 @@ export function analyze(source: string, uses: Uses = {}, base?: Base): Analysis 
   if (diagnostics.length === 0) {
     check(ontology, diagnostics)
     checkVariants(variants, ontology, diagnostics)
-    checkScreens(screens, ontology, base, diagnostics)
+    checkScreens(screens, ontology, uses, diagnostics)
   }
   if (diagnostics.length === 0) checkProviderForms(providerForms, uses, diagnostics)
   return {
@@ -80,10 +70,10 @@ export function formatDiagnostics(file: string, diagnostics: ReadonlyArray<Diagn
 
 /** Lowers a `.onto` source to Vibe. Fails with every diagnostic when the ontology is not sound. */
 export effect function lower(source: string, options: LowerOptions = {}) {
-  const analysis = analyze(source, options.uses, options.base)
+  const analysis = analyze(source, options.uses)
   if (analysis.diagnostics.length > 0) throw new OntoErrors({ diagnostics: analysis.diagnostics })
   const emitted = emit(analysis.ontology)
-  emitScreens(analysis.screens, analysis.ontology, emitted)
+  emitScreens(analysis.screens, analysis.ontology, options.uses ?? {}, emitted)
   emitProviderForms(parseProviderForms(scan(source, []), []), options.uses ?? {}, emitted)
   emitVariants(analysis.variants, emitted)
   const lines = source.split("\n")
@@ -100,9 +90,6 @@ export effect function lower(source: string, options: LowerOptions = {}) {
   const screens = analysis.screens.length === 0
     ? ""
     : `export const screens = ${toJson(describeScreens(analysis.screens) as unknown as Json)} as const\n`
-  const base = options.base === undefined || analysis.spans.length === 0
-    ? ""
-    : `import * as ${BASE_ALIAS} from ${quote(options.base.module)}\n`
-  const lowered: Lowered = { code: body + footer + screens + base, ontology: analysis.ontology, description }
+  const lowered: Lowered = { code: body + footer + screens, ontology: analysis.ontology, description }
   return lowered
 }

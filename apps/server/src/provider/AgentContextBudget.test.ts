@@ -38,7 +38,7 @@ import { ServerSettingsService } from "../serverSettings.vibe";
 import { SourceControlRepositoryService } from "../sourceControl/SourceControlRepositoryService.vibe";
 import { GitVcsDriver } from "../vcs/GitVcsDriver.vibe";
 import { VcsStatusBroadcaster } from "../vcs/VcsStatusBroadcaster.vibe";
-import { buildCodexAdditionalContext } from "./CodexDeveloperInstructions.ts";
+import { buildCodexAdditionalContext } from "./CodexDeveloperInstructions.vibe";
 import { DocumentText } from "./DocumentText.vibe";
 import { ProviderRegistry } from "./ProviderRegistry.vibe";
 import budget from "./agentContextBudget.json" with { type: "json" };

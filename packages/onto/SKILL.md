@@ -1,22 +1,34 @@
 ---
 name: onto
-description: Read and write onto ontologies (.onto files), a Vibe superset that declares a domain's objects, links, lifecycles and actions and lowers them to typed Vibe. Use for any .onto file, for apps/server/src/ontology/t3code.onto, and before adding a state, an action or a command guard to T3 Code's orchestrator.
+description: Read and write onto ontologies (.onto files), a Vibe superset that declares a domain's objects, links, lifecycles and actions and lowers them to typed Vibe. Use for any .onto file, for packages/contracts/src/ontology/t3code.onto, and before adding a state, an action, a command guard or a hand-built event to T3 Code's orchestrator.
 ---
 
 # onto
 
-onto is Vibe plus seven declaration forms. A `.onto` file says what exists in a domain (objects), how the things relate (links), what states they move through (lifecycles), what may change them and who may do it (actions), what is computed from them (derive), and what is recorded when something happens (events). The compiler lowers each form to typed Vibe on the same lines. Everything else in the file is ordinary Vibe; read the Vibe skill before writing any.
+onto is Vibe plus eighteen declaration forms. A `.onto` file says what exists in a domain (objects), how the things relate (links), what states they move through (lifecycles), what may change them and who may do it (actions), what is computed from them (derive) and what is recorded when something happens (events). Further forms declare the edges of the app: wire contracts, storage, provider adapters and screens. The compiler lowers each form to typed Vibe on the same lines. Everything else in the file is ordinary Vibe; read the Vibe skill before writing any.
 
-In T3 Code the ontology is `apps/server/src/ontology/t3code.onto`. Its lowered module, `t3code.onto.vibe`, is generated in place by every script that reads sources and ignored by git: never edit or commit it. The server imports it as `Ontology`.
+The full reference is [docs/language.md](docs/language.md): one grammar, and one section per form with a real declaration, what it lowers to and what the compiler refuses.
 
-Provider adapters are declared in `apps/server/src/provider/providers.onto` (`translate` and `provider`, see `docs/language.md`): one line per adapter event says what it does to the ontology, and each provider lists the events it sends. A new adapter event does not compile until it has a line there.
+## Where the ontologies are
 
-## Before you change server behavior, ask the ontology
+| File                                                                                                                   | Declares                                                                                                                                              |
+| ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/contracts/src/ontology/t3code.onto`                                                                          | The shared ontology: projects, threads, runs, requests, sessions, checkpoints, subagents. Import its lowered module as `@t3tools/contracts/ontology`. |
+| `packages/contracts/src/orchestrationV2Objects.onto`                                                                   | Wire schemas (`wire`).                                                                                                                                |
+| `apps/server/src/provider/providers.onto`                                                                              | What each provider event does (`translate`, `provider`).                                                                                              |
+| `apps/server/src/persistence/persistence.onto`, `apps/server/src/orchestration-v2/{projections,outbox}.onto`           | Tables and read models (`storage`, `projection`).                                                                                                     |
+| `apps/server/src/{auth,guest,peer,project,preview,scheduledTasks}/*.onto`                                              | Each area's own objects, roles and actions.                                                                                                           |
+| `apps/web/src/ontology/web.onto`                                                                                       | What each screen shows and offers (`screen`).                                                                                                         |
+| `apps/desktop/src/**/*.onto`, `packages/client-runtime/src/ontology/*.onto`, `infra/relay/src/environments/relay.onto` | Desktop, client and relay state (`singleton`, `variant`).                                                                                             |
+
+A lowered `x.onto.vibe` is generated beside its source by every script that reads sources. Git ignores it. Never edit or commit one.
+
+## Before you change behavior, ask the ontology
 
 ```sh
-O="node --import vibelang/register packages/onto/src/cli/Main.vibe"   # from the repository root
-F=apps/server/src/ontology/t3code.onto
-$O check $F                                  # is it sound? counts of everything
+O="node packages/onto/bin/onto.mjs"          # from the repository root
+F=packages/contracts/src/ontology/t3code.onto
+$O check --all                               # is every ontology sound?
 $O explain $F RuntimeRequest                 # one object, action, lifecycle, link or derived value, in sentences
 $O can $F RespondToRuntimeRequest resolved   # is this action valid in this state? exit 2 when not
 $O describe $F                               # the whole ontology as JSON
@@ -31,162 +43,97 @@ At run time the same facts are in `Ontology.ontology` (type `Onto.Description`).
 
 ## The forms
 
+Same order as [docs/language.md](docs/language.md). Each name links to its section.
+
+| Form                                        | Declares                                                                              | You get to call                                                                                                 |
+| ------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| [`object`](docs/language.md#object)         | A thing with identity, one `key`, usually `backed by` a contract type                 | `Ontology.Run`; a compile error when the contract and the property disagree                                     |
+| [`shape`](docs/language.md#shape)           | Properties several objects share (`is InThread`)                                      | `Ontology.InThread`                                                                                             |
+| [`link`](docs/language.md#link)             | A relationship stored as a key, read both ways                                        | `threadOfRun(run, threads)`, `runsOfThread(thread, runs)`                                                       |
+| [`lifecycle`](docs/language.md#lifecycle)   | The states of one property and the action behind each move                            | `RunStatus`, `RunStatusStates`, `RunStatusMoves(state)`, `RunStatusIsTerminal(state)`, `RunStatusStep(run, to)` |
+| [`action`](docs/language.md#action)         | Who may change an object, with what input, when it is refused, what it sets and emits | `decide<Action>(it, input)`, `emit<Action>(allowed, change, envelope)`, `decide<Object>Command(it, command)`    |
+| [`derive`](docs/language.md#derive)         | A computed value, never stored                                                        | `isAnswerable(request)`; takes a `Pick` of what it reads                                                        |
+| [`event`](docs/language.md#event)           | One member of the event union and the object it carries                               | `Ontology.RunUpdated`; makes `emit<Action>` exist                                                               |
+| [`role`](docs/language.md#role)             | An actor beyond `user`, `provider`, `system`                                          | `guestRole.may`, `Onto.validActions(…, "guest")`                                                                |
+| [`use`](docs/language.md#use)               | Objects of another `.onto` file, to link to                                           | a type import                                                                                                   |
+| [`singleton`](docs/language.md#singleton)   | An object there is one of; no key                                                     | the object's type                                                                                               |
+| [`variant`](docs/language.md#variant)       | An object that is a discriminated union, one `case` per member                        | `ServerUpdateRunning`, `isServerUpdateRunning(it)`, `makeServerUpdateRunning(fields)`                           |
+| [`wire`](docs/language.md#wire)             | A struct that crosses the wire                                                        | the `Schema.Struct` and its type, under the wire's name                                                         |
+| [`message`](docs/language.md#message)       | One tagged member of a wire union                                                     | the member schema and the union schema                                                                          |
+| [`api`](docs/language.md#api)               | What clients may reach, for whom, over which channel                                  | `RunApi`, `RunApiMethod`                                                                                        |
+| [`storage`](docs/language.md#storage)       | The table that keeps an object                                                        | `<Object>Table`, `insert`/`upsert`/`insert…IfAbsent`/`find`/`delete<Object>(sql, …)`                            |
+| [`projection`](docs/language.md#projection) | How events fold into a read model                                                     | `apply<Name>(it, event)`, `<Name>Events`                                                                        |
+| [`translate`](docs/language.md#translate)   | What each provider event does to the ontology                                         | `decide<Event>(stored, next)`, `ProviderEvent["…"]`                                                             |
+| [`provider`](docs/language.md#provider)     | One adapter: its driver and the events it sends                                       | `CodexProvider`                                                                                                 |
+| [`screen`](docs/language.md#screen)         | What a screen shows and offers                                                        | `Web.QueuedRuns.decide.CancelQueuedRun(run, input)`, `offer(decision)`                                          |
+
+An action, in full:
+
 ```onto
-shape InThread {
-  threadId: ThreadId
-}
-
-object Run backed by OrchestrationV2Run is InThread {
-  key id: RunId                      // exactly one key
-  threadId: ThreadId                 // name: Type, checked against the backing type
-  status: "queued" | "running" | "completed"
-  note?: string | undefined          // optional property
-}
-
-link RunThread {
-  from Run many                      // one | many
-  to Thread one                      // always one: `via` holds one key
-  via threadId                       // property of `from` that holds the key of `to`
-  forward thread "runs in"           // helper threadOfRun, read "Run runs in Thread"
-  reverse runs "has"                 // helper runsOfThread, read "Thread has Runs"
-}
-
-lifecycle RunStatus of Run.status {  // a property, or a `derive` on the object
-  states queued, running, completed
-  initial queued
-  terminal completed
-  new -> queued by DispatchMessage                 // the action that creates the object
-  queued -> running by StartQueuedRun
-  running -> completed by CompleteRun when "the provider finished"
-  stay queued by EditQueuedRun                     // valid here, does not move it
-}
-
 action CancelQueuedRun on Run {
-  by user                            // user | provider | system, comma separated
-  command "queued-run.cancel"        // the wire command, when there is one
+  by user, system
+  command "queued-run.cancel"
   input runId: RunId
-  missing says `Run ${input.runId} is not queued.`     // message when the object is not there
-  invalid says `Run ${input.runId} is not queued.`     // message when the state is wrong
-  refuse Held when it.queueHeld === true says "The queue is held."
-  sets status, completedAt           // must be properties of the object
+  missing says `Run ${input.runId} is not queued.`
+  invalid says `Run ${input.runId} is not queued.`
+  sets status, completedAt, queuePosition
   emits "run.updated"
 }
-
-derive isBlocking on Run: boolean = it.status === "running"
-
-event RunUpdated "run.updated" in OrchestrationV2DomainEvent carries Run   // one line; `carries` when the payload is that object
 ```
 
-Two one-line forms for the server's other areas (each area keeps its own `<area>.onto` next to its code):
+and the line that makes it valid, in the lifecycle of `Run.status`:
 
 ```onto
-use Project, Thread from "../ontology/t3code.onto"   // link to another file's objects; lowers to a type import
-role guest "someone a thread's owner invited"        // an actor beyond user, provider and system; `by guest`
+  queued -> cancelled by CancelQueuedRun when "the user removes it from the queue"
 ```
 
-Rules of the syntax: a declaration starts at the start of a line; one statement per line; the body ends at a line that is only `}` (`derive` and `event` are one line); `it` is the object and `input` is the action's input inside expressions; types and expressions are Vibe.
+## Decide, then build
 
-Three contract forms declare what crosses the wire (`docs/language.md`, "Contract forms"). They are the source of the schema, not a check against one:
+A decider returns `{ _tag: "Allowed", object, from, targets, sets, emits, builds }` or `{ _tag: "Refused", action, cause, message }`. `cause` is a closed union (`"Missing" | "InvalidState"` plus the action's `refuse` causes); `match` on it without a default. `emit<Action>` needs the `Allowed`, takes only a state the action moves to, and takes only properties the action `sets`.
 
-```onto
-wire Checkpoint {
-  id: CheckpointId                   // a schema in scope
-  runId: RunId | null                // Schema.NullOr
-  status: "ready" | "missing"        // Schema.Literals
-  note?: string :: maxLength 200     // optional, with schema detail after `::`
-}
+In a command handler of `apps/server/src/orchestration-v2/Orchestrator.vibe`, `allow(command, decision)` returns the `Allowed` or fails the command with the decider's message:
 
-message CheckpointCaptured in DomainEvent over EventBase {
-  type "checkpoint.captured"         // the wire `type` values this member covers
-  carries Checkpoint                 // its `payload`; or declare fields instead
-}
-
-api Orchestration over websocket {
-  to owner, guest
-  stream "orchestration.subscribe" of DomainEvent
-}
+```vibe
+yield* emitEvent(
+  Ontology.emitHoldQueuedRun(
+    yield* allow(input.command, Ontology.decideHoldQueuedRun(run, {})),
+    { queueHeld: true },
+    { threadId: thread.id, runId: run.id, providerInstanceId: run.providerInstanceId, occurredAt: input.now },
+  ),
+)
 ```
 
-## Screens: what an app offers
+Outside a command (shutdown, recovery, deletion), use `apps/server/src/ontology/decided.vibe`: `declared(decision)` returns the `Allowed` and dies on a refusal, which there is a server defect. `cancelledRun(run, completedAt, envelope)` ends a run nobody finished, through `CancelQueuedRun` or `CancelRun`.
 
-`screen` (in `src/forms/web/`) says which objects one screen shows and which actions it offers. The web app's screens are `apps/web/src/ontology/web.onto`, compiled against the server ontology:
+Changes to a run that do not move it have their own system actions: `HoldQueuedRun`, `UnholdQueuedRun`, `PositionQueuedRun`, `RecordDelegatedCompletion`, `AttachDelegatedTask`.
+
+`screen` (in `src/forms/web/`) says which objects one screen shows and which actions it offers. The web app's screens are `apps/web/src/ontology/web.onto`, which imports the shared ontology as `T3` (`uses` in `onto.config.json` says which `.onto` file that is):
 
 ```sh
-$O check apps/web/src/ontology/web.onto --with $F
-$O compile apps/web/src/ontology/web.onto --with $F     # writes web.onto.vibe; never edit it
-$O compile $F --out apps/web/src/ontology/t3code.onto.vibe   # the web's copy of the lowered ontology
-```
-
-```onto
-screen QueuedRuns {
-  shows Run
-  offers StartQueuedRun, EditQueuedRun, CancelQueuedRun
-  omits RetryPreparedRun "why this app leaves it out"   // only when it really does
-}
-```
-
-A screen that offers an undeclared action does not compile, and neither does a user action that no screen offers or omits. In a component, ask the screen: `offer(Web.QueuedRuns.decide.CancelQueuedRun(run, { runId: run.id }))` gives `{ enabled, reason, cause }` (`offer` is from `@t3tools/onto/web`). Do not write `run.status === "queued"` in a component or a hook to enable, hide or submit an action. When you add a user action to the ontology, add it to a screen in `web.onto` and recompile both lowered files in `apps/web/src/ontology/`; `web.onto.test.ts` fails until they match.
-
-## What you get to call
-
-- `Ontology.Run`: the object's type. `Ontology.RunStatus`: the union of its states. `Ontology.RunStatusStates`: the same as a tuple.
-- `Ontology.threadOfRun(run, threads)`, `Ontology.runsOfThread(thread, runs)`: link traversal.
-- `Ontology.decideCancelQueuedRun(run, input)`: returns `{ _tag: "Allowed", object, from, targets, sets, emits }` or `{ _tag: "Refused", cause, message }`. `cause` is a closed union (`"Missing" | "InvalidState" | "Held"`); `match` on it without a default.
-- `Ontology.emitCancelQueuedRun(allowed, change, envelope)`: builds the action's event. It needs the `Allowed` decision, `change.status` can only be a state the action moves to, and `change` can only hold properties the action `sets`. An action gets one when it `emits` an event that `carries` its object.
-- `Ontology.decideThreadCommand(thread, command)`: one decider for every command on an object, chosen by `command.type`. A command no action declares does not type-check. `allowed.builds` is the type of the event to emit.
-- `Ontology.RunStatusStep(run, to)`: for a state change that is reported and not asked for (a provider says the session stopped). Returns `Declared` with the action, or `Undeclared` with a message naming the declared moves.
-- `Ontology.RunStatusMoves(state)`, `Ontology.RunStatusIsTerminal(state)`.
-- `Ontology.isBlocking(run)`: derived values are plain functions.
-
-Use the decider in the orchestrator instead of writing a guard:
-
-```ts
-const queued = Ontology.decideCancelQueuedRun(
-  projection.runs.find((run) => run.id === command.runId),
-  command,
-);
-if (queued._tag === "Refused") {
-  return (
-    yield *
-    new OrchestratorDispatchError({
-      commandId: command.commandId,
-      commandType: command.type,
-      cause: queued.message,
-    })
-  );
-}
-const queuedRun = queued.object;
-// … later, the event comes from the decision too:
-yield *
-  emitEvent(
-    Ontology.emitCancelQueuedRun(
-      queued,
-      { status: "cancelled", queuePosition: null, completedAt: now },
-      {
-        threadId: command.threadId,
-        runId: queuedRun.id,
-        providerInstanceId: queuedRun.providerInstanceId,
-        occurredAt: now,
-      },
-    ),
-  );
+$O check apps/web/src/ontology/web.onto --uses T3=$F
+$O compile --all     # writes web.onto.vibe (generated, ignored by git); onto.config.json names T3
 ```
 
 Every event the server stores is also checked against the lifecycles (`apps/server/src/ontology/audit.vibe`, called from `EventStore.vibe`). A state change no lifecycle declares is logged as `ontology: undeclared move` with the declared choices. When you see that warning, the ontology is missing a move: add it, with a `when` that says why it happens.
 
-## Storage and projections
-
-`storage <Object> in <table> { column <property> <SQLTYPE> [null] [as <column>] … }` says where an object is kept; every property needs one column and `null` must match the property's type. It lowers to `<Object>Table` (the shape the migrations must build, checked by `apps/server/src/persistence/persistence.onto.test.ts`) and `insert`/`upsert`/`insert…IfAbsent`/`find`/`delete<Object>(sql, …)`. Repositories call those instead of repeating the column list. `projection <Name> of <ReadModel> from <Event> { touch = …; on "type", … = … }` says how events fold into a read model and lowers to `apply<Name>(it, event)`, an exhaustive switch: a new event type does not compile until a line handles it. Both are in `docs/language.md`.
-
 ## How to make a change
 
-1. **Add a state.** Add it to the object's property type and to `states`, then add the move that reaches it. `onto check` tells you if nothing reaches it. `onto compile`, then type-check the server: `Onto.Exact` fails until the contract in `@t3tools/contracts` has the same state, and every `match` on the state without a default fails until it handles the new one.
-2. **Add an action.** Declare `action`, give it `by`, then add its move to the lifecycle. Without the move, `onto check` refuses it and names the lifecycles it could join. Call `Ontology.decide<Name>` where the command is handled, and `Ontology.emit<Name>` where its event is built.
-   2a. **Add a command.** Give the action `command "the.type"`. `decide<Object>Command` picks it up. The orchestrator's call stops compiling when the server accepts a command type that no action declares.
-   2b. **Change what an action sets.** Add the property to `sets`. Until you do, the `emit<Name>` call that sets it does not compile (`'completedAt' does not exist in type …`).
-3. **Add a refusal.** Add one `refuse Cause when … says …` line. Every `match` on that action's `cause` stops compiling until it handles the new cause.
-4. **Add an object or a link.** Declare the object `backed by` its contract type with one `key`. Declare the link with `via` naming the property that holds the other object's key.
-5. Always finish with `onto check`, `onto compile`, the package tests (`cd packages/onto && vp test run`) and the server type-check.
+1. **Add a state.** Add it to the object's property type and to `states`, then add the move that reaches it. `onto check` tells you if nothing reaches it. Type-check: `Onto.Exact` fails until the contract has the same state, and every `match` on the state without a default fails until it handles the new one.
+2. **Add an action.** Declare `action`, give it `by`, then add its move (or `stay`) to the lifecycle. Without it, `onto check` refuses the action and names the lifecycles it could join. Call `decide<Name>` where it is handled and `emit<Name>` where its event is built.
+3. **Add a command.** Give the action `command "the.type"`. `decide<Object>Command` picks it up. The call stops compiling when the server accepts a command type no action declares.
+4. **Change what an action sets.** Add the property to `sets` (and to the object, if the ontology did not name it yet). Until you do, the `emit<Name>` call that sets it does not compile.
+5. **Add a refusal.** Add one `refuse Cause when … says …` line. Every `match` on that action's `cause` stops compiling until it handles the new cause.
+6. **Add an object or a link.** Declare the object `backed by` its contract type with one `key`. Declare the link with `via` naming the property that holds the other object's key. An object from another file comes in with `use`.
+7. **Add a provider event.** Add its line to `translate ProviderEvent` and to the `sends` of each provider that sends it. Until then `providers.onto` does not compile.
+8. **Add a column or an event to a read model.** Add the `column` line (and a migration), or the `on` line of the `projection`.
+9. **Add a control to a screen.** Add the action to the screen's `offers`. A user action no screen offers needs `omits Action "why"`.
+10. Finish with `onto check --all`, `onto fmt --check --all`, the package's own `typecheck` and `test` scripts (they run under `onto run`, so reports name the `.onto` line), and `cd packages/onto && pnpm test`.
+
+## Across files
+
+- `use Name from "./x.onto"` in the source: another file's objects, for links.
+- `uses` in `onto.config.json` (per file: import alias to `.onto` path): another file's lifecycles and actions, for `translate … in Alias`.
+- `--with` and the `with` config key (the web's screens) are deprecated. Write no new use of them.
 
 ## Modeling rules
 
@@ -195,13 +142,16 @@ Every event the server stores is also checked against the lifecycles (`apps/serv
 - State changes only through actions. Every action says who may run it; the lifecycle says when.
 - Do not store what can be derived. Use `derive`.
 - When a relationship has its own status, dates or owner, make it an object with a link to each end.
+- When each state carries its own fields, use a `variant`. When there is exactly one, use `singleton`.
 - Use the domain's own nouns. No `Item`, no `Record`, no `relates_to`.
 
 ## Don'ts
 
-- Do not edit or commit `*.onto.vibe`. Change the `.onto` file; the type-check, the tests, the linters and the dev server lower it themselves (`docs/language.md`, Tooling).
-- Do not hand-write a status guard in the orchestrator for something the ontology declares. Call the decider.
-- Do not write `type: "run.updated"` and a spread payload by hand for an action that has `emit<Name>`. Call it.
+- Do not edit or commit `*.onto.vibe`, or the `.d.ts` and `.d.vibe.ts` files the declarations build writes. Check `jj diff --summary` before every commit.
+- Do not hand-write a status guard for something the ontology declares. Call the decider.
+- Do not write `type: "run.updated"` and a spread payload by hand. Call `emit<Name>`; if no action fits, declare one.
+- Do not pass a whole object as `change`. Pass the properties the action sets.
 - Do not silence an `ontology: undeclared move` warning. Declare the move.
 - Do not add a `default` arm to a `match` on a lifecycle state or a refusal cause: it hides the next missing case.
 - Do not weaken a compile error from `Onto.Property` or `Onto.Exact` with a cast. Fix the ontology or the contract so they agree.
+- Do not hand-write a `Schema.Struct`, a column list or an event switch that a `wire`, `storage` or `projection` already declares.
