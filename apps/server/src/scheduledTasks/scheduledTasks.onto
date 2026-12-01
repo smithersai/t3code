@@ -26,15 +26,14 @@ lifecycle ScheduledTaskActivity of ScheduledTask.activity {
   stay paused by DeliverScheduledWebhook
 }
 
+// Both arrive as the scheduledTasks.setEnabled request; `enabled` picks the action.
 action PauseScheduledTask on ScheduledTask {
   by user
-  command "scheduledTasks.setEnabled"
   sets enabled, nextRunAt
 }
 
 action ResumeScheduledTask on ScheduledTask {
   by user
-  command "scheduledTasks.setEnabled"
   sets enabled, nextRunAt
 }
 
