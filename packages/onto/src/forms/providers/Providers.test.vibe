@@ -92,6 +92,8 @@ it.effect("translate and provider lower on their own lines", () =>
     assert.strictEqual(lines.length, PROVIDERS.split("\n").length + 2)
     assert.include(lines[3], `export type AdapterEventsType = "session.updated" | "note.updated" | "delta"`)
     assert.include(lines[3], `type AdapterEvents_maps_every_event = Onto.Exact<AdapterEvent["type"], AdapterEventsType>`)
+    assert.include(lines[4], `type AdapterEvents_SessionUpdated_carries_Session = Onto.Exact<Extract<AdapterEvent, { readonly type: "session.updated" }>["session"], Core.Session>`)
+    assert.include(lines[5], `type AdapterEvents_NoteUpdated_carries_Note = Onto.Exact<Extract<AdapterEvent, { readonly type: "note.updated" }>["note"], Core.Note>`)
     assert.include(lines[4], `export const decideSessionUpdatedActions: ReadonlyArray<Core.SessionStatusAction> = ["ReadySession", "BeginWork", "FinishWork"]`)
     assert.include(lines[4], `export function decideSessionUpdated(stored: Core.Session | undefined, next: Core.Session): Onto.EventMove<Core.SessionStatusAction, Core.SessionStatus>`)
     assert.include(lines[4], `stored === undefined ? "new" : stored.status, next.status)`)

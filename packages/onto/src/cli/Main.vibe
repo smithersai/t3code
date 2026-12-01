@@ -4,6 +4,7 @@
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
 import * as NodeServices from "@effect/platform-node/NodeServices"
 import { describe } from "../compiler/Describe.vibe"
+import type { Description } from "../compiler/Model.vibe"
 import { analyze, formatDiagnostics, lower } from "../compiler/Lower.vibe"
 import { toJson, type Json } from "../compiler/Text.vibe"
 import { explain, markdown } from "../runtime/Explain.vibe"
@@ -62,14 +63,30 @@ effect function read(file: string | undefined) {
   return { file, source: try fs.readFileString(file) }
 }
 
+/** The ontologies a file reads: each `import * as Alias from "./name.onto.vibe"` names the `.onto` beside that module. */
+effect function uses(file: string, source: string) {
+  const directory = file.slice(0, file.lastIndexOf("/") + 1)
+  const found: { [alias: string]: Description } = {}
+  for (const match of source.matchAll(/^import[ \t]+\*[ \t]+as[ \t]+([A-Za-z_$][\w$]*)[ \t]+from[ \t]+"([^"]+\.onto)\.vibe"/gm)) {
+    const used = try read(`${directory}${match[2] ?? ""}`)
+    const analysis = analyze(used.source)
+    if (analysis.diagnostics.length > 0) {
+      throw new UsageError({ message: formatDiagnostics(used.file, analysis.diagnostics) })
+    }
+    found[match[1] ?? ""] = describe(analysis.ontology)
+  }
+  return found
+}
+
 /** Reads and checks a file. Prints its diagnostics and fails when it is not sound. */
 effect function sound(file: string | undefined) {
   const input = try read(file)
-  const analysis = analyze(input.source)
+  const used = try uses(input.file, input.source)
+  const analysis = analyze(input.source, used)
   if (analysis.diagnostics.length > 0) {
     throw new UsageError({ message: formatDiagnostics(input.file, analysis.diagnostics) })
   }
-  return { ...input, description: describe(analysis.ontology) }
+  return { ...input, uses: used, description: describe(analysis.ontology) }
 }
 
 effect function write(out: string | undefined, text: string) {
@@ -173,7 +190,7 @@ export effect function run(args: ReadonlyArray<string>) {
   } else if (command === "compile") {
     const input = try sound(file)
     const runtime = flag(args, "runtime")
-    const lowered = try lower(input.source, runtime === undefined ? {} : { runtime })
+    const lowered = try lower(input.source, runtime === undefined ? { uses: input.uses } : { runtime, uses: input.uses })
     try write(flag(args, "out") ?? `${input.file}.vibe`, lowered.code)
   } else if (command === "check") {
     const input = try sound(file)

@@ -1,0 +1,89 @@
+// What each coding agent's adapter sends, and what each thing it sends does
+// to the T3 Code ontology. Written in onto (packages/onto); the lowered module
+// is providers.onto.vibe. Objects, lifecycles and actions come from
+// t3code.onto through its lowered module, so nothing here redeclares them.
+// "What does Codex sending X do" is one line of ProviderEvent below.
+import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter"
+import * as T3 from "../ontology/t3code.onto.vibe"
+
+// --- what each provider event does -------------------------------------------
+
+translate ProviderEvent of ProviderAdapterV2Event in T3 {
+  "app_thread.created" records Thread with appThread causes CreateThread
+  "provider_session.updated" moves ProviderSession with providerSession
+  "provider_thread.updated" records ProviderThread with providerThread
+  "provider_turn.updated" moves ProviderTurn with providerTurn causes BeginRun
+  "node.updated" records ExecutionNode with node
+  "subagent.updated" records Subagent with subagent
+  "message.updated" records Message with message
+  "turn_item.updated" records TurnItem with turnItem
+  "runtime_request.updated" records RuntimeRequest with runtimeRequest causes OpenRuntimeRequest, AwaitRun, ResumeRun
+  "plan.updated" ignores "plans are not objects of the ontology; the server stores them as they come"
+  "command_output.delta" ignores "live output goes to the command output hub and is never stored"
+  "turn.terminal" causes CompleteRun, FailRun
+}
+
+// --- the providers -------------------------------------------------------------
+// `sends` lists the event types each adapter's source writes.
+
+provider Codex {
+  driver "codex"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "command_output.delta", "turn.terminal"
+}
+
+provider Claude {
+  driver "claudeAgent"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "command_output.delta", "turn.terminal"
+}
+
+provider OpenCode {
+  driver "opencode"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_session.updated", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "turn.terminal"
+}
+
+provider Cursor {
+  driver "cursor"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "plan.updated", "command_output.delta", "turn.terminal"
+}
+
+provider Pi {
+  driver "pi"
+  speaks ProviderEvent
+  sends "provider_session.updated", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "turn.terminal"
+}
+
+provider Muse {
+  driver "muse"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_session.updated", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "turn.terminal"
+}
+
+// Grok, Fx, the ACP registry and Antigravity run on the shared ACP adapter (packages/provider-acp).
+
+provider Grok {
+  driver "grok"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "turn.terminal"
+}
+
+provider Fx {
+  driver "fx"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "turn.terminal"
+}
+
+provider AcpRegistry {
+  driver "acpRegistry"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "turn.terminal"
+}
+
+provider Antigravity {
+  driver "antigravity"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "turn.terminal"
+}
