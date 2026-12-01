@@ -1,0 +1,79 @@
+// The effect outbox: work the orchestrator commits with its events and a
+// worker performs afterwards. Each entry moves through the states below. The
+// outbox changes state in SQL (EffectOutbox.vibe), so `outbox.onto.test.ts`
+// drives random sequences of outbox operations against SQLite and checks that
+// every status change it observes is a move declared here.
+
+import type { CommandId, ThreadId } from "@t3tools/contracts"
+import type { OrchestrationEffectRequestV2, OrchestrationEffectV2 } from "./EffectOutbox.vibe"
+
+object OrchestrationEffect backed by OrchestrationEffectV2 {
+  key id: string
+  commandId: CommandId
+  threadId: ThreadId
+  request: OrchestrationEffectRequestV2
+  status: "pending" | "running" | "succeeded" | "failed" | "cancelled"
+  attemptCount: number
+  availableAt: string
+  leaseOwner: string | null
+  leaseExpiresAt: string | null
+  createdAt: string
+  updatedAt: string
+  completedAt: string | null
+  lastError: string | null
+}
+
+lifecycle OrchestrationEffectStatus of OrchestrationEffect.status {
+  states pending, running, succeeded, failed, cancelled
+  initial pending
+  terminal succeeded, failed, cancelled
+  new -> pending by EnqueueEffect
+  pending -> running by ClaimEffect when "no earlier effect of its thread is pending or running"
+  running -> succeeded by SucceedEffect
+  running -> pending by RetryEffect when "the worker holding the lease reports a retryable failure"
+  running -> failed by FailEffect
+  pending -> cancelled by CancelUnsettledEffects when "a thread stops the effect types it names"
+  running -> cancelled by CancelUnsettledEffects when "a thread stops the effect types it names"
+  running -> pending by RequeueAfterProcessLoss when "the server restarted and the effect is safe to replay"
+  pending -> cancelled by CancelAfterProcessLoss when "the server restarted and the effect was bound to the old process"
+  running -> cancelled by CancelAfterProcessLoss when "the server restarted and the effect was bound to the old process"
+}
+
+action EnqueueEffect on OrchestrationEffect {
+  by system
+}
+
+action ClaimEffect on OrchestrationEffect {
+  by system
+  sets status, attemptCount, leaseOwner, leaseExpiresAt, updatedAt, lastError
+}
+
+action SucceedEffect on OrchestrationEffect {
+  by system
+  sets status, leaseOwner, leaseExpiresAt, completedAt, updatedAt, lastError
+}
+
+action RetryEffect on OrchestrationEffect {
+  by system
+  sets status, leaseOwner, leaseExpiresAt, availableAt, updatedAt, lastError
+}
+
+action FailEffect on OrchestrationEffect {
+  by system
+  sets status, leaseOwner, leaseExpiresAt, completedAt, updatedAt, lastError
+}
+
+action CancelUnsettledEffects on OrchestrationEffect {
+  by system
+  sets status, leaseOwner, leaseExpiresAt, completedAt, updatedAt, lastError
+}
+
+action RequeueAfterProcessLoss on OrchestrationEffect {
+  by system
+  sets status, leaseOwner, leaseExpiresAt, availableAt, updatedAt, lastError
+}
+
+action CancelAfterProcessLoss on OrchestrationEffect {
+  by system
+  sets status, leaseOwner, leaseExpiresAt, completedAt, updatedAt, lastError
+}
