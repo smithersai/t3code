@@ -9110,6 +9110,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     >,
   ) => {
     const run = projection.runs.find((candidate) => candidate.id === command.runId)
+    if (run?.status !== (command.type === "prepared-run.retry" ? "failed" : "preparing")) return null
+    return preparedRunParts(command, run, projection)
+  }
+
+  /** The rows a prepared run's commands touch besides the run; null when any is missing. */
+  const preparedRunParts = (
+    command: { readonly runId: RunId },
+    run: OrchestrationV2Run | undefined,
+    projection: Pick<
+      OrchestrationV2ThreadProjection,
+      "runs" | "attempts" | "nodes" | "providerThreads" | "turnItems"
+    >,
+  ) => {
     const attempt = projection.attempts.find((candidate) => candidate.id === run?.activeAttemptId)
     const rootNode = projection.nodes.find((candidate) => candidate.id === run?.rootNodeId)
     const providerThread = projection.providerThreads.find(
@@ -9124,7 +9137,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         && candidate.input === WORKSPACE_PREPARATION_INPUT,
     )
     if (
-      run?.status !== (command.type === "prepared-run.retry" ? "failed" : "preparing")
+      run === undefined
       || attempt === undefined
       || rootNode === undefined
       || providerThread === undefined
@@ -9145,14 +9158,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ["runs", "attempts", "nodes", "providerThreads", "turnItems"],
         { turnItemTypes: ["command_execution"], turnItemRunId: command.runId },
       )
-      const state = preparedRunState(command, projection)
-      if (state === null) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Run ${command.runId} is not awaiting workspace preparation.`,
-        })
-      }
+      const run = projection.runs.find((candidate) => candidate.id === command.runId)
+      const state = preparedRunParts(command, run, projection)
+      yield* allow(
+        command,
+        Ontology.decideReportPreparedRunProgress(run, { ...command, preparationRecorded: state !== null }),
+      )
+      // ReportPreparedRunProgress refused a run whose preparation is not on record; this only narrows the type.
+      if (state === null) return
       const now = yield* DateTime.now
       yield* emit(
         events,
