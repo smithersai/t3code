@@ -114,7 +114,6 @@ async function prepareStreamScripts() {
   }
 }
 
-
 module.exports = require("vibelang/metro").withVibeLang(
   Promise.all([generateMobileThirdPartyLicenses(), prepareStreamScripts()]).then(() =>
     withUniwindConfig(config, {
