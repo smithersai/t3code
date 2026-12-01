@@ -5,7 +5,8 @@
 // read and write rows through the SQL lowered here; hand-written SQL remains
 // only where a statement does something a storage declaration cannot state.
 
-import { CommandId, IsoDateTime, NonNegativeInt, ProjectId, ThreadId } from "@t3tools/contracts"
+import { CommandId, IsoDateTime, NonNegativeInt, ProjectId, ProviderInstanceId, RuntimeMode, ThreadId } from "@t3tools/contracts"
+import * as Schema from "effect/Schema"
 import * as SqlClient from "effect/sql/SqlClient"
 
 // --- command receipts: one per accepted or rejected orchestration command ---
@@ -32,4 +33,40 @@ storage OrchestrationCommandReceipt in orchestration_command_receipts {
   column error TEXT null
   index idx_orch_command_receipts_aggregate on aggregateKind, aggregateId
   index idx_orch_command_receipts_sequence on resultSequence
+}
+
+// --- provider session runtime: the live provider binding of one thread ---
+// The repository writes rows with hand-written SQL, because an upsert keeps
+// the imported transcripts already in runtime_payload_json, and lists with a
+// status filter and an order. It reads and deletes one row with the SQL below.
+
+/** A JSON value the provider owns. The repository stores it as JSON text. */
+export const ProviderJson = Schema.Unknown
+export type ProviderJson = typeof ProviderJson.Type
+
+object ProviderSessionRuntime {
+  key threadId: ThreadId
+  providerName: string
+  providerInstanceId: ProviderInstanceId | null
+  adapterKey: string
+  runtimeMode: RuntimeMode
+  status: "starting" | "running" | "stopped" | "error"
+  lastSeenAt: IsoDateTime
+  resumeCursor: ProviderJson | null
+  runtimePayload: ProviderJson | null
+}
+
+storage ProviderSessionRuntime in provider_session_runtime {
+  column threadId TEXT
+  column providerName TEXT
+  column providerInstanceId TEXT null
+  column adapterKey TEXT
+  column runtimeMode TEXT
+  column status TEXT
+  column lastSeenAt TEXT
+  column resumeCursor TEXT null as resume_cursor_json
+  column runtimePayload TEXT null as runtime_payload_json
+  index idx_provider_session_runtime_instance on providerInstanceId
+  index idx_provider_session_runtime_provider on providerName
+  index idx_provider_session_runtime_status on status
 }

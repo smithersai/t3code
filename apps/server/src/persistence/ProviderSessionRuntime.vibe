@@ -10,7 +10,7 @@ import * as Struct from "effect/Struct"
 import * as SqlClient from "effect/sql/SqlClient"
 import * as SqlSchema from "effect/sql/SqlSchema"
 
-import { AgentSessionImportSource, IsoDateTime, ProviderInstanceId, RuntimeMode, ThreadId } from "@t3tools/contracts"
+import { AgentSessionImportSource, ThreadId } from "@t3tools/contracts"
 
 import {
   PersistenceDecodeError,
@@ -18,21 +18,14 @@ import {
   PersistenceSqlError,
   type ProviderSessionRuntimeRepositoryError,
 } from "./Errors.vibe"
+import {
+  deleteProviderSessionRuntime,
+  findProviderSessionRuntime,
+  ProviderSessionRuntime,
+} from "./persistence.onto.vibe"
 
-const ProviderSessionRuntimeStatus = Schema.Literals(["starting", "running", "stopped", "error"])
-
-export const ProviderSessionRuntime = Schema.Struct({
-  threadId: ThreadId,
-  providerName: Schema.String,
-  providerInstanceId: Schema.NullOr(ProviderInstanceId),
-  adapterKey: Schema.String,
-  runtimeMode: RuntimeMode,
-  status: ProviderSessionRuntimeStatus,
-  lastSeenAt: IsoDateTime,
-  resumeCursor: Schema.NullOr(Schema.Unknown),
-  runtimePayload: Schema.NullOr(Schema.Unknown),
-})
-export type ProviderSessionRuntime = typeof ProviderSessionRuntime.Type
+// The runtime row, its table and its single-row SQL are declared in persistence.onto.
+export { ProviderSessionRuntime } from "./persistence.onto.vibe"
 
 export const GetProviderSessionRuntimeInput = Schema.Struct({ threadId: ThreadId })
 export type GetProviderSessionRuntimeInput = typeof GetProviderSessionRuntimeInput.Type
@@ -270,20 +263,7 @@ export const make = Effect.gen(function*() {
   const getRuntimeRowByThreadId = SqlSchema.findOneOption({
     Request: GetRuntimeRequestSchema,
     Result: ProviderSessionRuntimeRawDbRowSchema,
-    execute: ({ threadId }) => sql`
-        SELECT
-          thread_id AS "threadId",
-          provider_name AS "providerName",
-          provider_instance_id AS "providerInstanceId",
-          adapter_key AS "adapterKey",
-          runtime_mode AS "runtimeMode",
-          status,
-          last_seen_at AS "lastSeenAt",
-          resume_cursor_json AS "resumeCursor",
-          runtime_payload_json AS "runtimePayload"
-        FROM provider_session_runtime
-        WHERE thread_id = ${threadId}
-      `,
+    execute: (key) => findProviderSessionRuntime(sql, key),
   })
 
   const listRuntimeRows = SqlSchema.findAll({
@@ -308,10 +288,7 @@ export const make = Effect.gen(function*() {
 
   const deleteRuntimeByThreadId = SqlSchema.void({
     Request: DeleteRuntimeRequestSchema,
-    execute: ({ threadId }) => sql`
-        DELETE FROM provider_session_runtime
-        WHERE thread_id = ${threadId}
-      `,
+    execute: (key) => deleteProviderSessionRuntime(sql, key),
   })
 
   const upsert: ProviderSessionRuntimeRepository["Service"]["upsert"] = (runtime, options) =>
