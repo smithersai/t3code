@@ -28,8 +28,8 @@ import * as ElectronUpdater from "../electron/ElectronUpdater.vibe"
 import * as ElectronWindow from "../electron/ElectronWindow.vibe"
 import * as IpcChannels from "../ipc/channels.ts"
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.vibe"
-import { normalizeDesktopUpdateReleaseNotes } from "./releaseNotes.ts"
-import { resolveDefaultDesktopUpdateChannel } from "./updateChannels.ts"
+import { normalizeDesktopUpdateReleaseNotes } from "./desktopReleaseNotes.vibe"
+import { resolveDefaultDesktopUpdateChannel } from "./desktopUpdateChannels.vibe"
 import {
   createInitialDesktopUpdateState,
   reduceDesktopUpdateStateOnCheckFailure,
