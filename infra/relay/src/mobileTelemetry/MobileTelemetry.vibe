@@ -38,7 +38,8 @@ module throwing {
     body: unknown,
     options?: HttpServerResponse.Options.WithContentType | undefined,
   ): HttpServerResponse.HttpServerResponse => HttpServerResponse.jsonUnsafe(body, options)
-  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
     (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
       Schema.encodeSync(schema, options)(input, parseOptions)
 }

@@ -7,8 +7,7 @@ import type { ReviewGuideStackLayer } from "./textGeneration.vibe"
 import type { TextGenerationPolicy } from "@t3tools/provider-core/server/textGenerationPolicy"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

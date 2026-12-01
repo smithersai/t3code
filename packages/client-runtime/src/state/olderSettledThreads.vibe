@@ -27,8 +27,7 @@ import { parseAtomFamilyKey } from "./atomFamilyKey.ts"
 module throwing {
   import * as DateTime from "effect/DateTime"
 
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
   export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
     DateTime.makeUnsafe(input)
 }

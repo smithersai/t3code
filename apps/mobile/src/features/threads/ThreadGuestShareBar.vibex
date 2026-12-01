@@ -26,8 +26,7 @@ import { GUEST_PENDING_BUBBLE_CLASS_NAME, GuestMessageName } from "./guestMessag
 import { callClearTimeout, callSetTimeout } from "./ThreadGuestShareBar.platform"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

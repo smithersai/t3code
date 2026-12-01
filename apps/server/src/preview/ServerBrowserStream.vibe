@@ -24,11 +24,11 @@ module throwing {
   import * as Schema from "effect/Schema"
   import type * as SchemaAST from "effect/SchemaAST"
 
-  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
     (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
       Schema.encodeSync(schema, options)(input, parseOptions)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { encodeSync, jsonStringify } from throwing
@@ -116,13 +116,16 @@ const makeHandler = Effect.fnUntraced(function*(browser: ServerBrowser.ServerBro
           Effect.catchTags({
             ServerBrowserTabNotFoundError: () => Effect.succeed({ _tag: "gone" as const }),
             ServerBrowserLaunchError: (error) => {
-  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
-              const setup = hostSetup(error.cause)
-              return setup === undefined
-                ? Effect.fail(error)
-                : Effect.succeed({ _tag: "hostSetup" as const, reason: encodeHostSetup(setup) })
-            }, catch: (e) => e })))
-},
+              return Effect.flatten(Effect.orDie(Effect.try({
+                try: () => {
+                  const setup = hostSetup(error.cause)
+                  return setup === undefined
+                    ? Effect.fail(error)
+                    : Effect.succeed({ _tag: "hostSetup" as const, reason: encodeHostSetup(setup) })
+                },
+                catch: (e) => e,
+              })))
+            },
           }),
         )
       const incoming = NodeHttpServerRequest.toIncomingMessage(request)
@@ -170,36 +173,39 @@ const makeHandler = Effect.fnUntraced(function*(browser: ServerBrowser.ServerBro
       }
       const sendOutput = Queue.take(viewer.output).pipe(
         Effect.flatMap((output) => {
-  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
-          switch (output._tag) {
-            case "frame": {
-              if (inFlight === null) return sendFrame(output)
-              const superseded = pending
-              pending = output
-              // Never sent, but Chromium still waits for its ack.
-              return superseded ? Effect.forkScoped(superseded.ack) : Effect.void
-            }
-            case "viewport":
-            case "control":
-            case "clipboard":
-            case "download":
-            case "fileChooser":
-            case "fileChooserClosed":
-            case "popup":
-            case "pointer":
-            case "probe": {
-              const { _tag: type, ...data } = output
-              return write(jsonStringify({ type, ...data }))
-            }
-            case "gone":
-              return gone.pipe(Effect.andThen(Effect.interrupt))
-            case "reconnect":
-              return writer
-                .write(new Socket.CloseEvent(1012, "reconnect"))
-                .pipe(Effect.andThen(Effect.interrupt))
-          }
-        }, catch: (e) => e })))
-}),
+          return Effect.flatten(Effect.orDie(Effect.try({
+            try: () => {
+              switch (output._tag) {
+                case "frame": {
+                  if (inFlight === null) return sendFrame(output)
+                  const superseded = pending
+                  pending = output
+                  // Never sent, but Chromium still waits for its ack.
+                  return superseded ? Effect.forkScoped(superseded.ack) : Effect.void
+                }
+                case "viewport":
+                case "control":
+                case "clipboard":
+                case "download":
+                case "fileChooser":
+                case "fileChooserClosed":
+                case "popup":
+                case "pointer":
+                case "probe": {
+                  const { _tag: type, ...data } = output
+                  return write(jsonStringify({ type, ...data }))
+                }
+                case "gone":
+                  return gone.pipe(Effect.andThen(Effect.interrupt))
+                case "reconnect":
+                  return writer
+                    .write(new Socket.CloseEvent(1012, "reconnect"))
+                    .pipe(Effect.andThen(Effect.interrupt))
+              }
+            },
+            catch: (e) => e,
+          })))
+        }),
       )
       // Incoming messages share the session span; frame acknowledgements are frequent.
       const receive = Effect.fnUntraced(function*(chunk: Uint8Array | string) {

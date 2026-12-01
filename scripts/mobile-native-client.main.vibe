@@ -25,10 +25,8 @@ module throwing {
   export const dateTimeMakeUnsafe = <A extends DateTime.DateTime.Input>(
     input: A,
   ): DateTime.DateTime.PreserveZone<A> => DateTime.makeUnsafe(input)
-  export const encodeUriComponent = (value: string | number | boolean): string =>
-    encodeURIComponent(value)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const encodeUriComponent = (value: string | number | boolean): string => encodeURIComponent(value)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { dateTimeMakeUnsafe, encodeUriComponent, jsonStringify } from throwing

@@ -323,7 +323,12 @@ export const layer: Layer.Layer<
                   || row.event_type === "node.updated"
                   || (row.event_type === "turn-item.updated" && row.entity_id !== null)
                 ) {
-                  const key = try Effect.orDie(Effect.try({ try: () => encodeEntityKey([row.event_type, row.stream_id, row.entity_id]), catch: (e) => e }))
+                  const key = try Effect.orDie(
+                    Effect.try({
+                      try: () => encodeEntityKey([row.event_type, row.stream_id, row.entity_id]),
+                      catch: (e) => e,
+                    }),
+                  )
                   const candidate = oldestCandidateByEntityKey.get(key)
                   if (candidate === undefined) oldestCandidateByEntityKey.set(key, null)
                   else {

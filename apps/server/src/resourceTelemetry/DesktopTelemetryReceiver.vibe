@@ -512,41 +512,44 @@ export const make = Effect.fn("resourceTelemetry.desktopTelemetryReceiver.make")
 
     yield* messages.pipe(
       Stream.runForEach((message) => {
-  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
-        const recordContact = DateTime.now.pipe(
-          Effect.flatMap((now) => Ref.set(lastContactAtMs, Option.some(DateTime.toEpochMillis(now)))),
-        )
-        if (message.type === "desktopTelemetryHello") {
-          return recordContact.pipe(
-            Effect.andThen(
-              updateHealth((current): DesktopTelemetryReceiverHealth => ({
-                ...current,
-                status: "healthy",
-                lastError: Option.none(),
-              })),
-            ),
-          )
-        }
+        return Effect.flatten(Effect.orDie(Effect.try({
+          try: () => {
+            const recordContact = DateTime.now.pipe(
+              Effect.flatMap((now) => Ref.set(lastContactAtMs, Option.some(DateTime.toEpochMillis(now)))),
+            )
+            if (message.type === "desktopTelemetryHello") {
+              return recordContact.pipe(
+                Effect.andThen(
+                  updateHealth((current): DesktopTelemetryReceiverHealth => ({
+                    ...current,
+                    status: "healthy",
+                    lastError: Option.none(),
+                  })),
+                ),
+              )
+            }
 
-        if (message.type === "desktopUpdateStatus") {
-          return recordContact.pipe(
-            Effect.andThen(Ref.set(latestUpdateReport, Option.some(message))),
-            Effect.andThen(PubSub.publish(updateReportChanges, message)),
-            Effect.asVoid,
-          )
-        }
+            if (message.type === "desktopUpdateStatus") {
+              return recordContact.pipe(
+                Effect.andThen(Ref.set(latestUpdateReport, Option.some(message))),
+                Effect.andThen(PubSub.publish(updateReportChanges, message)),
+                Effect.asVoid,
+              )
+            }
 
-        const sampledAt = makeUnsafe(message.sampledAtUnixMs)
-        return snapshotMutex.withPermits(1)(
-          recordContact.pipe(
-            Effect.andThen(Ref.set(latest, Option.some(message))),
-            Effect.andThen(updateSampleHealth(sampledAt)),
-            Effect.andThen(PubSub.publish(changes, message)),
-            Effect.asVoid,
-          ),
-        )
-      }, catch: (e) => e })))
-}),
+            const sampledAt = makeUnsafe(message.sampledAtUnixMs)
+            return snapshotMutex.withPermits(1)(
+              recordContact.pipe(
+                Effect.andThen(Ref.set(latest, Option.some(message))),
+                Effect.andThen(updateSampleHealth(sampledAt)),
+                Effect.andThen(PubSub.publish(changes, message)),
+                Effect.asVoid,
+              ),
+            )
+          },
+          catch: (e) => e,
+        })))
+      }),
       Effect.andThen(
         updateHealth((current): DesktopTelemetryReceiverHealth => ({
           ...current,

@@ -46,8 +46,8 @@ module throwing {
   import * as Schema from "effect/Schema"
 
   // The defaults below decode at module load, as Schema.decodeSync does in TypeScript.
-  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S) =>
-    (input: S["Encoded"]): S["Type"] => Schema.decodeSync(schema)(input)
+  export const decodeSync = <S extends Schema.Decoder<unknown>>(schema: S) => (input: S["Encoded"]): S["Type"] =>
+    Schema.decodeSync(schema)(input)
 }
 
 import { decodeSync } from throwing

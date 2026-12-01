@@ -148,11 +148,15 @@ export const pruneLocalDeviceTools = effect (
       const path = try Path.Path
       try runMaintenance(
         nodePath,
-        `pruneTools(${try Effect.orDie(Effect.try({ try: () => JSON.stringify(path.join(baseDir, "tools")), catch: (e) => e }))}, ${
-          try Effect.orDie(Effect.try({ try: () => JSON.stringify(
-            tool === "hub" ? [["expo-device-hub", DEVICE_HUB_VERSION]] : [["agent-device", AGENT_DEVICE_VERSION]],
-          ), catch: (e) => e }))
-        }, false)`,
+        `pruneTools(${try Effect.orDie(
+          Effect.try({ try: () => JSON.stringify(path.join(baseDir, "tools")), catch: (e) => e }),
+        )}, ${try Effect.orDie(Effect.try({
+          try: () =>
+            JSON.stringify(
+              tool === "hub" ? [["expo-device-hub", DEVICE_HUB_VERSION]] : [["agent-device", AGENT_DEVICE_VERSION]],
+            ),
+          catch: (e) => e,
+        }))}, false)`,
         "prune",
         tool,
       )

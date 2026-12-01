@@ -69,8 +69,7 @@ import { IDLE_COMPACTION_TITLES, IDLE_COMPACTING_LABELS } from "@t3tools/client-
 import * as Ontology from "@t3tools/contracts/ontology"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

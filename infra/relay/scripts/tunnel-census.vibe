@@ -44,20 +44,28 @@ const main = effect {
   const now = try Clock.currentTimeMillis
 
   const listPage = (page: number) =>
-    Effect.flatten(Effect.orDie(Effect.try({ try: () => HttpClientRequest.get(`https://api.cloudflare.com/client/v4/accounts/${accountId}/cfd_tunnel`, {
-      urlParams: {
-        is_deleted: "false",
-        include_prefix: PREFIX,
-        per_page: String(PAGE_SIZE),
-        page: String(page),
-      },
-    }).pipe(
-      HttpClientRequest.bearerToken(redactedValue(token)),
-      client.execute,
-      Effect.flatMap(HttpClientResponse.filterStatusOk),
-      Effect.flatMap(HttpClientResponse.schemaBodyJson(TunnelPage)),
-      Effect.map((body) => body.result),
-    ), catch: (e) => e })))
+    Effect.flatten(
+      Effect.orDie(
+        Effect.try({
+          try: () =>
+            HttpClientRequest.get(`https://api.cloudflare.com/client/v4/accounts/${accountId}/cfd_tunnel`, {
+              urlParams: {
+                is_deleted: "false",
+                include_prefix: PREFIX,
+                per_page: String(PAGE_SIZE),
+                page: String(page),
+              },
+            }).pipe(
+              HttpClientRequest.bearerToken(redactedValue(token)),
+              client.execute,
+              Effect.flatMap(HttpClientResponse.filterStatusOk),
+              Effect.flatMap(HttpClientResponse.schemaBodyJson(TunnelPage)),
+              Effect.map((body) => body.result),
+            ),
+          catch: (e) => e,
+        }),
+      ),
+    )
 
   const counts = new Map<string, number>()
   let total = 0

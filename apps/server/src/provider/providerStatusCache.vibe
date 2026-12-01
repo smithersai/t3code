@@ -12,8 +12,7 @@ import * as Schema from "effect/Schema"
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -146,11 +145,14 @@ export const writeProviderStatusCache = (input: {
   readonly filePath: string
   readonly provider: ServerProvider
 }) => {
-  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
-  const { updateState: _updateState, ...cacheableProvider } = input.provider
-  return writeFileStringAtomically({
-    filePath: input.filePath,
-    contents: `${jsonStringify(cacheableProvider, null, 2)}\n`,
-  })
-}, catch: (e) => e })))
+  return Effect.flatten(Effect.orDie(Effect.try({
+    try: () => {
+      const { updateState: _updateState, ...cacheableProvider } = input.provider
+      return writeFileStringAtomically({
+        filePath: input.filePath,
+        contents: `${jsonStringify(cacheableProvider, null, 2)}\n`,
+      })
+    },
+    catch: (e) => e,
+  })))
 }

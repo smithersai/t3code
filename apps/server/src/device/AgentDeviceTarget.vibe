@@ -8,8 +8,7 @@ import * as Path from "effect/Path"
 import type { AgentDaemonEndpoint } from "./DeviceHost.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -41,11 +40,24 @@ export const agentDeviceConfigPath = (
   path: Path.Path,
   deviceId?: string,
 ) =>
-  Effect.flatten(Effect.orDie(Effect.try({ try: () => key(deviceId === undefined ? hostId : jsonStringify([hostId, deviceId]))
-  |> Effect.map(%, (hash) => path.join(stateDir, "device", "hosts", `${hash}.json`)), catch: (e) => e })))
+  Effect.flatten(
+    Effect.orDie(Effect.try({
+      try: () =>
+        key(deviceId === undefined ? hostId : jsonStringify([hostId, deviceId]))
+        |> Effect.map(%, (hash) => path.join(stateDir, "device", "hosts", `${hash}.json`)),
+      catch: (e) => e,
+    })),
+  )
 
 export const agentDeviceSession = (threadId: string, hostId: string, deviceId: string) =>
-  Effect.flatten(Effect.orDie(Effect.try({ try: () => key(jsonStringify([threadId, hostId, deviceId])) |> Effect.map(%, (hash) => `t3-${hash}`), catch: (e) => e })))
+  Effect.flatten(
+    Effect.orDie(
+      Effect.try({
+        try: () => key(jsonStringify([threadId, hostId, deviceId])) |> Effect.map(%, (hash) => `t3-${hash}`),
+        catch: (e) => e,
+      }),
+    ),
+  )
 
 export const writeAgentDeviceConfig = effect (
   file: string,

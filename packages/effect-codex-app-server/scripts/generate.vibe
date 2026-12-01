@@ -5,8 +5,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { make as makeJsonSchemaGenerator } from "@effect/openapi-generator/JsonSchemaGenerator"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 
   import * as Schema from "effect/Schema"
 
@@ -681,11 +680,18 @@ const generateFiles = effect () =>
         )
       ) {
         aggregateSchemas[name] = adaptSchemaForEffect(schema)
-        try Effect.orDie(Effect.try({ try: () => generator.addSchema(name, aggregateSchemas[name] as never), catch: (e) => e }))
+        try Effect.orDie(
+          Effect.try({ try: () => generator.addSchema(name, aggregateSchemas[name] as never), catch: (e) => e }),
+        )
       }
 
       const generatedEntries = new Map<string, string>()
-      const output = (try Effect.orDie(Effect.try({ try: () => generator.generate("openapi-3.1", aggregateSchemas as never, false), catch: (e) => e }))).trim()
+      const output = (try Effect.orDie(
+        Effect.try({
+          try: () => generator.generate("openapi-3.1", aggregateSchemas as never, false),
+          catch: (e) => e,
+        }),
+      )).trim()
       if (output.length > 0) {
         for (
           const entry of try Effect.orDie(Effect.try({ try: () => collectSchemaEntries(output), catch: (e) => e }))
@@ -837,8 +843,7 @@ const generateFiles = effect () =>
               ...files
                 .toSorted((left, right) => left.fileName.localeCompare(right.fileName))
                 .map(
-                  (file) =>
-                    `  ${jsonStringify(file.fileName.replace(/\.json$/, ""))}: CodexSchema.${file.exportName},`,
+                  (file) => `  ${jsonStringify(file.fileName.replace(/\.json$/, ""))}: CodexSchema.${file.exportName},`,
                 ),
               "} as const;",
               "",

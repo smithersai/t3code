@@ -57,10 +57,8 @@ import * as CliService from "./service.vibe"
 module throwing {
   export const repeat = (value: string, count: number): string => value.repeat(count)
 
-  export const encodeUriComponent = (component: string | number | boolean): string =>
-    encodeURIComponent(component)
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { encodeUriComponent, jsonStringify, repeat } from throwing

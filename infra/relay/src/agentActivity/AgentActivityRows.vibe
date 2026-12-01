@@ -114,25 +114,25 @@ export const make = effect {
                   updatedAt: input.state.updatedAt,
                   createdAt: DateTime.formatIso(now),
                 })
-            .onConflictDoUpdate({
-              target: [
-                relayAgentActivityRows.environmentId,
-                relayAgentActivityRows.environmentPublicKey,
-                relayAgentActivityRows.threadId,
-              ],
-              set: {
-                stateJson,
-                updatedAt: input.state.updatedAt,
-              },
-            }),
+                .onConflictDoUpdate({
+                  target: [
+                    relayAgentActivityRows.environmentId,
+                    relayAgentActivityRows.environmentPublicKey,
+                    relayAgentActivityRows.threadId,
+                  ],
+                  set: {
+                    stateJson,
+                    updatedAt: input.state.updatedAt,
+                  },
+                }),
             catch: (e) => e,
           }))) catch effect (cause) => {
-              throw new AgentActivityRowUpsertPersistenceError({
-                environmentId: input.state.environmentId,
-                threadId: input.state.threadId,
-                cause,
-              })
-            }
+            throw new AgentActivityRowUpsertPersistenceError({
+              environmentId: input.state.environmentId,
+              threadId: input.state.threadId,
+              cause,
+            })
+          }
         })(),
         "relay.agent_activity_rows.upsert",
       ),
@@ -148,21 +148,21 @@ export const make = effect {
             try: () =>
               db
                 .delete(relayAgentActivityRows)
-            .where(
-              (and(
+                .where(
+                  and(
                     eq(relayAgentActivityRows.environmentId, input.environmentId),
                     eq(relayAgentActivityRows.environmentPublicKey, input.environmentPublicKey),
                     eq(relayAgentActivityRows.threadId, input.threadId),
-                  )),
-            ),
+                  ),
+                ),
             catch: (e) => e,
           }))) catch effect (cause) => {
-              throw new AgentActivityRowDeletePersistenceError({
-                environmentId: input.environmentId,
-                threadId: input.threadId,
-                cause,
-              })
-            }
+            throw new AgentActivityRowDeletePersistenceError({
+              environmentId: input.environmentId,
+              threadId: input.threadId,
+              cause,
+            })
+          }
         })(),
         "relay.agent_activity_rows.remove",
       ),
@@ -177,19 +177,19 @@ export const make = effect {
             try: () =>
               db
                 .delete(relayAgentActivityRows)
-            .where(
-              (and(
+                .where(
+                  and(
                     sql`${relayAgentActivityRows.stateJson} ->> 'phase' IN ('completed', 'failed')`,
                     lt(relayAgentActivityRows.updatedAt, input.updatedBefore),
-                  )),
-            ),
+                  ),
+                ),
             catch: (e) => e,
           }))) catch effect (cause) => {
-              throw new AgentActivityRowPruneTerminalPersistenceError({
-                updatedBefore: input.updatedBefore,
-                cause,
-              })
-            }
+            throw new AgentActivityRowPruneTerminalPersistenceError({
+              updatedBefore: input.updatedBefore,
+              cause,
+            })
+          }
         })(),
         "relay.agent_activity_rows.prune_terminal",
       ),
@@ -221,9 +221,9 @@ export const make = effect {
                     eq(relayEnvironmentLinks.liveActivitiesEnabled, true),
                   ),
                 )
-            .orderBy(
-              (desc(relayAgentActivityRows.updatedAt)),
-            ),
+                .orderBy(
+                  desc(relayAgentActivityRows.updatedAt),
+                ),
             catch: (e) => e,
           })))
             |> Effect.map(
@@ -267,9 +267,9 @@ export const make = effect {
                     eq(relayAgentActivityRows.threadId, input.threadId),
                   ),
                 )
-            .orderBy(
-              (desc(relayAgentActivityRows.updatedAt)),
-            ),
+                .orderBy(
+                  desc(relayAgentActivityRows.updatedAt),
+                ),
             catch: (e) => e,
           })))
             |> Effect.map(%, (rows) => {

@@ -73,17 +73,17 @@ const make = effect {
                 createdAt,
               })
               .onConflictDoNothing()
-          .returning({ jti: relayDpopProofs.jti }),
+              .returning({ jti: relayDpopProofs.jti }),
           catch: (e) => e,
         }))) catch effect (cause) => {
-            throw new DpopProofReplayPersistenceError({
-              operation: "consume",
-              thumbprint: input.thumbprint,
-              jti: input.jti,
-              iat: input.iat,
-              cause,
-            })
-          }
+          throw new DpopProofReplayPersistenceError({
+            operation: "consume",
+            thumbprint: input.thumbprint,
+            jti: input.jti,
+            iat: input.iat,
+            cause,
+          })
+        }
         return inserted.length > 0
       })(),
       "relay.dpop_proofs.consume",
@@ -126,7 +126,12 @@ const make = effect {
           iat: result.iat,
           // The time check floors the clock to seconds, so the proof passes until the
           // end of second `iat + DPOP_MAX_CLOCK_SKEW_SECONDS`.
-          expiresAt: try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe((result.iat + DPOP_MAX_CLOCK_SKEW_SECONDS + 1) * 1_000), catch: (e) => e })),
+          expiresAt: try Effect.orDie(
+            Effect.try({
+              try: () => DateTime.makeUnsafe((result.iat + DPOP_MAX_CLOCK_SKEW_SECONDS + 1) * 1_000),
+              catch: (e) => e,
+            }),
+          ),
         })
         if (!consumed) {
           try Effect.logWarning("relay dpop proof replay rejected", {
@@ -154,15 +159,15 @@ const make = effect {
       try: () =>
         db
           .delete(relayDpopProofs)
-      .where((lt(relayDpopProofs.expiresAt, now))),
+          .where(lt(relayDpopProofs.expiresAt, now)),
       catch: (e) => e,
     }))) catch effect (cause) => {
-          throw new DpopProofReplayPersistenceError({
-            operation: "prune-expired",
-            expiresBefore: now,
-            cause,
-          })
-        }
+      throw new DpopProofReplayPersistenceError({
+        operation: "prune-expired",
+        expiresBefore: now,
+        cause,
+      })
+    }
   } |> withSpan(%, "relay.dpop_proofs.prune_expired")
 
   return DpopProofReplay.of({

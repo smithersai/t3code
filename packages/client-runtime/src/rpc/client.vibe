@@ -163,15 +163,15 @@ export class RpcPermissionGuard extends Context.Reference<{
   defaultValue: () => ({
     authorize: (_environmentId, method, input) =>
       Effect.orDie(Effect.try({ try: () => clientRpcRequiredScopes(method, input)[0], catch: (e) => e }))
-        |> Effect.flatMap(%, (scope) =>
-          scope === undefined
-            ? Effect.void
-            : Effect.fail(
-              new EnvironmentAuthorizationError({
-                ...authScopeRequiredResponse(scope),
-                message: `This connection requires ${scope}.`,
-              }),
-            )),
+      |> Effect.flatMap(%, (scope) =>
+        scope === undefined
+          ? Effect.void
+          : Effect.fail(
+            new EnvironmentAuthorizationError({
+              ...authScopeRequiredResponse(scope),
+              message: `This connection requires ${scope}.`,
+            }),
+          )),
   }),
 }) {}
 
@@ -181,7 +181,10 @@ const authorizeRequest = effect (
 ) =>
   try withSpan(
     effect {
-      if ((try Effect.orDie(Effect.try({ try: () => clientRpcRequiredScopes(method, input), catch: (e) => e }))).length === 0) return
+      if (
+        (try Effect.orDie(Effect.try({ try: () => clientRpcRequiredScopes(method, input), catch: (e) => e }))).length
+        === 0
+      ) return
       const supervisor = try EnvironmentSupervisor.EnvironmentSupervisor
       const guard = try RpcPermissionGuard
       try guard.authorize(supervisor.target.environmentId, method, input)

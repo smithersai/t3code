@@ -15,8 +15,7 @@ import { usePullRequestListControls } from "./usePullRequestListControls.vibe"
 import { optionsFamily } from "./PullRequestFilterSearchScreen.options"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

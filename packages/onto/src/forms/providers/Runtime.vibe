@@ -30,7 +30,10 @@ export interface NoMove<State extends string> {
   readonly message: string
 }
 
-export type EventMove<Action extends string, State extends string> = Unchanged<State> | Moved<Action, State> | NoMove<State>
+export type EventMove<Action extends string, State extends string> =
+  | Unchanged<State>
+  | Moved<Action, State>
+  | NoMove<State>
 
 /**
  * Decides what a provider's snapshot of an object does: which of `actions`
@@ -52,8 +55,17 @@ export function eventMove<Action extends string, State extends string>(
   const open = actions.filter((candidate) => targets(candidate).length > 0)
   const choices = open.length === 0
     ? `No provider action leaves ${from}.`
-    : `From ${from} a provider may: ${open.map((candidate) => `${candidate} (to ${targets(candidate).join(" or ")})`).join(", ")}.`
-  return { _tag: "Refused", event, cause: "NoMove", from, to, message: `"${event}" cannot move ${object} from ${from} to ${to}. ${choices}` }
+    : `From ${from} a provider may: ${
+      open.map((candidate) => `${candidate} (to ${targets(candidate).join(" or ")})`).join(", ")
+    }.`
+  return {
+    _tag: "Refused",
+    event,
+    cause: "NoMove",
+    from,
+    to,
+    message: `"${event}" cannot move ${object} from ${from} to ${to}. ${choices}`,
+  }
 }
 
 /** What one provider event does, as the lowered `translate` table says it. */

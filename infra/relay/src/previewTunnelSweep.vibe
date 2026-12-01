@@ -90,26 +90,34 @@ export const sweepPreviewStage = effect (
     effect {
       const client = try HttpClient.HttpClient
       const send = (request: HttpClientRequest.HttpClientRequest) =>
-        Effect.flatten(Effect.orDie(Effect.try({ try: () => request.pipe(
-          HttpClientRequest.bearerToken(redactedValue(input.token)),
-          client.execute,
-          Effect.flatMap(HttpClientResponse.filterStatusOk),
-        ), catch: (e) => e })))
+        Effect.flatten(Effect.orDie(Effect.try({
+          try: () =>
+            request.pipe(
+              HttpClientRequest.bearerToken(redactedValue(input.token)),
+              client.execute,
+              Effect.flatMap(HttpClientResponse.filterStatusOk),
+            ),
+          catch: (e) => e,
+        })))
       const getJson = <A, I>(url: string, params: Record<string, string>, schema: Schema.Codec<A, I>) =>
         send(HttpClientRequest.get(url, { urlParams: params }))
         |> Effect.flatMap(%, HttpClientResponse.schemaBodyJson(schema))
       // A 404 means the object is already gone, which is the outcome teardown wants.
       // Any other failure, including 429, fails the step so the next run retries it.
       const remove = (url: string) =>
-        Effect.flatten(Effect.orDie(Effect.try({ try: () => HttpClientRequest.make("DELETE")(url).pipe(
-          HttpClientRequest.bearerToken(redactedValue(input.token)),
-          client.execute,
-          Effect.flatMap((response) =>
-            response.status === 404
-              ? Effect.void
-              : (HttpClientResponse.filterStatusOk(response) |> Effect.asVoid(%))
-          ),
-        ), catch: (e) => e })))
+        Effect.flatten(Effect.orDie(Effect.try({
+          try: () =>
+            HttpClientRequest.make("DELETE")(url).pipe(
+              HttpClientRequest.bearerToken(redactedValue(input.token)),
+              client.execute,
+              Effect.flatMap((response) =>
+                response.status === 404
+                  ? Effect.void
+                  : (HttpClientResponse.filterStatusOk(response) |> Effect.asVoid(%))
+              ),
+            ),
+          catch: (e) => e,
+        })))
 
       const listedTunnels = try collectPages((page) =>
         getJson(

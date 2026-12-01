@@ -56,8 +56,7 @@ import { makeExpoApi, resolveExpoCredential } from "./ExpoApi.vibe"
 import * as LocalDeviceHost from "./LocalDeviceHost.vibe"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing

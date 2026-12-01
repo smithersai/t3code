@@ -167,7 +167,11 @@ const make = effect {
             throw new EnvironmentLinkProofExpired({
               userId: input.userId,
               environmentId: candidate.environmentId,
-              expiresAt: DateTime.formatIso(try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe(candidate.exp * 1_000), catch: (e) => e }))),
+              expiresAt: DateTime.formatIso(
+                try Effect.orDie(
+                  Effect.try({ try: () => DateTime.makeUnsafe(candidate.exp * 1_000), catch: (e) => e }),
+                ),
+              ),
             })
           }
           const issuer = `t3-env:${candidate.environmentId}`
