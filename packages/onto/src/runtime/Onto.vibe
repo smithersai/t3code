@@ -71,7 +71,7 @@ export type OptionalProperty<O extends { readonly [P in K]?: T }, K extends stri
 export type Implements<O extends S, S> = O
 
 /** Fails to compile unless the contract's states and the lifecycle's states are the same set. */
-export type Exact<Contract extends States, States extends [Contract] extends [States] ? unknown : never> = Contract
+export type Exact<Contract extends States, States extends Again, Again = Contract> = Contract
 
 // --- links ---------------------------------------------------------------------
 
