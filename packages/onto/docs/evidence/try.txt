@@ -1,5 +1,5 @@
 $ onto check apps/server/src/ontology/t3code.onto
-apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 6 lifecycles, 95 actions, 6 derived, 2 shapes, 41 events.
+apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 6 lifecycles, 96 actions, 6 derived, 2 shapes, 41 events.
 
 $ onto can apps/server/src/ontology/t3code.onto PinThread archived
 No. PinThread is not valid while Thread is archived. Valid in: active.

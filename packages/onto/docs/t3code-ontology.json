@@ -670,6 +670,7 @@
         "OpenRuntimeRequest",
         "RespondToRuntimeRequest",
         "DismissUserInput",
+        "ReopenRuntimeRequest",
         "CancelRuntimeRequest",
         "ExpireRuntimeRequest",
         "DeliverRuntimeRequestResponse",
@@ -1123,7 +1124,7 @@
       "property": "status",
       "states": ["pending", "resolved", "expired", "cancelled"],
       "initial": ["pending"],
-      "terminal": ["resolved", "expired", "cancelled"],
+      "terminal": ["expired", "cancelled"],
       "transitions": [
         {
           "from": "new",
@@ -1159,6 +1160,12 @@
           "from": "resolved",
           "to": "resolved",
           "action": "DeliverRuntimeRequestResponse",
+          "condition": null
+        },
+        {
+          "from": "resolved",
+          "to": "pending",
+          "action": "ReopenRuntimeRequest",
           "condition": null
         },
         {
@@ -2482,6 +2489,24 @@
           "to": "cancelled",
           "action": "ReportSubagentState",
           "condition": "the child was cancelled"
+        },
+        {
+          "from": "running",
+          "to": "pending",
+          "action": "ReportSubagentState",
+          "condition": "it goes back to waiting its turn"
+        },
+        {
+          "from": "completed",
+          "to": "running",
+          "action": "ReportSubagentState",
+          "condition": "a follow-up wakes a finished child"
+        },
+        {
+          "from": "cancelled",
+          "to": "running",
+          "action": "ReportSubagentState",
+          "condition": "a follow-up wakes a cancelled child"
         }
       ]
     },
@@ -2734,6 +2759,19 @@
       "sets": ["status", "resolvedAt", "decision"],
       "emits": ["runtime-request.updated"],
       "builds": "emitDismissUserInput"
+    },
+    {
+      "name": "ReopenRuntimeRequest",
+      "object": "RuntimeRequest",
+      "actors": ["provider"],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": ["resolved"],
+      "refusals": [],
+      "sets": ["status", "resolvedAt", "decision"],
+      "emits": ["runtime-request.updated"],
+      "builds": "emitReopenRuntimeRequest"
     },
     {
       "name": "CancelRuntimeRequest",
@@ -4132,7 +4170,7 @@
       "command": null,
       "creates": false,
       "inputs": [],
-      "validIn": ["idle", "pending", "completed", "running", "waiting"],
+      "validIn": ["idle", "pending", "completed", "running", "waiting", "cancelled"],
       "refusals": [],
       "sets": ["status"],
       "emits": ["subagent.updated"],
