@@ -10,8 +10,10 @@ import { materializeReplayTranscriptWorkspace } from "@t3tools/provider-testing/
 import {
   decideProviderEventMove,
   ENFORCED_PROVIDER_LIFECYCLES,
+  lifecycleOf,
   providerMoveMemory,
   type ProviderEventMove,
+  type ProviderLifecycle,
 } from "../../provider/ProviderEventMoves.vibe";
 import { AcpRegistryOrchestratorReplayHarness } from "../Adapters/AcpRegistryAdapterV2.testkit.ts";
 import { ClaudeOrchestratorReplayHarness } from "../Adapters/ClaudeAdapterV2.testkit.ts";
@@ -106,7 +108,7 @@ function counted<T extends ProviderReplayTranscript, E>(
   };
 }
 
-function runCounted(input: ReplayFixtureCase): Effect.Effect<unknown, unknown> {
+function runCounted(input: ReplayFixtureCase) {
   const run = `${input.fixtureName}/${input.driver.driver}`;
   census.runs.push(run);
   switch (input.driver.driver) {
@@ -153,11 +155,11 @@ function runCounted(input: ReplayFixtureCase): Effect.Effect<unknown, unknown> {
         harness: counted(AcpRegistryOrchestratorReplayHarness, run),
       });
     default:
-      return Effect.fail(new Error(`${run}: the census has no harness for this driver`));
+      return Effect.die(`${run}: the census has no harness for this driver`);
   }
 }
 
-const LIFECYCLES: Record<string, string> = {
+const LIFECYCLES: Record<string, ProviderLifecycle> = {
   "provider_session.updated": "ProviderSessionStatus",
   "provider_turn.updated": "ProviderTurnStatus",
 };
@@ -219,7 +221,7 @@ describe("provider lifecycle census", () => {
       if (process.env.ONTO_WRITE_EVIDENCE === "1") yield* fs.writeFileString(EVIDENCE.pathname, text);
       assert.strictEqual(text, yield* fs.readFileString(EVIDENCE.pathname));
       for (const { refusal, run } of census.refusals) {
-        const lifecycle = LIFECYCLES[refusal.event] ?? refusal.event;
+        const lifecycle = lifecycleOf(refusal);
         assert.isFalse(
           ENFORCED_PROVIDER_LIFECYCLES.has(lifecycle),
           `${run}: enforced ${lifecycle} refused ${refusal.from} -> ${refusal.to}`,
