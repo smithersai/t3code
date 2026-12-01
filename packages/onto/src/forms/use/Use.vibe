@@ -33,14 +33,20 @@ const ITEM = /^([A-Z][\w$]*)(?:\(([A-Za-z_$][\w$]*)\))?$/
 export function parseUse(block: Block, diagnostics: Array<Diagnostic>): Use {
   const found = `${block.name} ${block.header}`.match(/^(.+?)[ \t]+from[ \t]+"([^"\\]+\.onto)"$/)
   if (found === null) {
-    diagnostics.push({ line: block.line, message: `Write \`use ${block.name} from "./other.onto"\`, naming objects declared in that file.` })
+    diagnostics.push({
+      line: block.line,
+      message: `Write \`use ${block.name} from "./other.onto"\`, naming objects declared in that file.`,
+    })
     return { line: block.line, objects: [], from: "" }
   }
   const objects: Array<UsedObject> = []
   for (const item of (found[1] ?? "").split(",").map((part) => part.trim())) {
     const parsed = item.replace(/[ \t]+\(/, "(").match(ITEM)
     if (parsed === null) {
-      diagnostics.push({ line: block.line, message: `\`${item}\` is not an object to use. Write \`Name\` or \`Name(keyProperty)\`.` })
+      diagnostics.push({
+        line: block.line,
+        message: `\`${item}\` is not an object to use. Write \`Name\` or \`Name(keyProperty)\`.`,
+      })
     } else {
       objects.push({ name: parsed[1] ?? "", key: parsed[2] ?? "id" })
     }
@@ -59,7 +65,11 @@ export function checkUses(ontology: Ontology, diagnostics: Array<Diagnostic>): v
     for (const used of use.objects) {
       const local = ontology.objects.find((object) => object.name === used.name)
       if (local !== undefined) {
-        diagnostics.push({ line: use.line, message: `${used.name} is declared on line ${local.line} and used from ${use.from}. Keep one: link to the used object, or drop the \`use\`.` })
+        diagnostics.push({
+          line: use.line,
+          message:
+            `${used.name} is declared on line ${local.line} and used from ${use.from}. Keep one: link to the used object, or drop the \`use\`.`,
+        })
       }
     }
   }
@@ -67,5 +77,7 @@ export function checkUses(ontology: Ontology, diagnostics: Array<Diagnostic>): v
 
 /** The type import the line lowers to. The lowered module of `x.onto` is `x.onto.vibe`. */
 export function emitUse(use: Use): string {
-  return use.objects.length === 0 ? "" : `import type { ${use.objects.map((object) => object.name).join(", ")} } from ${quote(`${use.from}.vibe`)}`
+  return use.objects.length === 0
+    ? ""
+    : `import type { ${use.objects.map((object) => object.name).join(", ")} } from ${quote(`${use.from}.vibe`)}`
 }

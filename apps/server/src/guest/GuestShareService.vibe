@@ -53,7 +53,7 @@ import * as ServerSettings from "../serverSettings.vibe"
 import * as AnalyticsService from "../telemetry/AnalyticsService.vibe"
 import * as GuestOntology from "./guest.onto.vibe"
 import { guestShareView, guestThreadModel } from "./guestView.ts"
-import { classifyGuestUploads, GUEST_UPLOAD_HEADER_BYTES, type GuestUpload } from "./guestAttachments.ts"
+import { classifyGuestUploads, GUEST_UPLOAD_HEADER_BYTES, type GuestUpload } from "./guestAttachments.vibe"
 
 module throwing {
   export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
