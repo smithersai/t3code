@@ -55,6 +55,7 @@ import {
 } from "@t3tools/provider-core/server/failure"
 import * as RunExecutionService from "./RunExecutionService.vibe"
 import * as RuntimePolicy from "./RuntimePolicy.vibe"
+import { movedRun } from "../ontology/decided.vibe"
 import {
   isRestartNoteContinuation,
   pendingRestartCancelledBackgroundWork,
@@ -399,7 +400,8 @@ export const layer: Layer.Layer<
                 }
                 const eventPayloads = [
                   { type: "turn-item.updated", payload: item },
-                  { type: "run.updated", payload: { ...run, status, ...started, completedAt: now } },
+                  // Settled before the provider started: it finished or it failed (CompleteRun or FailRun).
+                  try movedRun(run, { ...run, status, ...started, completedAt: now }, {}),
                   {
                     type: "run-attempt.updated",
                     payload: { ...attempt, status, ...started, completedAt: now },
@@ -1325,16 +1327,14 @@ export const layer: Layer.Layer<
                   },
                 },
               ]),
-            {
+            try movedRun(run, runningRun, {
               id: try idAllocator.allocate.event({ threadId: projection.thread.id }),
-              type: "run.updated",
               threadId: projection.thread.id,
               runId: run.id,
               nodeId: rootNode.id,
               providerInstanceId: run.providerInstanceId,
               occurredAt: now,
-              payload: runningRun,
-            },
+            }),
             {
               id: try idAllocator.allocate.event({ threadId: projection.thread.id }),
               type: "run-attempt.updated",
