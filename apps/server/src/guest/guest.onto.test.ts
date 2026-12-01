@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import { lower, Onto } from "@t3tools/onto";
 import type { GuestShareId, ThreadGuestShare } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
@@ -31,8 +32,8 @@ const NOW = Date.parse("2026-12-01T00:00:00.000Z");
 const share = (id: string, guestName: string | null, host: string, expiresInMs: number): ThreadGuestShare => ({
   id: id as GuestShareId,
   host: host as ThreadGuestShare["host"],
-  createdAt: new Date(NOW - 1000).toISOString() as ThreadGuestShare["createdAt"],
-  expiresAt: new Date(NOW + expiresInMs).toISOString() as ThreadGuestShare["expiresAt"],
+  createdAt: DateTime.formatIso(DateTime.makeUnsafe(NOW - 1000)) as ThreadGuestShare["createdAt"],
+  expiresAt: DateTime.formatIso(DateTime.makeUnsafe(NOW + expiresInMs)) as ThreadGuestShare["expiresAt"],
   guestName: guestName as ThreadGuestShare["guestName"],
   messages: [],
 });
