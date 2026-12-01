@@ -4,6 +4,7 @@
 // type-check, a state the contract does not have.
 
 import { emitContracts } from "../forms/contracts/Contracts.vibe"
+import { derivedSubject } from "../forms/clients/Derive.vibe"
 import type {
   ActionType,
   Derived,
@@ -342,7 +343,7 @@ function emitDerived(derived: Derived, lines: Lines): void {
   put(
     lines,
     derived.line,
-    `export function ${derived.name}(it: ${derived.object}): ${derived.type} { return ${derived.expression} }`,
+    `export function ${derived.name}(it: ${derivedSubject(derived)}): ${derived.type} { return ${derived.expression} }`,
   )
 }
 

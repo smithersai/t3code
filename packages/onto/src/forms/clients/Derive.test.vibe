@@ -1,0 +1,35 @@
+import { assert, it } from "@effect/vitest"
+import { derivedSubject, readsOnly } from "./Derive.vibe"
+
+const derived = (expression: string) => ({ name: "d", line: 1, object: "Run", type: "boolean", expression })
+
+it("takes a Pick of the properties a derived value reads", () => {
+  assert.deepStrictEqual(readsOnly("it.status === \"running\" || it.status === \"waiting\""), ["status"])
+  assert.deepStrictEqual(readsOnly("it.deletedAt !== null ? \"deleted\" : it?.archivedAt !== null"), ["deletedAt", "archivedAt"])
+  assert.strictEqual(derivedSubject(derived("it.status === \"running\"")), "Pick<Run, \"status\">")
+  assert.strictEqual(derivedSubject(derived("it.responseCapability.type === \"live\"")), "Pick<Run, \"responseCapability\">")
+})
+
+it("takes the whole object when the expression uses it whole or not at all", () => {
+  assert.strictEqual(readsOnly("isRunning(it) && it.stage === \"resuming\""), undefined)
+  assert.strictEqual(derivedSubject(derived("isRunning(it) && it.stage === \"resuming\"")), "Run")
+  assert.strictEqual(derivedSubject(derived("\"pending\"")), "Run")
+  // A name that merely contains `it` is not `it`.
+  assert.deepStrictEqual(readsOnly("limit > 0 && it.count < limit && edit.it === 1"), ["count"])
+})
+
+const NAMES = ["status", "completedAt", "stage", "ready"] as const
+
+// The class of input: any expression built from `it.<property>` reads, other
+// names that contain `it`, and optionally one use of `it` whole.
+it.prop(
+  "picks exactly the properties read, or the whole object when it is used whole",
+  { reads: Schema.Array(Schema.Literals(NAMES)), whole: Schema.Boolean },
+  ({ reads, whole }) => {
+    const parts = [...reads.map((name) => `it.${name} !== null`), "limit > 0", "edit.it === 1", ...(whole ? ["check(it)"] : [])]
+    const found = readsOnly(parts.join(" && "))
+    if (whole) assert.strictEqual(found, undefined)
+    else assert.deepStrictEqual(found, [...new Set(reads)])
+  },
+  { arbitrary: { seed: 20261201, runs: 200 } },
+)
