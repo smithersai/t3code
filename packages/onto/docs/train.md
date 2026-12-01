@@ -31,6 +31,11 @@ Pass 4, in the order the commits sit on the train after `9ce1c7d48535`. Earlier 
 | 17    | `onto/providers`   | `64f13204292e` | 1       | |
 | 18    | `onto/clients`     | `934a66717b6a` | 1       | |
 | 19    | `onto/tooling`     | `b456a616a215` | 5       | three formatting commits and two documents; where a formatting commit met a later change the train's text is kept (14 files, decision 14) |
+| 20    | `onto/tooling`     | `7a1d7d6e8ffd` | 7       | pass 5. Its divider edit to `apps/server/src/provider/providers.onto` is dropped: the providers lane moved that file |
+| 21    | `onto/contracts`   | `c39b11f9b9ee` | 1       | pass 5 |
+| 22    | `onto/providers`   | `377b40707d9d` | 4       | pass 5. `forms/providers/Providers.test.vibe`: the lane's text over tooling's formatting |
+| 23    | `onto/clients`     | `d783c4bc2201` | 3       | pass 5 |
+| 24    | `onto/core`        | `98cf1feeb45f` | 1       | pass 5. Its folded `language.md`, `t3code-ontology.md`, script and explainer taken whole; then the train's commit: the ruled key sentence, the provider capabilities section the fold lacked, the moved `providers.onto` path, the explainer rebuilt |
 
 ## Decisions every lane adopts
 
@@ -71,6 +76,8 @@ Pass 4, one at a time, after `onto compile --all`. Head is the commit named in e
 | Whole server suite | `cd apps/server && onto run -- vp test run` under `timeout 1500` | **did not finish in 25 minutes** (exit 124). Failures seen before the stop, in 4 files, listed under "server" and "providers" below | `a0b33da3` |
 | Ontologies formatted | `node packages/onto/bin/onto.mjs fmt --check --all` | red on `2bf0fb31`: five sources (`auth.onto`, `persistence.onto`, `desktop.onto`, `orchestrationV2Objects.onto`, `examples/job.onto`); tooling's `9f1974c62d52` formatted them, `persistence.onto` lost to a later change. Not re-run | |
 
+Pass 5 (16 commits, rows 20 to 24) was checked only with `onto check --all` (21 sources sound) and the onto tests (22 files, 145 pass); its type-check was not run.
+
 Not run in pass 4 (the container's two hours ended in the server suite): the web unit project, mobile, `pnpm install` end to end on a clean clone (here: `pnpm install --no-frozen-lockfile --ignore-scripts`, then the declarations build by hand, both exit 0), `vp run build:desktop`, and `vp fmt --check`, `vibelang-format --check`, oxlint, ESLint and knip. The tooling lane's [pipeline.md](pipeline.md) has its own round-two numbers for the lint and format rows on its branch.
 
 ## Open reds, by owner
@@ -80,7 +87,7 @@ Not run in pass 4 (the container's two hours ended in the server suite): the web
 - **Formatting on the merged head is not run yet** (decision 14). 14 files kept the train's text where tooling's three formatting commits met later changes: `apps/server/src/orchestration-v2/EffectOutbox.vibe`, `persistence/AuthPairingLinks.vibe`, `persistence/AuthSessions.vibe`, `persistence/persistence.onto`, `provider/ProviderEventMoves.vibe`, `provider/providers.onto.test.ts`, `apps/web/src/ontology/web.onto.test.ts`, `packages/onto/docs/language.md`, `packages/onto/src/cli/Main.vibe`, `compiler/Check.vibe`, `compiler/Lower.vibe`, `forms/web/Screen.vibe`, `forms/web/Screen.test.vibe`, `tooling/Project.vibe`. Next pass: `vp fmt`, `vibelang-format --write`, `onto fmt --all`, as one train commit.
 - **`tooling/Project.vibe` `inputsOf` reads a named alias twice**: the train's alias fix and the providers lane's loop do the same thing; the second is a no-op. Remove one.
 - **The explainer's prose counts** ("96 actions", "94 actions" in the evidence files it quotes) are the core lane's last round; the merged ontology has 108 actions, 14 objects, 18 links, 7 lifecycles, 41 events, 6 derived values, and the generated tables and the description say so.
-- **`docs/language.md`**: decision 12.
+- **`docs/language.md`**: the core lane folded the additions (`98cf1feeb45f`); decision 12 holds for what arrives after it. Core lane: your `build-explainer.py` must read `packages/provider-core/src/server/providers.onto`, and your fold lacked provider capabilities and the ruled key sentence; both are on the train.
 
 ### server
 
