@@ -63,9 +63,16 @@ describe("the web ontology", () => {
     const userActions = Ontology.ontology.actions
       .filter((action) => action.actors.includes("user"))
       .map((action) => action.name);
-    const offered = new Set(Web.screens.flatMap((screen): ReadonlyArray<string> => screen.offers));
-    assert.deepStrictEqual([...offered].sort(), [...userActions].sort());
-    assert.strictEqual(Web.screens.length, 7);
+    const offered = Web.screens.flatMap((screen): ReadonlyArray<string> => screen.offers);
+    const omitted = Web.screens.flatMap((screen): ReadonlyArray<string> =>
+      screen.omits.map((omission) => omission.action),
+    );
+    assert.deepStrictEqual([...new Set([...offered, ...omitted])].sort(), [...userActions].sort());
+    assert.deepStrictEqual(
+      offered.filter((action) => omitted.includes(action)),
+      [],
+    );
+    assert.strictEqual(Web.screens.length, 10);
   });
 
   it.effect("a screen that offers an action the ontology does not declare does not compile", () =>
@@ -85,7 +92,7 @@ describe("the web ontology", () => {
   it.effect("a user action no screen offers does not compile", () =>
     Effect.gen(function* () {
       const { webSource, base } = yield* sources;
-      const source = webSource.replace("  offers ReleaseProviderSession\n", "");
+      const source = webSource.replace("offers ReleaseProviderSession, ", "offers ");
       assert.deepStrictEqual(
         analyze(source, base).diagnostics.map((diagnostic) => diagnostic.message),
         [

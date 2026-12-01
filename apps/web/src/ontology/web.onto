@@ -3,10 +3,13 @@
 // `onto compile apps/web/src/ontology/web.onto --with apps/server/src/ontology/t3code.onto`.
 // Components ask `Web.<Screen>.decide.<Action>(object, input)`, never the object's state.
 
-// The sidebar: projects and their threads.
+// The sidebar: projects and their threads, and everything the thread menu does.
 screen Sidebar {
   shows Project, Thread
-  offers CreateThread, UpdateThread, ArchiveThread, DeleteThread
+  offers CreateThread, UpdateThreadMetadata, ArchiveThread, DeleteThread
+  offers SettleThread, UnsettleThread, SnoozeThread, UnsnoozeThread, SetThreadAutoSettle
+  offers PinThread, UnpinThread, ReorderPinnedThread, ReorderActiveThread
+  offers VisitThread, MarkThreadUnread
 }
 
 // Settings, archived threads.
@@ -15,16 +18,18 @@ screen ArchivedThreads {
   offers UnarchiveThread, DeleteThread
 }
 
-// The composer under a thread: send a message, stop the run that answers it.
+// The composer under a thread: send a message, stop the work, choose how the provider runs.
 screen Composer {
   shows Thread, Run
-  offers DispatchMessage, InterruptRun
+  offers DispatchMessage, InterruptRun, StopThread
+  offers SetThreadRuntimeMode, SetThreadInteractionMode, SetThreadModelSelection
 }
 
 // The queue above the composer: messages waiting for the active run.
 screen QueuedRuns {
-  shows Run
-  offers StartQueuedRun, EditQueuedRun, CancelQueuedRun
+  shows Thread, Run
+  offers StartQueuedRun, PromoteQueuedRunToSteer, EditQueuedRun, CancelQueuedRun, ResumeQueue
+  omits ReorderQueuedRun "No control in the web app sends queued-run.reorder."
 }
 
 // Approvals and questions the provider is waiting on.
@@ -35,12 +40,34 @@ screen PendingRequests {
 
 // The timeline of a thread: its runs, and the saved files it can go back to.
 screen Timeline {
-  shows Run, Message, Checkpoint
-  offers RollBackToCheckpoint, RetryPreparedRun
+  shows Thread, Run, Message, Checkpoint
+  offers RollBackToCheckpoint, RetryPreparedRun, ForkThread
+  omits RestartRun "It has no wire command, so no control can submit it."
 }
 
-// The relationships control: the provider session that carries a thread.
+// The pull request row of a thread's details.
+screen ThreadPullRequest {
+  shows Thread
+  offers LinkThreadPullRequest, UnlinkThreadPullRequest, WatchThreadPullRequest
+}
+
+// Sharing a thread with a guest, on the owner's side.
+screen GuestShare {
+  shows Thread
+  offers OpenGuestShare, CloseGuestShare, DismissGuestMessage
+}
+
+// The page a guest opens from a share link.
+screen GuestPage {
+  shows Thread
+  offers RedeemGuestShare, SubmitGuestMessage
+}
+
+// The relationships control: the provider session and the subagents of a thread.
 screen ThreadRelationships {
-  shows Thread, ProviderSession
-  offers ReleaseProviderSession
+  shows Thread, ProviderSession, Subagent
+  offers ReleaseProviderSession, MergeBackThread, StopSubagent
+  omits SwitchThreadProvider "No control in the web app sends provider.switch."
+  omits AcknowledgeCompletionDelivery "No control in the web app sends it."
+  omits DisposeCompletionDelivery "No control in the web app sends it."
 }
