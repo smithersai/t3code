@@ -158,6 +158,10 @@
         "default": "./.vibelang/js/src/server/processGroup.js"
       }
     },
+    "./server/providers.onto": {
+      "types": "./src/server/providers.onto.vibe",
+      "import": "./src/server/providers.onto.vibe"
+    },
     "./server/ProviderAdapter": {
       "types": "./src/server/ProviderAdapter.d.vibe.ts",
       "import": {
@@ -278,8 +282,8 @@
     }
   },
   "scripts": {
-    "typecheck": "vibelang --noEmit",
-    "test": "vp test run --config ../../vite.config.ts --dir ."
+    "typecheck": "onto run -- vibelang --noEmit",
+    "test": "onto run -- vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
     "@t3tools/contracts": "workspace:*",
@@ -290,6 +294,7 @@
   "devDependencies": {
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
+    "@t3tools/onto": "workspace:*",
     "@types/node": "catalog:",
     "vibelang": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-0.0.15.tgz",
     "vibelang-vite": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-vite-0.0.15.tgz",

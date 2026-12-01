@@ -12,7 +12,9 @@ import {
   isEnforcedRefusal,
   providerMoveMemory,
 } from "./ProviderEventMoves.vibe";
-import * as Providers from "./providers.onto.vibe";
+import * as Providers from "@t3tools/provider-core/server/providers.onto";
+
+const PROVIDERS_SOURCE = `${import.meta.dirname}/../../../../packages/provider-core/src/server/providers.onto`;
 
 const SESSION_STATES = T3.ProviderSessionStatusStates;
 const TURN_STATES = T3.ProviderTurnStatusStates;
@@ -23,9 +25,9 @@ const turn = (status: T3.ProviderTurnStatus) => ({ id: "turn-1", status }) as un
 it.effect("providers.onto.vibe is exactly what providers.onto lowers to", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
-    const source = yield* fs.readFileString(`${import.meta.dirname}/providers.onto`);
+    const source = yield* fs.readFileString(PROVIDERS_SOURCE);
     const lowered = yield* lower(source, { uses: { T3: T3.ontology } });
-    assert.strictEqual(lowered.code, yield* fs.readFileString(`${import.meta.dirname}/providers.onto.vibe`));
+    assert.strictEqual(lowered.code, yield* fs.readFileString(`${PROVIDERS_SOURCE}.vibe`));
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
@@ -187,4 +189,29 @@ it("lets Pi end its own session from ready, the move the replays make", () => {
     to: "stopped",
   });
   assert.strictEqual(Providers.decideProviderSessionUpdated(session("running"), session("stopped"))._tag, "Refused");
+});
+
+// Every declared provider has capabilities, and the ACP providers start from the ACP registry's.
+it("declares what every provider can do", () => {
+  const all = [
+    Providers.CodexCapabilities,
+    Providers.ClaudeCapabilities,
+    Providers.OpenCodeCapabilities,
+    Providers.CursorCapabilities,
+    Providers.PiCapabilities,
+    Providers.MuseCapabilities,
+    Providers.AcpRegistryCapabilities,
+    Providers.GrokCapabilities,
+    Providers.FxCapabilities,
+    Providers.AntigravityCapabilities,
+  ];
+  for (const capabilities of all) assert.strictEqual(Object.keys(capabilities).length, 12);
+  assert.strictEqual(Providers.CodexCapabilities.runtimePolicy.enforcement, "native");
+  assert.isFalse(Providers.AcpRegistryCapabilities.tools.supportsMcpTools);
+  assert.isTrue(Providers.GrokCapabilities.tools.supportsMcpTools);
+  assert.strictEqual(
+    Providers.GrokCapabilities.identity,
+    Providers.AcpRegistryCapabilities.identity,
+    "a group Grok does not change is the registry's own",
+  );
 });
