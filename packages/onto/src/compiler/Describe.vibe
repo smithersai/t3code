@@ -51,6 +51,8 @@ function describeAction(action: ActionType, ontology: Ontology): ActionDescripti
     sets: action.sets.map((change) => change.property),
     emits: action.emits,
     builds: builtEvent(action, ontology) === undefined ? null : `emit${action.name}`,
+    ...(action.access?.rpc === undefined ? {} : { rpc: action.access.rpc.method }),
+    ...(action.access?.requires === undefined ? {} : { requires: action.access.requires.scope }),
   }
 }
 

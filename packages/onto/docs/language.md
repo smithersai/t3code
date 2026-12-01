@@ -437,6 +437,32 @@ export const guestRole = { name: "guest", says: "someone a thread's owner invite
 
 `may` lists every action whose `by` names the role, in declaration order. The description gains `roles` (absent when a file declares none), and `Onto.validActions(ontology, "GuestShare", "joined", "guest")` answers what a guest may do right now. The compiler refuses a `by` that names neither a built-in actor nor a declared role (the message lists both), a role named like a built-in actor, and a role that runs no action. The form lives in `src/forms/roles/`.
 
+### rpc and requires
+
+Two action lines say who may call an action over the WebSocket RPC: `rpc "<method>"` names the method that runs it, `requires "<area>:<verb>"` the scope a session must hold.
+
+```onto
+action StartProjectClone on ProjectClone {
+  by user
+  rpc "projectClone.start"
+  requires "source-control:write"
+}
+```
+
+lowers, on the `requires` line, to
+
+```vibe
+export const StartProjectCloneRequires = "source-control:write" as const
+```
+
+and, after the last action of the file that has an `rpc`, to one table from method to scope, in the order written:
+
+```vibe
+export const rpcScopes = { "projectClone.start": "source-control:write", … } as const
+```
+
+The description gives the action `rpc` and `requires` (absent when not declared). Refused: an `rpc` without `requires`; one method run by two actions that require different scopes (two actions may share a method, as pause and resume share `setEnabled`, when they require the same scope); a second `rpc` or `requires` line on one action; a scope that is not a quoted `area:verb`. The form lives in `src/forms/scopes/`.
+
 ### use
 
 Objects declared in another `.onto` file, named so this file can link to them instead of declaring them again. One line; the path names the other `.onto` file.
