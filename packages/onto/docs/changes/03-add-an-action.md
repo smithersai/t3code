@@ -9,7 +9,7 @@ $ diff
 @@ -376,6 +376,12 @@
    refuse NotResumable when it.responseCapability.type !== "live" || it.responseCapability.providerSessionId !== input.providerSessionId says "request-not-resumable"
  }
- 
+
 +action ReopenRuntimeRequest on RuntimeRequest {
 +  by user
 +  sets status
@@ -18,7 +18,7 @@ $ diff
 +
  derive isAnswerable on RuntimeRequest: boolean = it.status === "pending" && it.responseCapability.type !== "not_resumable"
  derive answerRoute on RuntimeRequest: "provider" | "message" | "none" = it.responseCapability.type === "live" ? "provider" : it.responseCapability.type === "message" ? "message" : "none"
- 
+
 
 $ onto check
 apps/server/src/ontology/t3code.onto:379: action ReopenRuntimeRequest is used by no lifecycle, so nothing says when it is valid. Add `<state> -> <state> by ReopenRuntimeRequest` or `stay <states> by ReopenRuntimeRequest` to a lifecycle of RuntimeRequest: RuntimeRequestStatus.
@@ -49,11 +49,11 @@ $ diff
 +  expired -> pending by ReopenRuntimeRequest
    stay resolved by DeliverRuntimeRequestResponse
  }
- 
+
 @@ -376,6 +377,12 @@
    refuse NotResumable when it.responseCapability.type !== "live" || it.responseCapability.providerSessionId !== input.providerSessionId says "request-not-resumable"
  }
- 
+
 +action ReopenRuntimeRequest on RuntimeRequest {
 +  by user
 +  sets status
@@ -62,7 +62,7 @@ $ diff
 +
  derive isAnswerable on RuntimeRequest: boolean = it.status === "pending" && it.responseCapability.type !== "not_resumable"
  derive answerRoute on RuntimeRequest: "provider" | "message" | "none" = it.responseCapability.type === "live" ? "provider" : it.responseCapability.type === "message" ? "message" : "none"
- 
+
 
 $ onto check
 apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 5 lifecycles, 40 actions, 6 derived, 2 shapes.
@@ -80,5 +80,5 @@ $ onto can t3code.onto ReopenRuntimeRequest resolved
 No. ReopenRuntimeRequest is not valid while RuntimeRequest is resolved. Valid in: expired.
 
 $ grep -o "export function decideReopenRuntimeRequest[^{]*" t3code.onto.vibe
-export function decideReopenRuntimeRequest(it: RuntimeRequest | undefined, input: ReopenRuntimeRequestInput): Onto.Decision<"ReopenRuntimeRequest", RuntimeRequest, RuntimeRequestStatus, RuntimeRequestStatus, ReopenRuntimeRequestCause> 
+export function decideReopenRuntimeRequest(it: RuntimeRequest | undefined, input: ReopenRuntimeRequestInput): Onto.Decision<"ReopenRuntimeRequest", RuntimeRequest, RuntimeRequestStatus, RuntimeRequestStatus, ReopenRuntimeRequestCause>
 ```

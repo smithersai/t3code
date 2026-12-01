@@ -89,20 +89,35 @@ Rules of the syntax: a declaration starts at the start of a line; one statement 
 Use the decider in the orchestrator instead of writing a guard:
 
 ```ts
-const queued = Ontology.decideCancelQueuedRun(projection.runs.find((run) => run.id === command.runId), command)
+const queued = Ontology.decideCancelQueuedRun(
+  projection.runs.find((run) => run.id === command.runId),
+  command,
+);
 if (queued._tag === "Refused") {
-  return yield* new OrchestratorDispatchError({ commandId: command.commandId, commandType: command.type, cause: queued.message })
+  return (
+    yield *
+    new OrchestratorDispatchError({
+      commandId: command.commandId,
+      commandType: command.type,
+      cause: queued.message,
+    })
+  );
 }
-const queuedRun = queued.object
+const queuedRun = queued.object;
 // … later, the event comes from the decision too:
-yield* emitEvent(
-  Ontology.emitCancelQueuedRun(queued, { status: "cancelled", queuePosition: null, completedAt: now }, {
-    threadId: command.threadId,
-    runId: queuedRun.id,
-    providerInstanceId: queuedRun.providerInstanceId,
-    occurredAt: now,
-  }),
-)
+yield *
+  emitEvent(
+    Ontology.emitCancelQueuedRun(
+      queued,
+      { status: "cancelled", queuePosition: null, completedAt: now },
+      {
+        threadId: command.threadId,
+        runId: queuedRun.id,
+        providerInstanceId: queuedRun.providerInstanceId,
+        occurredAt: now,
+      },
+    ),
+  );
 ```
 
 Every event the server stores is also checked against the lifecycles (`apps/server/src/ontology/audit.vibe`, called from `EventStore.vibe`). A state change no lifecycle declares is logged as `ontology: undeclared move` with the declared choices. When you see that warning, the ontology is missing a move: add it, with a `when` that says why it happens.
@@ -111,8 +126,8 @@ Every event the server stores is also checked against the lifecycles (`apps/serv
 
 1. **Add a state.** Add it to the object's property type and to `states`, then add the move that reaches it. `onto check` tells you if nothing reaches it. `onto compile`, then type-check the server: `Onto.Exact` fails until the contract in `@t3tools/contracts` has the same state, and every `match` on the state without a default fails until it handles the new one.
 2. **Add an action.** Declare `action`, give it `by`, then add its move to the lifecycle. Without the move, `onto check` refuses it and names the lifecycles it could join. Call `Ontology.decide<Name>` where the command is handled, and `Ontology.emit<Name>` where its event is built.
-2a. **Add a command.** Give the action `command "the.type"`. `decide<Object>Command` picks it up. The orchestrator's call stops compiling when the server accepts a command type that no action declares.
-2b. **Change what an action sets.** Add the property to `sets`. Until you do, the `emit<Name>` call that sets it does not compile (`'completedAt' does not exist in type …`).
+   2a. **Add a command.** Give the action `command "the.type"`. `decide<Object>Command` picks it up. The orchestrator's call stops compiling when the server accepts a command type that no action declares.
+   2b. **Change what an action sets.** Add the property to `sets`. Until you do, the `emit<Name>` call that sets it does not compile (`'completedAt' does not exist in type …`).
 3. **Add a refusal.** Add one `refuse Cause when … says …` line. Every `match` on that action's `cause` stops compiling until it handles the new cause.
 4. **Add an object or a link.** Declare the object `backed by` its contract type with one `key`. Declare the link with `via` naming the property that holds the other object's key.
 5. Always finish with `onto check`, `onto compile`, the package tests (`cd packages/onto && vp test run`) and the server type-check.

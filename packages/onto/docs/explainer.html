@@ -758,7 +758,7 @@ $ vibelang-format --check &lt;the touched .vibe files&gt;            # formatted
    <span class="k">refuse</span> <span class="t">NotResumable</span> <span class="k">when</span> it.responseCapability.<span class="k">type</span> !== <span class="s">&quot;live&quot;</span> || it.responseCapability.providerSessionId !== <span class="k">input</span>.providerSessionId <span class="k">says</span> <span class="s">&quot;request-not-resumable&quot;</span>
 +  <span class="k">refuse</span> <span class="t">TurnGone</span> <span class="k">when</span> it.providerTurnId === <span class="k">null</span> <span class="k">says</span> <span class="s">&quot;request-turn-gone&quot;</span>
  }
- 
+
  <span class="k">derive</span> isAnswerable <span class="k">on</span> <span class="t">RuntimeRequest</span>: boolean = it.status === <span class="s">&quot;pending&quot;</span> &amp;&amp; it.responseCapability.<span class="k">type</span> !== <span class="s">&quot;not_resumable&quot;</span>
 
 <span class="o">$ onto check</span>
@@ -777,7 +777,7 @@ src/orchestration-v2/<span class="t">RuntimeRequestService</span>.vibe(86,25): e
 <figure class="code"><div class="label">first try</div><pre class="wrap"><code><span class="o">$ diff</span>
 @@ -437,7 +437,7 @@
  <span class="c">// --- runs: one user message answered by a provider ---------------------------------</span>
- 
+
  <span class="k">lifecycle</span> <span class="t">RunStatus</span> <span class="k">of</span> <span class="t">Run</span>.status {
 -  <span class="k">states</span> preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back
 +  <span class="k">states</span> preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back, paused
@@ -826,7 +826,7 @@ wrote apps/server/src/ontology/t3code.onto.vibe
 <span class="t">No</span>. <span class="t">ReopenRuntimeRequest</span> <span class="k">is</span> not valid while <span class="t">RuntimeRequest</span> <span class="k">is</span> resolved. <span class="t">Valid</span> <span class="k">in</span>: expired.
 
 <span class="o">$ grep -o &quot;export function decideReopenRuntimeRequest[^{]*&quot; t3code.onto.vibe</span>
-<span class="k">export</span> <span class="k">function</span> decideReopenRuntimeRequest(it: <span class="t">RuntimeRequest</span> | <span class="k">undefined</span>, <span class="k">input</span>: <span class="t">ReopenRuntimeRequestInput</span>): <span class="t">Onto</span>.<span class="t">Decision</span>&lt;<span class="s">&quot;ReopenRuntimeRequest&quot;</span>, <span class="t">RuntimeRequest</span>, <span class="t">RuntimeRequestStatus</span>, <span class="t">RuntimeRequestStatus</span>, <span class="t">ReopenRuntimeRequestCause</span>&gt; </code></pre></figure>
+<span class="k">export</span> <span class="k">function</span> decideReopenRuntimeRequest(it: <span class="t">RuntimeRequest</span> | <span class="k">undefined</span>, <span class="k">input</span>: <span class="t">ReopenRuntimeRequestInput</span>): <span class="t">Onto</span>.<span class="t">Decision</span>&lt;<span class="s">&quot;ReopenRuntimeRequest&quot;</span>, <span class="t">RuntimeRequest</span>, <span class="t">RuntimeRequestStatus</span>, <span class="t">RuntimeRequestStatus</span>, <span class="t">ReopenRuntimeRequestCause</span>&gt;</code></pre></figure>
 
 <h3>4. A handler changes more than its action said</h3>
 <p>This one was not staged. When the retry of a failed workspace preparation was moved onto its event function, the server stopped compiling. The handler clears <code>completedAt</code>. The ontology had only said the action <code>sets status</code>.</p>
