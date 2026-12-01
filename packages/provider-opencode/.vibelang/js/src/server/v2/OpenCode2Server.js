@@ -13,6 +13,7 @@ import * as Redacted from "effect/Redacted";
 import * as OpenCodeRuntime from "../OpenCodeRuntime.js";
 import * as OpenCodeServerOwner from "../OpenCodeServerOwner.js";
 import * as OpenCode2Client from "./OpenCode2Client.js";
+import { redactedValue } from "./OpenCode2Server.vibe.throwing.js";
 const INFO_TIMEOUT = "5 seconds";
 export class OpenCode2Server extends runtime.$service("@t3tools/provider-opencode/server/v2/OpenCode2Server") {
 }
@@ -28,7 +29,7 @@ const generatePassword = Effect_1.gen(function* generatePassword() {
 /** OPENCODE_PASSWORD overrides OPENCODE_SERVER_PASSWORD; drop the inherited 1.x variable. */
 export const serverEnvironment = (environment, password) => {
     const { OPENCODE_SERVER_PASSWORD: _inherited, ...rest } = environment;
-    return { ...rest, OPENCODE_PASSWORD: Redacted.value(password) };
+    return { ...rest, OPENCODE_PASSWORD: redactedValue(password) };
 };
 const httpFailureOf = (cause) => {
     if (HttpClientError.isHttpClientError(cause))
@@ -76,8 +77,11 @@ export const verifyServer = (client) => {
                             try {
                                 const $match1 = cause;
                                 {
-                                    if ((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                        !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "UnauthorizedError") {
+                                    if ((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                        $match1
+                                            !== null &&
+                                        $matchCache2.propertyHas($match1, "_tag") &&
+                                        $matchCache2.get($match1, "_tag") === "UnauthorizedError") {
                                         return yield* (() => { return (_tail_2 => { return Effect_1.gen(function* () {
                                             const _completion_2 = _tail_2(), _value_2 = _completion_2[1];
                                             return _completion_2[0] ? yield* _value_2 : _value_2;
@@ -103,13 +107,20 @@ export const verifyServer = (client) => {
                         }))()]; }));
                 });
     }
-    return Effect.map(Effect.mapError(($do1), (cause) => OpenCodeRuntime.isOpenCodeRuntimeError(cause)
-        ? cause
-        : new OpenCodeRuntime.OpenCodeRuntimeError({
-            operation: "server.info",
-            detail: describeInfoFailure(cause),
-            cause,
-        })), (info) => info.version);
+    return Effect.map(Effect.catch(($do1), (cause) => {
+        return Effect_1.gen(function* () {
+            return yield* Effect_1.fail(yield* Effect.orDie(Effect.try({
+                try: () => OpenCodeRuntime.isOpenCodeRuntimeError(cause)
+                    ? cause
+                    : new OpenCodeRuntime.OpenCodeRuntimeError({
+                        operation: "server.info",
+                        detail: describeInfoFailure(cause),
+                        cause,
+                    }),
+                catch: (defect) => defect,
+            })));
+        });
+    }), (info) => info.version);
 };
 export const make = (input) => {
     return Effect_1.gen(function* make() { return yield* withSpan(Effect_1.gen(function* () {

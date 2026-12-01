@@ -6,9 +6,9 @@ import * as Scope from "effect/Scope";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { logWarning, withSpan } from "effect/Effect";
-import { $catchExpression, $forConcurrent, $join, $provideService } from "vibelang-runtime";
+import { $catchExpression, $forConcurrent, $join, $provideService } from "vibelang-runtime/internal";
 import * as Effect_1 from "effect/Effect";
-import * as runtime from "vibelang-runtime";
+import * as runtime from "vibelang-runtime/internal";
 import * as Fiber from "effect/Fiber";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -76,7 +76,7 @@ function acpTerminalCommand(input) {
     });
 }
 export const makeAcpClientTerminals = (options) => {
-    return Effect_1.gen(function* makeAcpClientTerminals() { return yield* withSpan(Effect_1.gen(runtime.$joinedFrame(function* () {
+    return Effect_1.gen(function* makeAcpClientTerminals() { return yield* withSpan(Effect_1.gen(function* () {
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
         const forceKillAfter = options.forceKillAfter ?? "5 seconds";
         const creationPermit = yield* Semaphore.make(1);
@@ -117,7 +117,8 @@ export const makeAcpClientTerminals = (options) => {
         };
         const create = (request) => {
             return Effect_1.gen(function* create() { return yield* creationPermit.withPermit(Effect_1.gen(function* () {
-                const completion_1 = yield* runtime.uninterruptible(Effect_1.fnUntraced(function* () {
+                let completion_1 = runtime.$normal;
+                yield* runtime.uninterruptible(Effect_1.fnUntraced(function* () {
                     const liveCount = Array.from(terminals.values()).filter((terminal) => !terminal.released && terminal.exitStatus === undefined).length;
                     const unreleasedCount = Array.from(terminals.values()).filter((terminal) => !terminal.released).length;
                     if (unreleasedCount >= MAX_UNRELEASED_TERMINALS) {
@@ -135,17 +136,21 @@ export const makeAcpClientTerminals = (options) => {
                         : { ...options.environment, ...sessionEnvironment, ...requestEnvironment };
                     const terminalScope = yield* Scope.make();
                     const start = Effect_1.gen(function* start() {
-                        const completion_2 = yield* runtime.$provideEntries(Effect_1.fnUntraced(function* start$provide() {
-                            return { kind: "return", value: yield* runtime.$catch(yield* (() => { return Effect_1.sync(() => { return spawner.spawn(acpTerminalCommand({
-                                    request,
-                                    shellCommands: options.shellCommands,
-                                    defaultCwd: options.defaultCwd,
-                                    environment,
-                                    forceKillAfter,
-                                })); }); })(), (cause) => (_tail_1 => { return Effect_1.gen(function* () {
-                                    const _completion_1 = _tail_1(), _value_1 = _completion_1[1];
-                                    return _completion_1[0] ? yield* _value_1 : _value_1;
-                                }); })(() => { return [true, Effect_1.fail(terminalRequestError(`Could not start terminal command '${request.command}'.`, cause))]; })) };
+                        let completion_2 = runtime.$normal;
+                        yield* runtime.$provideEntries(Effect_1.fnUntraced(function* start$provide() {
+                            {
+                                completion_2 = { kind: "return", value: yield* runtime.$catch(yield* (() => { return Effect_1.sync(() => { return spawner.spawn(acpTerminalCommand({
+                                        request,
+                                        shellCommands: options.shellCommands,
+                                        defaultCwd: options.defaultCwd,
+                                        environment,
+                                        forceKillAfter,
+                                    })); }); })(), (cause) => (_tail_1 => { return Effect_1.gen(function* () {
+                                        const _completion_1 = _tail_1(), _value_1 = _completion_1[1];
+                                        return _completion_1[0] ? yield* _value_1 : _value_1;
+                                    }); })(() => { return [true, Effect_1.fail(terminalRequestError(`Could not start terminal command '${request.command}'.`, cause))]; })) };
+                                return completion_2.value;
+                            }
                         })(), [$provideService(Scope.Scope, "Scope", terminalScope)]);
                         if (completion_2.kind === "return")
                             return completion_2.value;
@@ -186,10 +191,10 @@ export const makeAcpClientTerminals = (options) => {
                     terminals.set(terminalId, record);
                     const pump = (stream) => {
                         return Effect_1.gen(function* pump() { return yield* runtime.$catch(yield* (() => { return Effect_1.sync(() => { return Stream.runForEach(stream, (chunk) => {
-                            return Effect_1.gen(runtime.$joinedFrame(function* () {
+                            return Effect_1.gen(function* () {
                                 appendOutput(record.buffer, chunk);
                                 enforceTotalOutputLimit();
-                            }));
+                            });
                         }); }); })(), () => Effect_1.sync(() => { return undefined; })); });
                     };
                     const stdoutPump = yield* Effect.forkDetach(pump(child.stdout));
@@ -204,21 +209,24 @@ export const makeAcpClientTerminals = (options) => {
                         record.exitStatus = status;
                         return yield* Deferred.succeed(record.exit, status);
                     }));
-                    return { kind: "return", value: { terminalId } };
+                    {
+                        completion_1 = { kind: "return", value: { terminalId } };
+                        return completion_1.value;
+                    }
                 })());
                 if (completion_1.kind === "return")
                     return completion_1.value;
             })); });
         };
         const output = (request) => {
-            return Effect_1.gen(runtime.$joinedFrame({ *output() {
+            return Effect_1.gen({ *output() {
                     const terminal = yield* requireTerminal(request.sessionId, request.terminalId, "terminal/output");
                     return {
                         output: readOutput(terminal.buffer),
                         truncated: terminal.buffer.truncated,
                         ...(terminal.exitStatus === undefined ? {} : { exitStatus: terminal.exitStatus }),
                     };
-                } }.output));
+                } }.output);
         };
         const waitForExit = (request) => {
             return Effect_1.gen(function* waitForExit() {
@@ -235,13 +243,17 @@ export const makeAcpClientTerminals = (options) => {
         };
         const release = (request) => {
             return Effect_1.gen(function* release() {
-                const completion_3 = yield* runtime.uninterruptible(Effect_1.fnUntraced(function* release$uninterruptible() {
+                let completion_3 = runtime.$normal;
+                yield* runtime.uninterruptible(Effect_1.fnUntraced(function* release$uninterruptible() {
                     const terminal = yield* requireTerminal(request.sessionId, request.terminalId, "terminal/release");
                     terminal.released = true;
                     yield* terminal.dispose;
                     yield* Deferred.await(terminal.exit);
                     pruneReleasedSnapshots();
-                    return { kind: "return", value: {} };
+                    {
+                        completion_3 = { kind: "return", value: {} };
+                        return completion_3.value;
+                    }
                 })());
                 if (completion_3.kind === "return")
                     return completion_3.value;
@@ -259,16 +271,16 @@ export const makeAcpClientTerminals = (options) => {
         };
         const readCommandLine = (terminalId) => terminals.get(terminalId)?.commandLine;
         const disposeAll = Effect_1.gen(function* disposeAll() {
-            var operand_1;
             yield* runtime.uninterruptible(Effect_1.fnUntraced(function* disposeAll$uninterruptible() {
                 $concurrentHead1: {
-                    yield* $forConcurrent((operand_1 = void 0, Array.from(terminals.values())), operand_1, Effect_1.fnUntraced(function* (terminal) {
+                    yield* Effect_1.forEach(Array.from(terminals.values()), Effect_1.fnUntraced(function* ($concurrentItem) {
+                        const terminal = $concurrentItem;
                         {
                             terminal.released = true;
                             yield* terminal.dispose;
                             yield* Deferred.await(terminal.exit);
                         }
-                    }));
+                    }), { concurrency: "unbounded", discard: true });
                     break $concurrentHead1;
                     let terminal;
                 }
@@ -296,7 +308,7 @@ export const makeAcpClientTerminals = (options) => {
             readCommandLine,
             disposeAll,
         };
-    })), "makeAcpClientTerminals"); });
+    }), "makeAcpClientTerminals"); });
 };
 export function resolveEmbeddedTerminalContent(notification, readOutputSnapshot) {
     const update = notification.update;

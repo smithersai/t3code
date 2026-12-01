@@ -22,8 +22,8 @@ const PROVIDER_SEND_TURN_MAX_IMAGE_DATA_URL_CHARS = 14_000_000;
 const CHAT_ATTACHMENT_ID_MAX_CHARS = 128;
 export const ChatAttachmentId = TrimmedNonEmptyString.check(Schema.isMaxLength(CHAT_ATTACHMENT_ID_MAX_CHARS), Schema.isPattern(/^[a-z0-9_-]+$/i));
 export const SNAP_SHOT_ACCESSIBLE_TEXT_MAX_CHARS = 32_000;
-export const SNAP_SHOT_ACCESSIBILITY_MAX_NODES = 10_000;
-export const SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS = 32_000;
+import { SNAP_SHOT_ACCESSIBILITY_MAX_NODES, SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS, checkSnapShotAccessibility, } from "./chatAttachment.vibe.throwing.js";
+export { SNAP_SHOT_ACCESSIBILITY_MAX_NODES, SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS };
 const SnapShotAccessibilityBounds = Schema_1.Struct({
     x: NonNegativeInt,
     y: NonNegativeInt,
@@ -65,22 +65,7 @@ const SnapShotAccessibilityWire = Schema.Union([
         root: SnapShotAccessibilityNode,
     }),
 ]);
-export const SnapShotAccessibility = SnapShotAccessibilityWire.check(Schema.makeFilter((accessibility) => {
-    if (accessibility.format === "flat-text")
-        return undefined;
-    let nodes = 0;
-    const stack = [accessibility.root];
-    while (stack.length > 0) {
-        const node = stack.pop();
-        nodes += 1;
-        if (nodes > SNAP_SHOT_ACCESSIBILITY_MAX_NODES) {
-            return `Accessibility trees must not exceed ${SNAP_SHOT_ACCESSIBILITY_MAX_NODES} nodes.`;
-        }
-        stack.push(...node.children);
-    }
-    return (JSON.stringify(accessibility).length <= SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS
-        || `Accessibility trees must not exceed ${SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS} serialized characters.`);
-}));
+export const SnapShotAccessibility = SnapShotAccessibilityWire.check(Schema.makeFilter((accessibility) => checkSnapShotAccessibility(accessibility)));
 export const SnapShotSource = Schema.Struct({
     kind: Schema.Literal("snap-shot"),
     capturedAt: IsoDateTime,

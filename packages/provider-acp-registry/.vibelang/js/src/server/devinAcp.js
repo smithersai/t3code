@@ -4,6 +4,7 @@ function record(value) {
         ? value
         : undefined;
 }
+/** @throws {never} */
 export function normalizeDevinSessionUpdate(notification) {
     const update = notification.update;
     const meta = record("_meta" in update ? update._meta : undefined);
@@ -19,12 +20,14 @@ export function normalizeDevinSessionUpdate(notification) {
     }
     return routed;
 }
+/** @throws {never} */
 export function normalizeDevinToolCall(tool) {
     const name = record(tool.data.meta)?.["cognition.ai/inferenceToolName"];
     return typeof name === "string" && (!tool.title || tool.title === "Tool")
         ? { ...tool, title: name }
         : tool;
 }
+/** @throws {never} */
 export function extractDevinSubagentUpdate(tool) {
     const meta = record(tool.data.meta);
     const completed = record(meta?.["cognition.ai/subagent_completed"]);

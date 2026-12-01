@@ -18,6 +18,7 @@ import { createRuntimeCommand, runStreamInEnvironment } from "./runtime.js";
 import { createCommandPermissions } from "./commandPermissions.js";
 import { vcsCommandScheduler } from "./vcsCommandScheduler.js";
 import { invalidateCachedVcsRefs } from "./vcsRefInvalidation.js";
+import { jsonStringify } from "./vcsAction.vibe.throwing.js";
 export const VcsActionOperation = Schema_1.Literals(["refresh_status",
     "run_change_request",
     "pull",
@@ -110,7 +111,7 @@ function getVcsActionTargetKey(target) {
     if (target.environmentId === null || target.cwd === null) {
         return null;
     }
-    return JSON.stringify([target.environmentId, target.cwd]);
+    return jsonStringify([target.environmentId, target.cwd]);
 }
 export function parseVcsActionTargetKey(key) {
     try {
@@ -151,7 +152,7 @@ function failVcsActionState(operation, actionId, error) {
     };
 }
 export function createVcsActionTransportId(target, actionId) {
-    const targetKey = JSON.stringify([target.environmentId, target.cwd]);
+    const targetKey = jsonStringify([target.environmentId, target.cwd]);
     return `${targetKey.length}:${targetKey}${actionId}`;
 }
 export function normalizeVcsActionProgressEvent(target, transportActionId, actionId, event) {
@@ -166,7 +167,7 @@ export function normalizeVcsActionProgressEvent(target, transportActionId, actio
 export function consumeVcsActionProgress(stream, input) {
     return Effect.suspend(() => {
         let terminalEvent = null;
-        return stream.pipe(Stream.runForEach((event) => {
+        return Effect.flatMap(Stream.runForEach(stream, (event) => {
             const normalized = normalizeVcsActionProgressEvent(input.target, input.transportActionId, input.actionId, event);
             if (normalized === null) {
                 return Effect.void;
@@ -175,7 +176,7 @@ export function consumeVcsActionProgress(stream, input) {
                 terminalEvent = normalized;
             }
             return input.onProgress(normalized);
-        }), Effect.flatMap(() => {
+        }), () => {
             if (terminalEvent?.kind === "action_finished") {
                 return Effect.succeed(terminalEvent.result);
             }
@@ -197,7 +198,7 @@ export function consumeVcsActionProgress(stream, input) {
                 environmentId: input.target.environmentId,
                 cwd: input.target.cwd,
             }));
-        }));
+        });
     });
 }
 export function applyVcsActionProgressEvent(current, event) {
@@ -295,7 +296,7 @@ export function createVcsActionManager(runtime) {
     const getRunStackedActionCommand = (requestedTarget) => {
         const targetKey = getVcsActionTargetKey(requestedTarget);
         const commandKey = targetKey
-            ?? JSON.stringify([
+            ?? jsonStringify([
                 "vcs-action-target:unavailable",
                 requestedTarget.environmentId,
                 requestedTarget.cwd,

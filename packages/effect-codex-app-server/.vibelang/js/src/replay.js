@@ -5,9 +5,9 @@ import * as Sink from "effect/Sink";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import { withSpan } from "effect/Effect";
-import { $schemaErrorMatcher } from "vibelang-runtime";
+import { $schemaErrorMatcher } from "vibelang-runtime/internal";
 import * as Effect_1 from "effect/Effect";
-import * as runtime from "vibelang-runtime";
+import * as runtime from "vibelang-runtime/internal";
 import * as Schema_1 from "effect/Schema";
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
@@ -16,6 +16,7 @@ import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import * as CodexClient from "./client.js";
 import * as CodexError from "./errors.js";
+import { jsonStringify } from "./replay.vibe.throwing.js";
 export const CodexAppServerReplayEntry = Schema.Union([
     Schema.Struct({
         type: Schema.Literal("expect_outbound"),
@@ -89,7 +90,7 @@ export class CodexAppServerReplayFrameMismatchError extends Schema.TaggedError()
     actual: Schema.Unknown,
 }) {
     get message() {
-        return `Outbound Codex app-server frame did not match replay cursor ${this.cursor} in scenario ${this.scenario}. Expected ${JSON.stringify(this.expected)}, received ${JSON.stringify(this.actual)}.`;
+        return `Outbound Codex app-server frame did not match replay cursor ${this.cursor} in scenario ${this.scenario}. Expected ${jsonStringify(this.expected)}, received ${jsonStringify(this.actual)}.`;
     }
 }
 export class CodexAppServerReplayRuntimeExitError extends Schema.TaggedError()("CodexAppServerReplayRuntimeExitError", {
@@ -129,10 +130,10 @@ function stableStringify(value) {
         const record = value;
         return `{${Object.keys(record)
             .toSorted()
-            .map((key) => `${JSON.stringify(key)}:${stableStringify(record[key])}`)
+            .map((key) => `${jsonStringify(key)}:${stableStringify(record[key])}`)
             .join(",")}}`;
     }
-    return JSON.stringify(value);
+    return jsonStringify(value);
 }
 function normalizeContextHandoffText(value) {
     if (!value.startsWith("Context handoff (")) {
@@ -284,7 +285,7 @@ function normalizeLegacyInboundFrame(value) {
     return normalized;
 }
 function encodeInboundFrame(frame) {
-    return encoder.encode(`${JSON.stringify(normalizeLegacyInboundFrame(frame))}\n`);
+    return encoder.encode(`${jsonStringify(normalizeLegacyInboundFrame(frame))}\n`);
 }
 function replayTransportError(error) {
     return new CodexError.CodexAppServerTransportError({
@@ -376,7 +377,7 @@ const makeReplayClientWithState = (arg_3, ...args_3) => {
                     }
                 }), "effect-codex-app-server/replay.drainInbound"); });
             };
-            const processOutboundFrame = (actual) => Effect.andThen(drainInbound(), Effect_1.gen(runtime.$joinedFrame(function* () {
+            const processOutboundFrame = (actual) => Effect.andThen(drainInbound(), Effect_1.gen(function* () {
                 const current = yield* Ref.get(state);
                 if (current.failure) {
                     return;
@@ -411,7 +412,7 @@ const makeReplayClientWithState = (arg_3, ...args_3) => {
                 }
                 yield* Ref.update(state, (latest) => ({ ...latest, cursor: latest.cursor + 1 }));
                 yield* drainInbound();
-            })));
+            }));
             const processOutboundLine = (line) => {
                 const trimmed = line.trim();
                 if (trimmed.length === 0) {

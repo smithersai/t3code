@@ -3,6 +3,7 @@ import { scopedProjectKey, scopeProjectRef } from "../environment/scoped.js";
 import { repositoryGroupingDisplayNameOf, repositoryGroupingKeyOf, } from "@t3tools/contracts";
 import { normalizeProjectPathForComparison } from "./projects.js";
 const SCRATCH_PROJECT_SCOPE_KEY = "\0no-project";
+/** @throws {never} */
 export function selectProjectGroupingSettings(settings) {
     return {
         sidebarProjectGroupingMode: settings.sidebarProjectGroupingMode,
