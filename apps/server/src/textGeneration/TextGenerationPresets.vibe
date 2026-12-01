@@ -1,4 +1,4 @@
-import type { TextGenerationPolicy } from "@t3tools/provider-core/server/textGenerationPolicy";
+import type { TextGenerationPolicy } from "@t3tools/provider-core/server/textGenerationPolicy"
 
 export const conventionalCommitsTextGenerationPolicy: TextGenerationPolicy = {
   kind: "conventional_commits",
@@ -7,16 +7,15 @@ export const conventionalCommitsTextGenerationPolicy: TextGenerationPolicy = {
   changeRequestInstructions:
     "Keep the change request title concise. Do not force Conventional Commit syntax into the title unless the repository already uses it.",
   inferRepositoryConventions: false,
-};
+}
 
 export const repositoryConventionsTextGenerationPolicy: TextGenerationPolicy = {
   kind: "repo_conventions",
-  commitInstructions:
-    "Follow the repository's established commit message style when examples are available.",
+  commitInstructions: "Follow the repository's established commit message style when examples are available.",
   changeRequestInstructions:
     "Follow the repository's established change request title and body style when examples are available.",
   inferRepositoryConventions: true,
-};
+}
 
 export const customTextGenerationPolicy = (
   overrides: Omit<Partial<TextGenerationPolicy>, "kind">,
@@ -24,4 +23,4 @@ export const customTextGenerationPolicy = (
   kind: "custom",
   inferRepositoryConventions: false,
   ...overrides,
-});
+})
