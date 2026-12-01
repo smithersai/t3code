@@ -56,3 +56,19 @@ $ cd packages/onto && onto run -- vp test run
  Test Files  17 passed (17)
       Tests  104 passed (104)
 # The whole server suite was not re-run in round 3.
+
+# After merging onto/train (a522181a) into onto/core:
+$ node packages/onto/bin/onto.mjs check --all
+onto: 21 sources, all sound.
+$ cd apps/server && onto run -- vibelang --noEmit
+exit 0
+$ cd packages/onto && onto run -- vp test run
+ Test Files  21 passed (21)
+      Tests  137 passed (137)
+$ cd apps/server && timeout 240 onto run -- vp test run src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts
+exit 124      # hangs. It hangs the same way on onto/train alone (timeout 200, exit 124), after printing:
+#   "provider_turn.updated" cannot move ProviderTurn from new to completed. From new a provider may: OpenProviderTurn (to pending or running).
+# Before the merge the same file passed, inside the 114-file run above.
+$ cd apps/server && timeout 1080 onto run -- vp test run src/orchestration-v2 src/ontology --exclude '**/ProviderSwitch.integration.test.ts'
+# stalled with no CPU use while SelectionRestart.integration.test.ts ran; stopped by hand, no summary. Not diagnosed.
+# "ontology: " defects from declared() in either run: 0

@@ -812,7 +812,23 @@ $ cd apps/server &amp;&amp; onto run -- vp test run src/orchestration-v2/ThreadD
 $ cd packages/onto &amp;&amp; onto run -- vp test run
  Test Files  17 passed (17)
       Tests  104 passed (104)
-# The whole server suite was not re-run in round 3.</code></pre></figure>
+# The whole server suite was not re-run in round 3.
+
+# After merging onto/train (a522181a) into onto/core:
+$ node packages/onto/bin/onto.mjs check --all
+onto: 21 sources, all sound.
+$ cd apps/server &amp;&amp; onto run -- vibelang --noEmit
+exit 0
+$ cd packages/onto &amp;&amp; onto run -- vp test run
+ Test Files  21 passed (21)
+      Tests  137 passed (137)
+$ cd apps/server &amp;&amp; timeout 240 onto run -- vp test run src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts
+exit 124      # hangs. It hangs the same way on onto/train alone (timeout 200, exit 124), after printing:
+#   &quot;provider_turn.updated&quot; cannot move ProviderTurn from new to completed. From new a provider may: OpenProviderTurn (to pending or running).
+# Before the merge the same file passed, inside the 114-file run above.
+$ cd apps/server &amp;&amp; timeout 1080 onto run -- vp test run src/orchestration-v2 src/ontology --exclude &#x27;**/ProviderSwitch.integration.test.ts&#x27;
+# stalled with no CPU use while SelectionRestart.integration.test.ts ran; stopped by hand, no summary. Not diagnosed.
+# &quot;ontology: &quot; defects from declared() in either run: 0</code></pre></figure>
 
 <h2>The whole app, area by area</h2>
 <p>Seven teams of agents took the language to the rest of T3 Code, and added to the language as they went: a refusal now carries the object it refused, an error names the column in the <code>.onto</code> file, and <code>onto fmt</code> formats the Vibe lines too. Each area below shows one real declaration and the code it replaced. The table after them counts, per area, what runs on the ontology and what does not.</p>
@@ -1450,7 +1466,7 @@ python3 packages/onto/docs/build-explainer.py</code></pre></figure>
 <li><b>An action builds one event.</b> When answering a request also updates a node and a turn item, the server still builds those two.</li>
 <li><b>No decider for a partial object.</b> The web app holds thread shells, not whole threads. Derived values accept a part of an object; deciders do not yet, so the web's gate does not judge an object it does not hold.</li>
 <li><b>Vibe cannot load a <code>.onto</code> file directly.</b> The lowered file is written beside its source by every script that needs it, and is ignored by git. VIP-83 in the vibelang repository proposes a loader hook and editor diagnostics. It is a proposal, not built.</li>
-<li><b>The whole server suite was not re-run this round.</b> The orchestration and ontology tests were: 114 files, 1,844 tests, all passing. The last whole-suite run (5,149 passing, the same 5 failures as the untouched base) was in round 2.</li>
+<li><b>The merged tree is not proven by its tests yet.</b> Before the merge, this branch passed the orchestration and ontology tests: 114 files, 1,844 tests. After merging the other lanes' work, the server type-checks and the language's 137 tests pass, but one provider integration test hangs. It hangs the same way on the shared trunk without this branch. The whole server suite was last run in round 2 (5,149 passing, the same 5 failures as the untouched base).</li>
 </ul>
 <footer>Built by <code>packages/onto/docs/build-explainer.py</code> from the files it names. To refresh: run the commands above, then the script.</footer>
 </main></body></html>
