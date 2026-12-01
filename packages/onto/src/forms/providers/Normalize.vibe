@@ -1,16 +1,7 @@
-// How a provider event is stored: the clauses a `translate` line may end with.
-//
-//   "message.updated" records Message with message as "message.updated" at thread message.threadId, run message.runId
-//   "node.updated" records ExecutionNode with node as "node.updated" at node node.id through unlessStored
-//   "turn.terminal" causes CompleteRun, FailRun through terminalTurn
-//
-// `as` names the stored event the snapshot becomes, `at` the thread, run and
-// node it is filed under (paths into the provider event), and `through` the
-// hand-written step it passes on the way (one that reads the store or builds
-// the stored event itself). A translate with any of them lowers to one
-// function, `translate<Name>`, an exhaustive switch over the event names that
-// builds each stored event and hands it to the caller's `record`, `ignore` or
-// named step. The server's normalization is that function plus its steps.
+// How a provider event is stored: a translate line may end with `as "stored.type"`,
+// `at thread p, run p, node p` and `through step`. Such a translate lowers to
+// `translate<Name>`, an exhaustive switch that builds each stored event and hands it
+// to the caller's `record`, `ignore` or named step.
 
 import type { Diagnostic } from "../../compiler/Model.vibe"
 import { quote } from "../../compiler/Text.vibe"

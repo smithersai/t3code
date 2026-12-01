@@ -7,7 +7,8 @@ import { releaseRuntimeRequest, releaseSession, type ReleaseReason } from "./Pro
 const REASONS = ["idle_timeout", "runtime_error", "manual_shutdown", "server_shutdown"] as const;
 
 // What ProviderSessionManager wrote before the deciders, kept here as the reference.
-const releaseStatusFor = (reason: ReleaseReason) => (reason === "runtime_error" ? "error" : "stopped");
+const releaseStatusFor = (reason: ReleaseReason) =>
+  reason === "runtime_error" ? "error" : "stopped";
 const releasedRuntimeRequestStatusFor = (reason: ReleaseReason) =>
   reason === "manual_shutdown" || reason === "server_shutdown" ? "cancelled" : "expired";
 
@@ -51,9 +52,9 @@ it.prop(
 
 it("names the states where the lifecycle refuses a release the server still writes", () => {
   const refused = T3.ProviderSessionStatusStates.flatMap((status) =>
-    REASONS.filter((reason) => releaseSession(session(status), reason).decision._tag === "Refused").map(
-      (reason) => `${status}/${reason}`,
-    ),
+    REASONS.filter(
+      (reason) => releaseSession(session(status), reason).decision._tag === "Refused",
+    ).map((reason) => `${status}/${reason}`),
   );
   assert.deepStrictEqual(refused, [
     "stopped/idle_timeout",

@@ -1,13 +1,7 @@
-// What releasing a provider session does to the session and to the runtime
-// requests it still holds, as the lifecycles in the shared ontology decide it.
-// A runtime error fails the session (FailProviderSession); any other reason
-// releases it (ReleaseProviderSession). A pending request is cancelled when
-// someone shut the session down on purpose (CancelRuntimeRequest) and expires
-// otherwise (ExpireRuntimeRequest).
-//
-// The release lifecycle is observed, not enforced: where the lifecycle refuses
-// the move (a session that already stopped, or failed again), the status the
-// server always wrote is kept and the refusal is returned for the caller to log.
+// The status a released session and its pending requests are written with, as the
+// lifecycles decide it: Fail or Release the session, Cancel or Expire each request.
+// Observed, not enforced: where the lifecycle refuses, the status the server always
+// wrote is kept and the refusal is returned for the caller to log.
 
 import * as T3 from "@t3tools/contracts/ontology"
 
