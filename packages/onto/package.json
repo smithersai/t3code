@@ -14,11 +14,14 @@
     "./runtime": {
       "types": "./src/runtime/Onto.vibe",
       "import": "./src/runtime/Onto.vibe"
-    }
+    },
+    "./vite": "./vite.mjs",
+    "./knip": "./knip.mjs",
+    "./sync": "./sync.mjs"
   },
   "scripts": {
-    "typecheck": "vibelang --noEmit",
-    "test": "vp test run",
+    "typecheck": "node bin/onto.mjs run -- vibelang --noEmit",
+    "test": "node bin/onto.mjs run -- vp test run",
     "onto": "node --import vibelang/register src/cli/Main.vibe"
   },
   "dependencies": {

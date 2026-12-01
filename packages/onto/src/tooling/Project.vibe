@@ -1,0 +1,178 @@
+// The onto project: every `.onto` source under a root, compiled in place. A
+// lowered `x.onto.vibe` is written beside each `x.onto`; it is generated,
+// ignored by git, and rewritten only when its text changes, so watchers and
+// caches see a change only when there is one. `onto.config.json` at the root
+// says where to look.
+
+import { analyze, formatDiagnostics, lower } from "../compiler/Lower.vibe"
+import { format } from "./Format.vibe"
+
+export interface Config {
+  /** Directories, relative to the root, that are searched for `.onto` files. */
+  readonly include: ReadonlyArray<string>
+  /** Paths, relative to the root, that are never searched. */
+  readonly exclude: ReadonlyArray<string>
+  /** The runtime module for the sources (relative to the root) that do not import the default one. */
+  readonly runtime: Readonly<Record<string, string>>
+}
+
+export interface Project {
+  readonly root: string
+  readonly config: Config
+  /** Absolute paths of the `.onto` sources, sorted. */
+  readonly sources: ReadonlyArray<string>
+  /** Absolute paths of lowered files whose source no longer exists. */
+  readonly orphans: ReadonlyArray<string>
+}
+
+export interface Report {
+  readonly written: ReadonlyArray<string>
+  readonly unchanged: ReadonlyArray<string>
+  readonly removed: ReadonlyArray<string>
+  /** Diagnostics as `file:line: message`, one per line of text. */
+  readonly errors: ReadonlyArray<string>
+}
+
+export const CONFIG_FILE = "onto.config.json"
+export const LOWERED_SUFFIX = ".vibe"
+const SKIPPED = new Set(["node_modules", "dist", "dist-electron", "build", "target"])
+
+function strings(value: unknown): ReadonlyArray<string> {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
+}
+
+/** Reads a configuration from parsed JSON. Anything missing or of the wrong type takes its default. */
+export function configFrom(json: unknown): Config {
+  const record = typeof json === "object" && json !== null ? json as Readonly<Record<string, unknown>> : {}
+  const include = strings(record["include"])
+  const runtime: Record<string, string> = {}
+  const given = record["runtime"]
+  if (typeof given === "object" && given !== null) {
+    for (const [file, module] of Object.entries(given)) if (typeof module === "string") runtime[file] = module
+  }
+  return { include: include.length === 0 ? ["."] : include, exclude: strings(record["exclude"]), runtime }
+}
+
+/** The nearest directory at or above `start` that holds `onto.config.json`, or `start` when none does. */
+export effect function findRoot(start: string) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  let directory = path.resolve(start)
+  while (true) {
+    if (try fs.exists(path.join(directory, CONFIG_FILE))) return directory
+    const parent = path.dirname(directory)
+    if (parent === directory) return path.resolve(start)
+    directory = parent
+  }
+}
+
+effect function readConfig(root: string) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const file = path.join(root, CONFIG_FILE)
+  if (!(try fs.exists(file))) return configFrom(undefined)
+  const text = try fs.readFileString(file)
+  const json: unknown = Effect.try(() => JSON.parse(text) as unknown) catch () => undefined
+  return configFrom(json)
+}
+
+effect function walk(directory: string, excluded: ReadonlySet<string>, found: Array<string>, lowered: Array<string>): void!PlatformError.PlatformError!(FileSystem.FileSystem | Path.Path) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const names = fs.readDirectory(directory) catch () => []
+  for (const name of names) {
+    const full = path.join(directory, name)
+    if (excluded.has(full)) continue
+    if (name.endsWith(".onto")) found.push(full)
+    else if (name.endsWith(".onto" + LOWERED_SUFFIX)) lowered.push(full)
+    else if (!name.startsWith(".") && !SKIPPED.has(name)) {
+      const info = fs.stat(full) catch () => undefined
+      if (info !== undefined && info.type === "Directory") try walk(full, excluded, found, lowered)
+    }
+  }
+}
+
+/** Finds the project that holds `start`: its root, its configuration and its sources. */
+export effect function open(start: string) {
+  const path = try Path.Path
+  const root = try findRoot(start)
+  const config = try readConfig(root)
+  const excluded = new Set(config.exclude.map((entry) => path.resolve(root, entry)))
+  const found: Array<string> = []
+  const lowered: Array<string> = []
+  for (const entry of config.include) try walk(path.resolve(root, entry), excluded, found, lowered)
+  const sources = [...new Set(found)].sort()
+  const known = new Set(sources)
+  const orphans = [...new Set(lowered)].filter((file) => !known.has(file.slice(0, -LOWERED_SUFFIX.length))).sort()
+  const project: Project = { root, config, sources, orphans }
+  return project
+}
+
+/** The sources named on the command line, or every source of the project when none is named. */
+export effect function select(project: Project, files: ReadonlyArray<string>) {
+  const path = try Path.Path
+  return files.length === 0 ? project.sources : files.map((file) => path.resolve(file))
+}
+
+/** Compiles the sources in place and removes lowered files left without a source. */
+export effect function compile(project: Project, sources: ReadonlyArray<string>, prune: boolean) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const written: Array<string> = []
+  const unchanged: Array<string> = []
+  const removed: Array<string> = []
+  const errors: Array<string> = []
+  for (const file of sources) {
+    const shown = path.relative(project.root, file)
+    const source = try fs.readFileString(file)
+    const analysis = analyze(source)
+    if (analysis.diagnostics.length > 0) {
+      errors.push(formatDiagnostics(shown, analysis.diagnostics))
+      continue
+    }
+    const runtime = project.config.runtime[shown.split(path.sep).join("/")]
+    const lowered = try lower(source, runtime === undefined ? {} : { runtime })
+    const out = file + LOWERED_SUFFIX
+    const before = fs.readFileString(out) catch () => undefined
+    if (before === lowered.code) unchanged.push(shown)
+    else {
+      try fs.writeFileString(out, lowered.code)
+      written.push(shown)
+    }
+  }
+  if (prune) {
+    for (const orphan of project.orphans) {
+      try fs.remove(orphan)
+      removed.push(path.relative(project.root, orphan))
+    }
+  }
+  const report: Report = { written, unchanged, removed, errors }
+  return report
+}
+
+/** Checks the sources without writing anything. */
+export effect function check(project: Project, sources: ReadonlyArray<string>) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const errors: Array<string> = []
+  for (const file of sources) {
+    const analysis = analyze(try fs.readFileString(file))
+    if (analysis.diagnostics.length > 0) errors.push(formatDiagnostics(path.relative(project.root, file), analysis.diagnostics))
+  }
+  return errors
+}
+
+/** Formats the sources. With `write` false nothing is written; the result names the files that would change. */
+export effect function formatFiles(project: Project, sources: ReadonlyArray<string>, write: boolean) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const changed: Array<string> = []
+  for (const file of sources) {
+    const source = try fs.readFileString(file)
+    const formatted = format(source)
+    if (formatted === source) continue
+    changed.push(path.relative(project.root, file))
+    if (write) try fs.writeFileString(file, formatted)
+  }
+  return changed
+}
