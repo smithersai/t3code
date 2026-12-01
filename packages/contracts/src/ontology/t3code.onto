@@ -962,16 +962,32 @@ action ReorderQueuedRun on Run {
   emits "run.updated"
 }
 
-// A run that is in progress may hand work to a child thread.
+// A run that is in progress may hand work to a child thread, unless a stop has reached it.
+// `stopping` is whether the run holds a stop request; `parentNodeRunId` is the run of the asking node.
 action RequestDelegatedTask on Run {
   by provider
   command "delegated_task.request"
+  input parentRunId: RunId
+  input parentNodeId: NodeId
+  input stopping: boolean
+  input parentNodeRunId: RunId | null | undefined
+  missing says `Parent run ${input.parentRunId} is not active.`
+  invalid says `Parent run ${input.parentRunId} is not active.`
+  refuse Stopping when input.stopping says `Parent run ${input.parentRunId} is stopping.`
+  refuse NodeNotInRun when input.parentNodeRunId !== it.id || it.rootNodeId === null says `Parent node ${input.parentNodeId} is not part of active run ${it.id}.`
   emits "thread.created", "node.updated", "subagent.updated", "turn-item.updated", "context-transfer.created"
 }
 
+// The same for a task that runs in a linked environment; it needs the run's root node.
 action RequestRemoteDelegatedTask on Run {
   by system
   command "delegated_task.remote.request"
+  input parentRunId: RunId
+  input stopping: boolean
+  missing says `Parent run ${input.parentRunId} is not active.`
+  invalid says `Parent run ${input.parentRunId} is not active.`
+  refuse NoRootNode when it.rootNodeId === null says `Parent run ${input.parentRunId} is not active.`
+  refuse Stopping when input.stopping says `Parent run ${input.parentRunId} is stopping.`
   emits "node.updated", "subagent.updated", "turn-item.updated"
 }
 
