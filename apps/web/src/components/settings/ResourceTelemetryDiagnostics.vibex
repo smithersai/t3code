@@ -436,8 +436,8 @@ function ResourceHistoryChart({
               />
               <TooltipPopup side="top" className="text-left">
                 <div className="space-y-0.5">
-                  <div>CPU avg {bucket.avgCpuPercent.toFixed(1)}%</div>
-                  <div>CPU peak {bucket.maxCpuPercent.toFixed(1)}%</div>
+                  <div>CPU avg {toFixed(bucket.avgCpuPercent, 1)}%</div>
+                  <div>CPU peak {toFixed(bucket.maxCpuPercent, 1)}%</div>
                   <div>Read {formatBytes(bucket.ioReadBytes)}</div>
                   <div>Write {formatBytes(bucket.ioWriteBytes)}</div>
                 </div>
@@ -608,7 +608,7 @@ function ProcessTable({
                   {categoryLabel(process.category)}
                 </td>
                 <td className="px-3 py-2 text-right font-mono tabular-nums">
-                  {process.cpuPercent.toFixed(1)}%
+                  {toFixed(process.cpuPercent, 1)}%
                 </td>
                 <td className="px-3 py-2 text-right font-mono tabular-nums">
                   {formatCpuTime(process.cpuTimeMs)}
@@ -722,7 +722,7 @@ function HistoryProcessTable({
                   {formatCpuTime(process.cpuTimeMs)}
                 </td>
                 <td className="px-3 py-2 text-right font-mono tabular-nums">
-                  {process.maxCpuPercent.toFixed(1)}%
+                  {toFixed(process.maxCpuPercent, 1)}%
                 </td>
                 <td className="px-3 py-2 text-right font-mono tabular-nums">
                   {formatBytes(process.peakRssBytes)}
@@ -794,7 +794,7 @@ function AttributionTable({ entries }: { entries: ReadonlyArray<ResourceAttribut
               </td>
               <td className="px-3 py-2 text-right font-mono tabular-nums">{entry.count}</td>
               <td className="px-3 py-2 text-right font-mono tabular-nums text-muted-foreground sm:pr-5">
-                {(entry.durationMs / 1_000).toFixed(2)}s
+                {toFixed(entry.durationMs / 1_000, 2)}s
               </td>
             </tr>
           ))}

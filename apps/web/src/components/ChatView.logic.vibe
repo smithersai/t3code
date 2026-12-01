@@ -86,11 +86,12 @@ import {
 } from "../providerInstances"
 
 module throwing {
+  export const makeUtc = <Input, Utc>(make: (input: Input) => Utc, input: Input): Utc => make(input)
   export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
     JSON.stringify(...args)
 }
 
-import { jsonStringify } from throwing
+import { makeUtc, jsonStringify } from throwing
 
 module platform {
   export function callFetch(...args: Parameters<typeof fetch>) {
@@ -459,7 +460,7 @@ export function buildLocalDraftThread(
   draftThread: DraftThreadState,
   fallbackModelSelection: ModelSelection,
 ): Thread {
-  const timestamp = DateTime.makeUnsafe(draftThread.createdAt)
+  const timestamp = makeUtc(DateTime.makeUnsafe, draftThread.createdAt)
   return presentThreadShell(draftThread.environmentId, {
     id: threadId,
     projectId: draftThread.projectId,

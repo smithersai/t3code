@@ -690,6 +690,12 @@ import {
   type ThemeOklch,
   toCanonicalThemeColor,
 } from library
+
+module throwing {
+  export const jsonParse = (text: string): unknown => JSON.parse(text)
+}
+
+import { jsonParse } from throwing
 export {
   CUSTOM_THEMES_STORAGE_KEY,
   getCustomThemes,
@@ -1773,7 +1779,7 @@ export type ThemeHalves = Readonly<{ light?: string; dark?: string }>
 export function parseThemeHalves(raw: string | null): ThemeHalves | null {
   if (!raw) return null
   try {
-    const value: unknown = JSON.parse(raw)
+    const value: unknown = jsonParse(raw)
     if (!isRecord(value)) return null
     const halves: { light?: string; dark?: string } = {}
     for (const appearance of ["light", "dark"] as const) {
