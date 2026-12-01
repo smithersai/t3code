@@ -47,7 +47,8 @@ function checkRule(map: EventMap, rule: EventRule, used: Description, diagnostic
 
 function checkCoverage(map: EventMap, used: Description, diagnostics: Array<Diagnostic>): void {
   const caused = new Set(map.rules.flatMap((rule) => causedBy(rule, used)))
-  for (const action of providerActions(used)) {
+  // A provider action with a command reaches the server as that command (an agent's tool call), not as an adapter event.
+  for (const action of providerActions(used).filter((candidate) => candidate.command === null)) {
     if (!caused.has(action.name)) {
       diagnostics.push({ line: map.line, message: `translate ${map.name}: ${action.name} is run by provider, and no provider event causes it. Add \`"event" causes ${action.name}\`, a \`moves ${action.object}\` line, or take provider out of its \`by\`.` })
     }
