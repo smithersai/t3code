@@ -116,44 +116,114 @@ gate(threadEnvironment.settle, "SettleThread", (thread, input) => sidebar.Settle
 gate(threadEnvironment.unsettle, "UnsettleThread", (thread, input) => sidebar.UnsettleThread(thread, input))
 gate(threadEnvironment.snooze, "SnoozeThread", (thread, input) => sidebar.SnoozeThread(thread, input))
 gate(threadEnvironment.unsnooze, "UnsnoozeThread", (thread, input) => sidebar.UnsnoozeThread(thread, input))
-gate(threadEnvironment.setAutoSettle, "SetThreadAutoSettle", (thread, input) => sidebar.SetThreadAutoSettle(thread, input))
+gate(
+  threadEnvironment.setAutoSettle,
+  "SetThreadAutoSettle",
+  (thread, input) => sidebar.SetThreadAutoSettle(thread, input),
+)
 gate(threadEnvironment.pin, "PinThread", (thread, input) => sidebar.PinThread(thread, input))
 gate(threadEnvironment.unpin, "UnpinThread", (thread, input) => sidebar.UnpinThread(thread, input))
 gate(threadEnvironment.reorderPin, "ReorderPinnedThread", (thread, input) => sidebar.ReorderPinnedThread(thread, input))
-gate(threadEnvironment.reorderActive, "ReorderActiveThread", (thread, input) => sidebar.ReorderActiveThread(thread, input))
+gate(
+  threadEnvironment.reorderActive,
+  "ReorderActiveThread",
+  (thread, input) => sidebar.ReorderActiveThread(thread, input),
+)
 gate(threadEnvironment.visit, "VisitThread", (thread, input) => sidebar.VisitThread(thread, input))
 gate(threadEnvironment.markUnread, "MarkThreadUnread", (thread, input) => sidebar.MarkThreadUnread(thread, input))
-gate(threadEnvironment.updateMetadata, "UpdateThreadMetadata", (thread, input) => sidebar.UpdateThreadMetadata(thread, input))
+gate(
+  threadEnvironment.updateMetadata,
+  "UpdateThreadMetadata",
+  (thread, input) => sidebar.UpdateThreadMetadata(thread, input),
+)
 
-gate(threadEnvironment.unarchive, "UnarchiveThread", (thread, input) => Web.ArchivedThreads.decide.UnarchiveThread(thread, input))
+gate(
+  threadEnvironment.unarchive,
+  "UnarchiveThread",
+  (thread, input) => Web.ArchivedThreads.decide.UnarchiveThread(thread, input),
+)
 
 const composer = Web.Composer.decide
 gate(threadEnvironment.stopSession, "StopThread", (thread, input) => composer.StopThread(thread, input))
-gate(threadEnvironment.setRuntimeMode, "SetThreadRuntimeMode", (thread, input) => composer.SetThreadRuntimeMode(thread, input))
-gate(threadEnvironment.setInteractionMode, "SetThreadInteractionMode", (thread, input) => composer.SetThreadInteractionMode(thread, input))
+gate(
+  threadEnvironment.setRuntimeMode,
+  "SetThreadRuntimeMode",
+  (thread, input) => composer.SetThreadRuntimeMode(thread, input),
+)
+gate(
+  threadEnvironment.setInteractionMode,
+  "SetThreadInteractionMode",
+  (thread, input) => composer.SetThreadInteractionMode(thread, input),
+)
 
-gate(threadEnvironment.resumeThreadQueue, "ResumeQueue", (thread, input) => Web.QueuedRuns.decide.ResumeQueue(thread, input))
+gate(
+  threadEnvironment.resumeThreadQueue,
+  "ResumeQueue",
+  (thread, input) => Web.QueuedRuns.decide.ResumeQueue(thread, input),
+)
 
 const pullRequest = Web.ThreadPullRequest.decide
-gate(threadEnvironment.linkPullRequest, "LinkThreadPullRequest", (thread, input) => pullRequest.LinkThreadPullRequest(thread, input))
-gate(threadEnvironment.unlinkPullRequest, "UnlinkThreadPullRequest", (thread, input) => pullRequest.UnlinkThreadPullRequest(thread, input))
-gate(threadEnvironment.watchPullRequest, "WatchThreadPullRequest", (thread, input) => pullRequest.WatchThreadPullRequest(thread, input))
+gate(
+  threadEnvironment.linkPullRequest,
+  "LinkThreadPullRequest",
+  (thread, input) => pullRequest.LinkThreadPullRequest(thread, input),
+)
+gate(
+  threadEnvironment.unlinkPullRequest,
+  "UnlinkThreadPullRequest",
+  (thread, input) => pullRequest.UnlinkThreadPullRequest(thread, input),
+)
+gate(
+  threadEnvironment.watchPullRequest,
+  "WatchThreadPullRequest",
+  (thread, input) => pullRequest.WatchThreadPullRequest(thread, input),
+)
 
 const guestShare = Web.GuestShare.decide
 gate(threadEnvironment.closeGuestShare, "CloseGuestShare", (thread, input) => guestShare.CloseGuestShare(thread, input))
-gate(threadEnvironment.resolveGuestMessage, "DismissGuestMessage", (thread, input) => guestShare.DismissGuestMessage(thread, input))
+gate(
+  threadEnvironment.resolveGuestMessage,
+  "DismissGuestMessage",
+  (thread, input) => guestShare.DismissGuestMessage(thread, input),
+)
 
 const queue = Web.QueuedRuns.decide
-gateRun(threadEnvironment.promoteQueuedRun, "PromoteQueuedRunToSteer", (input) => input.queuedRunId, (run, input) => queue.PromoteQueuedRunToSteer(run, input))
-gateRun(threadEnvironment.cancelQueuedRun, "CancelQueuedRun", (input) => input.runId, (run, input) => queue.CancelQueuedRun(run, input))
-gateRun(threadEnvironment.editQueuedRun, "EditQueuedRun", (input) => input.runId, (run, input) => queue.EditQueuedRun(run, input))
+gateRun(
+  threadEnvironment.promoteQueuedRun,
+  "PromoteQueuedRunToSteer",
+  (input) => input.queuedRunId,
+  (run, input) => queue.PromoteQueuedRunToSteer(run, input),
+)
+gateRun(
+  threadEnvironment.cancelQueuedRun,
+  "CancelQueuedRun",
+  (input) => input.runId,
+  (run, input) => queue.CancelQueuedRun(run, input),
+)
+gateRun(
+  threadEnvironment.editQueuedRun,
+  "EditQueuedRun",
+  (input) => input.runId,
+  (run, input) => queue.EditQueuedRun(run, input),
+)
 
 const timeline = Web.Timeline.decide
-gateRun(threadEnvironment.retryWorkspacePreparation, "RetryPreparedRun", (input) => input.runId, (run, input) => timeline.RetryPreparedRun(run, input))
+gateRun(
+  threadEnvironment.retryWorkspacePreparation,
+  "RetryPreparedRun",
+  (input) => input.runId,
+  (run, input) => timeline.RetryPreparedRun(run, input),
+)
 // Stop is not gated: it also repairs a stale cached item when there was nothing to interrupt
 // (threadCommands.vibe), so it must reach the server whatever state the client holds.
 register(threadEnvironment.revertCheckpoint, "RollBackToCheckpoint", (environmentId, input) => {
-  const checkpoint = held(environmentId, input.threadId, (projection) => projection.checkpoints, input.checkpointId, Ontology.CheckpointStatusStates)
+  const checkpoint = held(
+    environmentId,
+    input.threadId,
+    (projection) => projection.checkpoints,
+    input.checkpointId,
+    Ontology.CheckpointStatusStates,
+  )
   return checkpoint === null ? null : timeline.RollBackToCheckpoint(checkpoint, { checkpointId: checkpoint.id })
 })
 register(threadEnvironment.forkFromRun, "ForkThread", (environmentId, input) => {
@@ -166,9 +236,21 @@ register(threadEnvironment.mergeBack, "MergeBackThread", (environmentId, input) 
 })
 
 const requests = Web.PendingRequests.decide
-gateRequest(threadEnvironment.respondToApproval, "RespondToRuntimeRequest", (request, input) => requests.RespondToRuntimeRequest(request, input))
-gateRequest(threadEnvironment.respondToUserInput, "RespondToRuntimeRequest", (request, input) => requests.RespondToRuntimeRequest(request, { requestId: input.requestId }))
-gateRequest(threadEnvironment.dismissUserInput, "DismissUserInput", (request, input) => requests.DismissUserInput(request, input))
+gateRequest(
+  threadEnvironment.respondToApproval,
+  "RespondToRuntimeRequest",
+  (request, input) => requests.RespondToRuntimeRequest(request, input),
+)
+gateRequest(
+  threadEnvironment.respondToUserInput,
+  "RespondToRuntimeRequest",
+  (request, input) => requests.RespondToRuntimeRequest(request, { requestId: input.requestId }),
+)
+gateRequest(
+  threadEnvironment.dismissUserInput,
+  "DismissUserInput",
+  (request, input) => requests.DismissUserInput(request, input),
+)
 
 /** The actions the gate checks, for the test that holds it to the screens. */
 export const gatedActions: ReadonlyArray<string> = [...new Set([...gates.values()].map((entry) => entry.action))]
@@ -195,7 +277,11 @@ export function refused<W, A, E>(command: AtomCommand<W, A, E>, value: W): AtomC
   const found = refusal(command, value)
   if (found === null) return null
   const commandType = Ontology.ontology.actions.find((action) => action.name === found.action)?.command ?? found.action
-  const error = new OrchestrationV2DispatchCommandError({ commandId: REFUSED_COMMAND_ID, commandType, message: found.message })
+  const error = new OrchestrationV2DispatchCommandError({
+    commandId: REFUSED_COMMAND_ID,
+    commandType,
+    message: found.message,
+  })
   return AsyncResult.failure(Cause.fail(error)) as AtomCommandResult<A, E>
 }
 

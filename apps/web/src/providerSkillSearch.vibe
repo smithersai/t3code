@@ -1,21 +1,14 @@
-import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills";
-import type { ServerProviderSkill } from "@t3tools/contracts";
-import {
-  dedupeProviderSkillsByName,
-  isProviderSkillUserInvocable,
-} from "@t3tools/client-runtime/providerSkills";
-import {
-  insertRankedSearchResult,
-  normalizeSearchQuery,
-  scoreQueryMatch,
-} from "@t3tools/shared/searchRanking";
+import { formatProviderSkillDisplayName } from "@t3tools/shared/inlineSkills"
+import type { ServerProviderSkill } from "@t3tools/contracts"
+import { dedupeProviderSkillsByName, isProviderSkillUserInvocable } from "@t3tools/client-runtime/providerSkills"
+import { insertRankedSearchResult, normalizeSearchQuery, scoreQueryMatch } from "@t3tools/shared/searchRanking"
 
 export function scoreProviderSkill(skill: ServerProviderSkill, query: string): number | null {
-  const normalizedName = skill.name.toLowerCase();
-  const normalizedLabel = formatProviderSkillDisplayName(skill).toLowerCase();
-  const normalizedShortDescription = skill.shortDescription?.toLowerCase() ?? "";
-  const normalizedDescription = skill.description?.toLowerCase() ?? "";
-  const normalizedScope = skill.scope?.toLowerCase() ?? "";
+  const normalizedName = skill.name.toLowerCase()
+  const normalizedLabel = formatProviderSkillDisplayName(skill).toLowerCase()
+  const normalizedShortDescription = skill.shortDescription?.toLowerCase() ?? ""
+  const normalizedDescription = skill.description?.toLowerCase() ?? ""
+  const normalizedScope = skill.scope?.toLowerCase() ?? ""
 
   const scores = [
     scoreQueryMatch({
@@ -60,13 +53,13 @@ export function scoreProviderSkill(skill: ServerProviderSkill, query: string): n
       prefixBase: 42,
       includesBase: 44,
     }),
-  ].filter((score): score is number => score !== null);
+  ].filter((score): score is number => score !== null)
 
   if (scores.length === 0) {
-    return null;
+    return null
   }
 
-  return Math.min(...scores);
+  return Math.min(...scores)
 }
 
 export function searchProviderSkills(
@@ -74,23 +67,23 @@ export function searchProviderSkills(
   query: string,
   limit = Number.POSITIVE_INFINITY,
 ): ServerProviderSkill[] {
-  const enabledSkills = dedupeProviderSkillsByName(skills.filter(isProviderSkillUserInvocable));
-  const normalizedQuery = normalizeSearchQuery(query, { trimLeadingPattern: /^\p{Sc}+/u });
+  const enabledSkills = dedupeProviderSkillsByName(skills.filter(isProviderSkillUserInvocable))
+  const normalizedQuery = normalizeSearchQuery(query, { trimLeadingPattern: /^\p{Sc}+/u })
 
   if (!normalizedQuery) {
-    return enabledSkills;
+    return enabledSkills
   }
 
   const ranked: Array<{
-    item: ServerProviderSkill;
-    score: number;
-    tieBreaker: string;
-  }> = [];
+    item: ServerProviderSkill
+    score: number
+    tieBreaker: string
+  }> = []
 
   for (const skill of enabledSkills) {
-    const score = scoreProviderSkill(skill, normalizedQuery);
+    const score = scoreProviderSkill(skill, normalizedQuery)
     if (score === null) {
-      continue;
+      continue
     }
 
     insertRankedSearchResult(
@@ -101,8 +94,8 @@ export function searchProviderSkills(
         tieBreaker: `${formatProviderSkillDisplayName(skill).toLowerCase()}\u0000${skill.name}`,
       },
       limit,
-    );
+    )
   }
 
-  return ranked.map((entry) => entry.item);
+  return ranked.map((entry) => entry.item)
 }

@@ -1,16 +1,12 @@
-import {
-  insertRankedSearchResult,
-  normalizeSearchQuery,
-  scoreQueryMatch,
-} from "@t3tools/shared/searchRanking";
+import { insertRankedSearchResult, normalizeSearchQuery, scoreQueryMatch } from "@t3tools/shared/searchRanking"
 
-import type { ComposerCommandItem } from "./ComposerCommandMenu";
-import { scoreProviderSkill } from "../../providerSkillSearch";
+import type { ComposerCommandItem } from "./ComposerCommandMenu"
+import { scoreProviderSkill } from "../../providerSkillSearch"
 
 type SlashSearchItem = Extract<
   ComposerCommandItem,
   { type: "slash-command" | "provider-slash-command" | "skill" }
->;
+>
 
 /** Providers expand slash commands only at the message start. */
 export function slashCommandItemsForPromptPosition(
@@ -18,27 +14,26 @@ export function slashCommandItemsForPromptPosition(
   isAtPromptStart: boolean,
 ): SlashSearchItem[] {
   if (isAtPromptStart) {
-    return [...items];
+    return [...items]
   }
-  return items.filter((item) => item.type !== "provider-slash-command");
+  return items.filter((item) => item.type !== "provider-slash-command")
 }
 
 function scoreSlashCommandItem(item: SlashSearchItem, query: string): number | null {
   if (item.type === "skill") {
     if (query === "skill") {
-      return 0;
+      return 0
     }
-    const skillQuery = query.startsWith("skill:") ? query.slice("skill:".length) : query;
-    const skillScore = skillQuery ? scoreProviderSkill(item.skill, skillQuery) : 0;
+    const skillQuery = query.startsWith("skill:") ? query.slice("skill:".length) : query
+    const skillScore = skillQuery ? scoreProviderSkill(item.skill, skillQuery) : 0
     if (skillScore !== null) {
-      return skillScore;
+      return skillScore
     }
-    return "skill".startsWith(query) ? Number.MAX_SAFE_INTEGER : null;
+    return "skill".startsWith(query) ? Number.MAX_SAFE_INTEGER : null
   }
 
-  const primaryValue =
-    item.type === "slash-command" ? item.command.toLowerCase() : item.command.name.toLowerCase();
-  const description = item.description.toLowerCase();
+  const primaryValue = item.type === "slash-command" ? item.command.toLowerCase() : item.command.name.toLowerCase()
+  const description = item.description.toLowerCase()
 
   const scores = [
     scoreQueryMatch({
@@ -59,34 +54,34 @@ function scoreSlashCommandItem(item: SlashSearchItem, query: string): number | n
       boundaryBase: 24,
       includesBase: 26,
     }),
-  ].filter((score): score is number => score !== null);
+  ].filter((score): score is number => score !== null)
 
   if (scores.length === 0) {
-    return null;
+    return null
   }
 
-  return Math.min(...scores);
+  return Math.min(...scores)
 }
 
 export function searchSlashCommandItems(
   items: ReadonlyArray<SlashSearchItem>,
   query: string,
 ): SlashSearchItem[] {
-  const normalizedQuery = normalizeSearchQuery(query, { trimLeadingPattern: /^\/+/ });
+  const normalizedQuery = normalizeSearchQuery(query, { trimLeadingPattern: /^\/+/ })
   if (!normalizedQuery) {
-    return [...items];
+    return [...items]
   }
 
   const ranked: Array<{
-    item: SlashSearchItem;
-    score: number;
-    tieBreaker: string;
-  }> = [];
+    item: SlashSearchItem
+    score: number
+    tieBreaker: string
+  }> = []
 
   for (const item of items) {
-    const score = scoreSlashCommandItem(item, normalizedQuery);
+    const score = scoreSlashCommandItem(item, normalizedQuery)
     if (score === null) {
-      continue;
+      continue
     }
 
     insertRankedSearchResult(
@@ -94,16 +89,15 @@ export function searchSlashCommandItems(
       {
         item,
         score,
-        tieBreaker:
-          item.type === "slash-command"
-            ? `0\u0000${item.command}`
-            : item.type === "provider-slash-command"
-              ? `1\u0000${item.command.name}\u0000${item.provider}`
-              : `2\u0000${item.skill.name}\u0000${item.provider}`,
+        tieBreaker: item.type === "slash-command"
+          ? `0\u0000${item.command}`
+          : item.type === "provider-slash-command"
+          ? `1\u0000${item.command.name}\u0000${item.provider}`
+          : `2\u0000${item.skill.name}\u0000${item.provider}`,
       },
       Number.POSITIVE_INFINITY,
-    );
+    )
   }
 
-  return ranked.map((entry) => entry.item);
+  return ranked.map((entry) => entry.item)
 }

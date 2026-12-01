@@ -1,7 +1,4 @@
-export {
-  resetPrimaryEnvironmentDescriptorForTests,
-  resolveInitialPrimaryEnvironmentDescriptor,
-} from "./context.vibe";
+export { resetPrimaryEnvironmentDescriptorForTests, resolveInitialPrimaryEnvironmentDescriptor } from "./context.vibe"
 
 export {
   createServerPairingCredential,
@@ -18,9 +15,9 @@ export {
   type ServerClientSessionRecord,
   type ServerPairingLinkRecord,
   __resetServerAuthBootstrapForTests,
-} from "./auth";
+} from "./auth"
 
-export { usePrimarySessionState } from "./sessionState.vibe";
+export { usePrimarySessionState } from "./sessionState.vibe"
 
 export {
   DesktopEnvironmentBootstrapIncompleteError,
@@ -30,4 +27,4 @@ export {
   resolvePrimaryEnvironmentHttpUrl,
   isLoopbackHostname,
   type PrimaryEnvironmentTarget,
-} from "./target";
+} from "./target"
