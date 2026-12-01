@@ -1,0 +1,216 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, it, layer } from "@effect/vitest"
+import fc from "fast-check"
+import { lower } from "../compiler/Lower.vibe"
+import { collapse, format } from "./Format.vibe"
+import { countLines, lineCountIn, mapText } from "./Map.vibe"
+import * as Project from "./Project.vibe"
+
+const RUNS = { seed: 20261201, numRuns: 300 }
+
+const CANONICAL = `// a board
+import type { Row } from "./rows.ts"
+
+shape Titled {
+  title: string
+}
+
+object Ticket backed by Row is Titled {
+  key id: TicketId
+  title: string // shown in  the list
+  status: "open" | "done"
+}
+
+lifecycle TicketStatus of Ticket.status {
+  states open, done
+  initial open
+  terminal done
+  new -> open by OpenTicket
+  open -> done by FinishTicket
+}
+
+action OpenTicket on Ticket {
+  by user
+}
+
+action FinishTicket on Ticket {
+  by user
+  refuse Untitled when it.title === "  " says "Give the  ticket a title."
+  sets status
+} // the last move
+
+derive isOpen on Ticket: boolean = it.status === "open"
+
+export const answer   =   42
+  function untouched( ) { return   1 }
+`
+
+const segment = fc.stringMatching(/^[A-Za-z0-9_-]{1,8}$/)
+const ontoPath = fc.tuple(fc.constantFrom("", "/", "./", "../"), fc.array(segment, { minLength: 1, maxLength: 4 })).map(([lead, names]) => `${lead}${names.join("/")}.onto`)
+const padding = fc.constantFrom("", " ", "  ", "\t", "    ")
+
+/** The canonical source with the whitespace of its declaration forms disturbed and nothing else changed. */
+const disturbed = fc.array(fc.tuple(padding, padding, fc.boolean()), { minLength: 40, maxLength: 40 }).map((choices) => {
+  let inForm = false
+  return CANONICAL.split("\n").map((line, index) => {
+    const [lead, trail, widen] = choices[index % choices.length] ?? ["", "", false]
+    const opens = /^(shape|object|lifecycle|action) /.test(line)
+    const derives = line.startsWith("derive ")
+    if (!inForm && !opens && !derives) return line
+    if (opens) {
+      inForm = true
+      return (widen ? line.replace(" {", "   {").replace(" on ", "  on\t") : line) + trail
+    }
+    if (derives) return line
+    if (line.startsWith("}")) {
+      inForm = false
+      return line + trail
+    }
+    return lead + line.trim() + trail
+  }).join("\n")
+})
+
+it.effect("a report about a lowered file names the .onto file and a line the source has", effect () => {
+  try Effect.try(() => fc.assert(fc.property(ontoPath, fc.integer({ min: 1, max: 5000 }), fc.integer({ min: 1, max: 300 }), fc.integer({ min: 1, max: 2000 }), fc.constantFrom(":", "("), (path, line, column, last, separator) => {
+    const tail = separator === ":" ? `:${column} - error EK0401: a call may throw` : `,${column}): error TS2322`
+    const mapped = mapText(`before ${path}.vibe${separator}${line}${tail}`, () => last)
+    assert.strictEqual(mapped, `before ${path}${separator}${Math.min(line, last)}${tail}`)
+    assert.strictEqual(mapText(mapped, () => last), mapped)
+    assert.strictEqual(mapText(`see ${path}.vibe and ${path}.d.vibe.ts`, () => last), `see ${path} and ${path}.d.vibe.ts`)
+  }), RUNS))
+})
+
+it.effect("a report about a source that cannot be counted keeps its line", effect () => {
+  try Effect.try(() => {
+    assert.strictEqual(mapText("a/b.onto.vibe:12:3", () => undefined), "a/b.onto:12:3")
+    assert.strictEqual(mapText("src/app.vibe:12:3 and x.onto", () => 1), "src/app.vibe:12:3 and x.onto")
+    assert.strictEqual(countLines("a\nb\n"), 2)
+    assert.strictEqual(countLines("a\nb"), 2)
+    const counts = lineCountIn(new Map([["/repo/apps/server/src/ontology/t3code.onto", 687], ["/repo/packages/x/t3code.onto", 3]]))
+    assert.strictEqual(counts("/repo/packages/x/t3code.onto"), 3)
+    assert.strictEqual(counts("src/ontology/t3code.onto"), 687)
+    assert.strictEqual(counts("./x/t3code.onto"), 3)
+    assert.strictEqual(counts("t3code.onto"), undefined)
+  })
+})
+
+it.effect("formatting restores the canonical forms, leaves Vibe lines alone and is idempotent", effect () => {
+  try Effect.try(() => {
+    assert.strictEqual(format(CANONICAL), CANONICAL)
+    assert.strictEqual(collapse(`a   "b   c"\t d`), `a "b   c" d`)
+    fc.assert(fc.property(disturbed, (source) => {
+      const formatted = format(source)
+      assert.strictEqual(formatted, CANONICAL)
+      assert.strictEqual(format(formatted), formatted)
+    }), RUNS)
+  })
+})
+
+it.effect("formatting does not change what a source lowers to, apart from the whitespace it removed", effect () => {
+  const expected = try lower(CANONICAL)
+  for (const source of try Effect.try(() => fc.sample(disturbed, { seed: RUNS.seed, numRuns: 200 }))) {
+    const lowered = try lower(format(source))
+    try Effect.try(() => assert.strictEqual(lowered.code, expected.code))
+  }
+})
+
+const SMALL = (name: string) => `object ${name} {\n  key id: string\n}\n`
+const UNSOUND = "link Broken {\n  from Nothing many\n  to Nowhere one\n  via missing\n}\n"
+
+/** One step of a developer's session: write a sound source, write an unsound one, or delete one. */
+const step = fc.tuple(fc.constantFrom("a/one.onto", "a/b/two.onto", "c/three.onto", "skipped/four.onto"), fc.constantFrom("sound", "sound", "unsound", "delete"), fc.constantFrom("Alpha", "Beta", "Gamma"))
+
+layer(NodeServices.layer)("on a file system", (it) => {
+  it.effect("after any sequence of edits and deletions, compile leaves one current lowered file per sound source and no orphan", effect () => {
+    const fs = try FileSystem.FileSystem
+    const path = try Path.Path
+    const sessions = try Effect.try(() => fc.sample(fc.array(step, { minLength: 1, maxLength: 8 }), { seed: RUNS.seed, numRuns: 200 }))
+    try scoped(effect {
+      for (const session of sessions) {
+        const root = try fs.makeTempDirectoryScoped()
+        try fs.writeFileString(path.join(root, Project.CONFIG_FILE), `{ "include": ["a", "c", "skipped"], "exclude": ["skipped"] }`)
+        const state = new Map<string, string>()
+        for (const [file, kind, name] of session) {
+          const full = path.join(root, file)
+          try fs.makeDirectory(path.dirname(full), { recursive: true })
+          if (kind === "delete") {
+            try fs.remove(full, { force: true })
+            state.delete(file)
+          } else {
+            const source = kind === "sound" ? SMALL(name) : UNSOUND
+            try fs.writeFileString(full, source)
+            state.set(file, source)
+          }
+          const project = try Project.open(path.join(root, "a"))
+          const report = try Project.compile(project, project.sources, true)
+          const again = try Project.compile(try Project.open(root), project.sources, true)
+          const lowered: Array<string> = []
+          for (const directory of ["a", "a/b", "c", "skipped"]) {
+            const names = fs.readDirectory(path.join(root, directory)) catch () => []
+            for (const entry of names) if (entry.endsWith(".onto.vibe")) lowered.push(`${directory}/${entry}`)
+          }
+          const included = [...state].filter(([source]) => !source.startsWith("skipped/"))
+          const sound = included.filter(([, source]) => source !== UNSOUND)
+          const expected: Array<string> = []
+          for (const [source, text] of sound) {
+            expected.push(`${source}.vibe`)
+            const onDisk = try fs.readFileString(path.join(root, `${source}.vibe`))
+            const fresh = try lower(text)
+            try Effect.try(() => assert.strictEqual(onDisk, fresh.code))
+          }
+          // An unsound source keeps the file it last lowered to: its diagnostics are the report.
+          const stale = included.filter(([, source]) => source === UNSOUND).map(([source]) => `${source}.vibe`)
+          try Effect.try(() => {
+            assert.strictEqual(project.root, root)
+            assert.deepStrictEqual(project.sources.map((source) => path.relative(root, source)), included.map(([source]) => source).sort())
+            assert.deepStrictEqual(lowered.filter((file) => !stale.includes(file)).sort(), expected.sort())
+            assert.strictEqual(report.errors.length, included.length - sound.length)
+            assert.deepStrictEqual(again.written, [])
+            assert.deepStrictEqual(again.removed, [])
+          })
+        }
+      }
+    })
+  }, 120_000)
+
+  it.effect("an unsound source is reported as file:line and nothing is written for it", effect () => {
+    const fs = try FileSystem.FileSystem
+    const path = try Path.Path
+    try scoped(effect {
+      const root = try fs.makeTempDirectoryScoped()
+      try fs.writeFileString(path.join(root, "bad.onto"), UNSOUND)
+      const project = try Project.open(root)
+      const report = try Project.compile(project, project.sources, true)
+      const errors = try Project.check(project, project.sources)
+      const exists = try fs.exists(path.join(root, "bad.onto.vibe"))
+      try Effect.try(() => {
+        assert.match(report.errors.join("\n"), /^bad\.onto:\d+: /)
+        assert.deepStrictEqual(errors, report.errors)
+        assert.strictEqual(exists, false)
+      })
+    })
+  })
+
+  it.effect("fmt --check names the files that would change and writes nothing", effect () => {
+    const fs = try FileSystem.FileSystem
+    const path = try Path.Path
+    try scoped(effect {
+      const root = try fs.makeTempDirectoryScoped()
+      const messy = "object   A   {\n      key id: string   \n  }\n"
+      try fs.writeFileString(path.join(root, "a.onto"), messy)
+      const project = try Project.open(root)
+      const wouldChange = try Project.formatFiles(project, project.sources, false)
+      const untouched = try fs.readFileString(path.join(root, "a.onto"))
+      const changed = try Project.formatFiles(project, project.sources, true)
+      const formatted = try fs.readFileString(path.join(root, "a.onto"))
+      const clean = try Project.formatFiles(project, project.sources, false)
+      try Effect.try(() => {
+        assert.deepStrictEqual(wouldChange, ["a.onto"])
+        assert.strictEqual(untouched, messy)
+        assert.deepStrictEqual(changed, ["a.onto"])
+        assert.strictEqual(formatted, "object A {\n  key id: string\n}\n")
+        assert.deepStrictEqual(clean, [])
+      })
+    })
+  })
+})
