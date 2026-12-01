@@ -103,7 +103,7 @@ it("reports every malformed variant line with the fix", () => {
 }
 `
   assert.deepStrictEqual(messages(source), [
-    "1: Write `variant Job backed by UnionType on discriminant {`, naming the union and the property that tells its members apart.",
+    "1: Write `variant Job on discriminant {`, naming the property that tells the members apart, or `variant Job backed by UnionType on discriminant {` when the union is declared elsewhere.",
     "4: variant Job declares key `other` inside case running. Every member has the key: write it before the first `case`.",
     "8: `colour blue` is not a variant line. A variant line is `singleton`, `case <state>` or a property. Write `name: Type`, `name?: Type` or `key name: Type`.",
   ])
@@ -121,11 +121,20 @@ it("reports every malformed variant line with the fix", () => {
     "6: variant Job declares case `running` twice (first on line 3).",
   ])
   assert.deepStrictEqual(messages("variant Job on status {\n  singleton\n}\n"), [
-    "1: Write `variant Job backed by UnionType on discriminant {`, naming the union and the property that tells its members apart.",
+    "1: variant Job has no `case`. Write one `case <state>` line per member of its union.",
   ])
   assert.deepStrictEqual(messages("variant Job backed by JobState on status {\n  singleton\n}\n"), [
     "1: variant Job has no `case`. Write one `case <state>` line per member of JobState.",
   ])
+})
+
+it.effect("declares the union itself when the variant is not backed", effect () => {
+  const result = try lower("variant Job on status {\n  key id: string\n  case idle\n  case failed\n    message: string\n    code?: number\n}\n")
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    assert.ok(lines[0]?.startsWith("export type Job = { readonly status: \"idle\"; readonly id: string } | { readonly status: \"failed\"; readonly id: string; readonly message: string; readonly code?: number }; "), lines[0])
+    assert.strictEqual(lines[5], "type JobFailed_code = Onto.OptionalProperty<JobFailed, \"code\", number>")
+  })
 })
 
 it("refuses two cases that lower to one name", () => {

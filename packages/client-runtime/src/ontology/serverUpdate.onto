@@ -1,0 +1,70 @@
+// The ontology of a server's self-update as one client follows it: the states
+// it moves through, the fields each state carries, who moves it and when.
+// Written in onto (packages/onto); the lowered module is serverUpdate.onto.vibe.
+// The client runtime writes each state through the constructors below, and
+// every client asks these deciders instead of comparing statuses by hand.
+
+export type ServerUpdateStage = "downloading" | "installing" | "resuming"
+
+// One per environment: each environment's runtime holds the update of its own server.
+variant ServerUpdate on status {
+  singleton
+  case idle
+  case running
+    stage: ServerUpdateStage
+    fromVersion: string
+    targetVersion: string
+  case failed
+    stage: ServerUpdateStage
+    fromVersion: string
+    targetVersion: string
+    message: string
+}
+
+lifecycle ServerUpdateProgress of ServerUpdate.status {
+  states idle, running, failed
+  initial idle
+  idle -> running by StartServerUpdate
+  failed -> running by StartServerUpdate
+  stay running by AdvanceServerUpdate
+  running -> idle by FinishServerUpdate when "the server is ready on the target version"
+  running -> idle by AbandonServerUpdate when "the update was interrupted"
+  running -> failed by FailServerUpdate
+  failed -> idle by ForgetServerUpdateFailure when "the server now runs another version"
+}
+
+action StartServerUpdate on ServerUpdate {
+  by user
+  command "server.updateServer"
+  input targetVersion: string
+  invalid says `The server is already updating to ${isServerUpdateRunning(it) ? it.targetVersion : input.targetVersion}.`
+}
+
+action AdvanceServerUpdate on ServerUpdate {
+  by system
+  input stage: ServerUpdateStage
+}
+
+action FinishServerUpdate on ServerUpdate {
+  by system
+}
+
+action AbandonServerUpdate on ServerUpdate {
+  by system
+}
+
+action FailServerUpdate on ServerUpdate {
+  by system
+  input message: string
+}
+
+// A failure belongs to the version it started from. Once the server runs
+// another version, the failure is history and the update reads as idle.
+action ForgetServerUpdateFailure on ServerUpdate {
+  by system
+  input serverVersion: string | null
+  refuse ServerUnchanged when input.serverVersion === null || !isServerUpdateFailed(it) || it.fromVersion === input.serverVersion says "The server still runs the version the update failed from."
+}
+
+// The server has accepted the restart: the client now waits for it to come back.
+derive isServerUpdateHandedOff on ServerUpdate: boolean = isServerUpdateRunning(it) && it.stage === "resuming"
