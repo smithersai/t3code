@@ -29,3 +29,30 @@ before (f967f393):          Test Files  5 passed (5)   Tests  137 passed (137)
 after (onto/providers):     Test Files  5 passed (5)   Tests  137 passed (137)
 $ cd packages/onto && vp test run      ->  Test Files  4 passed (4)   Tests  37 passed (37)
 $ cd apps/server && vibelang --noEmit  ->  exit 0 (before the rebase)
+
+# Round 2, on onto/train 00e79342 (2026-12-01)
+
+## Lifecycle census (provider-lifecycle-refusals.txt), all nine drivers, 141 fixture runs
+$ cd apps/server && ONTO_WRITE_EVIDENCE=1 vp test run src/orchestration-v2/testkit/ProviderLifecycleCensus.integration.test.ts
+first run:  ProviderSessionStatus 2 refused (Pi, ready -> stopped: thread_rollback_after_stop/pi, turn_interrupt_mid_tool/pi)
+            ProviderTurnStatus 0 refused
+fix:        EndProviderSession (by provider): ready -> stopped, error -> stopped (Pi ends its own session after a stop the server asked for)
+now:        both 0 refused; ProviderSessionStatus enforced, ProviderTurnStatus observed
+why observed: with both enforced, every ProviderSwitch.integration case stalled to its 120 s timeout, because
+            after a switch Codex reports a turn the session never saw as completed (new -> completed, 6 times).
+            That move is declared now (OpenProviderTurn); the census does not cover provider switching, so the
+            turn lifecycle stays observed until it does.
+Test Files 1 passed (1), Tests 142 passed (142)
+
+## Replays, switching, session manager, ingestor, provider tests, after all round-2 changes
+$ cd apps/server && vp test run src/orchestration-v2/testkit/{Codex,Claude,OpenCode,Muse,Cursor,Pi,Grok,Fx,AcpRegistry}ReplayFixtures.integration.test.ts \
+    src/orchestration-v2/{ProviderSessionManager,ProviderEventIngestor}.test.ts src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts \
+    src/provider/providers.onto.test.ts src/provider/ProviderReleases.test.ts
+Test Files 14 passed (14), Tests 279 passed (279); 0 "provider-event.refused" warnings
+
+## onto
+$ cd packages/onto && node bin/onto.mjs run -- vp test run
+Test Files 18 passed (18), Tests 115 passed (115)
+
+## Capabilities: declarations against the deleted adapter objects
+10 providers, 671 values compared by script (spreads and `like` merged on both sides): 0 differences.
