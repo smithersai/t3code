@@ -1,12 +1,8 @@
 /**
- * What a client may do to an object right now, answered from the same ontology
- * the server decides with. The server's deciders (`Ontology.decide…`) read a
- * lifecycle's moves; these read the description lowered from the same `.onto`
- * file, so a client never keeps its own copy of "valid while queued".
- *
- * The answer covers who and when. A refusal that depends on the object's other
- * properties or on the command's input (`refuse … when …`) is the server's to
- * give: `refusals` lists the causes a client should be ready to show.
+ * What a client may do to an object now, read from the description lowered from the same
+ * `.onto` file the server's deciders read, so a client keeps no copy of a lifecycle's moves.
+ * It answers who and when; a refusal that reads other properties or the command's input
+ * (`refuse … when …`) is the server's, and `refusals` lists the causes a client may show.
  */
 import * as Onto from "@t3tools/onto/runtime"
 
