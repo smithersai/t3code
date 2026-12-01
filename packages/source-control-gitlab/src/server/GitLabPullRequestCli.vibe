@@ -914,7 +914,7 @@ export const make = effect {
       readonly reactions: ReadonlyArray<PullRequestReaction>;
       readonly reactionsByNoteId: ReadonlyMap<string, ReadonlyArray<PullRequestReaction>>;
     }!GitLabPullRequestCliError =>
-    api({
+    Effect.flatten(Effect.orDie(Effect.try({ try: () => api({
       cwd: input.cwd,
       path: "graphql",
       method: "POST",
@@ -954,7 +954,7 @@ export const make = effect {
           page: input.page + 1,
           collected,
         })
-    })
+    }), catch: (e) => e })))
 
   // GitLab charges by path count and returns one connection page; respect both limits.
   const BLOB_PATHS_PER_REQUEST = 100
@@ -965,7 +965,7 @@ export const make = effect {
     readonly ref: string
     readonly paths: ReadonlyArray<string>
   }): (ReadonlyMap<string, string> | null)!GitLabPullRequestCliError =>
-    api({
+    Effect.flatten(Effect.orDie(Effect.try({ try: () => api({
       cwd: input.cwd,
       path: "graphql",
       method: "POST",
@@ -989,7 +989,7 @@ export const make = effect {
             }),
           )
       },
-    )
+    ), catch: (e) => e })))
 
   const fileRevisions = (input: {
     readonly cwd: string
@@ -1173,7 +1173,7 @@ export const make = effect {
             }))
 
           const readFile = (revision: string, filePath: string) =>
-            api({
+            Effect.flatten(Effect.orDie(Effect.try({ try: () => api({
               cwd: input.cwd,
               path: `projects/${projectPath(input.repository)}/repository/files/${
                 encodeUriComponent(
@@ -1195,7 +1195,7 @@ export const make = effect {
                     reason: result.stdoutTruncated ? "oversized" : "binary",
                   }),
                 )
-                : Effect.succeed(result.stdout))
+                : Effect.succeed(result.stdout)), catch: (e) => e })))
 
           const [oldContents, newContents] = try Effect.all(
             [
@@ -1293,6 +1293,7 @@ export const make = effect {
     setReviewerRequest: Effect.fn("GitLabPullRequestCli.setReviewerRequest")(function(input) {
       return mergeRequestDetail(input)
         |> Effect.flatMap(%, (mergeRequest) => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
           // GitLab replaces reviewer_ids wholesale.
           const ids = new Set(mergeRequest.reviewerIds)
           for (const reviewer of input.reviewers) {
@@ -1307,7 +1308,8 @@ export const make = effect {
             method: "PUT",
             stdin: jsonStringify({ reviewer_ids: [...ids] }),
           })
-        })
+        }, catch: (e) => e })))
+})
         |> Effect.asVoid(%)
     }),
 
@@ -1348,6 +1350,7 @@ export const make = effect {
       ),
 
     updateMergeRequest: Effect.fn("GitLabPullRequestCli.updateMergeRequest")(function(input) {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
       return api({
         cwd: input.cwd,
         path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}`,
@@ -1358,10 +1361,12 @@ export const make = effect {
           ...(input.description === undefined ? {} : { description: input.description }),
         }),
       }) |> Effect.asVoid(%)
-    }),
+    }, catch: (e) => e })))
+}),
 
     commentOnMergeRequest: Effect.fn("GitLabPullRequestCli.commentOnMergeRequest")(
       function(input) {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
         return api({
           cwd: input.cwd,
           path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/notes`,
@@ -1369,10 +1374,12 @@ export const make = effect {
           // JSON avoids glab's coercion of numeric/boolean comment bodies.
           stdin: jsonStringify({ body: input.body }),
         }) |> Effect.asVoid(%)
-      },
+      }, catch: (e) => e })))
+},
     ),
 
     updateNote: Effect.fn("GitLabPullRequestCli.updateNote")(function(input) {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
       return api({
         cwd: input.cwd,
         path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/notes/${
@@ -1383,7 +1390,8 @@ export const make = effect {
         method: "PUT",
         stdin: jsonStringify({ body: input.body }),
       }) |> Effect.asVoid(%)
-    }),
+    }, catch: (e) => e })))
+}),
 
     listDiscussions: Effect.fn("GitLabPullRequestCli.listDiscussions")(function(input) {
       return discussionsPage({ ...input, page: 1, collected: [] })
@@ -1403,7 +1411,7 @@ export const make = effect {
             try Effect.forEach(
               input.comments,
               (comment) =>
-                api({
+                Effect.flatten(Effect.orDie(Effect.try({ try: () => api({
                   cwd: input.cwd,
                   path: `${mergeRequest}/discussions`,
                   method: "POST",
@@ -1422,7 +1430,7 @@ export const make = effect {
                       ...gitLabReviewPositionLines(comment.position),
                     },
                   }),
-                }),
+                }), catch: (e) => e }))),
               { discard: true },
             )
           }
@@ -1442,6 +1450,7 @@ export const make = effect {
       ),
 
     replyToDiscussion: Effect.fn("GitLabPullRequestCli.replyToDiscussion")(function(input) {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
       return api({
         cwd: input.cwd,
         path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/discussions/${
@@ -1452,10 +1461,12 @@ export const make = effect {
         method: "POST",
         stdin: jsonStringify({ body: input.body }),
       }) |> Effect.asVoid(%)
-    }),
+    }, catch: (e) => e })))
+}),
 
     setDiscussionResolution: Effect.fn("GitLabPullRequestCli.setDiscussionResolution")(
       function(input) {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
         return api({
           cwd: input.cwd,
           path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/discussions/${
@@ -1466,7 +1477,8 @@ export const make = effect {
           method: "PUT",
           stdin: jsonStringify({ resolved: input.resolved }),
         }) |> Effect.asVoid(%)
-      },
+      }, catch: (e) => e })))
+},
     ),
   })
 }

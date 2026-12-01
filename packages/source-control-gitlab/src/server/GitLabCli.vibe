@@ -528,6 +528,7 @@ export const make = effect {
           }))
     }),
     getRepositoryCloneUrls: Effect.fn("GitLabCli.getRepositoryCloneUrls")(function(input) {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
       return execute({
         cwd: input.cwd,
         args: ["api", `projects/${encodeUriComponent(input.repository)}`],
@@ -547,8 +548,10 @@ export const make = effect {
               }),
           ))
         |> Effect.map(%, normalizeRepositoryCloneUrls)
-    }),
+    }, catch: (e) => e })))
+}),
     createRepository: Effect.fn("GitLabCli.createRepository")(function(input) {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
       const { namespacePath, projectPath } = parseRepositoryPath(input.repository)
       const namespaceId: (number | null)!GitLabCliError = namespacePath
         ? (execute({
@@ -607,7 +610,8 @@ export const make = effect {
               }),
           ))
         |> Effect.map(%, normalizeRepositoryCloneUrls)
-    }),
+    }, catch: (e) => e })))
+}),
     createMergeRequest: Effect.fn("GitLabCli.createMergeRequest")(function(input) {
       const sourceProject = sourceProjectIdentifier(input.source)
       return execute({
