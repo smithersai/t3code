@@ -495,7 +495,7 @@ export default defineConfig({
         // Raw ResizeObserver state commits miss the paint; observeResize flushes derived layout together.
         files: ["apps/web/src/**"],
         excludeFiles: [
-          "apps/web/src/lib/observeResize.ts",
+          "apps/web/src/lib/observeResize.vibe",
           "**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
         ],
         rules: { "t3code/no-raw-resize-observer": "error" },
