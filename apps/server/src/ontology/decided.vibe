@@ -92,7 +92,8 @@ export const checkpointedRun = <Env extends object>(input: {
   input.stopped
     ? Effect.map(
       declared(Ontology.decideAttachCheckpointToStoppedRun(input.run, {})),
-      (attach) => Ontology.emitAttachCheckpointToStoppedRun(attach, { checkpointId: input.checkpointId }, input.envelope),
+      (attach) =>
+        Ontology.emitAttachCheckpointToStoppedRun(attach, { checkpointId: input.checkpointId }, input.envelope),
     )
     : Effect.map(
       declared(Ontology.decideCompleteRun(input.run, {})),
