@@ -7,11 +7,10 @@ import * as NodeURL from "node:url";
 import * as FastCheck from "fast-check";
 import { describe, expect, it } from "vite-plus/test";
 
-// A sandboxed preload can require only `electron`: anything else must be bundled into it
-// (see the preload entries in vite.config.ts). This walks every module each preload reaches
-// and refuses a runtime dependency the bundle would leave as an external `require`.
-// A `.vibe` module needs the Effect runtime when it uses Effect syntax or an Effect global,
-// which compile to `require("effect/…")`, so a reachable `.vibe` file must use neither.
+// A sandboxed preload can require only `electron`; anything else must be bundled into it
+// (vite.config.ts). This walks every module a preload reaches and refuses an external
+// runtime `require`, including a `.vibe` module's Effect syntax or Effect global, which
+// compile to `require("effect/…")`.
 
 const SOURCE = NodePath.dirname(NodeURL.fileURLToPath(import.meta.url));
 
@@ -118,11 +117,12 @@ export function preloadRuntimeProblems(
 }
 
 describe("sandboxed preloads", () => {
-  for (const [entry, bundled] of Object.entries(PRELOADS)) {
-    it(`${entry} reaches no module that needs a runtime dependency`, () => {
+  it.each(Object.entries(PRELOADS))(
+    "%s reaches no module that needs a runtime dependency",
+    (entry, bundled) => {
       expect(preloadRuntimeProblems(SOURCE, entry, bundled)).toEqual([]);
-    });
-  }
+    },
+  );
 });
 
 // The class of input that broke: a module the preload reaches, at any depth, through `.ts`
