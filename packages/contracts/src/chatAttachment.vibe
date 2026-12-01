@@ -38,8 +38,42 @@ export const ChatAttachmentId = TrimmedNonEmptyString.check(
 export type ChatAttachmentId = typeof ChatAttachmentId.Type
 
 export const SNAP_SHOT_ACCESSIBLE_TEXT_MAX_CHARS = 32_000
-export const SNAP_SHOT_ACCESSIBILITY_MAX_NODES = 10_000
-export const SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS = 32_000
+module throwing {
+  import type { SnapShotAccessibilityNode } from "./chatAttachment.vibe"
+
+  export const SNAP_SHOT_ACCESSIBILITY_MAX_NODES = 10_000
+  export const SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS = 32_000
+
+  export const checkSnapShotAccessibility = (
+    accessibility:
+      | { readonly format: "flat-text" }
+      | { readonly format: "element-tree"; readonly root: SnapShotAccessibilityNode },
+  ) => {
+    if (accessibility.format === "flat-text") return undefined
+    let nodes = 0
+    const stack = [accessibility.root]
+    while (stack.length > 0) {
+      const node = stack.pop()!
+      nodes += 1
+      if (nodes > SNAP_SHOT_ACCESSIBILITY_MAX_NODES) {
+        return `Accessibility trees must not exceed ${SNAP_SHOT_ACCESSIBILITY_MAX_NODES} nodes.`
+      }
+      stack.push(...node.children)
+    }
+    return (
+      JSON.stringify(accessibility).length <= SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS
+      || `Accessibility trees must not exceed ${SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS} serialized characters.`
+    )
+  }
+}
+
+import {
+  SNAP_SHOT_ACCESSIBILITY_MAX_NODES,
+  SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS,
+  checkSnapShotAccessibility,
+} from throwing
+
+export { SNAP_SHOT_ACCESSIBILITY_MAX_NODES, SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS }
 
 schema SnapShotAccessibilityBounds {
   readonly x: NonNegativeInt
@@ -106,23 +140,9 @@ const SnapShotAccessibilityWire = Schema.Union([
 ])
 
 export const SnapShotAccessibility = SnapShotAccessibilityWire.check(
-  Schema.makeFilter((accessibility: typeof SnapShotAccessibilityWire.Type) => {
-    if (accessibility.format === "flat-text") return undefined
-    let nodes = 0
-    const stack = [accessibility.root]
-    while (stack.length > 0) {
-      const node = stack.pop()!
-      nodes += 1
-      if (nodes > SNAP_SHOT_ACCESSIBILITY_MAX_NODES) {
-        return `Accessibility trees must not exceed ${SNAP_SHOT_ACCESSIBILITY_MAX_NODES} nodes.`
-      }
-      stack.push(...node.children)
-    }
-    return (
-      JSON.stringify(accessibility).length <= SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS
-      || `Accessibility trees must not exceed ${SNAP_SHOT_ACCESSIBILITY_MAX_SERIALIZED_CHARS} serialized characters.`
-    )
-  }),
+  Schema.makeFilter((accessibility: typeof SnapShotAccessibilityWire.Type) =>
+    checkSnapShotAccessibility(accessibility)
+  ),
 )
 export type SnapShotAccessibility = typeof SnapShotAccessibility.Type
 
