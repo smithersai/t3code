@@ -57,7 +57,7 @@ action RevokePairingLink on PairingLink {
 // --- seeded grants: held in memory for startup and desktop pairing ------------
 
 object SeededPairingGrant backed by StoredBootstrapGrant {
-  key subject: string                       // the store keys grants by credential; the subject names the grant
+  key subject: string // the store keys grants by credential; the subject names the grant
   scopes: ReadonlyArray<AuthEnvironmentScope>
   proofKeyThumbprint?: string
   expiresAt: DateTime.DateTime

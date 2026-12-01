@@ -4,9 +4,7 @@
 // orchestrationV2.ts re-exports every name, so importers do not change.
 import * as Schema from "effect/Schema"
 
-import {
-  AuthMcpClientAccess,
-} from "./auth.vibe"
+import { AuthMcpClientAccess } from "./auth.vibe"
 import {
   CheckpointId,
   CheckpointRef,
@@ -30,15 +28,8 @@ import {
   TrimmedNonEmptyString,
   TurnItemId,
 } from "./baseSchemas.vibe"
-import {
-  ProviderDriverKind,
-  ProviderInstanceId,
-} from "./providerInstance.vibe"
-import {
-  ProviderApprovalDecision,
-  ProviderRequestKind,
-  ProviderUserInputAnswers,
-} from "./providerPolicy.vibe"
+import { ProviderDriverKind, ProviderInstanceId } from "./providerInstance.vibe"
+import { ProviderApprovalDecision, ProviderRequestKind, ProviderUserInputAnswers } from "./providerPolicy.vibe"
 
 export const OrchestrationV2NativeRefStrength = Schema.Literals(["strong", "weak", "none"])
 export type OrchestrationV2NativeRefStrength = typeof OrchestrationV2NativeRefStrength.Type
@@ -303,7 +294,8 @@ export const OrchestrationV2DelegatedCompletionTaskDeliveryState = Schema.Litera
   "delivered",
   "disposed",
 ])
-export type OrchestrationV2DelegatedCompletionTaskDeliveryState = typeof OrchestrationV2DelegatedCompletionTaskDeliveryState.Type
+export type OrchestrationV2DelegatedCompletionTaskDeliveryState =
+  typeof OrchestrationV2DelegatedCompletionTaskDeliveryState.Type
 
 wire OrchestrationV2DelegatedCompletionTaskDelivery {
   state: OrchestrationV2DelegatedCompletionTaskDeliveryState
