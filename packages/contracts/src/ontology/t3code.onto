@@ -864,9 +864,16 @@ action MergeBackThread on Thread {
   emits "context-transfer.updated", "context-transfer.created"
 }
 
+// After a Stop, the work it left running is settled. Stale work is skipped, not failed: a native subagent that is no
+// longer active or started after the Stop, or a stopped run that moved on to another attempt. The server supplies the
+// subagent's and the stopped run's facts; a refusal settles nothing.
 action SettleBackgroundWork on Thread {
   by system
   command "thread.background-work.settle"
+  given subagent?: { readonly origin: string | undefined; readonly status: string | undefined; readonly startedAfterStop: boolean } | undefined
+  given stoppedRun?: { readonly status: string; readonly onStoppedAttempt: boolean } | undefined
+  refuse StaleSubagent when given.subagent !== undefined && (given.subagent.origin !== "provider_native" || !["pending", "running", "waiting"].includes(given.subagent.status ?? "") || given.subagent.startedAfterStop) says "The subagent is no longer the one the Stop ended."
+  refuse NoStoppedRun when given.subagent === undefined && (given.stoppedRun === undefined || (["preparing", "starting", "running"].includes(given.stoppedRun.status) && !given.stoppedRun.onStoppedAttempt)) says "No run is on the attempt the Stop ended."
   emits "provider-turn.updated", "run-attempt.updated", "provider-thread.updated", "message.updated", "runtime-request.updated", "turn-item.updated"
 }
 

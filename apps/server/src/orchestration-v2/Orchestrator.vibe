@@ -10129,18 +10129,31 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
         ),
       )
+      const subagent = command.subagent === undefined
+        ? undefined
+        : projection.subagents.find((task) => task.id === command.subagent?.id)
+      const stoppedRunId = projection.attempts.find(
+        (attempt) => attempt.id === stopped.providerTurn?.runAttemptId,
+      )?.runId
+      const stoppedRun = projection.runs.find((run) => run.id === stoppedRunId)
+      const settle = Ontology.decideSettleBackgroundWork(projection.thread, {
+        subagent: command.subagent === undefined ? undefined : {
+          origin: subagent?.origin,
+          status: subagent?.status,
+          startedAfterStop: subagent?.startedAt != null
+            && DateTime.toEpochMillis(subagent.startedAt) > DateTime.toEpochMillis(command.subagent.stoppedAt),
+        },
+        stoppedRun: stoppedRun === undefined ? undefined : {
+          status: stoppedRun.status,
+          onStoppedAttempt: stoppedRun.activeAttemptId === stopped.providerTurn?.runAttemptId,
+        },
+      })
+      // SettleBackgroundWork refused stale work: there is nothing of this Stop's to settle.
+      if (settle._tag === "Refused") return
       if (command.subagent !== undefined) {
         const outcome = command.subagent.outcome
-        const subagent = projection.subagents.find((task) => task.id === command.subagent?.id)
-        if (
-          subagent?.origin !== "provider_native"
-          || !["pending", "running", "waiting"].includes(subagent.status)
-          || (subagent.startedAt !== null
-            && DateTime.toEpochMillis(subagent.startedAt)
-              > DateTime.toEpochMillis(command.subagent.stoppedAt))
-        ) {
-          return
-        }
+        // The decider allowed only a found subagent; this only narrows the type.
+        if (subagent === undefined) return
         const now = yield* DateTime.now
         const allocateEventId = () =>
           idAllocator.allocate.event({
@@ -10184,17 +10197,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         }
         return
       }
-      const stoppedRunId = projection.attempts.find(
-        (attempt) => attempt.id === stopped.providerTurn?.runAttemptId,
-      )?.runId
-      const stoppedRun = projection.runs.find((run) => run.id === stoppedRunId)
-      if (
-        stoppedRun === undefined
-        || (["preparing", "starting", "running"].includes(stoppedRun.status)
-          && stoppedRun.activeAttemptId !== stopped.providerTurn?.runAttemptId)
-      ) {
-        return
-      }
+      // The decider allowed only a stopped run on the stopped attempt; this only narrows the type.
+      if (stoppedRun === undefined) return
       const now = yield* DateTime.now
       if (stopped.providerTurn !== undefined && stoppedRun.status === "running") {
         const output = yield* projectionStore
