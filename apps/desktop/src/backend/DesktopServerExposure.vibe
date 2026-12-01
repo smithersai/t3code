@@ -18,6 +18,7 @@ import * as DesktopAppSettings from "../settings/DesktopAppSettings.vibe"
 import * as DesktopConfig from "../app/DesktopConfig.vibe"
 import * as DesktopNetworkInterfaces from "./DesktopNetworkInterfaces.vibe"
 import { resolveTailscaleAdvertisedEndpoints } from "./tailscaleEndpointProvider.vibe"
+import * as Exposure from "./exposure.onto.vibe"
 
 const TAILSCALE_STATUS_CACHE_TTL = Duration.seconds(60)
 
@@ -351,6 +352,7 @@ function runtimeStateFromResolvedExposure(input: {
 }
 
 function resolveRuntimeState(input: {
+  readonly current: RuntimeState
   readonly requestedMode: DesktopServerExposureMode
   readonly settings: DesktopAppSettings.DesktopSettings
   readonly port: number
@@ -364,13 +366,16 @@ function resolveRuntimeState(input: {
     networkInterfaces: input.networkInterfaces,
     ...(advertisedHostOverride ? { advertisedHostOverride } : {}),
   })
-  const unavailable = input.requestedMode === "network-accessible"
-    && requestedExposure.endpointUrl === null
-    && !Object.values(input.networkInterfaces).some((addresses) =>
-      addresses?.some(
-        (address) => !address.internal && address.family === "IPv4" && isTailscaleIpv4Address(address.address),
-      )
+  const hasTailscaleAddress = Object.values(input.networkInterfaces).some((addresses) =>
+    addresses?.some(
+      (address) => !address.internal && address.family === "IPv4" && isTailscaleIpv4Address(address.address),
     )
+  )
+  const unavailable = Exposure.decideSetExposureMode(toContractState(input.current), {
+    mode: input.requestedMode,
+    lanEndpointUrl: requestedExposure.endpointUrl,
+    hasTailscaleAddress,
+  })._tag === "Refused"
   const exposure = unavailable
     ? resolveDesktopServerExposure({
       mode: "local-only",
@@ -448,6 +453,7 @@ export const make = Effect.gen(function*() {
       const settings = yield* desktopSettings.get
       const currentNetworkInterfaces = yield* readNetworkInterfaces
       const resolved = resolveRuntimeState({
+        current: yield* Ref.get(stateRef),
         requestedMode: settings.serverExposureMode,
         settings,
         port,
@@ -473,6 +479,7 @@ export const make = Effect.gen(function*() {
         }
         const currentNetworkInterfaces = try readNetworkInterfaces
         const resolved = resolveRuntimeState({
+          current: previous,
           requestedMode: mode,
           settings: nextSettings,
           port: previous.port,
@@ -543,7 +550,7 @@ export const make = Effect.gen(function*() {
     })
 
     // Spawning Mac App Store Tailscale can prompt for TCC access even when exposure is disabled.
-    if (state.mode !== "network-accessible" && !state.tailscaleServeEnabled) {
+    if (!Exposure.probesTailscale(toContractState(state))) {
       return coreEndpoints
     }
 
