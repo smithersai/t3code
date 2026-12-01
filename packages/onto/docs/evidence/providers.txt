@@ -1,0 +1,24 @@
+Provider forms (translate, provider): evidence, 2026-12-01.
+Toolchain: npm vibelang*@0.0.15 packages; compiler binary built from vibelang 21ea99419 (VIBELANG_BINARY).
+
+# replay fixtures, before (vibe-ontology c6814414) and after (providers.onto wired into the event pump)
+$ cd apps/server && vp test run src/orchestration-v2/testkit/{Codex,Claude,OpenCode,Muse}ReplayFixtures.integration.test.ts
+before:  Test Files  4 passed (4)   Tests  92 passed (92)
+after:   Test Files  4 passed (4)   Tests  92 passed (92)
+
+# session manager, ingestor, the other replay suites and provider switching, after
+$ vp test run src/orchestration-v2/{ProviderSessionManager,ProviderEventIngestor}.test.ts \
+    src/orchestration-v2/testkit/{Cursor,Pi,Grok,Fx,AcpRegistry}ReplayFixtures.integration.test.ts \
+    src/orchestration-v2/testkit/ProviderSwitch.integration.test.ts
+after:   Test Files  8 passed (8)   Tests  174 passed (174)
+
+# the ontology pins
+$ vp test run src/provider/providers.onto.test.ts src/ontology/t3code.onto.test.ts
+after:   Test Files  2 passed (2)   Tests  10 passed (10)      (before: 1 file, 3 tests)
+
+$ cd packages/onto && vp test run
+before:  Test Files  2 passed (2)   Tests  18 passed (18)
+after:   Test Files  3 passed (3)   Tests  29 passed (29)
+
+# an adapter event with no translate line does not compile (plan.updated removed, then restored)
+providers.onto.vibe:11:338 - error TS2344: Type '"app_thread.created" | … | "plan.updated" | …' does not satisfy the constraint 'ProviderEventType'.
