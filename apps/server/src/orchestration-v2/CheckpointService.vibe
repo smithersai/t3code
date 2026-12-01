@@ -19,7 +19,7 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 
-import { isGitImport, parseTurnDiffFilesFromNumstat } from "../checkpointing/Diffs.ts"
+import { isGitImport, parseTurnDiffFilesFromNumstat } from "../checkpointing/Diffs.vibe"
 import * as CheckpointStore from "../checkpointing/CheckpointStore.vibe"
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator"
 
