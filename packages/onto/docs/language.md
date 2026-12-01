@@ -36,9 +36,19 @@ action-line := "by" actor ("," actor)*            actor := "user" | "provider" |
 derive      := "derive" name "on" Name ":" Type "=" Expression
 
 event       := "event" Name string "in" Type ("carries" Name)?
+
+storage     := "storage" Name "in" sql-name "{" storage-line* "}"
+storage-line := "column" name sql-type "null"? ("as" sql-name)?     sql-type := "TEXT" | "INTEGER" | "REAL" | "BLOB" | "NUMERIC"
+             | "primary" "key" name ("," name)*
+             | "unique"? "index" sql-name "on" name ("," name)*
+             | "without" "rowid"
+
+projection  := "projection" Name "of" Type "from" Type "{" projection-line* "}"
+projection-line := "touch" "=" Expression
+             | "on" string ("," string)* "=" Expression
 ```
 
-A declaration starts at the beginning of a line, outside any braces, with one of the seven keywords and a name. `derive` and `event` are one line; every other form runs to the first later line that holds only `}`. One statement per line. `//` comments are allowed. `Type` and `Expression` are ordinary Vibe and are checked by the Vibe compiler, on the same line you wrote them. In an expression, `it` is the object and `input` is the action's input. `export` before a keyword is accepted; every lowered declaration is exported either way.
+A declaration starts at the beginning of a line, outside any braces, with one of the nine keywords and a name. `derive` and `event` are one line; every other form runs to the first later line that holds only `}`. One statement per line. `//` comments are allowed. `Type` and `Expression` are ordinary Vibe and are checked by the Vibe compiler, on the same line you wrote them. In an expression, `it` is the object and `input` is the action's input. `export` before a keyword is accepted; every lowered declaration is exported either way.
 
 ## Forms, each beside what it lowers to
 
@@ -287,6 +297,67 @@ export function RunStatusStep(it: Run | undefined, to: RunStatus): Onto.Step<Run
 
 It answers "which action moves this object to that state". The result is `Declared` with the action, or `Undeclared` with a message that names the declared moves: `Run has no declared move from completed to running. From completed: rolled_back by RollBackRun.`
 
+### storage
+
+Where an object is kept: the table, a column for each property, the primary key and the indexes. The `Name` is an object declared in the same file.
+
+```onto
+object OrchestrationCommandReceipt {
+  key commandId: CommandId
+  aggregateKind: "project" | "thread"
+  commandType: string
+  error: string | null
+}
+
+storage OrchestrationCommandReceipt in orchestration_command_receipts {
+  column commandId TEXT
+  column aggregateKind TEXT
+  column commandType TEXT
+  column error TEXT null
+  index idx_orch_command_receipts_aggregate on aggregateKind, aggregateId
+}
+```
+
+A column is named for its property in snake case unless `as` names it. `null` marks a nullable column, and it must agree with the property: a property whose type has `null` as a member needs `null`, and one without must not have it. Every property has exactly one column and every column names a property. The primary key is the object's `key` unless `primary key` lists the properties of a composite key.
+
+The first line lowers to the table's declared shape, and the closing line to the SQL for one row (from `apps/server/src/persistence/persistence.onto`):
+
+```vibe
+export const OrchestrationCommandReceiptTable = {"object":"OrchestrationCommandReceipt","table":"orchestration_command_receipts","columns":[{"property":"commandId","column":"command_id","type":"TEXT","nullable":false,"primaryKey":true}, …],"primaryKey":["command_id"],"indexes":[…],"withoutRowid":false} as const
+
+export type OrchestrationCommandReceiptRow = typeof OrchestrationCommandReceipt.Encoded; export type OrchestrationCommandReceiptKey = Pick<OrchestrationCommandReceiptRow, "commandId">; export function insertOrchestrationCommandReceipt(sql: SqlClient.SqlClient, row: OrchestrationCommandReceiptRow) { … }; export function upsertOrchestrationCommandReceipt(…) { … }; export function insertOrchestrationCommandReceiptIfAbsent(…) { … }; export function findOrchestrationCommandReceipt(sql: SqlClient.SqlClient, key: OrchestrationCommandReceiptKey) { … }; export function deleteOrchestrationCommandReceipt(…) { … }
+```
+
+`upsert` updates every non-key column on a key conflict; `insert…IfAbsent` returns the key when it inserted and nothing when the row was there; `find` selects every column under its property's name. An object without `backed by` is a schema, and its rows are written in the schema's encoded form, the form `SqlSchema` passes to `execute`. The file must import `* as SqlClient from "effect/sql/SqlClient"`.
+
+The `…Table` value is what the migrations must build. A test runs every migration and compares each declared table with SQLite's `PRAGMA table_info` and `index_list` (`apps/server/src/persistence/persistence.onto.test.ts`). Shipped migrations are never edited, so when they and a declaration disagree, the declaration or a new migration changes. SQL that does something a storage cannot state (a filtered list, an update of some columns, a JSON column) stays hand-written in the repository.
+
+### projection
+
+Which events update a read model, and how.
+
+```onto
+projection ThreadProjection of OrchestrationV2ThreadProjection from OrchestrationV2DomainEvent {
+  touch = { ...it, thread: { ...it.thread, updatedAt: event.occurredAt }, updatedAt: event.occurredAt }
+  on "thread.visited", "thread.marked-unread" = { ...it, thread: event.payload }
+  on "node.updated" = { ...base, nodes: upsertById(base.nodes, event.payload) }
+  on "checkpoint.rollback-requested" = base
+}
+```
+
+lowers, line for line, to
+
+```vibe
+export function applyThreadProjection(it: OrchestrationV2ThreadProjection, event: OrchestrationV2DomainEvent): OrchestrationV2ThreadProjection {
+  const base: OrchestrationV2ThreadProjection = { ...it, thread: { ...it.thread, updatedAt: event.occurredAt }, updatedAt: event.occurredAt }
+  switch (event.type) { case "thread.visited": case "thread.marked-unread": return { ...it, thread: event.payload }
+  case "node.updated": return { ...base, nodes: upsertById(base.nodes, event.payload) }
+  case "checkpoint.rollback-requested": return base
+} }; export const ThreadProjectionEvents = ["thread.visited", "thread.marked-unread", "node.updated", "checkpoint.rollback-requested"] as const
+```
+
+In an expression, `it` is the read model before the event, `base` is the result of `touch` (declared before the first `on`), and `event` is narrowed to the types its line names. The switch has no default and the function returns the read model, so an event type no line handles fails to compile on the projection's first line, and a type the event union lacks fails on its `on` line. An event type handled twice is refused by onto. `<Name>Events` lists the handled types in order.
+
 ### translate and provider
 
 What a coding agent's adapter sends, and what each thing it sends does to an ontology. Both forms live in their own file and read another ontology through an ordinary Vibe import of its lowered module; `in T3` names that import. From `apps/server/src/provider/providers.onto`:
@@ -483,6 +554,9 @@ Every error is `file:line: message`, and the message names the valid choices. Al
 | An action no lifecycle uses                                  | ``action Close is used by no lifecycle, so nothing says when it is valid. Add `<state> -> <state> by Close` or `stay <states> by Close` to a lifecycle of Ticket: S.`` |
 | An action that emits an undeclared event                     | ``action OpenTicket emits `ticket.opend`, which is not a declared event. Events: ticket.opened, ticket.closed, audit.written.``                                        |
 | An event that carries an undeclared object                   | ``event TicketOpened carries `Tiket`, which is not a declared object. Objects: Ticket.``                                                                               |
+| A property with no column, or a column with no property | ``storage Ticket keeps no column for `note`. Every property of Ticket needs `column <property> <type>`.`` |
+| A column whose nullability differs from its property | ``column note is NOT NULL, but Ticket.note is `string | null`, which holds null. Write `column note TEXT null`.`` |
+| An event a projection handles twice | ``projection P already handles "a" on line 2. An event updates a read model one way.`` |
 | Two claims on one transition with nothing to tell them apart | ``lifecycle S: Close (line 8) and Resolve both claim `open -> closed` with nothing to tell them apart. Give each a different `when "condition"`.``                     |
 
 Also refused: an object without exactly one key; a duplicate name; a link whose `via` property the `from` object lacks; a link that ends at `many`; a lifecycle of an undeclared object or property; a move out of a terminal state; an action on an undeclared object; an action with no `by`; an action used by two lifecycles; an action that both creates and changes; a `derive` on an undeclared object; an object that `is` a shape without having its properties; an unknown statement in any form (the message lists the valid ones).

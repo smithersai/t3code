@@ -142,6 +142,10 @@ yield* emitEvent(
 
 Every event the server stores is also checked against the lifecycles (`apps/server/src/ontology/audit.vibe`, called from `EventStore.vibe`). A state change no lifecycle declares is logged as `ontology: undeclared move` with the declared choices. When you see that warning, the ontology is missing a move: add it, with a `when` that says why it happens.
 
+## Storage and projections
+
+`storage <Object> in <table> { column <property> <SQLTYPE> [null] [as <column>] … }` says where an object is kept; every property needs one column and `null` must match the property's type. It lowers to `<Object>Table` (the shape the migrations must build, checked by `apps/server/src/persistence/persistence.onto.test.ts`) and `insert`/`upsert`/`insert…IfAbsent`/`find`/`delete<Object>(sql, …)`. Repositories call those instead of repeating the column list. `projection <Name> of <ReadModel> from <Event> { touch = …; on "type", … = … }` says how events fold into a read model and lowers to `apply<Name>(it, event)`, an exhaustive switch: a new event type does not compile until a line handles it. Both are in `docs/language.md`.
+
 ## How to make a change
 
 1. **Add a state.** Add it to the object's property type and to `states`, then add the move that reaches it. `onto check` tells you if nothing reaches it. `onto compile`, then type-check the server: `Onto.Exact` fails until the contract in `@t3tools/contracts` has the same state, and every `match` on the state without a default fails until it handles the new one.
