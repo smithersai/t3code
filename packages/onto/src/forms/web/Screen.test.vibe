@@ -71,7 +71,7 @@ it.effect("lowers a screen on its own lines, with a decider per offer through th
     assert.strictEqual(lines[5], "")
     assert.strictEqual(
       lines[6],
-      "export const Board = { name: \"Board\", route: \"/board\", shows: [\"Ticket\"], offers: [\"OpenTicket\", \"CloseTicket\"], decide: { OpenTicket: Tickets.decideOpenTicket, CloseTicket: Tickets.decideCloseTicket } } as const",
+      "export const Board = { name: \"Board\", route: \"/board\", shows: [\"Ticket\"], offers: [\"OpenTicket\", \"CloseTicket\"], decide: { OpenTicket: Tickets.decideOpenTicket, CloseTicket: Tickets.decideCloseTicket }, partial: { CloseTicket: Tickets.decideCloseTicketPartial } } as const",
     )
     assert.ok(lines[7]?.startsWith("export const ontology: Onto.Description = {"))
     assert.strictEqual(
