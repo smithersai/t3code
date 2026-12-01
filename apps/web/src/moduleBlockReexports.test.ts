@@ -31,7 +31,11 @@ function spyMockedSpecifiers(text: string): ReadonlyArray<string> {
 }
 
 /** The source a relative specifier names from `from`, both "./path" keys of `sources`. */
-function resolveSource(from: string, specifier: string): string | undefined {
+function resolveSource(
+  from: string,
+  specifier: string,
+  exists: (path: string) => boolean = (path) => sources[path] !== undefined,
+): string | undefined {
   if (!specifier.startsWith(".")) return undefined;
   const parts = from.split("/").slice(0, -1);
   for (const segment of specifier.split("/")) {
@@ -39,9 +43,19 @@ function resolveSource(from: string, specifier: string): string | undefined {
     else if (segment !== ".") parts.push(segment);
   }
   const base = parts.join("/");
-  return [".vibe", ".vibex", ".ts", ".tsx", ""]
-    .map((extension) => base + extension)
-    .find((path) => sources[path] !== undefined);
+  return [".vibe", ".vibex", ".ts", ".tsx", ""].map((extension) => base + extension).find(exists);
+}
+
+/**
+ * The relative specifiers each top-level `module name { … }` block of a source imports. A block
+ * that imports its own file makes a cycle through the facade: a test mocking the file with a
+ * factory awaiting original() waits on itself and the browser session hangs.
+ */
+function blockImports(text: string): ReadonlyArray<string> {
+  const blocks = [...text.matchAll(/^module[ \t]+[\w$]+[ \t]*\{\n([\s\S]*?)^\}/gm)];
+  return blocks.flatMap((block) =>
+    [...block[1]!.matchAll(/\bfrom[ \t]+["'](\.[^"']*)["']/g)].map((match) => match[1]!),
+  );
 }
 
 describe("module block re-exports", () => {
@@ -69,6 +83,54 @@ describe("module block re-exports", () => {
       .filter(({ target }) => target !== undefined && hasStarReexport(sources[target]!))
       .map(({ test, specifier }) => `${test} spy-mocks ${specifier}`);
     expect(offenders).toEqual([]);
+  });
+
+  it("no module block imports the file that declares it", () => {
+    const offenders = files
+      .filter((file) => /\.vibex?$/.test(file))
+      .flatMap((file) =>
+        blockImports(sources[file]!)
+          .filter((specifier) => resolveSource(file, specifier) === file)
+          .map((specifier) => `${file}: a block imports ${specifier}`),
+      );
+    expect(offenders).toEqual([]);
+  });
+
+  it("finds a block's import of its own file in every spelling, and no other import (property)", () => {
+    const segment = fc.stringMatching(/^[a-z][A-Za-z0-9]{0,8}$/);
+    fc.assert(
+      fc.property(
+        fc.array(segment, { minLength: 1, maxLength: 3 }),
+        segment,
+        segment,
+        fc.constantFrom(".vibe", ""),
+        fc.constantFrom('"', "'"),
+        fc.boolean(),
+        (directories, name, other, extension, quote, viaParent) => {
+          fc.pre(name !== other);
+          const file = `./${[...directories, name].join("/")}.vibe`;
+          const known = new Set([file, `./${[...directories, other].join("/")}.vibe`]);
+          const exists = (path: string) => known.has(path);
+          const own = viaParent
+            ? `../${directories.at(-1)}/${name}${extension}`
+            : `./${name}${extension}`;
+          const text = [
+            "module throwing {",
+            `  import { a } from ${quote}${own}${quote}`,
+            `  import { b } from ${quote}./${other}${extension}${quote}`,
+            "}",
+            `import { c } from ${quote}./${name}.vibe${quote}`,
+          ].join("\n");
+          const imports = blockImports(text);
+          return (
+            imports.length === 2 &&
+            imports.filter((specifier) => resolveSource(file, specifier, exists) === file)
+              .length === 1
+          );
+        },
+      ),
+      { seed: 20261201, numRuns: 300 },
+    );
   });
 
   it("finds a block's star re-export in any spacing, and never a named or string one (property)", () => {
