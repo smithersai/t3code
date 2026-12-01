@@ -660,30 +660,38 @@ export {
   t3SystemAppend,
 } from harness
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+  export const toFixed = (value: number, fractionDigits?: number): string => value.toFixed(fractionDigits)
+}
+
+import { jsonStringify, toFixed } from throwing
+
 // The script's directory, which the original read as import.meta.dirname.
 const moduleDirname = dirnameOfUrl(import.meta.url)
 
 const codexCall = (name: string, input: unknown) => {
   const args = isRecord(input) ? input : {}
   if (name === "Bash") {
-    return `text(await tools.exec_command(${JSON.stringify({ ...args, cmd: args.command })}));`
+    return `text(await tools.exec_command(${jsonStringify({ ...args, cmd: args.command })}));`
   }
   if (["Read", "Write", "Edit"].includes(name)) {
     const file = valueText(args.file_path)
     const command = name === "Read"
-      ? `cat ${JSON.stringify(file)}`
+      ? `cat ${jsonStringify(file)}`
       : name === "Write"
-      ? `cat > ${JSON.stringify(file)} <<'EVAL_EOF'\n${valueText(args.content)}\nEVAL_EOF`
+      ? `cat > ${jsonStringify(file)} <<'EVAL_EOF'\n${valueText(args.content)}\nEVAL_EOF`
       : `python3 -c ${
-        JSON.stringify(
-          `from pathlib import Path; p=Path(${JSON.stringify(file)}); p.write_text(p.read_text().replace(${
-            JSON.stringify(args.old_string)
-          }, ${JSON.stringify(args.new_string)}))`,
+        jsonStringify(
+          `from pathlib import Path; p=Path(${jsonStringify(file)}); p.write_text(p.read_text().replace(${
+            jsonStringify(args.old_string)
+          }, ${jsonStringify(args.new_string)}))`,
         )
       }`
-    return `text(await tools.exec_command(${JSON.stringify({ cmd: command })}));`
+    return `text(await tools.exec_command(${jsonStringify({ cmd: command })}));`
   }
-  return `text(await tools.${name.replace("mcp__t3-code__", "mcp__t3_code__")}(${JSON.stringify(input)}));`
+  return `text(await tools.${name.replace("mcp__t3-code__", "mcp__t3_code__")}(${jsonStringify(input)}));`
 }
 const codexMessages = (messages: ReadonlyArray<ApiMessage>): Array<Block> =>
   messages.flatMap((message) =>
@@ -1372,7 +1380,7 @@ const codexRequest = (base: Base, input: ReadonlyArray<Block>) => ({
 const codexCatalog = (base: Base) => [
   ...base.t3.map((tool) => ({
     name: tool.name.replace("mcp__t3-code__", "mcp__t3_code__"),
-    description: `${valueText(tool.description)}\nInput JSON schema: ${JSON.stringify(tool.input_schema)}`,
+    description: `${valueText(tool.description)}\nInput JSON schema: ${jsonStringify(tool.input_schema)}`,
   })),
   ...[
     ...valueText(base.nativeTools.find((tool) => tool.name === "exec")?.description).matchAll(
@@ -1673,9 +1681,9 @@ const summarize = (
     `- Pass: ${percent(passRate(rows))} of ${rows.length} samples. Samples that failed to run count as failures.`,
     codex
       ? "- Cost: not applicable (subscription through proxy)."
-      : `- Estimated cost $${cost.toFixed(2)}, $${(cost / rows.length).toFixed(3)} per sample.`,
-    `- Agent tokens: ${agent.tokens}${codex ? "." : ` ($${agent.cost.toFixed(2)}).`}`,
-    `- Shell simulator (${options.shellModel}) tokens: ${shell.tokens} (API-price estimate $${shell.cost.toFixed(2)}).`,
+      : `- Estimated cost $${toFixed(cost, 2)}, $${toFixed(cost / rows.length, 3)} per sample.`,
+    `- Agent tokens: ${agent.tokens}${codex ? "." : ` ($${toFixed(agent.cost, 2)}).`}`,
+    `- Shell simulator (${options.shellModel}) tokens: ${shell.tokens} (API-price estimate $${toFixed(shell.cost, 2)}).`,
     ...(codex
       ? [
         "- Code-mode tools use case mocks and a simulated machine. Native subagent prompts and asynchronous notifications are approximate.",

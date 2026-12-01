@@ -220,7 +220,21 @@ const system = (body: string) =>
     "</check_instructions>",
   ].join("\n")
 
-const decodeResponse = Schema.decodeUnknownSync(
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeUnknownSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: unknown, parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeUnknownSync(schema, options)(input, parseOptions)
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeUnknownSync, encodeSync } from throwing
+
+const decodeResponse = decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
       output: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
@@ -228,10 +242,10 @@ const decodeResponse = Schema.decodeUnknownSync(
     }),
   ),
 )
-const decodeArguments = Schema.decodeUnknownSync(
+const decodeArguments = decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
 )
-const encodeRow = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeRow = encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 const post = Effect.fn("evaluateTestSignal.post")(function*(body: unknown) {
   const client = (yield* HttpClient.HttpClient).pipe(

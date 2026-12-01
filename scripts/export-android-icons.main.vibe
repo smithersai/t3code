@@ -21,6 +21,12 @@ module host {
 
 import { dirnameOfUrl } from host
 
+module throwing {
+  export const toFixed = (value: number, fractionDigits?: number): string => value.toFixed(fractionDigits)
+}
+
+import { toFixed } from throwing
+
 // The script's directory, which the original read as import.meta.dirname.
 const moduleDirname = dirnameOfUrl(import.meta.url)
 
@@ -44,7 +50,7 @@ const wordmarkTransform = (size: number) => {
   const scale = (size * WORDMARK_FRACTION) / TEXT.width
   const tx = (size - TEXT.width * scale) / 2 - TEXT.x * scale
   const ty = (size - TEXT.height * scale) / 2 - TEXT.y * scale
-  return `translate(${tx.toFixed(3)} ${ty.toFixed(3)}) scale(${scale.toFixed(4)})`
+  return `translate(${toFixed(tx, 3)} ${toFixed(ty, 3)}) scale(${toFixed(scale, 4)})`
 }
 
 const canvasSvg = (size: number, inner: string) =>
