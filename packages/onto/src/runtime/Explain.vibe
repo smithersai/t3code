@@ -42,6 +42,10 @@ function explainAction(action: ActionDescription, description: Description): str
   for (const refusal of action.refusals) lines.push(`It is refused with ${refusal.cause} when ${refusal.when}.`)
   if (action.sets.length > 0) lines.push(`It sets ${sentenceList(action.sets)}.`)
   if (action.emits.length > 0) lines.push(`It emits ${sentenceList(action.emits)}.`)
+  if (action.builds !== null) {
+    const built = action.emits.find((type) => description.events.some((event) => event.type === type && event.carries === action.object))
+    lines.push(`${action.builds} builds its ${built ?? ""} event from an allowed decision.`)
+  }
   return lines.join("\n")
 }
 
@@ -67,7 +71,12 @@ export function explain(description: Description, name: string): string {
   if (link !== undefined) return `${link.name} is a link. ${link.fromCardinality === "many" ? "Many" : "One"} ${link.from} ${link.forward.reads} one ${link.to}; one ${link.to} ${link.reverse.reads} ${link.fromCardinality === "many" ? "many" : "one"} ${link.from}. It is stored in ${link.from}.${link.via}.`
   const derived = description.derived.find((candidate) => candidate.name === name)
   if (derived !== undefined) return `${derived.name} is derived on ${derived.object}. It is a ${derived.type}: ${derived.expression}`
-  const known = [...description.objects, ...description.actions, ...description.lifecycles, ...description.links, ...description.derived].map((candidate) => candidate.name)
+  const event = description.events.find((candidate) => candidate.name === name || candidate.type === name)
+  if (event !== undefined) {
+    const emitters = description.actions.filter((candidate) => candidate.emits.includes(event.type)).map((candidate) => candidate.name)
+    return `${event.name} is the event "${event.type}" in ${event.union}. ${event.carries === null ? "Its payload is not one object of the ontology." : `Its payload is the ${event.carries}.`}\nEmitted by ${sentenceList(emitters)}.`
+  }
+  const known = [...description.objects, ...description.actions, ...description.lifecycles, ...description.links, ...description.derived, ...description.events].map((candidate) => candidate.name)
   return `${name} is not declared. Declared: ${known.join(", ")}.`
 }
 
@@ -113,6 +122,13 @@ export function markdown(description: Description): string {
       action.refusals.map((refusal) => refusal.cause).join(", "),
       action.sets.join(", "),
       action.emits.join(", "),
+    ])),
+    "## Events",
+    table(["Event", "Type", "Carries", "Emitted by"], description.events.map((event) => [
+      event.name,
+      `\`${event.type}\``,
+      event.carries ?? "",
+      description.actions.filter((action) => action.emits.includes(event.type)).map((action) => action.name).join(", "),
     ])),
     "## Functions (derived values)",
     table(["Name", "On", "Type", "Definition"], description.derived.map((derived) => [derived.name, derived.object, `\`${derived.type}\``, `\`${derived.expression}\``])),

@@ -48,6 +48,27 @@ function emitObject(object: ObjectType, lines: Lines): void {
   for (const shape of object.shapes) put(lines, last, `type ${name}_is_${shape} = Onto.Implements<${name}, ${shape}>`)
 }
 
+/**
+ * `decide<Object>Command`: one decider for every action on the object that a
+ * command runs, chosen by the command's `type`. The `switch` has no default,
+ * so a command the server accepts and no action declares does not compile.
+ */
+function emitCommands(object: ObjectType, ontology: Ontology, lines: Lines): void {
+  const actions = ontology.actions.filter((action) =>
+    action.object === object.name && action.command !== undefined
+    && ontology.lifecycles.some((lifecycle) => lifecycle.transitions.some((move) => move.action === action.name))
+  )
+  if (actions.length === 0) return
+  const name = object.name
+  const line = Math.max(object.line, ...object.properties.map((property) => property.line)) + 1
+  put(lines, line, `export type ${name}Command = ${actions.map((action) => `({ readonly type: ${quote(action.command ?? "")} } & ${action.name}Input)`).join(" | ")}`)
+  put(
+    lines,
+    line,
+    `export function decide${name}Command(it: ${name} | undefined, input: ${name}Command): ${actions.map((action) => `ReturnType<typeof decide${action.name}>`).join(" | ")} { switch (input.type) { ${actions.map((action) => `case ${quote(action.command ?? "")}: return decide${action.name}(it, input);`).join(" ")} } }`,
+  )
+}
+
 function emitShape(shape: Shape, lines: Lines): void {
   put(lines, shape.line, `export interface ${shape.name} {`)
   for (const property of shape.properties) put(lines, property.line, `  ${field(property)}`)
@@ -152,14 +173,16 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
     ? `if (it !== undefined) return Onto.refused(${quote(name)}, "AlreadyExists", ${quote(`${object} already exists.`)}); const from = "new" as const; const targets = ${lifecycle.name}Moves(from).${name} ?? []`
     : `if (it === undefined) return Onto.refused(${quote(name)}, "Missing", ${missing}); const from = ${stateOf(lifecycle, ontology, "it")}; const targets = ${lifecycle.name}Moves(from).${name} ?? []; if (targets.length === 0) return Onto.refused(${quote(name)}, "InvalidState", ${invalid})`
   const refusals = action.refusals.map((refusal) => `${name}_refuse_${refusal.cause}(it, input) ?? `).join("")
-  const allowed = `Onto.allowed({ action: ${quote(name)}, object: it, from, targets, sets: [${action.sets.map((change) => quote(change.property)).join(", ")}], emits: [${action.emits.map(quote).join(", ")}] })`
-  put(lines, action.endLine, `export type ${name}Input = ${inputType}`)
   const built = builtEvent(action, ontology)
+  const builds = built === undefined ? "" : `, builds: ${quote(built.type)}`
+  const event = built === undefined ? "" : `, ${quote(built.type)}`
+  const allowed = `Onto.allowed({ action: ${quote(name)}, object: it, from, targets, sets: [${action.sets.map((change) => quote(change.property)).join(", ")}], emits: [${action.emits.map(quote).join(", ")}]${builds} })`
+  put(lines, action.endLine, `export type ${name}Input = ${inputType}`)
   if (built !== undefined) put(lines, action.endLine, emitBuilder(action, built, lifecycle, ontology, creates))
   put(
     lines,
     action.endLine,
-    `export function decide${name}(it: ${object} | undefined, input: ${name}Input): Onto.Decision<${quote(name)}, ${creates ? "undefined" : object}, ${creates ? "\"new\"" : lifecycle.name}, ${lifecycle.name}, ${name}Cause> { ${guard}; return ${refusals}${allowed} }`,
+    `export function decide${name}(it: ${object} | undefined, input: ${name}Input): Onto.Decision<${quote(name)}, ${creates ? "undefined" : object}, ${creates ? "\"new\"" : lifecycle.name}, ${lifecycle.name}, ${name}Cause${event}> { ${guard}; return ${refusals}${allowed} }`,
   )
 }
 
@@ -176,7 +199,7 @@ function emitBuilder(action: ActionType, event: EventType, lifecycle: Lifecycle,
   const targets = union([...new Set(moves.map((move) => move.to))])
   const stored = ontology.objects.find((candidate) => candidate.name === object)?.properties.some((property) => property.name === lifecycle.property) ?? false
   const result = `Env & { readonly type: ${quote(event.type)}; readonly payload: ${object} }`
-  const decision = `Onto.Allowed<${quote(name)}, ${creates ? "undefined" : object}, ${creates ? "\"new\"" : lifecycle.name}, ${lifecycle.name}>`
+  const decision = `Onto.Allowed<${quote(name)}, ${creates ? "undefined" : object}, ${creates ? "\"new\"" : lifecycle.name}, ${lifecycle.name}, ${quote(event.type)}>`
   if (creates) {
     const made = stored ? `${object} & { readonly ${lifecycle.property}: ${targets} }` : object
     return `export function emit${name}<Env extends object>(allowed: ${decision}, made: ${made}, envelope: Env): ${result} { return Onto.event(envelope, ${quote(event.type)}, made) }`
@@ -202,6 +225,7 @@ function emitDerived(derived: Derived, lines: Lines): void {
 export function emit(ontology: Ontology): Lines {
   const lines: Lines = new Map()
   for (const object of ontology.objects) emitObject(object, lines)
+  for (const object of ontology.objects) emitCommands(object, ontology, lines)
   for (const shape of ontology.shapes) emitShape(shape, lines)
   for (const link of ontology.links) emitLink(link, ontology, lines)
   for (const lifecycle of ontology.lifecycles) emitLifecycle(lifecycle, ontology, lines)

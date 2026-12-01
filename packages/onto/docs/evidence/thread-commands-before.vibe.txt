@@ -1,0 +1,97 @@
+    const presence = command.type === "thread.archive"
+      ? Ontology.decideArchiveThread(thread, command)
+      : command.type === "thread.unarchive"
+      ? Ontology.decideUnarchiveThread(thread, command)
+      : undefined
+    if (presence?._tag === "Refused") {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: presence.message,
+      })
+    }
+    if (
+      (command.type === "thread.settle"
+        || command.type === "thread.unsettle"
+        || command.type === "thread.snooze"
+        || command.type === "thread.unsnooze"
+        || command.type === "thread.auto-settle.set"
+        || command.type === "thread.pin"
+        || command.type === "thread.unpin"
+        || command.type === "thread.pin.reorder"
+        || command.type === "thread.active.reorder"
+        || command.type === "thread.pull-request.sync")
+      && thread.archivedAt !== null
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `Thread ${command.threadId} is archived.`,
+      })
+    }
+    // Reject reorder after unpin so a raced request cannot restore a cleared pin.
+    if (command.type === "thread.pin.reorder" && thread.pinnedAt == null) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `Thread ${command.threadId} is not pinned and cannot be reordered.`,
+      })
+    }
+    if (
+      command.type === "thread.active.reorder"
+      && (thread.pinnedAt != null || thread.settledOverride === "settled")
+    ) {
+      return yield* new OrchestratorDispatchError({
+        commandId: command.commandId,
+        commandType: command.type,
+        cause: `Thread ${command.threadId} is not active and cannot be reordered.`,
+      })
+    }
+
+    // ...
+    const eventType = (() => {
+      switch (command.type) {
+        case "thread.archive":
+          return "thread.archived" as const
+        case "thread.unarchive":
+          return "thread.unarchived" as const
+        case "thread.settle":
+          return "thread.settled" as const
+        case "thread.unsettle":
+          return "thread.unsettled" as const
+        case "thread.snooze":
+          return "thread.snoozed" as const
+        case "thread.unsnooze":
+          return "thread.unsnoozed" as const
+        case "thread.auto-settle.set":
+          return "thread.auto-settle-set" as const
+        case "thread.pin":
+          return "thread.pinned" as const
+        case "thread.unpin":
+          return "thread.unpinned" as const
+        case "thread.pin.reorder":
+          return "thread.pin-reordered" as const
+        case "thread.active.reorder":
+          return "thread.active-reordered" as const
+        case "thread.mark-unread":
+          return "thread.marked-unread" as const
+        case "thread.metadata.update":
+        case "thread.title.regeneration.complete":
+          return "thread.metadata-updated" as const
+        case "thread.pull-request.link":
+        case "thread.pull-request.unlink":
+        case "thread.pull-request.watch":
+        case "thread.pull-request.sync":
+          return "thread.pull-request-synced" as const
+        case "thread.runtime-mode.set":
+          return "thread.runtime-mode-updated" as const
+        case "thread.interaction-mode.set":
+          return "thread.interaction-mode-updated" as const
+        case "thread.model-selection.set":
+          return thread.providerInstanceId === command.modelSelection.instanceId
+            ? ("thread.model-selection-updated" as const)
+            : ("thread.provider-switched" as const)
+        case "provider.switch":
+          return "thread.provider-switched" as const
+      }
+    })()

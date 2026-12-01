@@ -28,7 +28,7 @@ export const USAGE = `onto: a Vibe superset for a domain's ontology
   onto doc <file.onto> [--out <file.md>]
       Write every object, link, lifecycle and action as Markdown tables.
   onto explain <file.onto> <Name>
-      Say one object, action, lifecycle, link or derived value in sentences.
+      Say one object, action, lifecycle, link, event or derived value in sentences.
   onto can <file.onto> <Action> <state>
       Say whether the action is valid in that state. Exit code 2 when it is not.`
 
@@ -74,7 +74,7 @@ export effect function run(args: ReadonlyArray<string>) {
   } else if (command === "check") {
     const input = try sound(file)
     const d = input.description
-    try Console.log(`${input.file}: sound. ${d.objects.length} objects, ${d.links.length} links, ${d.lifecycles.length} lifecycles, ${d.actions.length} actions, ${d.derived.length} derived, ${d.shapes.length} shapes.`)
+    try Console.log(`${input.file}: sound. ${d.objects.length} objects, ${d.links.length} links, ${d.lifecycles.length} lifecycles, ${d.actions.length} actions, ${d.derived.length} derived, ${d.shapes.length} shapes, ${d.events.length} events.`)
   } else if (command === "describe") {
     try write(flag(args, "out"), toJson((try sound(file)).description as unknown as Json, "  ") + "\n")
   } else if (command === "graph") {

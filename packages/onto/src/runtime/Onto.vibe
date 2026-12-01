@@ -16,7 +16,7 @@ export type {
 // --- deciders ----------------------------------------------------------------
 
 /** The action may run. `targets` are the states it can move the object to; the caller picks when there are several. */
-export interface Allowed<Action extends string, Object, From extends string, To extends string> {
+export interface Allowed<Action extends string, Object, From extends string, To extends string, Event extends string = never> {
   readonly _tag: "Allowed"
   readonly action: Action
   readonly object: Object
@@ -24,6 +24,8 @@ export interface Allowed<Action extends string, Object, From extends string, To 
   readonly targets: ReadonlyArray<To>
   readonly sets: ReadonlyArray<string>
   readonly emits: ReadonlyArray<string>
+  /** The type of the event this action builds: the first one it emits that carries its object. Absent when it has none. */
+  readonly builds?: Event
 }
 
 /** The action may not run. `cause` is one of the action's declared causes; `message` is for people. */
@@ -34,13 +36,13 @@ export interface Refused<Action extends string, Cause extends string> {
   readonly message: string
 }
 
-export type Decision<Action extends string, Object, From extends string, To extends string, Cause extends string> =
-  | Allowed<Action, Object, From, To>
+export type Decision<Action extends string, Object, From extends string, To extends string, Cause extends string, Event extends string = never> =
+  | Allowed<Action, Object, From, To, Event>
   | Refused<Action, Cause>
 
-export function allowed<Action extends string, Object, From extends string, To extends string>(
-  decision: Omit<Allowed<Action, Object, From, To>, "_tag">,
-): Allowed<Action, Object, From, To> {
+export function allowed<Action extends string, Object, From extends string, To extends string, Event extends string = never>(
+  decision: Omit<Allowed<Action, Object, From, To, Event>, "_tag">,
+): Allowed<Action, Object, From, To, Event> {
   return { _tag: "Allowed", ...decision }
 }
 
@@ -87,7 +89,7 @@ export function step<Action extends string, From extends string, To extends stri
 // --- events ----------------------------------------------------------------------
 
 /** One member of an event union, by its `type`. Fails to compile unless the union has that type. */
-export type EventOf<Union extends { readonly type: string }, Type extends Union["type"]> = Extract<Union, { readonly type: Type }>
+export type EventOf<Union extends { readonly type: string }, Type extends Union["type"]> = Union extends { readonly type: infer Types } ? (Type extends Types ? Union : never) : never
 
 /** Fails to compile unless the event's payload is the object. */
 export type Carries<Event extends { readonly payload: Object }, Object> = Event
