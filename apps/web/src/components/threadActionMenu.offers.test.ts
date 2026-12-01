@@ -159,4 +159,21 @@ describe("the thread menu asks the ontology", () => {
       "delete",
     ]);
   });
+
+  it("lets the archived list unarchive an archived thread and refuses it on a deleted one", () => {
+    const archived = threadOf(
+      asShell({ id: threadId, archivedAt: at, deletedAt: null, settledOverride: null }),
+    );
+    expect(threadOffers(archived).UnarchiveThread).toEqual({
+      enabled: true,
+      reason: null,
+      cause: null,
+    });
+    expect(threadOffers(archived).DeleteThread.enabled).toBe(true);
+    const deleted = threadOf(
+      asShell({ id: threadId, archivedAt: at, deletedAt: at, settledOverride: null }),
+    );
+    expect(threadOffers(deleted).UnarchiveThread.reason).toBe(`Thread ${threadId} is deleted.`);
+    expect(threadOffers(deleted).DeleteThread.enabled).toBe(false);
+  });
 });

@@ -9,6 +9,8 @@ import { offer, type Offer } from "@t3tools/onto/web"
 import {
   RunStatusStates,
   RuntimeRequestStatusStates,
+  SubagentStatusMoves,
+  SubagentStatusStates,
   type Run,
   type RuntimeRequest,
   type Thread,
@@ -79,7 +81,7 @@ export function pendingRequestOffers(
   }
 }
 
-/** The actions on a thread that the thread menu and the archived-threads list offer. */
+/** The actions on a thread that a screen of the web app offers. */
 export type ThreadAction =
   | "ArchiveThread"
   | "UnarchiveThread"
@@ -94,6 +96,18 @@ export type ThreadAction =
   | "UpdateThreadMetadata"
   | "MarkThreadUnread"
   | "OpenGuestShare"
+  | "CloseGuestShare"
+  | "DismissGuestMessage"
+  | "StopThread"
+  | "SetThreadRuntimeMode"
+  | "SetThreadInteractionMode"
+  | "SetThreadModelSelection"
+  | "ResumeQueue"
+  | "LinkThreadPullRequest"
+  | "UnlinkThreadPullRequest"
+  | "WatchThreadPullRequest"
+  | "ForkThread"
+  | "MergeBackThread"
 
 /** Per action, whether a control on `thread` is enabled and the ontology's sentence when it is not. */
 export type ThreadOffers = { readonly [Action in ThreadAction]: Offer }
@@ -102,6 +116,9 @@ export type ThreadOffers = { readonly [Action in ThreadAction]: Offer }
 export function threadOffers(thread: Thread): ThreadOffers {
   const input = { threadId: thread.id }
   const sidebar = Web.Sidebar.decide
+  const guestShare = Web.GuestShare.decide
+  const composer = Web.Composer.decide
+  const pullRequest = Web.ThreadPullRequest.decide
   return {
     ArchiveThread: offer(sidebar.ArchiveThread(thread, input)),
     UnarchiveThread: offer(Web.ArchivedThreads.decide.UnarchiveThread(thread, input)),
@@ -115,7 +132,19 @@ export function threadOffers(thread: Thread): ThreadOffers {
     UnpinThread: offer(sidebar.UnpinThread(thread, input)),
     UpdateThreadMetadata: offer(sidebar.UpdateThreadMetadata(thread, input)),
     MarkThreadUnread: offer(sidebar.MarkThreadUnread(thread, input)),
-    OpenGuestShare: offer(Web.GuestShare.decide.OpenGuestShare(thread, input)),
+    OpenGuestShare: offer(guestShare.OpenGuestShare(thread, input)),
+    CloseGuestShare: offer(guestShare.CloseGuestShare(thread, input)),
+    DismissGuestMessage: offer(guestShare.DismissGuestMessage(thread, input)),
+    StopThread: offer(composer.StopThread(thread, {})),
+    SetThreadRuntimeMode: offer(composer.SetThreadRuntimeMode(thread, input)),
+    SetThreadInteractionMode: offer(composer.SetThreadInteractionMode(thread, input)),
+    SetThreadModelSelection: offer(composer.SetThreadModelSelection(thread, input)),
+    ResumeQueue: offer(Web.QueuedRuns.decide.ResumeQueue(thread, input)),
+    LinkThreadPullRequest: offer(pullRequest.LinkThreadPullRequest(thread, input)),
+    UnlinkThreadPullRequest: offer(pullRequest.UnlinkThreadPullRequest(thread, input)),
+    WatchThreadPullRequest: offer(pullRequest.WatchThreadPullRequest(thread, input)),
+    ForkThread: offer(Web.Timeline.decide.ForkThread(thread, {})),
+    MergeBackThread: offer(Web.ThreadRelationships.decide.MergeBackThread(thread, {})),
   }
 }
 
@@ -136,4 +165,15 @@ export function heldThreadOffers(
   shell: { readonly source?: OrchestrationV2ThreadShell | undefined } | null,
 ): ThreadOffers | undefined {
   return shell?.source === undefined ? undefined : threadOffers(threadOf(shell.source))
+}
+
+/**
+ * Whether stopping a subagent in `status` changes it: the states its lifecycle moves
+ * out of by StopSubagent. In the others stop is declared to leave it as it is, so
+ * there is nothing to offer. A state this client does not know is left to the server.
+ */
+export function stopChangesSubagent(status: string): boolean {
+  if (!knownState(SubagentStatusStates, status)) return true
+  const from = status as (typeof SubagentStatusStates)[number]
+  return (SubagentStatusMoves(from).StopSubagent ?? []).some((to) => to !== from)
 }
