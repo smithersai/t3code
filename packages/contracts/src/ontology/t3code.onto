@@ -1138,12 +1138,16 @@ action EditQueuedRun on Run {
   emits "message.updated", "turn-item.updated"
 }
 
+// The server supplies whether the run's preparation is on record: its attempt, root node, provider thread and the
+// workspace preparation item. Those are other objects' rows; the run's own state is decided here.
 action ReportPreparedRunProgress on Run {
   by system
   command "prepared-run.progress"
   input runId: RunId
+  given preparationRecorded: boolean
   missing says `Run ${input.runId} is not awaiting workspace preparation.`
   invalid says `Run ${input.runId} is not awaiting workspace preparation.`
+  refuse PreparationNotRecorded when !given.preparationRecorded says `Run ${input.runId} is not awaiting workspace preparation.`
   emits "turn-item.updated"
 }
 
