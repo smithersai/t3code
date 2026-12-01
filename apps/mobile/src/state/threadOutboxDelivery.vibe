@@ -63,7 +63,6 @@ module platform {
     type ThreadOutboxFailureAction,
   } from "./thread-outbox-model.vibe"
   import { environmentThreadShells, threadEnvironment, threadFamilies } from "./threads.vibe"
-  import { threadCommandGate } from "./threadCommandGate.vibe"
   import {
     appendComposerDraftAttachments,
     composerDraftsAtom,
@@ -593,8 +592,7 @@ module platform {
   const runDeliveryCommand = <W, A, E>(
     command: AtomCommand<W, A, E>,
     input: W,
-  ): Promise<AtomCommandResult<A, E>> =>
-    runAtomCommand(appAtomRegistry, threadCommandGate.gated(command), input, { reportFailure: false })
+  ): Promise<AtomCommandResult<A, E>> => runAtomCommand(appAtomRegistry, command, input, { reportFailure: false })
   export function reportCommandFailure(
     queuedMessage: QueuedThreadMessage,
     commandResult: AtomCommandResult<unknown, unknown>,

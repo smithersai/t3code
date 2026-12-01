@@ -24,8 +24,11 @@ export function actionReads(
     action.invalid?.expression,
     ...action.refusals.flatMap((refusal) => [refusal.when, refusal.says]),
   ]
+  // The decider passes what it holds to the derived function, so it needs what that function takes:
+  // the whole object when the expression uses `it` whole or reads nothing (see `derivedSubject`).
+  const derivedReads = derived === undefined ? [lifecycle.property] : readsOnly(derived.expression)
   const parts = [
-    derived === undefined ? [lifecycle.property] : readsOnly(derived.expression),
+    derivedReads?.length === 0 ? undefined : derivedReads,
     ...expressions.flatMap((expression) => expression === undefined ? [] : [readsOnly(withoutStrings(expression))]),
   ]
   const read: Array<string> = []
@@ -51,6 +54,8 @@ export function readsType(action: ActionType, lifecycle: Lifecycle, ontology: On
 
 /** Whether `decide<Action>Partial` exists: the action is on a lifecycle and does not create its object. */
 export function hasPartial(action: string, ontology: Ontology): boolean {
-  const moves = ontology.lifecycles.flatMap((lifecycle) => lifecycle.transitions).filter((move) => move.action === action)
+  const moves = ontology.lifecycles.flatMap((lifecycle) => lifecycle.transitions).filter((move) =>
+    move.action === action
+  )
   return moves.some((move) => move.from !== NEW)
 }

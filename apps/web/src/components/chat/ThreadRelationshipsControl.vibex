@@ -69,6 +69,8 @@ import { ThreadLineageWorkflowRow } from "./ThreadLineageWorkflowRow"
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu"
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip"
 import { toastManager } from "../ui/toast"
+import { stopChangesSubagent } from "../../ontology/offers.vibe"
+import { useThreadOffers } from "../../ontology/useThreadOffers.vibe"
 import { cn } from "~/lib/utils"
 import {
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
@@ -289,6 +291,7 @@ export function ThreadRelationshipsPanel(props: {
   readonly threadId: ThreadId
 }) {
   const ref = scopeThreadRef(props.environmentId, props.threadId)
+  const mergeBackOffer = useThreadOffers(ref)?.MergeBackThread
   const projection = useThreadProjection(ref)?.projection ?? null
   const providersByEnvironment = useEnvironmentProviders()
   const relationshipShells = useThreadRelationshipShells(ref)
@@ -375,6 +378,7 @@ export function ThreadRelationshipsPanel(props: {
       : { ...row, edge: { ...row.edge, status: workflowGroup.workflow.status } }
   })
   const canMerge = mergeTargetThreadId !== null && latestMergeBackRun !== null
+    && mergeBackOffer?.enabled !== false
   const canDetach = projection ? canDetachThreadProviderSession(projection) : false
 
   const {
@@ -541,7 +545,7 @@ export function ThreadRelationshipsPanel(props: {
                     && agent.nativeTaskRef.nativeId !== null
                     && ["pending", "running", "waiting"].includes(agent.nativeStatus)))
                 && agent.startedAt
-                && ["pending", "running", "waiting"].includes(agent.status)
+                && stopChangesSubagent(agent.status)
               const threadTitle = relationshipThreadTitle({
                 title: workflowGroup?.workflow.workflowName
                   ?? node?.thread?.title

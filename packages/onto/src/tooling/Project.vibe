@@ -186,17 +186,13 @@ effect function inputsOf(project: Project, file: string, source: string) {
   const uses: { [alias: string]: Description } = {}
   const named = project.config.uses[shown] ?? {}
   const places = new Map<string, string>()
-  for (const match of source.matchAll(USED)) places.set(match[1] ?? "", path.resolve(path.dirname(file), match[2] ?? ""))
+  for (const match of source.matchAll(USED)) {
+    places.set(match[1] ?? "", path.resolve(path.dirname(file), match[2] ?? ""))
+  }
   // A named alias wins, and need not be an import of a lowered file: it may be a package export.
   for (const [alias, place] of Object.entries(named)) places.set(alias, path.resolve(project.root, place))
   for (const [alias, place] of places) {
     const used = try ontologyAt(place)
-    if (used !== undefined) uses[alias] = describe(used)
-  }
-  // An alias named under `uses` is read even when the file imports it from a package, not a `.onto.vibe` path.
-  for (const [alias, source] of Object.entries(named)) {
-    if (uses[alias] !== undefined) continue
-    const used = try ontologyAt(path.resolve(project.root, source))
     if (used !== undefined) uses[alias] = describe(used)
   }
   return { shown, uses }

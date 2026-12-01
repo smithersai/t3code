@@ -136,6 +136,7 @@ import {
   buildThreadActionMenuItems,
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic"
+import { heldThreadOffers } from "../ontology/offers.vibe"
 import {
   applySidebarThreadDrop,
   filterSidebarV2VisibleThreads,
@@ -2421,6 +2422,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               canShareWithGuest: appAtomRegistry.get(
                 canShareWithGuestAtom(threadRef.environmentId),
               ),
+              offers: heldThreadOffers(thread),
               supports: {
                 settlement: supportsSettlement,
                 autoSettleOptOut: supportsAutoSettleOptOut,

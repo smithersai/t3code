@@ -57,7 +57,6 @@ $ cd packages/onto && onto run -- vp test run
       Tests  104 passed (104)
 # The whole server suite was not re-run in round 3.
 
-
 # After merging onto/train (a522181a) into onto/core:
 $ node packages/onto/bin/onto.mjs check --all
 onto: 21 sources, all sound.

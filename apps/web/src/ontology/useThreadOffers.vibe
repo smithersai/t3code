@@ -1,0 +1,13 @@
+// The hook a component uses to ask what the screens offer on one thread. It reads the
+// thread shell the thread list holds and hands it to `threadOffers`; components read
+// the answer, never the thread's state.
+
+import type { ScopedThreadRef } from "@t3tools/contracts"
+
+import { useQuietThreadShell } from "../state/entities.vibe"
+import { heldThreadOffers, type ThreadOffers } from "./offers.vibe"
+
+/** The ontology's offers on the thread `ref`, or `undefined` while the client holds no server shell for it. */
+export function useThreadOffers(ref: ScopedThreadRef | null): ThreadOffers | undefined {
+  return heldThreadOffers(useQuietThreadShell(ref))
+}

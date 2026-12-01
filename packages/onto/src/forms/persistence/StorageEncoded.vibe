@@ -95,12 +95,16 @@ function schemaConstants(storage: Storage, name: string): ReadonlyArray<string> 
   if (document !== undefined || plain.length > 0) {
     constants.push(`const ${name}Json = Schema.fromJsonString(Schema.Unknown)`)
     constants.push(`const encode${name}Json = Schema.encodeEffect(${name}Json)`)
-    if (decoding && plain.length > 0) constants.push(`const decode${name}Json = Schema.decodeUnknownEffect(${name}Json)`)
+    if (decoding && plain.length > 0) {
+      constants.push(`const decode${name}Json = Schema.decodeUnknownEffect(${name}Json)`)
+    }
   }
   for (const column of typed) {
     const json = `${name}_${column.property}Json`
     // Suspended, so a schema from a module that imports this one is read when first used, not at load.
-    constants.push(`const ${json} = Schema.fromJsonString(Schema.suspend(() => ${column.jsonSchema ?? "Schema.Unknown"}))`)
+    constants.push(
+      `const ${json} = Schema.fromJsonString(Schema.suspend(() => ${column.jsonSchema ?? "Schema.Unknown"}))`,
+    )
     constants.push(`const encode${json} = Schema.encodeEffect(${json})`)
     if (decoding) constants.push(`const decode${json} = Schema.decodeUnknownEffect(${json})`)
   }

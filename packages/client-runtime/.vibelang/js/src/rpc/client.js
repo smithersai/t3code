@@ -69,7 +69,8 @@ export class RpcPermissionGuard extends Context.Reference("@t3tools/client-runti
 }
 const authorizeRequest = (method, input) => {
     return Effect_1.gen(function* authorizeRequest() { return yield* withSpan(Effect_1.gen(function* () {
-        if ((yield* Effect.orDie(Effect.try({ try: () => clientRpcRequiredScopes(method, input), catch: (e) => e }))).length === 0)
+        if ((yield* Effect.orDie(Effect.try({ try: () => clientRpcRequiredScopes(method, input), catch: (e) => e }))).length
+            === 0)
             return;
         const supervisor = yield* EnvironmentSupervisor.EnvironmentSupervisor;
         const guard = yield* RpcPermissionGuard;
