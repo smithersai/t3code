@@ -58,6 +58,10 @@ function emitEvents(map: EventMap, used: Description | undefined, lines: Lines):
   put(lines, map.line, `export type ${name}Type = ${union(map.rules.map((rule) => rule.event))}`)
   put(lines, map.line, `type ${name}_maps_every_event = Onto.Exact<${map.union}["type"], ${name}Type>`)
   for (const rule of map.rules) {
+    if (rule.object !== undefined && rule.field !== undefined) {
+      // The field the line names must carry the object it names, or the line does not compile.
+      put(lines, rule.line, `type ${name}_${pascal(rule.event)}_carries_${rule.object} = Onto.Exact<Extract<${map.union}, { readonly type: ${quote(rule.event)} }>[${quote(rule.field)}], ${map.uses}.${rule.object}>`)
+    }
     if (rule.verb === "moves" && used !== undefined) emitMove(map, rule, used, lines)
   }
   const table: { [event: string]: Json } = {}
