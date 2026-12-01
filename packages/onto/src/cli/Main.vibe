@@ -6,7 +6,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { describe } from "../compiler/Describe.vibe"
 import { analyze, formatDiagnostics, lower } from "../compiler/Lower.vibe"
 import { toJson, type Json } from "../compiler/Text.vibe"
-import { explain } from "../runtime/Explain.vibe"
+import { explain, markdown } from "../runtime/Explain.vibe"
 import { mermaid, svg } from "../runtime/Graph.vibe"
 import { can } from "../runtime/Onto.vibe"
 import { argv, exitCode } from "./Host.ts"
@@ -25,6 +25,8 @@ export const USAGE = `onto: a Vibe superset for a domain's ontology
       Write the machine-readable description (JSON).
   onto graph <file.onto> [--out <file.svg>] [--mermaid]
       Write the diagram: objects as boxes, links as lines, actions as verbs.
+  onto doc <file.onto> [--out <file.md>]
+      Write every object, link, lifecycle and action as Markdown tables.
   onto explain <file.onto> <Name>
       Say one object, action, lifecycle, link or derived value in sentences.
   onto can <file.onto> <Action> <state>
@@ -78,6 +80,8 @@ export effect function run(args: ReadonlyArray<string>) {
   } else if (command === "graph") {
     const description = (try sound(file)).description
     try write(flag(args, "out"), args.includes("--mermaid") ? mermaid(description) : svg(description))
+  } else if (command === "doc") {
+    try write(flag(args, "out"), markdown((try sound(file)).description))
   } else if (command === "explain") {
     if (first === undefined) throw new UsageError({ message: "explain needs a name: onto explain <file.onto> <Name>" })
     try Console.log(explain((try sound(file)).description, first))
