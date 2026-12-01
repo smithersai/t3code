@@ -34,7 +34,7 @@ import type {
   RuntimeRequestId,
   ThreadId,
   TurnItemId,
-} from "@t3tools/contracts"
+} from "../index.ts"
 import type * as DateTime from "effect/DateTime"
 
 // Shapes.

@@ -68,4 +68,6 @@ node_modules/
 
 # onto sources (x.onto) are lowered in place by `onto compile --all`; the lowered Vibe is generated.
 *.onto.vibe
+# The one hand-written file with that suffix: the re-export left where the shared ontology used to be.
+!apps/server/src/ontology/t3code.onto.vibe
 .onto-lowering-*

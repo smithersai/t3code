@@ -1,12 +1,12 @@
 // The client's answers, checked against the module the server decides with:
-// apps/server/src/ontology/t3code.onto.vibe, lowered from t3code.onto and
+// packages/contracts/src/ontology/t3code.onto.vibe, lowered from t3code.onto and
 // pinned to it by the server's own test.
 import { assert, it } from "@effect/vitest";
 import { OrchestrationV2RuntimeRequest } from "@t3tools/contracts";
+import * as Server from "@t3tools/contracts/ontology";
 import { Onto } from "@t3tools/onto";
 import * as Schema from "effect/Schema";
 
-import * as Server from "../../../../apps/server/src/ontology/t3code.onto.vibe";
 import {
   availableActions,
   availableCommands,

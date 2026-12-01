@@ -12,8 +12,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 DOCS = ROOT / "packages/onto/docs"
-ONTO = (ROOT / "apps/server/src/ontology/t3code.onto").read_text().split("\n")
-VIBE = (ROOT / "apps/server/src/ontology/t3code.onto.vibe").read_text().split("\n")
+ONTO = (ROOT / "packages/contracts/src/ontology/t3code.onto").read_text().split("\n")
+VIBE = (ROOT / "packages/contracts/src/ontology/t3code.onto.vibe").read_text().split("\n")
 ORCH = (ROOT / "apps/server/src/orchestration-v2/Orchestrator.vibe").read_text().split("\n")
 RRS = (ROOT / "apps/server/src/orchestration-v2/RuntimeRequestService.vibe").read_text().split("\n")
 DESC = json.loads((DOCS / "t3code-ontology.json").read_text())
