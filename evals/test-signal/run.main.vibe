@@ -6,6 +6,21 @@ import { proxyConfig } from "../shared/proxy.vibe"
 import { cases, type Case } from "./cases.ts"
 import { grade, type Comment } from "./grade.ts"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+
+  export const decodeUnknownSync = <S extends Schema.ConstraintDecoder<unknown>>(schema: S) => {
+    const decode = Schema.decodeUnknownSync(schema)
+    return (input: unknown): S["Type"] => decode(input)
+  }
+  export const encodeSync = <S extends Schema.ConstraintEncoder<unknown>>(schema: S) => {
+    const encode = Schema.encodeSync(schema)
+    return (input: S["Type"]): S["Encoded"] => encode(input)
+  }
+}
+
+import { decodeUnknownSync, encodeSync } from throwing
+
 module host {
   // An eval script, not server code: it shells out to git and reads files directly.
   // @effect-diagnostics nodeBuiltinImport:off
@@ -220,7 +235,7 @@ const system = (body: string) =>
     "</check_instructions>",
   ].join("\n")
 
-const decodeResponse = Schema.decodeUnknownSync(
+const decodeResponse = decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
       output: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)),
@@ -228,10 +243,10 @@ const decodeResponse = Schema.decodeUnknownSync(
     }),
   ),
 )
-const decodeArguments = Schema.decodeUnknownSync(
+const decodeArguments = decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
 )
-const encodeRow = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeRow = encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 const post = Effect.fn("evaluateTestSignal.post")(function*(body: unknown) {
   const client = (yield* HttpClient.HttpClient).pipe(
