@@ -38,3 +38,13 @@ Run              waiting      -> cancelled    seen 2 times
 # Step 2. Each one was declared in t3code.onto with the action that makes it and a
 # `when` that says why (AdoptRun, CancelRun, RestartRun, ReopenRun, ReattachProviderSession,
 # RecaptureCheckpoint, and more moves for CompleteRun, FailRun, InterruptRun and RollBackRun).
+
+# Step 3. The suite was run again. It found four more, in two lifecycles the first pass did not cover:
+
+RuntimeRequest   resolved     -> pending      seen 2 times
+Subagent         completed    -> running      seen 4 times
+Subagent         running      -> pending      seen 3 times
+Subagent         cancelled    -> running      seen 1 time
+
+# Step 4. Those were declared, and the whole suite (430 test files, 5,160 tests) was run a third time.
+# Undeclared moves: 0.
