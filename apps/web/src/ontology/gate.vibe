@@ -1,0 +1,119 @@
+// The one place a thread command is checked before the web submits it. Each
+// command of `threadEnvironment` that acts on a thread is paired here with the
+// decider of the screen that offers it; `useAtomCommand` asks `refusal` first.
+// A thread this client does not hold is not judged: the server decides.
+
+import type { AtomCommand, AtomCommandResult } from "@t3tools/client-runtime/state/runtime"
+import { CommandId, OrchestrationV2DispatchCommandError, type EnvironmentId, type ThreadId } from "@t3tools/contracts"
+import * as Ontology from "@t3tools/contracts/ontology"
+import type { Thread } from "@t3tools/contracts/ontology"
+import type { Decided } from "@t3tools/onto/web"
+import * as Cause from "effect/Cause"
+import { AsyncResult } from "effect/reactivity"
+
+import { readThreadShell } from "../state/entities.vibe"
+import { threadEnvironment } from "../state/threads.vibe"
+import { threadOf } from "./offers.vibe"
+import * as Web from "./web.onto.vibe"
+
+interface Gate {
+  readonly action: string
+  readonly threadId: (input: unknown) => ThreadId
+  readonly decide: (thread: Thread, input: unknown) => Decided
+}
+
+const gates = new Map<unknown, Gate>()
+
+// A command is gated only if it can fail the way the server's own refusal does,
+// so a refusal made here reaches every caller as the failure it already handles.
+type FailsAsRefusal<E> = [OrchestrationV2DispatchCommandError] extends [E] ? unknown : never
+
+function gate<Input extends { readonly threadId: ThreadId }, A, E>(
+  command: AtomCommand<{ readonly environmentId: EnvironmentId; readonly input: Input }, A, E> & FailsAsRefusal<E>,
+  action: string,
+  decide: (thread: Thread, input: Input) => Decided,
+): void {
+  gates.set(command, {
+    action,
+    threadId: (input) => (input as Input).threadId,
+    decide: (thread, input) => decide(thread, input as Input),
+  })
+}
+
+const sidebar = Web.Sidebar.decide
+gate(threadEnvironment.archive, "ArchiveThread", (thread, input) => sidebar.ArchiveThread(thread, input))
+gate(threadEnvironment.delete, "DeleteThread", (thread, input) => sidebar.DeleteThread(thread, input))
+gate(threadEnvironment.settle, "SettleThread", (thread, input) => sidebar.SettleThread(thread, input))
+gate(threadEnvironment.unsettle, "UnsettleThread", (thread, input) => sidebar.UnsettleThread(thread, input))
+gate(threadEnvironment.snooze, "SnoozeThread", (thread, input) => sidebar.SnoozeThread(thread, input))
+gate(threadEnvironment.unsnooze, "UnsnoozeThread", (thread, input) => sidebar.UnsnoozeThread(thread, input))
+gate(threadEnvironment.setAutoSettle, "SetThreadAutoSettle", (thread, input) => sidebar.SetThreadAutoSettle(thread, input))
+gate(threadEnvironment.pin, "PinThread", (thread, input) => sidebar.PinThread(thread, input))
+gate(threadEnvironment.unpin, "UnpinThread", (thread, input) => sidebar.UnpinThread(thread, input))
+gate(threadEnvironment.reorderPin, "ReorderPinnedThread", (thread, input) => sidebar.ReorderPinnedThread(thread, input))
+gate(threadEnvironment.reorderActive, "ReorderActiveThread", (thread, input) => sidebar.ReorderActiveThread(thread, input))
+gate(threadEnvironment.visit, "VisitThread", (thread, input) => sidebar.VisitThread(thread, input))
+gate(threadEnvironment.markUnread, "MarkThreadUnread", (thread, input) => sidebar.MarkThreadUnread(thread, input))
+gate(threadEnvironment.updateMetadata, "UpdateThreadMetadata", (thread, input) => sidebar.UpdateThreadMetadata(thread, input))
+
+gate(threadEnvironment.unarchive, "UnarchiveThread", (thread, input) => Web.ArchivedThreads.decide.UnarchiveThread(thread, input))
+
+const composer = Web.Composer.decide
+gate(threadEnvironment.stopSession, "StopThread", (thread, input) => composer.StopThread(thread, input))
+gate(threadEnvironment.setRuntimeMode, "SetThreadRuntimeMode", (thread, input) => composer.SetThreadRuntimeMode(thread, input))
+gate(threadEnvironment.setInteractionMode, "SetThreadInteractionMode", (thread, input) => composer.SetThreadInteractionMode(thread, input))
+
+gate(threadEnvironment.resumeThreadQueue, "ResumeQueue", (thread, input) => Web.QueuedRuns.decide.ResumeQueue(thread, input))
+
+const pullRequest = Web.ThreadPullRequest.decide
+gate(threadEnvironment.linkPullRequest, "LinkThreadPullRequest", (thread, input) => pullRequest.LinkThreadPullRequest(thread, input))
+gate(threadEnvironment.unlinkPullRequest, "UnlinkThreadPullRequest", (thread, input) => pullRequest.UnlinkThreadPullRequest(thread, input))
+gate(threadEnvironment.watchPullRequest, "WatchThreadPullRequest", (thread, input) => pullRequest.WatchThreadPullRequest(thread, input))
+
+const guestShare = Web.GuestShare.decide
+gate(threadEnvironment.closeGuestShare, "CloseGuestShare", (thread, input) => guestShare.CloseGuestShare(thread, input))
+gate(threadEnvironment.resolveGuestMessage, "DismissGuestMessage", (thread, input) => guestShare.DismissGuestMessage(thread, input))
+
+/** The actions the gate checks, for the test that holds it to the screens. */
+export const gatedActions: ReadonlyArray<string> = [...gates.values()].map((entry) => entry.action)
+
+interface Refusal {
+  readonly action: string
+  readonly message: string
+}
+
+/** The ontology's refusal for sending `value` through `command`, or `null` when it may be sent. */
+export function refusal(command: unknown, value: unknown): Refusal | null {
+  const entry = gates.get(command)
+  if (entry === undefined || typeof value !== "object" || value === null) return null
+  const { environmentId, input } = value as { readonly environmentId: EnvironmentId; readonly input: unknown }
+  const shell = readThreadShell({ environmentId, threadId: entry.threadId(input) })
+  // `source` is the server's own shell; a thread held without one is not judged.
+  if (shell === null || shell.source === undefined) return null
+  const decision = entry.decide(threadOf(shell.source), input)
+  return decision._tag === "Refused" ? { action: entry.action, message: decision.message } : null
+}
+
+// Never sent: the id of a command the client refused before it had one.
+const REFUSED_COMMAND_ID = CommandId.make("refused-by-ontology")
+
+/** `refusal` as the failure a refused command already produces, or `null` when the command may be sent. */
+export function refused<W, A, E>(command: AtomCommand<W, A, E>, value: W): AtomCommandResult<A, E> | null {
+  const found = refusal(command, value)
+  if (found === null) return null
+  const commandType = Ontology.ontology.actions.find((action) => action.name === found.action)?.command ?? found.action
+  const error = new OrchestrationV2DispatchCommandError({ commandId: REFUSED_COMMAND_ID, commandType, message: found.message })
+  return AsyncResult.failure(Cause.fail(error)) as AtomCommandResult<A, E>
+}
+
+/** `command`, refusing what the ontology refuses before anything is sent. A command with no gate is returned as it is. */
+export function gated<W, A, E>(command: AtomCommand<W, A, E>): AtomCommand<W, A, E> {
+  if (!gates.has(command)) return command
+  return {
+    label: command.label,
+    run: (registry, input) => {
+      const refusal = refused(command, input)
+      return refusal === null ? command.run(registry, input) : Promise.resolve(refusal)
+    },
+  }
+}
