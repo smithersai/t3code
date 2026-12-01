@@ -230,8 +230,11 @@ A decider returns `Allowed` (the object, the state it is in, the states it may m
 `Refused` has an optional `object`: the object the decider refused. `InvalidState` and every declared `refuse` of an object that exists carry it; `Missing` and `AlreadyExists` do not, and their `Refused` has no `object` key at all (so a test that compares a `Missing` refusal whole still holds). The type is `Onto.Refused<Action, Cause, Object>`, and a decider's `Decision` fills `Object` with its object type, so the caller reads the refused object's properties, typed, to build its own error:
 
 ```vibe
-const use = AuthOntology.decideVerifyWebSocketSession(row, { now })
-if (use._tag === "Refused" && use.cause === "Revoked") return new WebSocketSessionRevokedError({ sessionId, revokedAt: use.object?.revokedAt ... })
+// apps/server/src/auth/SessionStore.vibe
+const verified = SessionOntology.decideVerifyWebSocketToken(Option.getOrUndefined(row), { now: observedAt })
+if (verified._tag === "Refused") {
+  return yield* failWebSocketSession(claims.sid, verified.cause, verified.object, observedAt)
+}
 ```
 
 `Onto.refused(action, cause, message, object?)` builds one by hand; `Onto.refusing(refusal, object)` adds the object to a refusal a `refuse` line returned, and is what the decider wraps each of them in. The form lives in `src/runtime/Onto.vibe`; its tests are `src/runtime/Refused.test.vibe`.
