@@ -67,6 +67,13 @@ module platform {
 
 import { callConsoleError } from platform
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const CLIENT_SETTINGS_PERSISTENCE_ERROR_SCOPE = "[CLIENT_SETTINGS]"
 
 type UnifiedSettingsPatch = ServerSettingsPatch & ClientSettingsPatch
@@ -486,7 +493,7 @@ export function useToggleEnvironmentModelFavorite(environmentId: EnvironmentId |
     }
     const currentSettings = registry.get(settingsAtom) ?? settings
     const favorites = resolveModelPreferences(currentSettings, getClientSettings()).favorites
-    const key = JSON.stringify([environmentId, provider, model])
+    const key = jsonStringify([environmentId, provider, model])
     const previous = pendingFavorites.current.get(key)
     // Keep the acknowledged choice until the config stream catches up with the RPC reply.
     const previousFavorite = previous && (previous.pending || previous.settings.favorites === currentSettings.favorites)

@@ -399,7 +399,7 @@ function ProcessDiagnosticsTable({
                   />
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.cpuPercent.toFixed(1)}%
+                  {toFixed(process.cpuPercent, 1)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
                   {formatBytes(process.rssBytes)}
@@ -512,8 +512,8 @@ function ProcessResourceHistoryChart({
                   <div className="flex h-full min-w-1 flex-1 items-end">
                     <div
                       className="relative h-full w-full"
-                      aria-label={`Average CPU ${bucket.avgCpuPercent.toFixed(1)}%, peak CPU ${
-                        bucket.maxCpuPercent.toFixed(1)
+                      aria-label={`Average CPU ${toFixed(bucket.avgCpuPercent, 1)}%, peak CPU ${
+                        toFixed(bucket.maxCpuPercent, 1)
                       }%`}
                     >
                       <div
@@ -529,7 +529,7 @@ function ProcessResourceHistoryChart({
                 }
               />
               <TooltipPopup side="top">
-                Avg {bucket.avgCpuPercent.toFixed(1)}%, peak {bucket.maxCpuPercent.toFixed(1)}%
+                Avg {toFixed(bucket.avgCpuPercent, 1)}%, peak {toFixed(bucket.maxCpuPercent, 1)}%
               </TooltipPopup>
             </Tooltip>
           )
@@ -634,13 +634,13 @@ function ProcessResourceHistoryTable({
                   {formatCpuTime(process.cpuSecondsApprox)}
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.currentCpuPercent.toFixed(1)}%
+                  {toFixed(process.currentCpuPercent, 1)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.avgCpuPercent.toFixed(1)}%
+                  {toFixed(process.avgCpuPercent, 1)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
-                  {process.maxCpuPercent.toFixed(1)}%
+                  {toFixed(process.maxCpuPercent, 1)}%
                 </td>
                 <td className="px-3 py-2 text-right align-middle font-mono tabular-nums">
                   {formatBytes(process.maxRssBytes)}

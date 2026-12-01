@@ -53,6 +53,13 @@ module platform {
 
 import { reloadWindow } from platform
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export function RootRouteNotFoundView() {
   return (
     <main className="flex min-h-0 min-w-0 flex-1 items-center justify-center p-6">
@@ -223,7 +230,7 @@ function errorDetails(error: unknown): string {
   }
 
   try {
-    return JSON.stringify(error, null, 2)
+    return jsonStringify(error, null, 2)
   } catch {
     return "No additional error details are available."
   }
