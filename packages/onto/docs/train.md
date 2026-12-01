@@ -91,7 +91,8 @@ Pass 6, on `970d01e1` (rows 25 to 29 and the train's fixes), after rewriting eve
 | Loader records | `pnpm -r --workspace-concurrency=1 exec node "$PWD/scripts/build-vibelang-declarations.mjs" --record`, then `--check-record` | exit 0, both (red before `ff7d044a`: the server failed to type-check) |
 | onto tests | `cd packages/onto && onto run -- vp test run` | green: 23 files, 148 tests |
 | **Whole server suite** | `cd apps/server && timeout 2400 onto run -- vp test run --reporter=verbose` | **finished for the first time**: 445 files (440 passed, 5 failed); 5,333 tests passed, 5 failed, 24 skipped; 2,047 s. Failures under "server" and "providers" below |
-| Not run in pass 6 | web unit project, mobile, `build:desktop`, the three formatters, oxlint, ESLint, knip | the container's time went to the hang, the type-check break and the suite. Next pass, in that order |
+| Web unit project | `cd apps/web && timeout 900 onto run -- vp test run --project unit --reporter=verbose` | green: 323 files, 5,056 tests, 251 s. Earlier stalls: most likely the stale loader record (above), not proven |
+| Not run in pass 6 | mobile, `build:desktop`, the three formatters, oxlint, ESLint, knip | not reached in this pass's time. Next pass, in that order |
 
 Pass 5 (16 commits, rows 20 to 24) was checked only with `onto check --all` (21 sources sound) and the onto tests (22 files, 145 pass); its type-check was not run.
 
