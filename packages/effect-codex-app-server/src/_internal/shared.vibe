@@ -42,7 +42,7 @@ export const encodeOptionalPayload = <A, I>(
   method: string,
   schema: Schema.Codec<A, I> | undefined,
   payload: A,
-): (I | undefined)!CodexError.CodexAppServerRequestError! => {
+): (I | undefined)!CodexError.CodexAppServerRequestError => {
   if (!schema) {
     if (payload === undefined) {
       return Effect.undefined

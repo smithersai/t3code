@@ -1485,7 +1485,7 @@ export const make = effect {
           ({
             heads,
             truncated,
-          }): GitHubPullRequestHead!(GitHubPullRequestReadError | GitHubWorkflowApprovalRefusedError)! => {
+          }): GitHubPullRequestHead!(GitHubPullRequestReadError | GitHubWorkflowApprovalRefusedError) => {
             const exactHeads = heads.filter(
               (pullRequest) =>
                 pullRequest.headSha === input.headSha

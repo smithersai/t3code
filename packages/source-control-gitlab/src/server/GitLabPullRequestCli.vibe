@@ -958,7 +958,7 @@ export const make = effect {
     readonly repository: string
     readonly ref: string
     readonly paths: ReadonlyArray<string>
-  }): (ReadonlyMap<string, string> | null)!GitLabPullRequestCliError! =>
+  }): (ReadonlyMap<string, string> | null)!GitLabPullRequestCliError =>
     api({
       cwd: input.cwd,
       path: "graphql",
@@ -970,7 +970,7 @@ export const make = effect {
     })
     |> Effect.flatMap(
       %,
-      (result): (ReadonlyMap<string, string> | null)!GitLabPullRequestCliError! => {
+      (result): (ReadonlyMap<string, string> | null)!GitLabPullRequestCliError => {
         const decoded = decodeRepositoryBlobsJson(result.stdout.trim())
         return Result.isSuccess(decoded)
           ? Effect.succeed(decoded.success)

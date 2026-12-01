@@ -187,9 +187,9 @@ const makeThreadTools = (session: McpToolSession, origin: string) => {
       tool: string,
       args: Readonly<Record<string, unknown>>,
       schema: S,
-    ): S["Type"]!(ThreadServerUnreachableError | ThreadToolFailedError)! =>
+    ): S["Type"]!(ThreadServerUnreachableError | ThreadToolFailedError) =>
       try withSpan(
-        (effect (): S["Type"]!(ThreadServerUnreachableError | ThreadToolFailedError)! => {
+        (effect (): S["Type"]!(ThreadServerUnreachableError | ThreadToolFailedError) => {
           const raw = session
             .call(tool, args) catch effect (cause) => {
               throw new ThreadServerUnreachableError({ origin, cause })

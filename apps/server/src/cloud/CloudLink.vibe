@@ -523,7 +523,7 @@ const make = Effect.gen(function*() {
 
   const validateLinkedCloudUser = (
     cloudUserId: string,
-  ): void!(EnvironmentAuth.ServerAuthInternalError | CloudLinkAccountMismatchError)! =>
+  ): void!(EnvironmentAuth.ServerAuthInternalError | CloudLinkAccountMismatchError) =>
     secrets.get(CLOUD_LINKED_USER_ID).pipe(
       Effect.mapError(
         (cause) =>

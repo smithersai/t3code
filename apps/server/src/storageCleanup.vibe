@@ -1127,9 +1127,9 @@ const make = Effect.gen(function*() {
         if (realRoot !== path.resolve(root)) return removed
         const visit = effect (
           directory: string,
-        ): void!(PlatformError | ServerSettingsError)! =>
+        ): void!(PlatformError | ServerSettingsError) =>
           try withSpan(
-            (effect (): void!(PlatformError | ServerSettingsError)! => {
+            (effect (): void!(PlatformError | ServerSettingsError) => {
               for (const name of try fs.readDirectory(directory)) {
                 const target = path.join(directory, name)
                 if ((try fs.realPath(target)) !== target || !inside(realRoot, target)) continue

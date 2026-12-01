@@ -17,8 +17,8 @@ interface AuthFlow {
 
 export interface CursorAuth {
   readonly controller: ProviderAuthController
-  readonly readApiKey: (string | undefined)!ProviderSetupError!
-  readonly requireApiKey: string!ProviderSetupError!
+  readonly readApiKey: (string | undefined)!ProviderSetupError
+  readonly requireApiKey: string!ProviderSetupError
   readonly usesApiKey: boolean
   readonly withAccess: <A, E, R>(
     task: A!E!R,
@@ -32,7 +32,7 @@ export interface CursorAuthOptions {
   readonly apiKey?: string
   readonly store: SdkCredentialStore
   readonly credentialBinding?: NonNullable<ProviderAuthController["credentialBinding"]>
-  readonly onChanged: (signedIn: boolean) => void!ProviderSetupError!
+  readonly onChanged: (signedIn: boolean) => void!ProviderSetupError
   readonly login?: (options: SdkLoginOptions) => Promise<SdkLoginResult>
 }
 

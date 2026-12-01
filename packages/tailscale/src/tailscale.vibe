@@ -313,7 +313,7 @@ export interface TailscaleExitNode {
  */
 export const parseTailscaleExitNode = (
   rawStatusJson: string,
-): (TailscaleExitNode | null)!TailscaleStatusParseError! =>
+): (TailscaleExitNode | null)!TailscaleStatusParseError =>
   decodeTailscaleExitNodeJson(rawStatusJson)
   |> Effect.mapError(%, (cause) => new TailscaleStatusParseError({ cause }))
   |> Effect.map(%, (parsed) => {

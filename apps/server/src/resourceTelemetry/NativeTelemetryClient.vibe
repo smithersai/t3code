@@ -569,7 +569,7 @@ export const make = Effect.fn("resourceTelemetry.nativeTelemetryClient.make")(fu
         Stream.mapEffect(
           (
             value,
-          ): ResourceMonitorEvent!(NativeTelemetryProtocolMismatch | NativeTelemetryDecodeFailed)! => {
+          ): ResourceMonitorEvent!(NativeTelemetryProtocolMismatch | NativeTelemetryDecodeFailed) => {
             const version = eventVersion(value)
             if (version !== undefined && version !== RESOURCE_MONITOR_PROTOCOL_VERSION) {
               return Effect.fail(

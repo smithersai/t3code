@@ -717,7 +717,7 @@ export const make = Effect.gen(function*() {
 
   const authenticateToken = (
     token: string,
-  ): AuthenticatedSession!(ServerAuthInvalidCredentialError | ServerAuthInternalError)! =>
+  ): AuthenticatedSession!(ServerAuthInvalidCredentialError | ServerAuthInternalError) =>
     sessions.verify(token).pipe(
       Effect.tapError((cause) =>
         SessionStore.isSessionCredentialInvalidError(cause)
@@ -765,7 +765,7 @@ export const make = Effect.gen(function*() {
 
   const authenticateRequest = (
     request: HttpServerRequest.HttpServerRequest,
-  ): AuthenticatedSession!(ServerAuthCredentialError | ServerAuthInternalError)! => {
+  ): AuthenticatedSession!(ServerAuthCredentialError | ServerAuthInternalError) => {
     const dpopToken = parseDpopToken(request)
     const credential = resolveRequestCredential(request)
     if (!credential?.token) {
@@ -912,7 +912,7 @@ export const make = Effect.gen(function*() {
       readonly proofKeyThumbprint?: string
       readonly requestedScopes?: ReadonlyArray<AuthEnvironmentScope>
     },
-  ): ResolvedBootstrapGrant!(ServerAuthInvalidCredentialError | ServerAuthInternalError | ServerAuthScopeNotGrantedError)! => {
+  ): ResolvedBootstrapGrant!(ServerAuthInvalidCredentialError | ServerAuthInternalError | ServerAuthScopeNotGrantedError) => {
     if (!devAuth?.matches(credential)) {
       return bootstrapCredentials
         .consume(credential, input)
