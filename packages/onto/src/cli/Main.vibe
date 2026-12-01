@@ -11,9 +11,10 @@ import { explain, markdown } from "../runtime/Explain.vibe"
 import { mermaid, svg } from "../runtime/Graph.vibe"
 import type { Base } from "../forms/web/Screen.vibe"
 import { can } from "../runtime/Onto.vibe"
-import { countLines, lineCountIn, mapText } from "../tooling/Map.vibe"
+import { countLines, lineCountIn, linePairsIn, mapText, type Texts } from "../tooling/Map.vibe"
 import { ontoChanges, runMapped } from "../tooling/Run.vibe"
 import * as Project from "../tooling/Project.vibe"
+import { formatSource } from "vibelang/format"
 import { argv, cwd, exitCode } from "./Host.ts"
 
 export error UsageError {
@@ -155,12 +156,16 @@ effect function runAll(args: ReadonlyArray<string>) {
   }
 }
 
-/** The line count of every source, by absolute path. */
-effect function lineCounts(project: Project.Project) {
+/** Every source's text and its lowered file's, split into lines, by absolute path. */
+effect function sourceTexts(project: Project.Project) {
   const fs = try FileSystem.FileSystem
-  const counts = new Map<string, number>()
-  for (const file of project.sources) counts.set(file, countLines(try fs.readFileString(file)))
-  return counts
+  const texts = new Map<string, Texts>()
+  for (const file of project.sources) {
+    const source = try fs.readFileString(file)
+    const lowered = fs.readFileString(file + Project.LOWERED_SUFFIX) catch () => source
+    texts.set(file, { source: source.split("\n"), lowered: lowered.split("\n") })
+  }
+  return texts
 }
 
 effect function runCommand(args: ReadonlyArray<string>) {
@@ -168,11 +173,25 @@ effect function runCommand(args: ReadonlyArray<string>) {
   const [command, ...rest] = separator === -1 ? [] : args.slice(separator + 1)
   if (command === undefined) throw new UsageError({ message: "run needs a command: onto run -- <command> [arguments]" })
   const project = try compileAll(true)
-  const counts = try lineCounts(project)
+  const texts = try sourceTexts(project)
+  const counts = new Map([...texts].map(([file, text]) => [file, countLines(text.source.join("\n"))]))
+  const report = (line: string) => mapText(line, lineCountIn(counts), linePairsIn(texts))
   if (args.slice(0, separator).includes("--watch")) fork watch()
-  const code = try runMapped(command, rest, (line) => mapText(line, lineCountIn(counts)))
+  const code = try runMapped(command, rest, report)
   if (code !== 0) try sync(() => exitCode(code))
 }
+
+/** Formats a source's Vibe lines as `vibelang-format` does. A failure names the `.onto` file, whose lines are the same. */
+const formatVibe: Project.FormatVibe = (text, path) =>
+  Effect.try({
+    try: () => formatSource(text, path),
+    catch: (cause) =>
+      new Project.FormatError({
+        message: (cause instanceof Error ? cause.message : String(cause)).split(path).join(
+          path.slice(0, -Project.LOWERED_SUFFIX.length),
+        ),
+      }),
+  })
 
 effect function formatCommand(args: ReadonlyArray<string>, files: ReadonlyArray<string>) {
   const project = try Project.open(cwd())
@@ -181,11 +200,12 @@ effect function formatCommand(args: ReadonlyArray<string>, files: ReadonlyArray<
     project,
     try Project.select(project, args.includes("--all") ? [] : files),
     !checkOnly,
+    formatVibe,
   )
   if (checkOnly && changed.length > 0) {
     throw fail([
       ...changed.map((file) => `${file}: not formatted`),
-      "Run `onto fmt --all` to format the declaration forms.",
+      "Run `onto fmt --all` to format the declaration forms and the Vibe lines.",
     ])
   }
   for (const file of changed) try Console.log(`formatted ${file}`)
