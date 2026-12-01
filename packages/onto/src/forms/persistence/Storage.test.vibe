@@ -1,0 +1,126 @@
+import { assert, it } from "@effect/vitest"
+import * as Schema from "effect/Schema"
+import { analyze, lower } from "../../compiler/Lower.vibe"
+import { snakeCase, unionMembers } from "./Storage.vibe"
+
+const SOURCE = `import * as SqlClient from "effect/sql/SqlClient"
+
+object Receipt {
+  key commandId: CommandId
+  aggregateKind: "project" | "thread"
+  resultSequence: number
+  error: string | null
+}
+
+storage Receipt in command_receipts {
+  column commandId TEXT
+  column aggregateKind TEXT
+  column resultSequence INTEGER as result_seq
+  column error TEXT null
+  index command_receipts_sequence on resultSequence
+  unique index command_receipts_kind on aggregateKind, commandId
+}
+`
+
+it.effect("lowers a storage to the table's shape and the row SQL", effect () => {
+  const result = try lower(SOURCE)
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    assert.strictEqual(
+      lines[9],
+      "export const ReceiptTable = {\"object\":\"Receipt\",\"table\":\"command_receipts\",\"columns\":[{\"property\":\"commandId\",\"column\":\"command_id\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":true},{\"property\":\"aggregateKind\",\"column\":\"aggregate_kind\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false},{\"property\":\"resultSequence\",\"column\":\"result_seq\",\"type\":\"INTEGER\",\"nullable\":false,\"primaryKey\":false},{\"property\":\"error\",\"column\":\"error\",\"type\":\"TEXT\",\"nullable\":true,\"primaryKey\":false}],\"primaryKey\":[\"command_id\"],\"indexes\":[{\"name\":\"command_receipts_sequence\",\"unique\":false,\"columns\":[\"result_seq\"]},{\"name\":\"command_receipts_kind\",\"unique\":true,\"columns\":[\"aggregate_kind\",\"command_id\"]}],\"withoutRowid\":false} as const",
+    )
+    for (const line of [10, 11, 12, 13, 14, 15]) assert.strictEqual(lines[line], "")
+    const sql = lines[16] ?? ""
+    assert.ok(sql.includes("export type ReceiptRow = typeof Receipt.Encoded; export type ReceiptKey = Pick<ReceiptRow, \"commandId\">"))
+    assert.ok(sql.includes("export function upsertReceipt(sql: SqlClient.SqlClient, row: ReceiptRow) { return sql`INSERT INTO command_receipts (command_id, aggregate_kind, result_seq, error) VALUES (${row.commandId}, ${row.aggregateKind}, ${row.resultSequence}, ${row.error}) ON CONFLICT (command_id) DO UPDATE SET aggregate_kind = excluded.aggregate_kind, result_seq = excluded.result_seq, error = excluded.error` }"))
+    assert.ok(sql.includes("export function insertReceiptIfAbsent(sql: SqlClient.SqlClient, row: ReceiptRow) { return sql`INSERT INTO command_receipts (command_id, aggregate_kind, result_seq, error) VALUES (${row.commandId}, ${row.aggregateKind}, ${row.resultSequence}, ${row.error}) ON CONFLICT (command_id) DO NOTHING RETURNING command_id` }"))
+    assert.ok(sql.includes("export function findReceipt(sql: SqlClient.SqlClient, key: ReceiptKey) { return sql`SELECT command_id AS \"commandId\", aggregate_kind AS \"aggregateKind\", result_seq AS \"resultSequence\", error AS \"error\" FROM command_receipts WHERE command_id = ${key.commandId}` }"))
+    assert.ok(sql.includes("export function deleteReceipt(sql: SqlClient.SqlClient, key: ReceiptKey) { return sql`DELETE FROM command_receipts WHERE command_id = ${key.commandId}` }"))
+    assert.strictEqual(lines.length, SOURCE.split("\n").length + 2)
+  })
+})
+
+it.effect("a composite primary key keys the conflict and the lookup", effect () => {
+  const source = "object Mark {\n  key id: string\n  host: string\n  path: string\n}\nstorage Mark in marks {\n  column id TEXT\n  column host TEXT\n  column path TEXT\n  primary key host, path\n  without rowid\n}\n"
+  const result = try lower(source)
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    assert.ok(lines[5]?.includes("\"primaryKey\":[\"host\",\"path\"]"))
+    assert.ok(lines[5]?.includes("\"withoutRowid\":true"))
+    assert.ok(lines[11]?.includes("ON CONFLICT (host, path) DO UPDATE SET id = excluded.id"))
+    assert.ok(lines[11]?.includes("WHERE host = ${key.host} AND path = ${key.path}"))
+  })
+})
+
+const check = (source: string) => analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+const OBJECT = "object Ticket {\n  key id: string\n  note: string | null\n}\n"
+
+it("refuses a property with no column and a column with no property", () => {
+  assert.deepStrictEqual(check(`${OBJECT}storage Ticket in tickets {\n  column id TEXT\n  column title TEXT\n}\n`), [
+    "5: storage Ticket keeps no column for `note`. Every property of Ticket needs `column <property> <type>`.",
+    "7: storage Ticket has column `title` for `title`, which Ticket does not have. Ticket has id, note.",
+  ])
+})
+
+it("refuses a column whose nullability differs from its property", () => {
+  assert.deepStrictEqual(check(`${OBJECT}storage Ticket in tickets {\n  column id TEXT null\n  column note TEXT\n}\n`), [
+    "6: column id is `null`, but Ticket.id is `string`, which holds no null. Remove `null` or add `| null` to the property.",
+    "7: column note is NOT NULL, but Ticket.note is `string | null`, which holds null. Write `column note TEXT null`.",
+  ])
+})
+
+it("refuses an unknown object, SQL type, key, index and statement", () => {
+  assert.deepStrictEqual(check(`${OBJECT}storage Tikcet in tickets {\n  column id TEXT\n}\n`), [
+    "5: storage Tikcet is for an object this file does not declare. Objects: Ticket.",
+  ])
+  assert.deepStrictEqual(check(`${OBJECT}storage Ticket in tickets {\n  column id VARCHAR\n  column note TEXT null\n  primary key ide\n  index by_x on x\n  partition by id\n}\n`), [
+    "6: column id has SQL type `VARCHAR`. SQL types: TEXT, INTEGER, REAL, BLOB, NUMERIC.",
+    "10: `partition by id` is not a storage statement. Statements: `column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [as <column>]`, `primary key <property>, …`, `[unique] index <name> on <property>, …`, `without rowid`.",
+  ])
+  assert.deepStrictEqual(check(`${OBJECT}storage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n  primary key ide\n  index by_x on x\n}\n`), [
+    "8: primary key of Ticket names `ide`, which has no column. Columns: id, note.",
+    "9: index by_x names `x`, which has no column in Ticket. Columns: id, note.",
+  ])
+})
+
+it("refuses two storages of one object and two objects in one table", () => {
+  const source = `${OBJECT}object Board {\n  key id: string\n}\nstorage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n}\nstorage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n}\nstorage Board in tickets {\n  column id TEXT\n}\n`
+  assert.deepStrictEqual(check(source), [
+    "12: Ticket is already stored on line 8. An object has one storage.",
+    "12: table tickets already stores another object on line 8.",
+    "16: table tickets already stores another object on line 8.",
+  ])
+})
+
+it("names columns in snake case and splits unions at the top level", () => {
+  assert.strictEqual(snakeCase("aggregateKind"), "aggregate_kind")
+  assert.strictEqual(snakeCase("providerInstanceID"), "provider_instance_id")
+  assert.strictEqual(snakeCase("id"), "id")
+  assert.deepStrictEqual(unionMembers("Option<string | null> | \"a|b\" | null"), ["Option<string | null>", "\"a|b\"", "null"])
+})
+
+// For any object and any choice of which properties get a column and which
+// columns say `null`, the checker reports exactly the properties left without
+// a column and exactly the columns whose nullability disagrees with the type.
+it.prop(
+  "a storage agrees with its object exactly when every property has one matching column",
+  { properties: Schema.Array(Schema.Struct({ nullable: Schema.Boolean, stored: Schema.Boolean, saysNull: Schema.Boolean })).check(Schema.isMaxLength(8)) },
+  ({ properties }) => {
+    const props = properties.map((property, index) => ({ ...property, name: `field${index}` }))
+    const object = `object Thing {\n  key id: string\n${props.map((property) => `  ${property.name}: ${property.nullable ? "string | null" : "string"}\n`).join("")}}\n`
+    const stored = props.filter((property) => property.stored)
+    const storage = `storage Thing in things {\n  column id TEXT\n${stored.map((property) => `  column ${property.name} TEXT${property.saysNull ? " null" : ""}\n`).join("")}}\n`
+    const messages = analyze(object + storage).diagnostics.map((diagnostic) => diagnostic.message)
+    const missing = props.filter((property) => !property.stored).map((property) => `\`${property.name}\``)
+    const expectedMissing = missing.length === 0 ? [] : [`storage Thing keeps no column for ${missing.join(", ")}. Every property of Thing needs \`column <property> <type>\`.`]
+    const disagreeing = stored.filter((property) => property.nullable !== property.saysNull).map((property) => property.name)
+    assert.deepStrictEqual(messages.filter((message) => message.includes("keeps no column")), expectedMissing)
+    assert.deepStrictEqual(
+      messages.filter((message) => message.startsWith("column ")).map((message) => message.split(" ")[1]),
+      disagreeing,
+    )
+    assert.strictEqual(messages.length, expectedMissing.length + disagreeing.length)
+  },
+  { arbitrary: { seed: 20261201, runs: 300 } },
+)

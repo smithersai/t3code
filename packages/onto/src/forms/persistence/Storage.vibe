@@ -1,0 +1,276 @@
+// The `storage` form: where an object is kept. It names the table, gives each
+// property of the object its column, and lists the primary key and indexes.
+// The checks make the object and its table agree: a property with no column,
+// a column with no property, or a column whose nullability differs from the
+// property's type is a compile error. The lowering writes the table's shape
+// (for comparing with what the migrations build) and the SQL that reads and
+// writes one row, so a repository does not repeat the column list by hand.
+
+import type { Diagnostic, ObjectType, Ontology, Property } from "../../compiler/Model.vibe"
+import type { Block, Statement } from "../../compiler/Scan.vibe"
+import { quote, toJson, type Json } from "../../compiler/Text.vibe"
+
+export const SQL_TYPES = ["TEXT", "INTEGER", "REAL", "BLOB", "NUMERIC"] as const
+export type SqlType = (typeof SQL_TYPES)[number]
+
+export interface Column {
+  readonly property: string
+  readonly column: string
+  readonly sqlType: SqlType
+  readonly nullable: boolean
+  readonly line: number
+}
+
+export interface Index {
+  readonly name: string
+  readonly unique: boolean
+  readonly properties: ReadonlyArray<string>
+  readonly line: number
+}
+
+export interface Storage {
+  /** The object this storage keeps. */
+  readonly object: string
+  readonly table: string
+  readonly line: number
+  readonly endLine: number
+  readonly columns: ReadonlyArray<Column>
+  /** Properties of the primary key; empty means the object's key. */
+  readonly primaryKey: ReadonlyArray<string>
+  readonly primaryKeyLine: number
+  readonly indexes: ReadonlyArray<Index>
+  readonly withoutRowid: boolean
+}
+
+const NAME = "[A-Za-z_$][\\w$]*"
+const SQL_NAME = "[A-Za-z_][\\w]*"
+const COLUMN = new RegExp(`^column[ \\t]+(${NAME})[ \\t]+([A-Za-z]+)((?:[ \\t]+null)?)(?:[ \\t]+as[ \\t]+(${SQL_NAME}))?$`)
+const INDEX = new RegExp(`^(unique[ \\t]+)?index[ \\t]+(${SQL_NAME})[ \\t]+on[ \\t]+(.+)$`)
+const PRIMARY = /^primary[ \t]+key[ \t]+(.+)$/
+const HEADER = new RegExp(`^in[ \\t]+(${SQL_NAME})$`)
+const STATEMENTS = "`column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [as <column>]`, `primary key <property>, …`, `[unique] index <name> on <property>, …`, `without rowid`"
+
+function names(text: string): ReadonlyArray<string> {
+  return text.split(",").map((part) => part.trim()).filter((part) => part !== "")
+}
+
+function list(values: ReadonlyArray<string>): string {
+  return values.length === 0 ? "(none)" : values.join(", ")
+}
+
+/** `aggregateKind` -> `aggregate_kind`, the column name when the storage gives none. */
+export function snakeCase(name: string): string {
+  return name.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2").toLowerCase()
+}
+
+/** The members of a union type written at the top level of `type`, ignoring `|` inside brackets and strings. */
+export function unionMembers(type: string): ReadonlyArray<string> {
+  const members: Array<string> = []
+  let depth = 0
+  let quoteCharacter = ""
+  let current = ""
+  for (const character of type) {
+    if (quoteCharacter !== "") {
+      if (character === quoteCharacter) quoteCharacter = ""
+    } else if (character === "\"" || character === "'" || character === "`") {
+      quoteCharacter = character
+    } else if (character === "(" || character === "<" || character === "[" || character === "{") {
+      depth += 1
+    } else if (character === ")" || character === ">" || character === "]" || character === "}") {
+      depth = Math.max(0, depth - 1)
+    } else if (character === "|" && depth === 0) {
+      members.push(current.trim())
+      current = ""
+      continue
+    }
+    current += character
+  }
+  members.push(current.trim())
+  return members.filter((member) => member !== "")
+}
+
+/** A property may hold SQL NULL when its type has `null` as a top-level union member. */
+export function holdsNull(property: Property): boolean {
+  return unionMembers(property.type).includes("null")
+}
+
+function parseColumn(statement: Statement, diagnostics: Array<Diagnostic>): Column | undefined {
+  const found = statement.text.match(COLUMN)
+  if (found === null) {
+    diagnostics.push({ line: statement.line, message: `Write \`column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [as <column>]\`.` })
+    return undefined
+  }
+  const property = found[1] ?? ""
+  const sqlType = (found[2] ?? "").toUpperCase()
+  const known = SQL_TYPES.find((candidate) => candidate === sqlType)
+  if (known === undefined) {
+    diagnostics.push({ line: statement.line, message: `column ${property} has SQL type \`${found[2] ?? ""}\`. SQL types: ${SQL_TYPES.join(", ")}.` })
+    return undefined
+  }
+  return {
+    property,
+    column: found[4] ?? snakeCase(property),
+    sqlType: known,
+    nullable: (found[3] ?? "").trim() === "null",
+    line: statement.line,
+  }
+}
+
+/** Parses one `storage <Object> in <table> {` block. */
+export function parseStorage(block: Block, diagnostics: Array<Diagnostic>): Storage {
+  const header = block.header.match(HEADER)
+  if (header === null) diagnostics.push({ line: block.line, message: `Write \`storage ${block.name} in <table> {\`.` })
+  const columns: Array<Column> = []
+  const indexes: Array<Index> = []
+  let primaryKey: ReadonlyArray<string> = []
+  let primaryKeyLine = block.line
+  let withoutRowid = false
+  for (const statement of block.statements) {
+    const text = statement.text
+    if (/^column\b/.test(text)) {
+      const column = parseColumn(statement, diagnostics)
+      if (column !== undefined) columns.push(column)
+      continue
+    }
+    const primary = text.match(PRIMARY)
+    if (primary !== null) {
+      primaryKey = names(primary[1] ?? "")
+      primaryKeyLine = statement.line
+      continue
+    }
+    const index = text.match(INDEX)
+    if (index !== null) {
+      indexes.push({ name: index[2] ?? "", unique: index[1] !== undefined, properties: names(index[3] ?? ""), line: statement.line })
+      continue
+    }
+    if (/^without[ \t]+rowid$/.test(text)) {
+      withoutRowid = true
+      continue
+    }
+    diagnostics.push({ line: statement.line, message: `\`${text}\` is not a storage statement. Statements: ${STATEMENTS}.` })
+  }
+  return { object: block.name, table: header?.[1] ?? "", line: block.line, endLine: block.endLine, columns, primaryKey, primaryKeyLine, indexes, withoutRowid }
+}
+
+/** The properties of the primary key: the declared ones, else the object's key. */
+export function primaryKeyOf(storage: Storage, object: ObjectType): ReadonlyArray<string> {
+  if (storage.primaryKey.length > 0) return storage.primaryKey
+  return object.properties.filter((property) => property.key).map((property) => property.name)
+}
+
+function checkColumns(storage: Storage, object: ObjectType, diagnostics: Array<Diagnostic>): void {
+  const seenProperties = new Map<string, number>()
+  const seenColumns = new Map<string, number>()
+  const propertyNames = object.properties.map((property) => property.name)
+  for (const column of storage.columns) {
+    const property = object.properties.find((candidate) => candidate.name === column.property)
+    if (property === undefined) {
+      diagnostics.push({ line: column.line, message: `storage ${storage.object} has column \`${column.column}\` for \`${column.property}\`, which ${object.name} does not have. ${object.name} has ${list(propertyNames)}.` })
+    } else if (holdsNull(property) !== column.nullable) {
+      diagnostics.push({
+        line: column.line,
+        message: column.nullable
+          ? `column ${column.property} is \`null\`, but ${object.name}.${column.property} is \`${property.type}\`, which holds no null. Remove \`null\` or add \`| null\` to the property.`
+          : `column ${column.property} is NOT NULL, but ${object.name}.${column.property} is \`${property.type}\`, which holds null. Write \`column ${column.property} ${column.sqlType} null\`.`,
+      })
+    }
+    const firstProperty = seenProperties.get(column.property)
+    if (firstProperty !== undefined) diagnostics.push({ line: column.line, message: `storage ${storage.object} gives \`${column.property}\` a second column; the first is on line ${firstProperty}.` })
+    else seenProperties.set(column.property, column.line)
+    const firstColumn = seenColumns.get(column.column)
+    if (firstColumn !== undefined) diagnostics.push({ line: column.line, message: `storage ${storage.object} names column \`${column.column}\` twice; the first is on line ${firstColumn}.` })
+    else seenColumns.set(column.column, column.line)
+  }
+  const missing = propertyNames.filter((name) => !seenProperties.has(name))
+  if (missing.length > 0) {
+    diagnostics.push({ line: storage.line, message: `storage ${storage.object} keeps no column for ${missing.map((name) => `\`${name}\``).join(", ")}. Every property of ${object.name} needs \`column <property> <type>\`.` })
+  }
+}
+
+function checkKeys(storage: Storage, object: ObjectType, diagnostics: Array<Diagnostic>): void {
+  const columns = storage.columns.map((column) => column.property)
+  for (const name of storage.primaryKey) {
+    if (!columns.includes(name)) diagnostics.push({ line: storage.primaryKeyLine, message: `primary key of ${storage.object} names \`${name}\`, which has no column. Columns: ${list(columns)}.` })
+  }
+  const seen = new Map<string, number>()
+  for (const index of storage.indexes) {
+    for (const name of index.properties) {
+      if (!columns.includes(name)) diagnostics.push({ line: index.line, message: `index ${index.name} names \`${name}\`, which has no column in ${storage.object}. Columns: ${list(columns)}.` })
+    }
+    if (index.properties.length === 0) diagnostics.push({ line: index.line, message: `index ${index.name} names no property. Write \`index ${index.name} on <property>, …\`.` })
+    const first = seen.get(index.name)
+    if (first !== undefined) diagnostics.push({ line: index.line, message: `index ${index.name} is already declared on line ${first}.` })
+    else seen.set(index.name, index.line)
+  }
+  if (primaryKeyOf(storage, object).length === 0) diagnostics.push({ line: storage.line, message: `storage ${storage.object} has no primary key. Mark the object's key or write \`primary key <property>, …\`.` })
+}
+
+/** The storage rules. Appends what it finds to `diagnostics`. */
+export function checkStorages(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  const tables = new Map<string, number>()
+  const objects = new Map<string, number>()
+  for (const storage of ontology.storages) {
+    const object = ontology.objects.find((candidate) => candidate.name === storage.object)
+    if (object === undefined) {
+      diagnostics.push({ line: storage.line, message: `storage ${storage.object} is for an object this file does not declare. Objects: ${list(ontology.objects.map((candidate) => candidate.name))}.` })
+      continue
+    }
+    const firstObject = objects.get(storage.object)
+    if (firstObject !== undefined) diagnostics.push({ line: storage.line, message: `${storage.object} is already stored on line ${firstObject}. An object has one storage.` })
+    else objects.set(storage.object, storage.line)
+    const firstTable = tables.get(storage.table)
+    if (firstTable !== undefined) diagnostics.push({ line: storage.line, message: `table ${storage.table} already stores another object on line ${firstTable}.` })
+    else tables.set(storage.table, storage.line)
+    checkColumns(storage, object, diagnostics)
+    checkKeys(storage, object, diagnostics)
+  }
+}
+
+/** The declared shape of a table, as plain data. It is what the migrations must build. */
+export function describeStorage(storage: Storage, object: ObjectType): Json {
+  const key = primaryKeyOf(storage, object)
+  const columnOf = (property: string) => storage.columns.find((column) => column.property === property)?.column ?? property
+  return {
+    object: storage.object,
+    table: storage.table,
+    columns: storage.columns.map((column) => ({ property: column.property, column: column.column, type: column.sqlType, nullable: column.nullable, primaryKey: key.includes(column.property) })),
+    primaryKey: key.map(columnOf),
+    indexes: storage.indexes.map((index) => ({ name: index.name, unique: index.unique, columns: index.properties.map(columnOf) })),
+    withoutRowid: storage.withoutRowid,
+  }
+}
+
+function sqlFunctions(storage: Storage, object: ObjectType): string {
+  const name = storage.object
+  const key = primaryKeyOf(storage, object)
+  const keyed = storage.columns.filter((column) => key.includes(column.property))
+  const rest = storage.columns.filter((column) => !key.includes(column.property))
+  const columnList = storage.columns.map((column) => column.column).join(", ")
+  const values = (subject: string) => storage.columns.map((column) => `\${${subject}.${column.property}}`).join(", ")
+  const conflict = keyed.map((column) => column.column).join(", ")
+  const where = keyed.map((column) => `${column.column} = \${key.${column.property}}`).join(" AND ")
+  const select = storage.columns.map((column) => `${column.column} AS ${quote(column.property)}`).join(", ")
+  const update = rest.length === 0 ? "DO NOTHING" : `DO UPDATE SET ${rest.map((column) => `${column.column} = excluded.${column.column}`).join(", ")}`
+  const insert = `INSERT INTO ${storage.table} (${columnList}) VALUES (${values("row")})`
+  const keyType = `${name}Key`
+  // A schema object is written in its encoded form, the form SqlSchema hands to `execute`.
+  const rowType = object.backing === undefined ? `${name}Row` : name
+  return [
+    `export type ${rowType === name ? keyType : `${rowType} = typeof ${name}.Encoded; export type ${keyType}`} = Pick<${rowType}, ${key.map(quote).join(" | ")}>`,
+    `export function insert${name}(sql: SqlClient.SqlClient, row: ${rowType}) { return sql\`${insert}\` }`,
+    `export function upsert${name}(sql: SqlClient.SqlClient, row: ${rowType}) { return sql\`${insert} ON CONFLICT (${conflict}) ${update}\` }`,
+    `export function insert${name}IfAbsent(sql: SqlClient.SqlClient, row: ${rowType}) { return sql\`${insert} ON CONFLICT (${conflict}) DO NOTHING RETURNING ${conflict}\` }`,
+    `export function find${name}(sql: SqlClient.SqlClient, key: ${keyType}) { return sql\`SELECT ${select} FROM ${storage.table} WHERE ${where}\` }`,
+    `export function delete${name}(sql: SqlClient.SqlClient, key: ${keyType}) { return sql\`DELETE FROM ${storage.table} WHERE ${where}\` }`,
+  ].join("; ")
+}
+
+/** Lowers each storage: the table's shape on its first line, the row SQL on its closing line. */
+export function emitStorages(ontology: Ontology, put: (line: number, code: string) => void): void {
+  for (const storage of ontology.storages) {
+    const object = ontology.objects.find((candidate) => candidate.name === storage.object)
+    if (object === undefined) continue
+    put(storage.line, `export const ${storage.object}Table = ${toJson(describeStorage(storage, object))} as const`)
+    put(storage.endLine, sqlFunctions(storage, object))
+  }
+}

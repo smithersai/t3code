@@ -13,6 +13,7 @@ import type {
   Transition,
 } from "./Model.vibe"
 import { NEW } from "./Model.vibe"
+import { checkStorages } from "../forms/persistence/Storage.vibe"
 
 function list(values: ReadonlyArray<string>): string {
   return values.length === 0 ? "(none declared)" : values.join(", ")
@@ -359,6 +360,7 @@ export function check(ontology: Ontology, diagnostics: Array<Diagnostic>): void 
   for (const lifecycle of ontology.lifecycles) checkLifecycle(lifecycle, ontology, diagnostics)
   for (const action of ontology.actions) checkAction(action, ontology, diagnostics)
   for (const event of ontology.events) checkEvent(event, ontology, diagnostics)
+  checkStorages(ontology, diagnostics)
   for (const derived of ontology.derived) {
     if (!ontology.objects.some((object) => object.name === derived.object)) {
       diagnostics.push({
