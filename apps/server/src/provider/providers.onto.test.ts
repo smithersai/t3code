@@ -203,7 +203,7 @@ it("opens a turn first seen completed, the move Codex makes after a switch", () 
 // Codex's first-seen completed turn and hung every ProviderSwitch case.
 it.prop(
   "every provider turn snapshot flows on, refused or not",
-  { statuses: Schema.Array(Schema.Literals(TURN_STATES.filter((status) => status !== "new"))) },
+  { statuses: Schema.Array(Schema.Literals(TURN_STATES)) },
   ({ statuses }) => {
     const memory = providerMoveMemory(session("ready"));
     for (const status of statuses) {
