@@ -174,7 +174,7 @@ A link cannot point at such an object, because `via` holds one key.
 
 **Refuses**
 
-- ``object Ticket needs a key, and has none. Mark the property that identifies it: `key id: TicketId`, or write `singleton` when there is only one.``
+- ``object Ticket needs a key, and has none; or write `singleton`. Mark the property that identifies it: `key id: TicketId`.``
 - An object that `is` a shape without having its properties; a duplicate name.
 
 ### shape
@@ -946,6 +946,37 @@ export const CodexProvider: Onto.ProviderDeclaration<ProviderEventType> = { name
 
 - In Vibe: a `sends` entry that is not a mapped event.
 - A provider that sends an unmapped event, has no `driver` or `speaks`, or repeats another provider's driver.
+
+**What a provider can do: `capabilities`, `can`, `cannot`, `is`, `like`.**
+
+A `provider` may say what its adapter can do. From `packages/provider-core/src/server/providers.onto`:
+
+```onto
+provider Pi {
+  driver "pi"
+  speaks ProviderEvent
+  sends "provider_session.updated", "provider_turn.updated"
+  capabilities OrchestrationV2ProviderCapabilities
+  is runtimePolicy.enforcement "client-boundary"
+  can sessions supportsModelSwitchInSession, supportsProviderSwitchingViaHandoff
+  // Restart on mode changes so the permission hook retains one immutable lifetime policy.
+  cannot sessions supportsMultipleProviderThreadsPerSession, supportsRuntimeModeSwitchInSession, pendingRequestsSurviveRestart
+}
+
+provider Grok {
+  …
+  capabilities OrchestrationV2ProviderCapabilities like AcpRegistry
+  can tools supportsMcpTools
+}
+```
+
+```
+capability  := "capabilities" Type ("like" Name)?
+             | ("can" | "cannot") group name ("," name)*
+             | "is" group "." name value        (a string, number, true, false or null)
+```
+
+`can` sets the named flags of a group to `true`, `cannot` to `false`, `is` sets one value. They lower to one constant on the provider's closing line, `export const PiCapabilities = { runtimePolicy: { … }, sessions: { … }, … } satisfies OrchestrationV2ProviderCapabilities`, so a flag left out, misspelled or of the wrong type does not compile. `like Other` starts from `OtherCapabilities` (`{ ...OtherCapabilities, tools: { ...OtherCapabilities.tools, supportsMcpTools: true } }`), changing only the groups and keys its own lines name. Each adapter returns its provider's constant. `onto check` refuses a capability named twice, capability lines without `capabilities Type`, and a `like` that does not name a provider with capabilities declared earlier in the file.
 
 ## Apps
 

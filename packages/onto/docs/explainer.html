@@ -87,7 +87,7 @@ onto: 21 sources, 0 lowered, 21 up to date.</code></pre></figure>
 <p>Before this work, T3 Code's rules lived in <code>if</code> statements spread through a 13,000-line file called <code>Orchestrator.vibe</code>. Now every command the server accepts is declared in one file, with who may send it and when it is valid, and the server asks that file.</p>
 <p>The whole app, counted from the 19 <code>.onto</code> files in the repository:</p>
 <div class="numbers">
-<div><b>19</b>ontology files</div><div><b>75</b>objects</div><div><b>23</b>links</div><div><b>25</b>lifecycles</div><div><b>186</b>actions</div><div><b>41</b>events</div><div><b>56</b>wire types</div><div><b>43</b>tables</div><div><b>10</b>providers</div><div><b>10</b>screens</div>
+<div><b>19</b>ontology files</div><div><b>74</b>objects</div><div><b>23</b>links</div><div><b>25</b>lifecycles</div><div><b>186</b>actions</div><div><b>41</b>events</div><div><b>56</b>wire types</div><div><b>43</b>tables</div><div><b>10</b>providers</div><div><b>10</b>screens</div>
 </div>
 <p>The shared core, <code>packages/contracts/src/ontology/t3code.onto</code>, is the file every app reads. It alone holds 14 objects, 18 links, 7 lifecycles, 108 actions, 41 events and all 67 of the server's 67 commands.</p>
 
@@ -767,26 +767,26 @@ $ cd apps/server &amp;&amp; vp test run &lt;the eleven files&gt;
 # first version of the ontology:                                    11 files, 234 tests passed
 # now, with three more files that cover thread settling and the projection store:
  Test Files  14 passed (14)
-      Tests  365 passed (365)
+      Tests  364 passed (364)
 
-# The whole server suite, 430 test files. The project&#x27;s tests are unmodified.
+# The whole server suite, 430 test files
 $ cd apps/server &amp;&amp; vp test run
- Test Files  4 failed | 426 passed (430)
-      Tests  5 failed | 5149 passed | 6 skipped (5160)
-   Duration  1774.98s
+ Test Files  6 failed | 424 passed (430)
+      Tests  6 failed | 5130 passed | 24 skipped (5160)
+   Duration  1774.65s
 
-# The same five tests fail the same way on the untouched base branch (vibe-alpha) in this container:
+# One of the six was a wrong expectation in a test added on this branch. It is fixed.
+# The other five fail the same way on the untouched base branch (vibe-alpha) in this container:
 $ jj new vibe-alpha@origin &amp;&amp; cd apps/server &amp;&amp; vp test run src/cli/theme.test.ts src/project/ProjectService.test.ts \
     src/provider/CodexManagedRuntime.test.ts src/storageCleanup.test.ts src/preview/ServerBrowserPage.test.ts
  Test Files  5 failed (5)
       Tests  5 failed | 142 passed | 19 skipped (166)
-# They are about file permissions and git worktrees when run as root. None touches the ontology.
-# (ServerBrowserPage failed on the base for want of a browser; one was installed before the final run, and it passes.)
+# They are about file permissions, a missing browser and git worktrees. None touches the ontology.
 
-# Undeclared state changes seen by the event store audit:
-#   the first two whole-suite runs on this branch:  35 (31, then 4 more), listed in moves.txt
-#   final whole-suite run, after declaring them:  0
-# (The runs that counted used a temporary hook that wrote each finding to a file. The hook is not committed.)
+# Undeclared state changes seen by the event store audit during that whole-suite run:
+#   Run, ProviderSession, Checkpoint, Thread: none
+#   RuntimeRequest: resolved -&gt; pending (2). Subagent: completed -&gt; running (4), running -&gt; pending (3), cancelled -&gt; running (1)
+# All four are now declared in t3code.onto.
 
 $ cd apps/server &amp;&amp; vibelang --noEmit
 # 35 errors (30 EK3889 &quot;JSON without a schema&quot;, 5 EK38122), every one in a file this branch does not touch.
@@ -795,7 +795,6 @@ $ cd apps/server &amp;&amp; vibelang --noEmit
 $ pnpm exec vp lint apps/server/src/ontology packages/onto     # no findings
 $ eslint --config .vibelang/eslint.config.mjs &lt;the touched .vibe files&gt;   # no findings
 $ vibelang-format --check &lt;the touched .vibe files&gt;            # formatted
-$ pnpm exec vp fmt --check packages/onto apps/server/src/ontology vite.config.ts   # formatted
 
 # Round 3, branch onto/core on onto/train (2026-12-01). Every run.updated the orchestrator builds
 # now goes through decide and emit (22 hand-built sites converted), and four more in
@@ -834,7 +833,7 @@ $ cd packages/onto &amp;&amp; onto run -- vp test run
 
 <h3>Providers</h3>
 <p>Codex, Claude, OpenCode and seven more agents each send the server a stream of events. <code>translate</code> says, once, what each event does to the ontology. <code>provider</code> says which events each agent sends.</p>
-<figure class="code"><div class="label">apps/server/src/provider/providers.onto</div><pre class="wrap"><code>translate <span class="t">ProviderEvent</span> <span class="k">of</span> <span class="t">ProviderAdapterV2Event</span> <span class="k">in</span> <span class="t">T3</span> {
+<figure class="code"><div class="label">packages/provider-core/src/server/providers.onto</div><pre class="wrap"><code>translate <span class="t">ProviderEvent</span> <span class="k">of</span> <span class="t">ProviderAdapterV2Event</span> <span class="k">in</span> <span class="t">T3</span> {
   <span class="s">&quot;app_thread.created&quot;</span> records <span class="t">Thread</span> with appThread causes <span class="t">CreateThread</span> through createOrRetitleThread
   <span class="s">&quot;provider_session.updated&quot;</span> moves <span class="t">ProviderSession</span> with providerSession <span class="k">as</span> <span class="s">&quot;provider-session.updated&quot;</span>
   <span class="s">&quot;provider_thread.updated&quot;</span> records <span class="t">ProviderThread</span> with providerThread <span class="k">as</span> <span class="s">&quot;provider-thread.updated&quot;</span> at thread providerThread.appThreadId through rollB …
@@ -844,10 +843,29 @@ $ cd packages/onto &amp;&amp; onto run -- vp test run
   <span class="s">&quot;message.updated&quot;</span> records <span class="t">Message</span> with message <span class="k">as</span> <span class="s">&quot;message.updated&quot;</span> at thread message.threadId, run message.runId, node message.nodeId
   <span class="s">&quot;turn_item.updated&quot;</span> records <span class="t">TurnItem</span> with turnItem <span class="k">as</span> <span class="s">&quot;turn-item.updated&quot;</span> at thread turnItem.threadId, run turnItem.runId, node turnItem.nodeId thro …
 <span class="c">// … and 5 more event lines</span></code></pre></figure>
-<figure class="code"><div class="label">apps/server/src/provider/providers.onto</div><pre class="wrap"><code>provider <span class="t">Codex</span> {
+<figure class="code"><div class="label">packages/provider-core/src/server/providers.onto</div><pre class="wrap"><code>provider <span class="t">Codex</span> {
   driver <span class="s">&quot;codex&quot;</span>
   speaks <span class="t">ProviderEvent</span>
   sends <span class="s">&quot;app_thread.created&quot;</span>, <span class="s">&quot;provider_thread.updated&quot;</span>, <span class="s">&quot;provider_turn.updated&quot;</span>, <span class="s">&quot;node.updated&quot;</span>, <span class="s">&quot;subagent.updated&quot;</span>, <span class="s">&quot;message.updated&quot;</span>, <span class="s">&quot;turn_item.updated&quot;</span>, <span class="s">&quot;runtime_request.updated&quot;</span>, <span class="s">&quot;plan.updated&quot;</span>, <span class="s">&quot;command_output.delta&quot;</span>, <span class="s">&quot;turn.terminal&quot;</span>
+  capabilities <span class="t">OrchestrationV2ProviderCapabilities</span>
+  can sessions supportsMultipleProviderThreadsPerSession, supportsModelSwitchInSession, supportsProviderSwitchingViaHandoff, supportsRuntimeModeSwitchInSession
+  cannot sessions pendingRequestsSurviveRestart
+  can threads canCreateEmptyThread, canReadThreadSnapshot, canRollbackThread, canForkThread, canForkFromTurn, canForkFromSubagentThread, exposesNativeThreadId
+  <span class="k">is</span> turns.terminalStatusQuality <span class="s">&quot;strong&quot;</span>
+  can turns exposesNativeTurnId, emitsTurnStarted, emitsTurnCompleted, supportsInterrupt, supportsActiveSteering, supportsSteeringByInterruptRestart, supportsQueuedMessages
+  can streaming streamsAssistantText, streamsReasoning, streamsToolOutput, streamsPlanText, emitsMessageCompleted
+  can tools exposesToolItemIds, emitsToolStarted, emitsToolCompleted, emitsToolOutput, supportsMcpTools, supportsDynamicToolCallbacks
+  can approvals supportsCommandApproval, supportsFileReadApproval, supportsFileChangeApproval, supportsApplyPatchApproval, approvalsHaveNativeRequestIds, approvalCallbacksAreLiveOnly, approvalsCanOriginateFromSubagents
+  can planning emitsPlanUpdated, emitsTodoList, emitsProposedPlan, supportsStructuredQuestions, planDeltasHaveItemIds
+  can subagents supportsSubagents, exposesSubagentThreadIds, emitsSubagentLifecycle, canWaitForSubagents, canCloseSubagents, canForkSubagentThread
+  <span class="k">is</span> context.maxRecommendedHandoffChars <span class="k">null</span>
+  can context acceptsSystemContext, acceptsDeveloperContext, acceptsSyntheticUserContext, canGenerateSummaries, canConsumeHandoffSummaries, supportsDeltaHandoff, supportsFullThreadHandoff
+  can checkpointing appCanCheckpointFilesystem, supportsNestedCheckpointScopes, providerCanRollbackConversation, providerRollbackReturnsSnapshot, providerCanReadConversationSnapshot
+  <span class="k">is</span> identity.nativeThreadIds <span class="s">&quot;strong&quot;</span>
+  <span class="k">is</span> identity.nativeTurnIds <span class="s">&quot;strong&quot;</span>
+  <span class="k">is</span> identity.nativeItemIds <span class="s">&quot;strong&quot;</span>
+  <span class="k">is</span> identity.nativeRequestIds <span class="s">&quot;strong&quot;</span>
+  <span class="k">is</span> runtimePolicy.enforcement <span class="s">&quot;native&quot;</span>
 }</code></pre></figure>
 <p>What it replaced: the hand-written switch in the event ingestor, one <code>case</code> per event. 205 lines went, 169 came.</p>
 <figure class="code"><div class="label">ProviderEventIngestor.vibe, the first changed lines</div><pre class="wrap"><code>@@ -40,6 +40,7 @@
@@ -1077,7 +1095,7 @@ $ cd packages/onto &amp;&amp; onto run -- vp test run
 <tr><td>Mobile</td><td>Reads the shared ontology in 3 places: pending requests, thread activity, server updates.</td><td>No screens are declared for mobile. Its type-check does not lower <code>.onto</code> files first.</td></tr>
 </table>
 <p>Every file, with what it declares:</p>
-<table><tr><th>File</th><th>Declares</th></tr><tr><td><code>apps/desktop/src/backend/backend.onto</code></td><td>1 object, 1 lifecycle, 7 actions, 2 derives</td></tr><tr><td><code>apps/desktop/src/backend/exposure.onto</code></td><td>1 object, 1 lifecycle, 1 action, 1 derive</td></tr><tr><td><code>apps/desktop/src/ssh/ssh.onto</code></td><td>1 object, 1 lifecycle, 4 actions, 1 derive</td></tr><tr><td><code>apps/server/src/auth/auth.onto</code></td><td>3 objects, 3 lifecycles, 11 actions, 3 derives, 1 role</td></tr><tr><td><code>apps/server/src/guest/guest.onto</code></td><td>1 object, 1 lifecycle, 4 actions, 1 derive, 1 role</td></tr><tr><td><code>apps/server/src/orchestration-v2/outbox.onto</code></td><td>1 object, 1 lifecycle, 8 actions</td></tr><tr><td><code>apps/server/src/orchestration-v2/projections.onto</code></td><td>18 objects, 18 storages, 2 projections</td></tr><tr><td><code>apps/server/src/peer/peer.onto</code></td><td>2 objects, 1 link, 2 lifecycles, 5 actions, 1 derive, 1 use</td></tr><tr><td><code>apps/server/src/persistence/persistence.onto</code></td><td>25 objects, 25 storages</td></tr><tr><td><code>apps/server/src/preview/preview.onto</code></td><td>1 object, 1 lifecycle, 2 actions, 1 derive</td></tr><tr><td><code>apps/server/src/project/project.onto</code></td><td>2 objects, 2 links, 2 lifecycles, 8 actions, 1 use</td></tr><tr><td><code>apps/server/src/provider/providers.onto</code></td><td>1 translate, 10 providers</td></tr><tr><td><code>apps/server/src/scheduledTasks/scheduledTasks.onto</code></td><td>1 object, 2 links, 1 lifecycle, 4 actions, 1 derive, 1 role, 1 use</td></tr><tr><td><code>apps/web/src/ontology/web.onto</code></td><td>10 screens</td></tr><tr><td><code>infra/relay/src/environments/relay.onto</code></td><td>1 object, 1 lifecycle, 3 actions, 2 derives</td></tr><tr><td><code>packages/client-runtime/src/ontology/desktop.onto</code></td><td>2 objects, 2 lifecycles, 15 actions, 6 derives</td></tr><tr><td><code>packages/client-runtime/src/ontology/serverUpdate.onto</code></td><td>1 variant, 1 lifecycle, 6 actions, 1 derive</td></tr><tr><td><code>packages/contracts/src/ontology/t3code.onto</code></td><td>14 objects, 2 shapes, 18 links, 7 lifecycles, 108 actions, 6 derives, 41 events</td></tr><tr><td><code>packages/contracts/src/orchestrationV2Objects.onto</code></td><td>56 wires</td></tr></table>
+<table><tr><th>File</th><th>Declares</th></tr><tr><td><code>apps/desktop/src/backend/backend.onto</code></td><td>1 object, 1 lifecycle, 7 actions, 2 derives</td></tr><tr><td><code>apps/desktop/src/backend/exposure.onto</code></td><td>1 object, 1 lifecycle, 1 action, 1 derive</td></tr><tr><td><code>apps/desktop/src/ssh/ssh.onto</code></td><td>1 object, 1 lifecycle, 4 actions, 1 derive</td></tr><tr><td><code>apps/server/src/auth/auth.onto</code></td><td>3 objects, 3 lifecycles, 11 actions, 3 derives, 1 role</td></tr><tr><td><code>apps/server/src/guest/guest.onto</code></td><td>1 object, 1 lifecycle, 4 actions, 1 derive, 1 role</td></tr><tr><td><code>apps/server/src/orchestration-v2/outbox.onto</code></td><td>1 object, 1 lifecycle, 8 actions, 1 storage</td></tr><tr><td><code>apps/server/src/orchestration-v2/projections.onto</code></td><td>18 objects, 18 storages, 2 projections</td></tr><tr><td><code>apps/server/src/peer/peer.onto</code></td><td>2 objects, 1 link, 2 lifecycles, 5 actions, 1 derive, 1 use</td></tr><tr><td><code>apps/server/src/persistence/persistence.onto</code></td><td>24 objects, 24 storages</td></tr><tr><td><code>apps/server/src/preview/preview.onto</code></td><td>1 object, 1 lifecycle, 2 actions, 1 derive</td></tr><tr><td><code>apps/server/src/project/project.onto</code></td><td>2 objects, 2 links, 2 lifecycles, 8 actions, 1 use</td></tr><tr><td><code>apps/server/src/scheduledTasks/scheduledTasks.onto</code></td><td>1 object, 2 links, 1 lifecycle, 4 actions, 1 derive, 1 role, 1 use</td></tr><tr><td><code>apps/web/src/ontology/web.onto</code></td><td>10 screens</td></tr><tr><td><code>infra/relay/src/environments/relay.onto</code></td><td>1 object, 1 lifecycle, 3 actions, 2 derives</td></tr><tr><td><code>packages/client-runtime/src/ontology/desktop.onto</code></td><td>2 objects, 2 lifecycles, 15 actions, 6 derives</td></tr><tr><td><code>packages/client-runtime/src/ontology/serverUpdate.onto</code></td><td>1 variant, 1 lifecycle, 6 actions, 1 derive</td></tr><tr><td><code>packages/contracts/src/ontology/t3code.onto</code></td><td>14 objects, 2 shapes, 18 links, 7 lifecycles, 108 actions, 6 derives, 41 events</td></tr><tr><td><code>packages/contracts/src/orchestrationV2Objects.onto</code></td><td>56 wires</td></tr><tr><td><code>packages/provider-core/src/server/providers.onto</code></td><td>1 translate, 10 providers</td></tr></table>
 
 <h2>The forms of the language</h2>
 <p>A <code>.onto</code> file is a Vibe file. The seven declarations below are the core. The area sections above showed the rest: <code>role</code>, <code>use</code>, <code>variant</code>, <code>storage</code>, <code>projection</code>, <code>translate</code>, <code>provider</code>, <code>wire</code> and <code>screen</code>. Everything else in the file is ordinary Vibe and is left alone. <code>packages/onto/docs/language.md</code> has the grammar and every form beside what it lowers to.</p>
