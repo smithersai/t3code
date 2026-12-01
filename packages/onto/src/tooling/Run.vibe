@@ -29,6 +29,8 @@ export effect function runMapped(command: string, args: ReadonlyArray<string>, m
 /** Every change to a `.onto` file under the directories, after the writes settle. */
 export effect function ontoChanges(directories: ReadonlyArray<string>) {
   const fs = try FileSystem.FileSystem
-  const events = Stream.mergeAll(directories.map((directory) => fs.watch(directory, { recursive: true })), { concurrency: "unbounded" })
+  const events = Stream.mergeAll(directories.map((directory) => fs.watch(directory, { recursive: true })), {
+    concurrency: "unbounded",
+  })
   return Stream.debounce(Stream.filter(events, (event) => event.path.endsWith(".onto")), "60 millis")
 }

@@ -77,7 +77,12 @@ effect function readConfig(root: string) {
   return configFrom(json)
 }
 
-effect function walk(directory: string, excluded: ReadonlySet<string>, found: Array<string>, lowered: Array<string>): void!PlatformError.PlatformError!(FileSystem.FileSystem | Path.Path) {
+effect function walk(
+  directory: string,
+  excluded: ReadonlySet<string>,
+  found: Array<string>,
+  lowered: Array<string>,
+): void!PlatformError.PlatformError!(FileSystem.FileSystem | Path.Path) {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
   if (excluded.has(directory)) return
@@ -124,12 +129,17 @@ export effect function select(project: Project, files: ReadonlyArray<string>) {
 export effect function replaceFile(file: string, text: string) {
   const fs = try FileSystem.FileSystem
   const path = try Path.Path
-  const token = `${(try Random.nextIntBetween(0, 2147483647)).toString(36)}${(try Random.nextIntBetween(0, 2147483647)).toString(36)}`
+  const token = `${(try Random.nextIntBetween(0, 2147483647)).toString(36)}${
+    (try Random.nextIntBetween(0, 2147483647)).toString(36)
+  }`
   const scratch = path.join(path.dirname(file), SCRATCH_PREFIX + token)
-  try onError(effect {
-    try fs.writeFileString(scratch, text)
-    try fs.rename(scratch, file)
-  }, () => Effect.ignore(fs.remove(scratch, { force: true })))
+  try onError(
+    effect {
+      try fs.writeFileString(scratch, text)
+      try fs.rename(scratch, file)
+    },
+    () => Effect.ignore(fs.remove(scratch, { force: true })),
+  )
 }
 
 /** Compiles the sources in place and removes lowered files left without a source. */
@@ -175,7 +185,9 @@ export effect function check(project: Project, sources: ReadonlyArray<string>) {
   const errors: Array<string> = []
   for (const file of sources) {
     const analysis = analyze(try fs.readFileString(file))
-    if (analysis.diagnostics.length > 0) errors.push(formatDiagnostics(path.relative(project.root, file), analysis.diagnostics))
+    if (analysis.diagnostics.length > 0) {
+      errors.push(formatDiagnostics(path.relative(project.root, file), analysis.diagnostics))
+    }
   }
   return errors
 }
