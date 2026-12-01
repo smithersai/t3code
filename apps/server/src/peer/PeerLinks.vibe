@@ -32,6 +32,7 @@ import { isLocalLoopbackHost, isTailnetHost } from "@t3tools/shared/hostClassifi
 import * as ServerSecretStore from "../auth/ServerSecretStore.vibe"
 import * as ServerEnvironment from "../environment/ServerEnvironment.vibe"
 import * as ServerSettings from "../serverSettings.vibe"
+import * as PeerOntology from "./peer.onto.vibe"
 
 module throwing {
   import * as DateTime from "effect/DateTime"
@@ -169,6 +170,14 @@ const peerOrigin = (url: string) => {
 }
 
 /** Whether a peer holds a linked agent to its limits and keeps its work within its link. */
+/** The error a caller of a link hears when UsePeerLink refuses it. */
+const useRefusalReason = (cause: PeerOntology.UsePeerLinkCause): PeerLinkError["reason"] =>
+  match (cause) {
+    when "Missing": "unknown_link";
+    when "InvalidState": "unknown_link";
+    when "Expired": "expired";
+  }
+
 const linkLimitsHold = (peer: { readonly capabilities: ExecutionEnvironmentCapabilities }) =>
   peer.capabilities.mcpModeLimitHeader === true && peer.capabilities.linkFence === true
 
@@ -540,21 +549,16 @@ const make = Effect.gen(function*() {
 
   const resolve: PeerLinks["Service"]["resolve"] = Effect.fn("PeerLinks.resolve")(
     function*(environmentId) {
-      const row = yield* readRow(environmentId)
-      if (Option.isNone(row)) {
-        return yield* new PeerLinkError({
-          reason: "unknown_link",
-          message: `This environment is not linked to ${environmentId}. t3_environment_links lists the linked ones.`,
-        })
+      const row = Option.getOrUndefined(yield* readRow(environmentId))
+      const found = row === undefined ? undefined : yield* toLink(row)
+      const use = PeerOntology.decideUsePeerLink(found, { environmentId, now: yield* DateTime.now })
+      if (use._tag === "Refused") {
+        return yield* new PeerLinkError({ reason: useRefusalReason(use.cause), message: use.message })
       }
-      const link = yield* toLink(row.value)
-      if (DateTime.isLessThanOrEqualTo(link.expiresAt, yield* DateTime.now)) {
-        return yield* new PeerLinkError({
-          reason: "expired",
-          message: `The link to ${link.label} expired. Link it again with a new pairing code from ${link.label}.`,
-        })
-      }
-      const stored = yield* secrets.get(row.value.secret_name).pipe(Effect.catch(failStorage))
+      const link = use.object
+      // Narrows the type only: UsePeerLink refused a missing row above.
+      if (row === undefined) return yield* Effect.die("UsePeerLink allowed a link without a row.")
+      const stored = yield* secrets.get(row.secret_name).pipe(Effect.catch(failStorage))
       if (Option.isNone(stored)) {
         return yield* new PeerLinkError({
           reason: "unknown_link",
