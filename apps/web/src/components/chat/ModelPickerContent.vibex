@@ -56,6 +56,13 @@ import {
 } from "../../providerInstances"
 import { providerModelKey, sortProviderModelItems } from "../../modelOrdering.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function callWindowAddEventListener<K extends keyof WindowEventMap>(
     type: K,
@@ -318,7 +325,7 @@ function ModelPickerList({
   }
 
   // Disabled-reason closures rebuild identical key arrays; compare contents.
-  const itemListKey = JSON.stringify(itemKeys)
+  const itemListKey = jsonStringify(itemKeys)
   const [fadesResetFor, setFadesResetFor] = useState(itemListKey)
   if (fadesResetFor !== itemListKey) {
     setFadesResetFor(itemListKey)

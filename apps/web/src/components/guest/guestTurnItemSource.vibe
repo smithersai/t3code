@@ -35,6 +35,15 @@ module platform {
 
 import * as Platform from platform
 
+module throwing {
+  export const encodeUriComponent = (value: string | number | boolean): string =>
+    encodeURIComponent(value)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { encodeUriComponent, jsonStringify } from throwing
+
 /** What an expanded guest row says when it cannot read the item. */
 class GuestItemReadError extends Data.TaggedError("GuestItemReadError")<{
   readonly message: string
@@ -46,7 +55,7 @@ const decodeFrame = Schema.decodeUnknownOption(
 )
 
 const itemUrl = (route: string, shareId: string, itemId: string) =>
-  `${route}?${GUEST_SHARE_PARAM}=${encodeURIComponent(shareId)}&item=${encodeURIComponent(itemId)}`
+  `${route}?${GUEST_SHARE_PARAM}=${encodeUriComponent(shareId)}&item=${encodeUriComponent(itemId)}`
 
 /** `item` is null when the thread no longer has the item, or the share ended. */
 async function fetchGuestItemDetail(
@@ -122,6 +131,6 @@ const guestCommandOutputAtom = Atom.family((key: string) => {
 
 /** Expanded rows on the guest page read through the guest routes, with the page's share cookie. */
 export const guestTurnItemSource = (shareId: string): TurnItemSource => ({
-  detail: ({ itemId, revision }) => guestItemDetailAtom(JSON.stringify([shareId, itemId, revision])),
-  commandOutput: ({ itemId }) => guestCommandOutputAtom(JSON.stringify([shareId, itemId])),
+  detail: ({ itemId, revision }) => guestItemDetailAtom(jsonStringify([shareId, itemId, revision])),
+  commandOutput: ({ itemId }) => guestCommandOutputAtom(jsonStringify([shareId, itemId])),
 })

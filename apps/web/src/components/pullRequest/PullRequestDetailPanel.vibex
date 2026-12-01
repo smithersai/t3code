@@ -171,6 +171,13 @@ module platform {
 
 import * as Platform from platform
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const actionFailureLabels = (term: string): Record<PullRequestAction, string> => ({
   merge: `Could not merge this ${term}`,
   ready: "Could not mark this ready for review",
@@ -1852,7 +1859,7 @@ export function PullRequestDetailPanel({
         ? (
           <div className="absolute right-4 bottom-3 z-20">
           <PullRequestComposer
-              key={JSON.stringify([
+              key={jsonStringify([
                 environmentId,
                 reference.projectId,
                 reference.host,
