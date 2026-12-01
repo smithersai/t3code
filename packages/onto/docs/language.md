@@ -644,6 +644,32 @@ A `decide<Event>` decider takes the stored object (`undefined` before it exists,
 
 What fails to compile, in Vibe: an event of the union with no line, or a line for an event the union does not have (`Onto.Exact`); a `with` field that does not carry the named object; a `sends` entry that is not a mapped event. What `onto check` refuses: a `translate` whose `in` alias is not an imported `.onto.vibe` module; an object the used ontology does not declare; `moves` on an object without a lifecycle; `causes` naming an action that does not exist or is not `by provider`; an action `by provider` without a `command` that no event causes (through a `moves` line on its object or a `causes`; an action with a command reaches the server as that command); a mapped event no provider sends; a provider that sends an unmapped event, has no `driver` or `speaks`, or repeats another provider's driver; the same event mapped twice. `onto compile` and `onto check` load each `import * as Alias from "./name.onto.vibe"` from the `name.onto` beside it; `lower(source, { uses: { Alias: description } })` does the same in code.
 
+#### How each event is stored: `as`, `at`, `through`
+
+A line may end with three clauses that say what the server stores for the event:
+
+```onto
+  "message.updated" records Message with message as "message.updated" at thread message.threadId, run message.runId, node message.nodeId
+  "node.updated" records ExecutionNode with node as "node.updated" at thread node.threadId, run node.runId, node node.id through unlessStored
+  "turn.terminal" causes CompleteRun, FailRun through terminalTurn
+  "command_output.delta" ignores "live output goes to the command output hub and is never stored"
+```
+
+```
+rule        := … ("as" string)? ("at" key path ("," key path)*)? ("through" name)?
+key         := "thread" | "run" | "node"
+```
+
+`as` names the stored event the snapshot (the `with` field) becomes; `at` files it under a thread, run and node read from paths into the provider event (a path that is `null` or `undefined` is left out, so the caller's own thread, run or node applies); `through` names a hand-written step the event passes on the way, for work that reads the store or builds the stored event itself. Once one line of a translate says how it is stored, every line must: by `as`, by `through`, or by `ignores`. Such a translate also lowers to one function on its closing line:
+
+```vibe
+export type ProviderEventDraft = ReturnType<typeof ProviderEvent_draft_MessageUpdated> | …
+export interface ProviderEventSteps<Out> { readonly unlessStored: (event: Extract<ProviderAdapterV2Event, { readonly type: "node.updated" }>, draft: …) => Out; readonly terminalTurn: (event: …) => Out; … }
+export function translateProviderEvent<Out>(event: ProviderAdapterV2Event, on: { readonly record: (draft: ProviderEventDraft) => Out; readonly ignore: (reason: string) => Out; readonly steps: ProviderEventSteps<Out> }): Out { switch (event.type) { … } }
+```
+
+A line with `as` and no step goes to `record` with its draft (`{ type, payload, threadId?, runId?, nodeId? }`); a line with a step goes to that step, with the draft when it has `as`; an `ignores` line without a step goes to `ignore`. The switch has a case for every mapped event and the mapped events equal the union's, so it needs no default. The server's `ProviderEventIngestor.normalize` is `translateProviderEvent` and its steps. `onto check` also refuses: `as` on a line without `with`, `at` without `as`, a key named twice in `at`, a line that does not say how it is stored when another does, and one step serving two events.
+
 ## Contract forms: wire, message and api
 
 Three more forms declare what crosses the wire. They live in `src/forms/contracts/` and are used by `packages/contracts/src/orchestrationV2Objects.onto`. A file that declares none of them lowers exactly as before.
