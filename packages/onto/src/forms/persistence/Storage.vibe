@@ -36,6 +36,8 @@ export interface Storage {
   readonly primaryKey: ReadonlyArray<string>
   readonly primaryKeyLine: number
   readonly indexes: ReadonlyArray<Index>
+  /** Table-level UNIQUE constraints, each a list of properties. */
+  readonly uniques: ReadonlyArray<{ readonly properties: ReadonlyArray<string>; readonly line: number }>
   readonly withoutRowid: boolean
 }
 
@@ -46,9 +48,10 @@ const COLUMN = new RegExp(
 )
 const INDEX = new RegExp(`^(unique[ \\t]+)?index[ \\t]+(${SQL_NAME})[ \\t]+on[ \\t]+(.+)$`)
 const PRIMARY = /^primary[ \t]+key[ \t]+(.+)$/
+const UNIQUE = /^unique[ \t]+(?!index\b)(.+)$/
 const HEADER = new RegExp(`^in[ \\t]+(${SQL_NAME})$`)
 const STATEMENTS =
-  "`column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [as <column>]`, `primary key <property>, …`, `[unique] index <name> on <property>, …`, `without rowid`"
+  "`column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [as <column>]`, `primary key <property>, …`, `[unique] index <name> on <property>, …`, `unique <property>, …`, `without rowid`"
 
 function names(text: string): ReadonlyArray<string> {
   return text.split(",").map((part) => part.trim()).filter((part) => part !== "")
@@ -128,6 +131,7 @@ export function parseStorage(block: Block, diagnostics: Array<Diagnostic>): Stor
   if (header === null) diagnostics.push({ line: block.line, message: `Write \`storage ${block.name} in <table> {\`.` })
   const columns: Array<Column> = []
   const indexes: Array<Index> = []
+  const uniques: Array<{ readonly properties: ReadonlyArray<string>; readonly line: number }> = []
   let primaryKey: ReadonlyArray<string> = []
   let primaryKeyLine = block.line
   let withoutRowid = false
@@ -154,6 +158,11 @@ export function parseStorage(block: Block, diagnostics: Array<Diagnostic>): Stor
       })
       continue
     }
+    const unique = text.match(UNIQUE)
+    if (unique !== null) {
+      uniques.push({ properties: names(unique[1] ?? ""), line: statement.line })
+      continue
+    }
     if (/^without[ \t]+rowid$/.test(text)) {
       withoutRowid = true
       continue
@@ -172,6 +181,7 @@ export function parseStorage(block: Block, diagnostics: Array<Diagnostic>): Stor
     primaryKey,
     primaryKeyLine,
     indexes,
+    uniques,
     withoutRowid,
   }
 }
@@ -234,6 +244,16 @@ function checkColumns(storage: Storage, object: ObjectType, diagnostics: Array<D
 
 function checkKeys(storage: Storage, object: ObjectType, diagnostics: Array<Diagnostic>): void {
   const columns = storage.columns.map((column) => column.property)
+  for (const unique of storage.uniques) {
+    for (const name of unique.properties) {
+      if (!columns.includes(name)) {
+        diagnostics.push({
+          line: unique.line,
+          message: `unique of ${storage.object} names \`${name}\`, which has no column. Columns: ${list(columns)}.`,
+        })
+      }
+    }
+  }
   for (const name of storage.primaryKey) {
     if (!columns.includes(name)) {
       diagnostics.push({
@@ -329,6 +349,7 @@ export function describeStorage(storage: Storage, object: ObjectType): Json {
       unique: index.unique,
       columns: index.properties.map(columnOf),
     })),
+    unique: storage.uniques.map((unique) => unique.properties.map(columnOf)),
     withoutRowid: storage.withoutRowid,
   }
 }
