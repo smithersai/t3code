@@ -9,6 +9,8 @@ onto is Vibe plus seven declaration forms. A `.onto` file says what exists in a 
 
 In T3 Code the ontology is `apps/server/src/ontology/t3code.onto`. Its lowered module, `t3code.onto.vibe`, is generated in place by every script that reads sources and ignored by git: never edit or commit it. The server imports it as `Ontology`.
 
+Provider adapters are declared in `apps/server/src/provider/providers.onto` (`translate` and `provider`, see `docs/language.md`): one line per adapter event says what it does to the ontology, and each provider lists the events it sends. A new adapter event does not compile until it has a line there.
+
 ## Before you change server behavior, ask the ontology
 
 ```sh
