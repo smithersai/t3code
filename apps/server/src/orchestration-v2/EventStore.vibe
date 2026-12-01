@@ -13,6 +13,12 @@ import * as Schema from "effect/Schema"
 import * as Stream from "effect/Stream"
 import type * as SqlClient from "effect/sql/SqlClient"
 import * as OrchestrationEventStore from "../persistence/OrchestrationEventStore.vibe"
+import { makeAudit, type UndeclaredMove } from "../ontology/audit.vibe"
+
+// A move no lifecycle declares is still stored: the ontology describes the server, it does not
+// overrule a provider. The warning is how the gap is seen and then declared.
+const reportUndeclaredMoves = (moves: ReadonlyArray<UndeclaredMove>) =>
+  Effect.forEach(moves, (move) => Effect.logWarning("ontology: undeclared move", move), { discard: true })
 
 export class EventStoreAppendEventsError extends Schema.TaggedError<EventStoreAppendEventsError>()(
   "EventStoreAppendEventsError",
@@ -101,9 +107,12 @@ const layerBase: Layer.Layer<EventStoreV2, never, OrchestrationEventStore.Orches
           ),
         )
 
+    const audit = makeAudit()
+
     return EventStoreV2.of({
       append: Effect.fn("EventStoreV2.append")(function(input) {
         return applicationEvents.appendAgentEvents(input)
+          |> Effect.tap(%, () => reportUndeclaredMoves(audit.observe(input.events)))
           |> Effect.mapError(
             %,
             (cause) =>

@@ -1,6 +1,6 @@
 # The onto language
 
-onto is a superset of [Vibe](https://vibelang.sh). A `.onto` file is a Vibe module plus six declaration forms for a domain's ontology: `object`, `shape`, `link`, `lifecycle`, `action` and `derive`. The compiler (`src/compiler/`, written in Vibe) lowers each form to typed Vibe on the lines the form occupied and leaves every other line alone. `vibe` then type-checks the result.
+onto is a superset of [Vibe](https://vibelang.sh). A `.onto` file is a Vibe module plus seven declaration forms for a domain's ontology: `object`, `shape`, `link`, `lifecycle`, `action`, `derive` and `event`. The compiler (`src/compiler/`, written in Vibe) lowers each form to typed Vibe on the lines the form occupied and leaves every other line alone. `vibe` then type-checks the result.
 
 The model is Palantir's ontology: object types with properties and a key, link types read in both directions, action types that are the only way state changes and that say who may run them and when, functions for derived values, and interfaces for shared shapes.
 
@@ -8,7 +8,7 @@ The model is Palantir's ontology: object types with properties and a key, link t
 
 ```
 file        := (declaration | vibe-line)*
-declaration := object | shape | link | lifecycle | action | derive
+declaration := object | shape | link | lifecycle | action | derive | event
 
 object      := "object" Name ("backed by" Type)? ("is" Name ("," Name)*)? "{" property* "}"
 shape       := "shape" Name "{" property* "}"
@@ -34,9 +34,11 @@ action-line := "by" actor ("," actor)*            actor := "user" | "provider" |
              | "emits" string ("," string)*
 
 derive      := "derive" name "on" Name ":" Type "=" Expression
+
+event       := "event" Name string "in" Type ("carries" Name)?
 ```
 
-A declaration starts at the beginning of a line, outside any braces, with one of the six keywords and a name. Every form but `derive` runs to the first later line that holds only `}`. One statement per line. `//` comments are allowed. `Type` and `Expression` are ordinary Vibe and are checked by the Vibe compiler, on the same line you wrote them. In an expression, `it` is the object and `input` is the action's input. `export` before a keyword is accepted; every lowered declaration is exported either way.
+A declaration starts at the beginning of a line, outside any braces, with one of the seven keywords and a name. `derive` and `event` are one line; every other form runs to the first later line that holds only `}`. One statement per line. `//` comments are allowed. `Type` and `Expression` are ordinary Vibe and are checked by the Vibe compiler, on the same line you wrote them. In an expression, `it` is the object and `input` is the action's input. `export` before a keyword is accepted; every lowered declaration is exported either way.
 
 ## Forms, each beside what it lowers to
 
@@ -202,7 +204,48 @@ export function decideRespondToRuntimeRequest(it: RuntimeRequest | undefined, in
 }
 ```
 
-A decider returns `Allowed` (the object, the state it is in, the states it may move to, the properties to set and the events to emit) or `Refused` with a typed `cause` and a `message`. `Missing` and `InvalidState` are built in; an action that creates its object refuses with `AlreadyExists` instead. Refusals are tried in the order written. The decider does not build the events: the server does, with the data it has.
+A decider returns `Allowed` (the object, the state it is in, the states it may move to, the properties to set, the events to emit and the type of the event it builds) or `Refused` with a typed `cause` and a `message`. `Missing` and `InvalidState` are built in; an action that creates its object refuses with `AlreadyExists` instead. Refusals are tried in the order written.
+
+#### The event an action builds
+
+`emits` names events. The first one that `carries` the action's own object (see `event` below) is the event the action builds, and the closing `}` also lowers to its constructor:
+
+```onto
+action CancelQueuedRun on Run {
+  …
+  sets status, completedAt, queuePosition
+  emits "run.updated"
+}
+```
+
+```vibe
+export function emitCancelQueuedRun<Env extends object>(
+  allowed: Onto.Allowed<"CancelQueuedRun", Run, RunStatus, RunStatus, "run.updated">,
+  change: { readonly status: "cancelled" } & Partial<Pick<Run, "completedAt" | "queuePosition">>,
+  envelope: Env,
+): Env & { readonly type: "run.updated"; readonly payload: Run } {
+  return Onto.event(envelope, "run.updated", { ...allowed.object, ...change })
+}
+```
+
+Three things are now true by construction. The event cannot be built without an `Allowed` decision, so the decider ran. `status` can only be a state this action moves to. `change` can only hold properties the action `sets`: setting anything else is a compile error on the call, and the fix is one word in the `.onto` file. `envelope` is whatever the caller's event needs besides type and payload (ids, time, routing); the result is checked against the application's event union where it is used.
+
+An action that creates its object takes the whole new object instead of a change: `emitOpenTicket(allowed, made, envelope)`, where `made` must be in a state the lifecycle starts in.
+
+When the server computes the whole payload itself, `allowed.builds` is the event type as a literal, and `Onto.event(envelope, allowed.builds, payload)` builds the event without repeating the name.
+
+#### One decider per object for its commands
+
+Every action with a `command` on one object also lowers, on the object's closing line, to a single decider chosen by the command's `type`:
+
+```vibe
+export type ThreadCommand = ({ readonly type: "thread.create" } & CreateThreadInput) | ({ readonly type: "thread.archive" } & ArchiveThreadInput) | …
+export function decideThreadCommand(it: Thread | undefined, input: ThreadCommand): … {
+  switch (input.type) { case "thread.create": return decideCreateThread(it, input); case "thread.archive": return decideArchiveThread(it, input); … }
+}
+```
+
+The server hands it the command it received. A command type no action declares is not in `ThreadCommand`, so the call does not compile until the action is written.
 
 ### derive
 
@@ -217,6 +260,32 @@ export function presence(it: Thread): "active" | "archived" | "deleted" { return
 ```
 
 A lifecycle may track a derived value (`lifecycle ThreadPresence of Thread.presence`), which is how a state that is spread over two nullable timestamps gets one state machine.
+
+### event
+
+One kind of event in the application's event union, and the object its payload is.
+
+```onto
+event RunUpdated "run.updated" in OrchestrationV2DomainEvent carries Run
+event ProviderSessionDetached "provider-session.detached" in OrchestrationV2DomainEvent
+```
+
+```vibe
+export type RunUpdated = Onto.EventOf<OrchestrationV2DomainEvent, "run.updated">; type RunUpdated_carries_Run = Onto.Carries<RunUpdated, Run>
+export type ProviderSessionDetached = Onto.EventOf<OrchestrationV2DomainEvent, "provider-session.detached">
+```
+
+`Onto.EventOf` fails to compile when the union has no event of that type; `Onto.Carries` fails when its payload is not the object. Once a file declares any event, every name an action `emits` must be a declared event.
+
+### What a lifecycle also lowers to: the step table
+
+Not every state change starts as a command. A provider reports a session's new state, and the server stores it. For those, each lifecycle lowers to a step function:
+
+```vibe
+export function RunStatusStep(it: Run | undefined, to: RunStatus): Onto.Step<RunStatusAction, RunStatus | "new", RunStatus> { … }
+```
+
+It answers "which action moves this object to that state". The result is `Declared` with the action, or `Undeclared` with a message that names the declared moves: `Run has no declared move from completed to running. From completed: rolled_back by RollBackRun.`
 
 ## The description
 
@@ -233,6 +302,8 @@ Every error is `file:line: message`, and the message names the valid choices. Al
 | A transition from or to an undeclared state | ``lifecycle S moves to `closd`, which is not one of its states. States: open, closed.`` |
 | A state nothing reaches | ``lifecycle S has state `archived`, which nothing reaches. Add `<state> -> archived by <Action>`, list it under `initial`, or remove it.`` |
 | An action no lifecycle uses | ``action Close is used by no lifecycle, so nothing says when it is valid. Add `<state> -> <state> by Close` or `stay <states> by Close` to a lifecycle of Ticket: S.`` |
+| An action that emits an undeclared event | ``action OpenTicket emits `ticket.opend`, which is not a declared event. Events: ticket.opened, ticket.closed, audit.written.`` |
+| An event that carries an undeclared object | ``event TicketOpened carries `Tiket`, which is not a declared object. Objects: Ticket.`` |
 | Two claims on one transition with nothing to tell them apart | ``lifecycle S: Close (line 8) and Resolve both claim `open -> closed` with nothing to tell them apart. Give each a different `when "condition"`.`` |
 
 Also refused: an object without exactly one key; a duplicate name; a link whose `via` property the `from` object lacks; a link that ends at `many`; a lifecycle of an undeclared object or property; a move out of a terminal state; an action on an undeclared object; an action with no `by`; an action used by two lifecycles; an action that both creates and changes; a `derive` on an undeclared object; an object that `is` a shape without having its properties; an unknown statement in any form (the message lists the valid ones).
@@ -246,9 +317,26 @@ Type errors inside `Type` and `Expression` text come from `vibe`, with the `.ont
 - The runtime module is `@t3tools/onto/runtime` by default; `--runtime` changes it.
 - The lowered file is generated. Change the `.onto` file and run `onto compile`.
 
+## Next: ids as `schema … = brand` (VIP-77)
+
+Today an object declared in the file gets its id from `Schema.brand`, because the Vibe this branch pins (0.0.15, commit 21ea9941) has no shorter form:
+
+```vibe
+export const BoardId = Schema.String.pipe(Schema.brand("BoardId")); export type BoardId = typeof BoardId.Type
+```
+
+VIP-77 (`docs/design/vips/0077-schema-brand-where.md`, on vibelang `alpha/train`) adds `brand` and `where` to `schema`. With it the same line lowers to
+
+```vibe
+export schema BoardId = brand string
+```
+
+which is one declaration instead of two, and the brand's name comes from the declaration, so a renamed object cannot keep a stale brand string. `where` then gives properties a refinement in the place they are declared. A property written `ordinal: int where 0..100000` in a standalone object would lower to the same text inside the `schema`, and VIP-77's literal check (`EK7704`) would reject a constant that breaks it. Two things would have to change in `Emit.vibe`: the id line above, and passing a property's `where …` tail through untouched. The lowering is not switched in this branch because it would move the fork to a newer toolchain than the rest of the fork is checked against.
+
 ## Limits
 
 - A declaration body is line-based: one statement per line, and the body ends at the first line that is only `}`.
 - A link holds one key. Model many-to-many as an object with two links.
 - One ontology per file; declarations do not refer across files.
-- Vibe has no loader hook for project file types, so the lowered `.onto.vibe` file is written next to the source and committed.
+- Vibe has no loader hook for project file types, so the lowered `.onto.vibe` file is written next to the source and committed. VIP-83 (`docs/design/vips/0083-project-file-types.md` on vibelang `alpha/t3-ontology`) proposes the hook.
+- An action builds one event: the first it emits that carries its object. The other events it emits (a node or a turn item that changes with it) are still built by the server.
