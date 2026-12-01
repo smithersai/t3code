@@ -325,7 +325,7 @@ export default defineConfig(() => {
       tsconfigPaths: true,
       alias: {
         "@betteroffice/fonts-cjk": new URL(
-          "./src/components/files/office/fonts-cjk.ts",
+          "./src/components/files/office/fonts-cjk.vibe",
           import.meta.url,
         ).pathname,
       },
