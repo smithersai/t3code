@@ -57,6 +57,7 @@ const workspaceFiles = [
   "packages/source-control-testing/package.json",
   "packages/effect-acp/package.json",
   "packages/effect-codex-app-server/package.json",
+  "packages/onto/package.json",
   "scripts/package.json",
 ] as const;
 
