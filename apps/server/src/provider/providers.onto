@@ -17,7 +17,7 @@ translate ProviderEvent of ProviderAdapterV2Event in T3 {
   "subagent.updated" moves Subagent with subagent
   "message.updated" records Message with message
   "turn_item.updated" records TurnItem with turnItem
-  "runtime_request.updated" records RuntimeRequest with runtimeRequest causes OpenRuntimeRequest, AwaitRun, ResumeRun
+  "runtime_request.updated" records RuntimeRequest with runtimeRequest causes OpenRuntimeRequest, ReopenRuntimeRequest, AwaitRun, ResumeRun
   "plan.updated" ignores "plans are not objects of the ontology; the server stores them as they come"
   "command_output.delta" ignores "live output goes to the command output hub and is never stored"
   "turn.terminal" causes CompleteRun, FailRun
