@@ -5,7 +5,7 @@
 
 import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter"
 import type * as T3 from "@t3tools/contracts/ontology"
-import * as Providers from "./providers.onto.vibe"
+import * as Providers from "@t3tools/provider-core/server/providers.onto"
 
 /** The last snapshot of each provider session and provider turn one adapter reported. */
 export interface ProviderMoveMemory {
