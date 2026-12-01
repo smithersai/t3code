@@ -4,6 +4,28 @@
 // is `it` after `touch`, and `event` is narrowed to the types its line names.
 
 import type { OrchestrationV2DomainEvent, OrchestrationV2ThreadProjection } from "@t3tools/contracts"
+import {
+  OrchestrationV2AppThreadJson,
+  OrchestrationV2CheckpointJson,
+  OrchestrationV2CheckpointScopeJson,
+  OrchestrationV2ContextHandoffJson,
+  OrchestrationV2ContextTransferJson,
+  OrchestrationV2ConversationMessageJson,
+  OrchestrationV2ExecutionNodeJson,
+  OrchestrationV2PlanArtifact,
+  OrchestrationV2ProviderSessionJson,
+  OrchestrationV2ProviderThreadJson,
+  OrchestrationV2ProviderTurnJson,
+  OrchestrationV2RunAttemptJson,
+  OrchestrationV2RunJson,
+  OrchestrationV2RuntimeRequestJson,
+  OrchestrationV2SubagentJson,
+  OrchestrationV2TurnItemJson,
+} from "@t3tools/contracts"
+import type * as DateTime from "effect/DateTime"
+import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+import * as SqlClient from "effect/sql/SqlClient"
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts"
 import {
   isQueuedProviderThreadPlaceholder,
@@ -40,4 +62,505 @@ projection ThreadProjection of OrchestrationV2ThreadProjection from Orchestratio
   on "checkpoint.rollback-requested" = base
   on "context-handoff.updated" = { ...base, contextHandoffs: upsertById(base.contextHandoffs, event.payload) }
   on "context-transfer.created", "context-transfer.updated" = { ...base, contextTransfers: upsertById(base.contextTransfers, event.payload) }
+}
+
+// Where the projections are kept: one table per projected object, the whole
+// object as JSON in payload_json and the columns its reads filter and order by
+// derived from it. ProjectionStore.vibe writes them through the SQL lowered here.
+
+object ProjectedThread backed by OrchestrationV2AppThreadJson {
+  key id: string
+  projectId: string
+  title: string
+  providerInstanceId: string
+  runtimeMode: string
+  interactionMode: string
+  activeProviderThreadId: string | null
+  createdAt: DateTime.Utc
+  updatedAt: DateTime.Utc
+  archivedAt: DateTime.Utc | null
+  deletedAt: DateTime.Utc | null
+}
+
+storage ProjectedThread in orchestration_v2_projection_threads {
+  column id TEXT as thread_id
+  column projectId TEXT
+  column title TEXT
+  column defaultProvider TEXT from providerInstanceId
+  column providerInstanceId TEXT null
+  column runtimeMode TEXT
+  column interactionMode TEXT
+  column activeProviderThreadId TEXT null
+  column createdAt TEXT
+  column updatedAt TEXT
+  column archivedAt TEXT null
+  column deletedAt TEXT null
+  document payload_json by OrchestrationV2AppThreadJson
+  index orchestration_v2_projection_threads_project_updated_idx on projectId, updatedAt
+}
+
+object ProjectedRun backed by OrchestrationV2RunJson {
+  key id: string
+  threadId: string
+  ordinal: number
+  providerInstanceId: string
+  providerThreadId: string | null
+  status: string
+  requestedAt: DateTime.Utc
+  completedAt: DateTime.Utc | null
+}
+
+storage ProjectedRun in orchestration_v2_projection_runs {
+  column id TEXT as run_id
+  column threadId TEXT
+  column ordinal INTEGER
+  column provider TEXT from providerInstanceId
+  column providerInstanceId TEXT null
+  column providerThreadId TEXT null
+  column status TEXT
+  column requestedAt TEXT
+  column completedAt TEXT null
+  document payload_json by OrchestrationV2RunJson
+  index orchestration_v2_projection_runs_provider_thread_idx on providerThreadId
+  index orchestration_v2_projection_runs_recovery_idx on status, threadId where status IN ('queued', 'preparing', 'starting', 'running', 'waiting')
+  unique index orchestration_v2_projection_runs_thread_ordinal_idx on threadId, ordinal
+  index orchestration_v2_projection_runs_thread_status_idx on threadId, status
+}
+
+object ProjectedRunAttempt backed by OrchestrationV2RunAttemptJson {
+  key id: string
+  runId: string
+  attemptOrdinal: number
+  rootNodeId: string
+  providerInstanceId: string
+  providerThreadId: string
+  providerTurnId: string | null
+  status: string
+}
+
+storage ProjectedRunAttempt in orchestration_v2_projection_run_attempts {
+  column id TEXT as attempt_id
+  column threadId TEXT given
+  column runId TEXT
+  column attemptOrdinal INTEGER
+  column rootNodeId TEXT
+  column provider TEXT from providerInstanceId
+  column providerInstanceId TEXT null
+  column providerThreadId TEXT
+  column providerTurnId TEXT null
+  column status TEXT
+  document payload_json by OrchestrationV2RunAttemptJson
+  unique index orchestration_v2_projection_run_attempts_run_ordinal_idx on runId, attemptOrdinal
+  index orchestration_v2_projection_run_attempts_thread_idx on threadId, runId
+}
+
+object ProjectedNode backed by OrchestrationV2ExecutionNodeJson {
+  key id: string
+  threadId: string
+  runId: string | null
+  parentNodeId: string | null
+  rootNodeId: string
+  kind: string
+  status: string
+  providerThreadId: string | null
+  providerTurnId: string | null
+  runtimeRequestId: string | null
+  checkpointScopeId: string | null
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+}
+
+storage ProjectedNode in orchestration_v2_projection_nodes {
+  column id TEXT as node_id
+  column threadId TEXT
+  column runId TEXT null
+  column parentNodeId TEXT null
+  column rootNodeId TEXT
+  column kind TEXT
+  column status TEXT
+  column providerThreadId TEXT null
+  column providerTurnId TEXT null
+  column runtimeRequestId TEXT null
+  column checkpointScopeId TEXT null
+  column startedAt TEXT null
+  column completedAt TEXT null
+  document payload_json by OrchestrationV2ExecutionNodeJson
+  index orchestration_v2_projection_nodes_live_idx on threadId where status IN ('pending', 'starting', 'running', 'waiting')
+  index orchestration_v2_projection_nodes_parent_idx on parentNodeId
+  index orchestration_v2_projection_nodes_provider_turn_idx on providerTurnId
+  index orchestration_v2_projection_nodes_thread_run_idx on threadId, runId
+}
+
+object ProjectedSubagent backed by OrchestrationV2SubagentJson {
+  key id: string
+  threadId: string
+  runId: string | null
+  parentNodeId: string
+  driver: string | null
+  providerInstanceId: string
+  providerThreadId: string | null
+  childThreadId: string | null
+  origin: string
+  status: string
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+  updatedAt: DateTime.Utc
+}
+
+storage ProjectedSubagent in orchestration_v2_projection_subagents {
+  column id TEXT as subagent_id
+  column threadId TEXT
+  column runId TEXT null
+  column parentNodeId TEXT
+  column provider TEXT from providerInstanceId
+  column driver TEXT null
+  column providerInstanceId TEXT null
+  column providerThreadId TEXT null
+  column childThreadId TEXT null
+  column origin TEXT
+  column status TEXT
+  column startedAt TEXT null
+  column completedAt TEXT null
+  column updatedAt TEXT
+  document payload_json by OrchestrationV2SubagentJson
+  index orchestration_v2_projection_subagents_child_thread_idx on childThreadId
+  index orchestration_v2_projection_subagents_parent_node_idx on parentNodeId
+  index orchestration_v2_projection_subagents_provider_thread_idx on providerThreadId
+  index orchestration_v2_projection_subagents_thread_idx on threadId, startedAt, id
+}
+
+object ProjectedProviderSession backed by OrchestrationV2ProviderSessionJson {
+  key id: string
+  driver: string | null
+  providerInstanceId: string
+  status: string
+  model: string | null
+  updatedAt: DateTime.Utc
+}
+
+storage ProjectedProviderSession in orchestration_v2_projection_provider_sessions {
+  column id TEXT as provider_session_id
+  column threadId TEXT null given
+  column provider TEXT from providerInstanceId
+  column driver TEXT null
+  column providerInstanceId TEXT null
+  column status TEXT
+  column model TEXT null
+  column updatedAt TEXT
+  document payload_json by OrchestrationV2ProviderSessionJson
+  index orchestration_v2_projection_provider_sessions_instance_status_idx on providerInstanceId, status
+  index orchestration_v2_projection_provider_sessions_provider_status_idx on provider, status
+  index orchestration_v2_projection_provider_sessions_thread_idx on threadId
+}
+
+object ProjectedProviderThread backed by OrchestrationV2ProviderThreadJson {
+  key id: string
+  appThreadId: string | null
+  ownerNodeId: string | null
+  driver: string | null
+  providerInstanceId: string
+  providerSessionId: string | null
+  status: string
+  firstRunOrdinal: number | null
+  lastRunOrdinal: number | null
+  updatedAt: DateTime.Utc
+}
+
+storage ProjectedProviderThread in orchestration_v2_projection_provider_threads {
+  column id TEXT as provider_thread_id
+  column appThreadId TEXT null as thread_id
+  column ownerNodeId TEXT null
+  column provider TEXT from providerInstanceId
+  column driver TEXT null
+  column providerInstanceId TEXT null
+  column providerSessionId TEXT null
+  column status TEXT
+  column firstRunOrdinal INTEGER null
+  column lastRunOrdinal INTEGER null
+  column updatedAt TEXT
+  document payload_json by OrchestrationV2ProviderThreadJson
+  index orchestration_v2_projection_provider_threads_instance_status_idx on providerInstanceId, status
+  index orchestration_v2_projection_provider_threads_owner_idx on ownerNodeId
+  index orchestration_v2_projection_provider_threads_session_idx on providerSessionId
+  index orchestration_v2_projection_provider_threads_thread_idx on appThreadId
+}
+
+object ProjectedProviderTurn backed by OrchestrationV2ProviderTurnJson {
+  key id: string
+  providerThreadId: string
+  nodeId: string
+  runAttemptId: string | null
+  ordinal: number
+  status: string
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+}
+
+storage ProjectedProviderTurn in orchestration_v2_projection_provider_turns {
+  column id TEXT as provider_turn_id
+  column threadId TEXT given
+  column providerThreadId TEXT
+  column nodeId TEXT
+  column runAttemptId TEXT null
+  column ordinal INTEGER
+  column status TEXT
+  column startedAt TEXT null
+  column completedAt TEXT null
+  document payload_json by OrchestrationV2ProviderTurnJson
+  index orchestration_v2_projection_provider_turns_thread_idx on threadId
+  unique index orchestration_v2_projection_provider_turns_thread_ordinal_idx on providerThreadId, ordinal
+  index orchestration_v2_provider_turns_codex_native_id_idx on (json_extract(payload_json, '$.nativeTurnRef.nativeId')) where json_extract(payload_json, '$.nativeTurnRef.driver') = 'codex'
+}
+
+object ProjectedRuntimeRequest backed by OrchestrationV2RuntimeRequestJson {
+  key id: string
+  nodeId: string
+  providerTurnId: string | null
+  kind: string
+  status: string
+  createdAt: DateTime.Utc
+  resolvedAt: DateTime.Utc | null
+}
+
+storage ProjectedRuntimeRequest in orchestration_v2_projection_runtime_requests {
+  column id TEXT as runtime_request_id
+  column threadId TEXT given
+  column nodeId TEXT
+  column providerTurnId TEXT null
+  column kind TEXT
+  column status TEXT
+  column createdAt TEXT
+  column resolvedAt TEXT null
+  document payload_json by OrchestrationV2RuntimeRequestJson
+  index orchestration_v2_projection_requests_recovery_idx on threadId where status = 'pending'
+  index orchestration_v2_projection_runtime_requests_provider_turn_idx on providerTurnId
+  index orchestration_v2_projection_runtime_requests_thread_status_idx on threadId, status
+}
+
+object ProjectedMessage backed by OrchestrationV2ConversationMessageJson {
+  key id: string
+  threadId: string
+  runId: string | null
+  nodeId: string | null
+  role: string
+  streaming: boolean
+  createdAt: DateTime.Utc
+  updatedAt: DateTime.Utc
+}
+
+storage ProjectedMessage in orchestration_v2_projection_messages {
+  column id TEXT as message_id
+  column threadId TEXT
+  column runId TEXT null
+  column nodeId TEXT null
+  column role TEXT
+  column streaming INTEGER
+  column createdAt TEXT
+  column updatedAt TEXT
+  document payload_json by OrchestrationV2ConversationMessageJson
+  index orchestration_v2_projection_messages_latest_user_idx on threadId, updatedAt desc, id desc where role = 'user'
+  index orchestration_v2_projection_messages_node_idx on nodeId
+  index orchestration_v2_projection_messages_run_idx on runId
+  index orchestration_v2_projection_messages_thread_created_idx on threadId, createdAt, id
+}
+
+object ProjectedPlan backed by OrchestrationV2PlanArtifact {
+  key id: string
+  threadId: string
+  runId: string | null
+  nodeId: string
+  kind: string
+  status: string
+}
+
+storage ProjectedPlan in orchestration_v2_projection_plans {
+  column id TEXT as plan_id
+  column threadId TEXT
+  column runId TEXT null
+  column nodeId TEXT
+  column kind TEXT
+  column status TEXT
+  document payload_json by OrchestrationV2PlanArtifact
+  index orchestration_v2_projection_plans_run_idx on runId
+  index orchestration_v2_projection_plans_thread_idx on threadId
+}
+
+object ProjectedTurnItem backed by OrchestrationV2TurnItemJson {
+  key id: string
+  threadId: string
+  runId: string | null
+  nodeId: string | null
+  providerThreadId?: string | null | undefined
+  providerTurnId: string | null
+  parentItemId: string | null
+  ordinal: number
+  type: string
+  status: string
+  updatedAt: DateTime.Utc
+}
+
+storage ProjectedTurnItem in orchestration_v2_projection_turn_items {
+  column id TEXT as turn_item_id
+  column threadId TEXT
+  column runId TEXT null
+  column nodeId TEXT null
+  column providerThreadId TEXT null
+  column providerTurnId TEXT null
+  column parentItemId TEXT null
+  column ordinal INTEGER
+  column type TEXT
+  column status TEXT
+  column updatedAt TEXT
+  document payload_json by OrchestrationV2TurnItemJson
+  index orchestration_v2_projection_turn_items_failed_error_idx on threadId, runId, nodeId, updatedAt desc, ordinal desc, id desc where type = 'error' AND status = 'failed'
+  index orchestration_v2_projection_turn_items_node_ordinal_idx on nodeId, ordinal
+  index orchestration_v2_projection_turn_items_provider_turn_idx on providerTurnId
+  index orchestration_v2_projection_turn_items_recovery_idx on threadId where type IN ('command_execution', 'dynamic_tool', 'subagent') AND status IN ('pending', 'running', 'waiting')
+  index orchestration_v2_projection_turn_items_run_ordinal_idx on runId, ordinal
+  index orchestration_v2_projection_turn_items_shell_pending_idx on threadId, runId where type IN ('command_execution', 'dynamic_tool', 'subagent') AND status NOT IN ('completed', 'interrupted', 'failed', 'cancelled')
+  index orchestration_v2_projection_turn_items_stop_request_idx on threadId, runId where type = 'run_interrupt_request'
+  index orchestration_v2_projection_turn_items_thread_ordinal_idx on threadId, ordinal, id
+  index orchestration_v2_projection_turn_items_thread_run_idx on threadId, runId
+  index orchestration_v2_projection_turn_items_user_message_idx on threadId, ordinal, id where type = 'user_message'
+  index orchestration_v2_projection_turn_items_waiting_link_idx on threadId, updatedAt desc, id desc where type = 'link_request' AND status = 'waiting'
+}
+
+object ProjectedCheckpointScope backed by OrchestrationV2CheckpointScopeJson {
+  key id: string
+  threadId: string
+  runId: string | null
+  nodeId: string
+  parentScopeId: string | null
+  providerThreadId: string | null
+  kind: string
+  ordinalWithinParent: number
+  advancesAppRunCount: boolean
+  createdAt: DateTime.Utc
+}
+
+storage ProjectedCheckpointScope in orchestration_v2_projection_checkpoint_scopes {
+  column id TEXT as scope_id
+  column threadId TEXT
+  column runId TEXT null
+  column nodeId TEXT
+  column parentScopeId TEXT null
+  column providerThreadId TEXT null
+  column kind TEXT
+  column ordinalWithinParent INTEGER
+  column advancesAppRunCount INTEGER
+  column createdAt TEXT
+  document payload_json by OrchestrationV2CheckpointScopeJson
+  index orchestration_v2_projection_checkpoint_scopes_parent_idx on parentScopeId
+  index orchestration_v2_projection_checkpoint_scopes_thread_idx on threadId
+}
+
+object ProjectedCheckpoint backed by OrchestrationV2CheckpointJson {
+  key id: string
+  threadId: string
+  scopeId: string
+  runId: string | null
+  nodeId: string
+  parentCheckpointId: string | null
+  ordinalWithinScope: number
+  appRunOrdinal: number | null
+  status: string
+  capturedAt: DateTime.Utc
+}
+
+storage ProjectedCheckpoint in orchestration_v2_projection_checkpoints {
+  column id TEXT as checkpoint_id
+  column threadId TEXT
+  column scopeId TEXT
+  column runId TEXT null
+  column nodeId TEXT
+  column parentCheckpointId TEXT null
+  column ordinalWithinScope INTEGER
+  column appRunOrdinal INTEGER null
+  column status TEXT
+  column capturedAt TEXT
+  document payload_json by OrchestrationV2CheckpointJson
+  index orchestration_v2_projection_checkpoints_parent_idx on parentCheckpointId
+  unique index orchestration_v2_projection_checkpoints_scope_ordinal_idx on scopeId, ordinalWithinScope
+  index orchestration_v2_projection_checkpoints_thread_idx on threadId
+}
+
+object ProjectedContextHandoff backed by OrchestrationV2ContextHandoffJson {
+  key id: string
+  threadId: string
+  targetRunId: string
+  toProviderThreadId: string
+  strategy: string
+  status: string
+  updatedAt: DateTime.Utc
+}
+
+storage ProjectedContextHandoff in orchestration_v2_projection_context_handoffs {
+  column id TEXT as context_handoff_id
+  column threadId TEXT
+  column targetRunId TEXT
+  column toProviderThreadId TEXT
+  column strategy TEXT
+  column status TEXT
+  column updatedAt TEXT
+  document payload_json by OrchestrationV2ContextHandoffJson
+  index orchestration_v2_projection_context_handoffs_target_run_idx on targetRunId
+  index orchestration_v2_projection_context_handoffs_thread_idx on threadId
+}
+
+object ProjectedContextTransfer backed by OrchestrationV2ContextTransferJson {
+  key id: string
+  sourceThreadId: string
+  targetThreadId: string
+  targetRunId: string | null
+  type: string
+  status: string
+  sourceProviderInstanceId: string | null
+  targetProviderInstanceId: string | null
+  updatedAt: DateTime.Utc
+}
+
+storage ProjectedContextTransfer in orchestration_v2_projection_context_transfers {
+  column id TEXT as context_transfer_id
+  column sourceThreadId TEXT
+  column targetThreadId TEXT
+  column targetRunId TEXT null
+  column type TEXT
+  column status TEXT
+  column sourceProvider TEXT null from sourceProviderInstanceId
+  column targetProvider TEXT null from targetProviderInstanceId
+  column sourceProviderInstanceId TEXT null
+  column targetProviderInstanceId TEXT null
+  column updatedAt TEXT
+  document payload_json by OrchestrationV2ContextTransferJson
+  index orchestration_v2_projection_context_transfers_source_thread_idx on sourceThreadId
+  index orchestration_v2_projection_context_transfers_target_run_idx on targetRunId
+  index orchestration_v2_projection_context_transfers_target_thread_idx on targetThreadId, status
+}
+
+// Bookkeeping beside the projected objects: how far each projection has read,
+// and which threads a provider session is bound to.
+
+object ProjectionCursor {
+  key projectionName: string
+  schemaVersion: number
+  lastSequence: number
+  updatedAt: string
+}
+
+storage ProjectionCursor in orchestration_v2_projection_metadata {
+  column projectionName TEXT
+  column schemaVersion INTEGER
+  column lastSequence INTEGER
+  column updatedAt TEXT
+}
+
+object ProviderSessionBinding {
+  key providerSessionId: string
+  key threadId: string
+}
+
+storage ProviderSessionBinding in orchestration_v2_projection_provider_session_bindings {
+  column providerSessionId TEXT
+  column threadId TEXT
+  index orchestration_v2_projection_provider_session_bindings_thread_idx on threadId
 }
