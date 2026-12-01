@@ -3,8 +3,8 @@
 // N of the `.onto` file: a wrong property type, a condition that does not
 // type-check, a state the contract does not have.
 
-import type { ActionType, Derived, Lifecycle, LinkType, ObjectType, Ontology, Property, Shape } from "./Model.vibe"
-import { NEW } from "./Model.vibe"
+import type { ActionType, Derived, EventType, Lifecycle, LinkType, ObjectType, Ontology, Property, Shape } from "./Model.vibe"
+import { builtEvent, NEW } from "./Model.vibe"
 import { quote } from "./Text.vibe"
 
 /** Lowered code by 1-based source line. */
@@ -102,6 +102,12 @@ function emitLifecycle(lifecycle: Lifecycle, ontology: Ontology, lines: Lines): 
     lifecycle.line,
     `export function ${name}Moves(state: ${name} | "new"): Onto.Moves<${name}Action, ${name}> { return match (state) { ${[NEW, ...lifecycle.states].map(arm).join(" ")} } }`,
   )
+  const subject = `it === undefined ? "new" : ${stateOf(lifecycle, ontology, "it")}`
+  put(
+    lines,
+    lifecycle.line,
+    `export function ${name}Step(it: ${lifecycle.object} | undefined, to: ${name}): Onto.Step<${name}Action, ${name} | "new", ${name}> { const from = ${subject}; return Onto.step(${quote(lifecycle.object)}, from, to, ${name}Moves(from)) }`,
+  )
   put(
     lines,
     lifecycle.line,
@@ -148,11 +154,44 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
   const refusals = action.refusals.map((refusal) => `${name}_refuse_${refusal.cause}(it, input) ?? `).join("")
   const allowed = `Onto.allowed({ action: ${quote(name)}, object: it, from, targets, sets: [${action.sets.map((change) => quote(change.property)).join(", ")}], emits: [${action.emits.map(quote).join(", ")}] })`
   put(lines, action.endLine, `export type ${name}Input = ${inputType}`)
+  const built = builtEvent(action, ontology)
+  if (built !== undefined) put(lines, action.endLine, emitBuilder(action, built, lifecycle, ontology, creates))
   put(
     lines,
     action.endLine,
     `export function decide${name}(it: ${object} | undefined, input: ${name}Input): Onto.Decision<${quote(name)}, ${creates ? "undefined" : object}, ${creates ? "\"new\"" : lifecycle.name}, ${lifecycle.name}, ${name}Cause> { ${guard}; return ${refusals}${allowed} }`,
   )
+}
+
+/**
+ * `emit<Action>`: the one place the action's event is built. It takes the
+ * `Allowed` decision, so the event cannot exist without the decider having
+ * run; the state it moves to, typed to the action's own targets; and the
+ * other properties the action `sets`, and nothing else.
+ */
+function emitBuilder(action: ActionType, event: EventType, lifecycle: Lifecycle, ontology: Ontology, creates: boolean): string {
+  const name = action.name
+  const object = action.object
+  const moves = lifecycle.transitions.filter((move) => move.action === name)
+  const targets = union([...new Set(moves.map((move) => move.to))])
+  const stored = ontology.objects.find((candidate) => candidate.name === object)?.properties.some((property) => property.name === lifecycle.property) ?? false
+  const result = `Env & { readonly type: ${quote(event.type)}; readonly payload: ${object} }`
+  const decision = `Onto.Allowed<${quote(name)}, ${creates ? "undefined" : object}, ${creates ? "\"new\"" : lifecycle.name}, ${lifecycle.name}>`
+  if (creates) {
+    const made = stored ? `${object} & { readonly ${lifecycle.property}: ${targets} }` : object
+    return `export function emit${name}<Env extends object>(allowed: ${decision}, made: ${made}, envelope: Env): ${result} { return Onto.event(envelope, ${quote(event.type)}, made) }`
+  }
+  const others = action.sets.map((change) => change.property).filter((property) => !(stored && property === lifecycle.property))
+  // A move sets the tracked property whether or not `sets` repeats it.
+  const moving = stored && moves.some((move) => move.from !== move.to)
+  const state = moving ? `{ readonly ${lifecycle.property}: ${targets} }` : "{}"
+  const rest = others.length === 0 ? "{}" : `Partial<Pick<${object}, ${union(others)}>>`
+  return `export function emit${name}<Env extends object>(allowed: ${decision}, change: ${state} & ${rest}, envelope: Env): ${result} { return Onto.event(envelope, ${quote(event.type)}, { ...allowed.object, ...change }) }`
+}
+
+function emitEvent(event: EventType, lines: Lines): void {
+  put(lines, event.line, `export type ${event.name} = Onto.EventOf<${event.union}, ${quote(event.type)}>`)
+  if (event.carries !== undefined) put(lines, event.line, `type ${event.name}_carries_${event.carries} = Onto.Carries<${event.name}, ${event.carries}>`)
 }
 
 function emitDerived(derived: Derived, lines: Lines): void {
@@ -168,5 +207,6 @@ export function emit(ontology: Ontology): Lines {
   for (const lifecycle of ontology.lifecycles) emitLifecycle(lifecycle, ontology, lines)
   for (const action of ontology.actions) emitAction(action, ontology, lines)
   for (const derived of ontology.derived) emitDerived(derived, lines)
+  for (const event of ontology.events) emitEvent(event, lines)
   return lines
 }

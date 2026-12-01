@@ -12,7 +12,7 @@ export error OntoErrors {
   diagnostics: ReadonlyArray<Diagnostic>
 }
 
-export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive"] as const
+export const KINDS = ["object", "shape", "link", "lifecycle", "action", "derive", "event"] as const
 export type Kind = (typeof KINDS)[number]
 
 export const ACTORS = ["user", "provider", "system"] as const
@@ -122,6 +122,15 @@ export interface Derived {
   readonly expression: string
 }
 
+/** One kind of event in the application's event union, and the object its payload carries, if any. */
+export interface EventType {
+  readonly name: string
+  readonly line: number
+  readonly type: string
+  readonly union: string
+  readonly carries?: string
+}
+
 /** Everything one `.onto` file declares. */
 export interface Ontology {
   readonly objects: ReadonlyArray<ObjectType>
@@ -130,6 +139,16 @@ export interface Ontology {
   readonly lifecycles: ReadonlyArray<Lifecycle>
   readonly actions: ReadonlyArray<ActionType>
   readonly derived: ReadonlyArray<Derived>
+  readonly events: ReadonlyArray<EventType>
+}
+
+/** The event an action's `emit<Action>` builds: the first one it emits that carries the action's own object. */
+export function builtEvent(action: ActionType, ontology: Ontology): EventType | undefined {
+  for (const type of action.emits) {
+    const event = ontology.events.find((candidate) => candidate.type === type && candidate.carries === action.object)
+    if (event !== undefined) return event
+  }
+  return undefined
 }
 
 // --- the description: what the lowered module exports as `ontology` ----------
@@ -191,6 +210,15 @@ export interface ActionDescription {
   readonly refusals: ReadonlyArray<{ readonly cause: string; readonly when: string }>
   readonly sets: ReadonlyArray<string>
   readonly emits: ReadonlyArray<string>
+  /** The lowered function that builds this action's event from an allowed decision, or null when it has none. */
+  readonly builds: string | null
+}
+
+export interface EventDescription {
+  readonly name: string
+  readonly type: string
+  readonly union: string
+  readonly carries: string | null
 }
 
 export interface DerivedDescription {
@@ -207,4 +235,5 @@ export interface Description {
   readonly lifecycles: ReadonlyArray<LifecycleDescription>
   readonly actions: ReadonlyArray<ActionDescription>
   readonly derived: ReadonlyArray<DerivedDescription>
+  readonly events: ReadonlyArray<EventDescription>
 }

@@ -7,6 +7,7 @@ import type {
   Cardinality,
   Derived,
   Diagnostic,
+  EventType,
   Lifecycle,
   LinkEnd,
   LinkName,
@@ -276,6 +277,21 @@ export function parseDerived(block: Block, diagnostics: Array<Diagnostic>): Deri
   }
 }
 
+export function parseEvent(block: Block, diagnostics: Array<Diagnostic>): EventType {
+  const header = block.header.match(new RegExp(`^"([^"]+)"[ \\t]+in[ \\t]+(.+?)(?:[ \\t]+carries[ \\t]+(${NAME}))?$`))
+  if (header === null) {
+    diagnostics.push({ line: block.line, message: `Write \`event ${block.name} "event.type" in EventUnion\` or add \`carries Object\` when its payload is that object, on one line.` })
+  }
+  const carries = header?.[3]
+  return {
+    name: block.name,
+    line: block.line,
+    type: header?.[1] ?? "",
+    union: (header?.[2] ?? "never").trim(),
+    ...(carries === undefined ? {} : { carries }),
+  }
+}
+
 /** Parses every scanned declaration into the ontology the file declares. */
 export function parse(blocks: ReadonlyArray<Block>, diagnostics: Array<Diagnostic>): Ontology {
   const pick = (kind: Block["kind"]) => blocks.filter((block) => block.kind === kind)
@@ -286,5 +302,6 @@ export function parse(blocks: ReadonlyArray<Block>, diagnostics: Array<Diagnosti
     lifecycles: pick("lifecycle").map((block) => parseLifecycle(block, diagnostics)),
     actions: pick("action").map((block) => parseAction(block, diagnostics)),
     derived: pick("derive").map((block) => parseDerived(block, diagnostics)),
+    events: pick("event").map((block) => parseEvent(block, diagnostics)),
   }
 }
