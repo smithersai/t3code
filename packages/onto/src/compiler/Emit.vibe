@@ -92,7 +92,9 @@ function emitLifecycle(lifecycle: Lifecycle, ontology: Ontology, lines: Lines): 
   const derived = ontology.derived.some((candidate) => candidate.object === lifecycle.object && candidate.name === lifecycle.property)
   const tracked = derived ? `ReturnType<typeof ${lifecycle.property}>` : `${lifecycle.object}[${quote(lifecycle.property)}]`
   put(lines, lifecycle.line, `export const ${name}States = [${lifecycle.states.map(quote).join(", ")}] as const`)
-  put(lines, lifecycle.line, `export type ${name} = (typeof ${name}States)[number]`)
+  const standalone = ontology.objects.find((object) => object.name === lifecycle.object)?.backing === undefined
+  // An object declared in this file is a schema, so its state must be one too.
+  put(lines, lifecycle.line, standalone ? `export schema ${name} = ${union(lifecycle.states)}` : `export type ${name} = (typeof ${name}States)[number]`)
   put(lines, lifecycle.line, `type ${name}_matches_${lifecycle.object} = Onto.Exact<${tracked}, ${name}>`)
   put(lines, lifecycle.line, `export type ${name}Action = ${union(actions)}`)
   put(
