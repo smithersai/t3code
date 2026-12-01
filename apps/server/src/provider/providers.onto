@@ -8,7 +8,7 @@
 import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter"
 import * as T3 from "../ontology/t3code.onto.vibe"
 
-// --- what each provider event does -------------------------------------------
+// What each provider event does.
 
 translate ProviderEvent of ProviderAdapterV2Event in T3 {
   "app_thread.created" records Thread with appThread causes CreateThread through createOrRetitleThread
@@ -25,7 +25,7 @@ translate ProviderEvent of ProviderAdapterV2Event in T3 {
   "turn.terminal" causes CompleteRun, FailRun through terminalTurn
 }
 
-// --- the providers -------------------------------------------------------------
+// The providers.
 // `sends` lists the event types each adapter's source writes.
 
 provider Codex {

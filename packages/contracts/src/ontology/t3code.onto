@@ -1286,7 +1286,7 @@ action RestartProviderSession on ProviderSession {
 
 derive isLive on ProviderSession: boolean = it.status !== "stopped" && it.status !== "error"
 
-// --- provider turns: one turn of a provider thread, as the adapter reports it -------
+// Provider turns: one turn of a provider thread, as the adapter reports it.
 
 lifecycle ProviderTurnStatus of ProviderTurn.status {
   states pending, running, completed, interrupted, failed, cancelled
