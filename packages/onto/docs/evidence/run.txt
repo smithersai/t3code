@@ -3,7 +3,7 @@
 pnpm install
 node scripts/build-vibelang-declarations.mjs
 
-# The language: type-check it and run its tests (18 tests)
+# The language: type-check it and run its tests (26 tests)
 cd packages/onto && vibelang --noEmit && vp test run && cd ../..
 
 # The ontology
@@ -11,19 +11,24 @@ O="node --import vibelang/register packages/onto/src/cli/Main.vibe"
 F=apps/server/src/ontology/t3code.onto
 $O check $F                                   # sound? and the counts
 $O compile $F                                 # writes t3code.onto.vibe, line for line
-$O explain $F RuntimeRequest                  # one object or action, in sentences
-$O can $F RespondToRuntimeRequest resolved    # is this allowed in this state? exit code 2 when not
+$O explain $F RuntimeRequest                  # one object, action, lifecycle, link or event, in sentences
+$O can $F PinThread archived                  # is this allowed in this state? exit code 2 when not
 $O describe $F --out packages/onto/docs/t3code-ontology.json
 $O graph $F --out packages/onto/docs/t3code-ontology.svg
-$O doc $F                                     # every object, link, lifecycle and action as tables
+$O doc $F                                     # every object, link, lifecycle, action and event as tables
 
-# The server on the ontology: the ten test files that touch the rewired commands (231 tests)
+# The server on the ontology: the fourteen test files that touch what was rewired (364 tests)
 cd apps/server && vp test run src/orchestration-v2/Orchestrator.control-reads.test.ts \
   src/orchestration-v2/RuntimeRequestService.test.ts src/orchestration-v2/runtimeLayer.test.ts \
   src/orchestration-v2/ThreadStop.test.ts src/orchestration-v2/ThreadMessageIntake.test.ts \
   src/orchestration-v2/EffectWorker.test.ts src/orchestration-v2/ProviderRuntimeRecoveryService.test.ts \
   src/orchestration-v2/GuestShare.test.ts src/orchestration-v2/DelegatedCompletionDelivery.test.ts \
-  src/orchestration-v2/ThreadManagementService.test.ts
+  src/orchestration-v2/ThreadManagementService.test.ts src/orchestration-v2/ThreadSettlementService.test.ts \
+  src/orchestration-v2/FoundationPersistence.test.ts src/orchestration-v2/ProjectionStore.test.ts \
+  src/ontology/t3code.onto.test.ts
+
+# The whole server suite (430 files, about 30 minutes on 4 cores)
+cd apps/server && vp test run
 
 # This page
 python3 -I packages/onto/docs/build-explainer.py
