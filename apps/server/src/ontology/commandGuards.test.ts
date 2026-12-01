@@ -356,7 +356,7 @@ it.prop(
 const PRESENCE = ["active", "archived", "deleted"] as const;
 function thread(fields: {
   readonly presence: (typeof PRESENCE)[number];
-  readonly settledOverride: "settled" | "unsettled" | null;
+  readonly settledOverride: "settled" | "active" | null;
   readonly updatedAt: number;
 }) {
   const at = DateTime.makeUnsafe(1_000);
@@ -374,7 +374,7 @@ it.prop(
   "AutoSettleThread refuses where the old auto-settle guard and SettleThread refused, with the same message",
   {
     presence: Schema.Literals(PRESENCE),
-    settledOverride: Schema.Literals(["settled", "unsettled", null]),
+    settledOverride: Schema.NullOr(Schema.Literals(["settled", "active"])),
     updatedAt: Schema.Literals([1_000, 2_000, 3_000]),
   },
   (fields) => {
@@ -397,12 +397,59 @@ it.prop(
   "DeleteThread allows every thread the old delete handler accepted",
   {
     presence: Schema.Literals(PRESENCE),
-    settledOverride: Schema.Literals(["settled", "unsettled", null]),
+    settledOverride: Schema.NullOr(Schema.Literals(["settled", "active"])),
     updatedAt: Schema.Literals([1_000, 2_000]),
   },
   (fields) => {
     const decision = Ontology.decideDeleteThread(thread(fields), {});
     return decision._tag === "Allowed" && decision.targets.includes("deleted");
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
+// thread.pull-request-watch.sync, before: the watch the command read ended, or a wake for an inactive thread, then the
+// thread's state through SyncThreadPullRequestWatch's old decider (refused only a deleted thread).
+it.prop(
+  "SyncThreadPullRequestWatch refuses where the old watch check and state check refused, with the same message",
+  {
+    presence: Schema.Literals(PRESENCE),
+    settledOverride: Schema.NullOr(Schema.Literals(["settled", "active"])),
+    settled: Schema.Boolean,
+    native: Schema.Boolean,
+    watch: Schema.Literals(["same", "other", "none"]),
+    wake: Schema.Boolean,
+  },
+  (fields) => {
+    const it = {
+      ...(thread({ ...fields, updatedAt: 1_000 }) as object),
+      settledAt: fields.settled ? DateTime.makeUnsafe(1_000) : null,
+      lineage: { relationshipToParent: fields.native ? "subagent" : null },
+      creationSource: fields.native ? "provider" : "user",
+    } as never as Parameters<typeof Ontology.decideSyncThreadPullRequestWatch>[0] & object;
+    const watchStartedAt =
+      fields.watch === "same"
+        ? "2026-12-01T00:00:00.000Z"
+        : fields.watch === "other"
+          ? "2026-11-30T00:00:00.000Z"
+          : undefined;
+    const inactive =
+      fields.presence === "archived" ||
+      fields.settledOverride === "settled" ||
+      fields.settled ||
+      fields.native;
+    const old =
+      watchStartedAt !== "2026-12-01T00:00:00.000Z" || (fields.wake && inactive)
+        ? "The pull request watch ended or its thread settled while it was read."
+        : fields.presence === "deleted"
+          ? "Thread thread:t is deleted."
+          : undefined;
+    const decision = Ontology.decideSyncThreadPullRequestWatch(it, {
+      threadId: "thread:t" as never,
+      startedAt: "2026-12-01T00:00:00.000Z",
+      ...(fields.wake ? { wake: {} } : {}),
+      watchStartedAt,
+    });
+    return message(decision) === old;
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );

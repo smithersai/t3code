@@ -39,6 +39,7 @@ import type {
   TurnItemId,
 } from "../index.ts"
 import * as DateTime from "effect/DateTime"
+import { isProviderNativeSubagentThread } from "../orchestrationV2.ts"
 
 // Shapes.
 
@@ -720,11 +721,18 @@ action WatchThreadPullRequest on Thread {
   emits "thread.pull-request-synced"
 }
 
+// The watcher read the host outside the lock. Its result lands only on the watch it read, and a wake only on a live thread.
+// Which link the command names is decided by source-control keys, which contracts cannot import: the server supplies the
+// watch it found as watchStartedAt (undefined when no visible link matches).
 action SyncThreadPullRequestWatch on Thread {
   by system
   command "thread.pull-request-watch.sync"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
+  input startedAt: string
+  input wake?: object | undefined
+  given watchStartedAt: string | undefined
+  invalid says given.watchStartedAt !== input.startedAt || (input.wake !== undefined && (it.archivedAt !== null || it.settledOverride === "settled" || it.settledAt !== null || isProviderNativeSubagentThread(it))) ? "The pull request watch ended or its thread settled while it was read." : `Thread ${input.threadId} is deleted.`
+  refuse WatchEnded when given.watchStartedAt !== input.startedAt || (input.wake !== undefined && (it.archivedAt !== null || it.settledOverride === "settled" || it.settledAt !== null || isProviderNativeSubagentThread(it))) says "The pull request watch ended or its thread settled while it was read."
   emits "thread.pull-request-link-updated"
 }
 
