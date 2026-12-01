@@ -627,8 +627,15 @@
           "key": false
         }
       ],
-      "lifecycle": null,
-      "actions": [],
+      "lifecycle": "ProviderTurnStatus",
+      "actions": [
+        "OpenProviderTurn",
+        "StartProviderTurn",
+        "CompleteProviderTurn",
+        "InterruptProviderTurn",
+        "FailProviderTurn",
+        "CancelProviderTurn"
+      ],
       "derived": []
     },
     {
@@ -691,6 +698,7 @@
         "OpenRuntimeRequest",
         "RespondToRuntimeRequest",
         "DismissUserInput",
+        "ReopenRuntimeRequest",
         "CancelRuntimeRequest",
         "ExpireRuntimeRequest",
         "DeliverRuntimeRequestResponse",
@@ -1161,7 +1169,6 @@
         "pending"
       ],
       "terminal": [
-        "resolved",
         "expired",
         "cancelled"
       ],
@@ -1200,6 +1207,12 @@
           "from": "resolved",
           "to": "resolved",
           "action": "DeliverRuntimeRequestResponse",
+          "condition": null
+        },
+        {
+          "from": "resolved",
+          "to": "pending",
+          "action": "ReopenRuntimeRequest",
           "condition": null
         },
         {
@@ -2541,6 +2554,24 @@
           "to": "cancelled",
           "action": "ReportSubagentState",
           "condition": "the child was cancelled"
+        },
+        {
+          "from": "running",
+          "to": "pending",
+          "action": "ReportSubagentState",
+          "condition": "it goes back to waiting its turn"
+        },
+        {
+          "from": "completed",
+          "to": "running",
+          "action": "ReportSubagentState",
+          "condition": "a follow-up wakes a finished child"
+        },
+        {
+          "from": "cancelled",
+          "to": "running",
+          "action": "ReportSubagentState",
+          "condition": "a follow-up wakes a cancelled child"
         }
       ]
     },
@@ -2680,6 +2711,97 @@
           "to": "stopped",
           "action": "ReleaseProviderSession",
           "condition": "released after an error"
+        }
+      ]
+    },
+    {
+      "name": "ProviderTurnStatus",
+      "object": "ProviderTurn",
+      "property": "status",
+      "states": [
+        "pending",
+        "running",
+        "completed",
+        "interrupted",
+        "failed",
+        "cancelled"
+      ],
+      "initial": [
+        "pending",
+        "running"
+      ],
+      "terminal": [
+        "completed",
+        "interrupted",
+        "failed",
+        "cancelled"
+      ],
+      "transitions": [
+        {
+          "from": "new",
+          "to": "pending",
+          "action": "OpenProviderTurn",
+          "condition": "the provider queued it"
+        },
+        {
+          "from": "new",
+          "to": "running",
+          "action": "OpenProviderTurn",
+          "condition": "the provider started it at once"
+        },
+        {
+          "from": "pending",
+          "to": "running",
+          "action": "StartProviderTurn",
+          "condition": null
+        },
+        {
+          "from": "pending",
+          "to": "completed",
+          "action": "CompleteProviderTurn",
+          "condition": "it finished before it was seen running"
+        },
+        {
+          "from": "running",
+          "to": "completed",
+          "action": "CompleteProviderTurn",
+          "condition": "it finished"
+        },
+        {
+          "from": "pending",
+          "to": "interrupted",
+          "action": "InterruptProviderTurn",
+          "condition": "stopped before it ran"
+        },
+        {
+          "from": "running",
+          "to": "interrupted",
+          "action": "InterruptProviderTurn",
+          "condition": "stopped while running"
+        },
+        {
+          "from": "pending",
+          "to": "failed",
+          "action": "FailProviderTurn",
+          "condition": "it never ran"
+        },
+        {
+          "from": "running",
+          "to": "failed",
+          "action": "FailProviderTurn",
+          "condition": "it failed while running"
+        },
+        {
+          "from": "pending",
+          "to": "cancelled",
+          "action": "CancelProviderTurn",
+          "condition": "cancelled before it ran"
+        },
+        {
+          "from": "running",
+          "to": "cancelled",
+          "action": "CancelProviderTurn",
+          "condition": "cancelled while running"
         }
       ]
     },
@@ -2840,6 +2962,29 @@
         "runtime-request.updated"
       ],
       "builds": "emitDismissUserInput"
+    },
+    {
+      "name": "ReopenRuntimeRequest",
+      "object": "RuntimeRequest",
+      "actors": [
+        "provider"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "resolved"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "resolvedAt",
+        "decision"
+      ],
+      "emits": [
+        "runtime-request.updated"
+      ],
+      "builds": "emitReopenRuntimeRequest"
     },
     {
       "name": "CancelRuntimeRequest",
@@ -4901,7 +5046,8 @@
         "pending",
         "completed",
         "running",
-        "waiting"
+        "waiting",
+        "cancelled"
       ],
       "refusals": [],
       "sets": [
@@ -5159,6 +5305,142 @@
         "provider-session.updated"
       ],
       "builds": "emitRestartProviderSession"
+    },
+    {
+      "name": "OpenProviderTurn",
+      "object": "ProviderTurn",
+      "actors": [
+        "provider",
+        "system"
+      ],
+      "command": null,
+      "creates": true,
+      "inputs": [],
+      "validIn": [
+        "new"
+      ],
+      "refusals": [],
+      "sets": [],
+      "emits": [
+        "provider-turn.updated"
+      ],
+      "builds": "emitOpenProviderTurn"
+    },
+    {
+      "name": "StartProviderTurn",
+      "object": "ProviderTurn",
+      "actors": [
+        "provider"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "pending"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "startedAt"
+      ],
+      "emits": [
+        "provider-turn.updated"
+      ],
+      "builds": "emitStartProviderTurn"
+    },
+    {
+      "name": "CompleteProviderTurn",
+      "object": "ProviderTurn",
+      "actors": [
+        "provider"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "pending",
+        "running"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "provider-turn.updated"
+      ],
+      "builds": "emitCompleteProviderTurn"
+    },
+    {
+      "name": "InterruptProviderTurn",
+      "object": "ProviderTurn",
+      "actors": [
+        "provider",
+        "system"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "pending",
+        "running"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "provider-turn.updated"
+      ],
+      "builds": "emitInterruptProviderTurn"
+    },
+    {
+      "name": "FailProviderTurn",
+      "object": "ProviderTurn",
+      "actors": [
+        "provider"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "pending",
+        "running"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "provider-turn.updated"
+      ],
+      "builds": "emitFailProviderTurn"
+    },
+    {
+      "name": "CancelProviderTurn",
+      "object": "ProviderTurn",
+      "actors": [
+        "provider",
+        "system"
+      ],
+      "command": null,
+      "creates": false,
+      "inputs": [],
+      "validIn": [
+        "pending",
+        "running"
+      ],
+      "refusals": [],
+      "sets": [
+        "status",
+        "completedAt"
+      ],
+      "emits": [
+        "provider-turn.updated"
+      ],
+      "builds": "emitCancelProviderTurn"
     },
     {
       "name": "CaptureCheckpoint",
