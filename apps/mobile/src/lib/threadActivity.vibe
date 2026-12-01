@@ -69,8 +69,7 @@ import { IDLE_COMPACTION_TITLES, IDLE_COMPACTING_LABELS } from "@t3tools/client-
 import * as Ontology from "@t3tools/contracts/ontology"
 
 module throwing {
-  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
-    JSON.stringify(...args)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
 }
 
 import { jsonStringify } from throwing
@@ -1267,7 +1266,7 @@ function deriveThreadFeedRunFolds(
         ) ?? lastEntryEnd,
       )
     const duration = elapsedMs === null ? null : formatDuration(elapsedMs)
-    const interrupted = latestRunMatches && (latestRun.status === "interrupted" || latestRun.status === "cancelled")
+    const interrupted = latestRunMatches && Ontology.isStopped(latestRun)
     foldsByAnchorId.set(firstHiddenEntry.id, {
       runId,
       createdAt: firstHiddenEntry.createdAt,
@@ -2319,7 +2318,7 @@ export function buildThreadFeed(
   }
   const checkpointByMessageId = new Map(
     (options?.checkpointSummaries ?? [])
-      .filter((checkpoint) => checkpoint.status === "ready" && checkpoint.files.length > 0)
+      .filter((checkpoint) => Ontology.hasDiff(checkpoint) && checkpoint.files.length > 0)
       .map((checkpoint) => [checkpoint.assistantMessageId, checkpoint]),
   )
   const grouped = groupAdjacentActivities(
