@@ -1,6 +1,6 @@
 // Finds the onto declarations in a `.onto` source. A declaration starts on a
-// line that begins with one of the six keywords and a name, and (for every
-// form but `derive`) runs to the first later line that holds only `}`.
+// line that begins with one of the seven keywords and a name, and (for every
+// form but the one-line `derive` and `event`) runs to the first later line that holds only `}`.
 // Everything else in the file is ordinary Vibe and is never looked at.
 
 import type { Diagnostic, Kind } from "./Model.vibe"
@@ -19,7 +19,7 @@ export interface Block {
   readonly statements: ReadonlyArray<Statement>
 }
 
-const HEADER = /^(?:export[ \t]+)?(object|shape|link|lifecycle|action|derive)[ \t]+([A-Za-z_$][\w$]*)\b(.*)$/
+const HEADER = /^(?:export[ \t]+)?(object|shape|link|lifecycle|action|derive|event)[ \t]+([A-Za-z_$][\w$]*)\b(.*)$/
 
 /** Removes a trailing `// comment` that is not inside a string. */
 export function stripComment(text: string): string {
@@ -47,6 +47,10 @@ function blockAt(lines: ReadonlyArray<string>, start: number, diagnostics: Array
   const rest = (header[3] ?? "").trim()
   if (kind === "derive") {
     if (!/^on\b/.test(rest)) return undefined
+    return { kind, name, header: rest, line: start + 1, endLine: start + 1, statements: [] }
+  }
+  if (kind === "event") {
+    if (!rest.startsWith("\"")) return undefined
     return { kind, name, header: rest, line: start + 1, endLine: start + 1, statements: [] }
   }
   if (!rest.endsWith("{")) return undefined

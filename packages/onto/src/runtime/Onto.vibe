@@ -59,6 +59,48 @@ export function moves<Action extends string, State extends string>(table: Moves<
   return table
 }
 
+/** Whether the lifecycle declares a move from one state to another, and the action that makes it. */
+export type Step<Action extends string, From extends string, To extends string> =
+  | { readonly _tag: "Declared"; readonly action: Action; readonly actions: ReadonlyArray<Action>; readonly from: From; readonly to: To }
+  | { readonly _tag: "Undeclared"; readonly from: From; readonly to: To; readonly message: string }
+
+/** Finds the action a lifecycle declares for `from -> to`. The message of an undeclared move names the declared ones. */
+export function step<Action extends string, From extends string, To extends string>(
+  object: string,
+  from: From,
+  to: To,
+  table: Moves<Action, To>,
+): Step<Action, From, To> {
+  const actions: Array<Action> = []
+  const declared: Array<string> = []
+  for (const name in table) {
+    const targets = table[name] ?? []
+    if (targets.includes(to)) actions.push(name)
+    for (const target of targets) declared.push(`${target} by ${name}`)
+  }
+  const action = actions[0]
+  if (action !== undefined) return { _tag: "Declared", action, actions, from, to }
+  const choices = declared.length === 0 ? "nothing: it is terminal" : declared.join(", ")
+  return { _tag: "Undeclared", from, to, message: `${object} has no declared move from ${from} to ${to}. From ${from}: ${choices}.` }
+}
+
+// --- events ----------------------------------------------------------------------
+
+/** One member of an event union, by its `type`. Fails to compile unless the union has that type. */
+export type EventOf<Union extends { readonly type: string }, Type extends Union["type"]> = Extract<Union, { readonly type: Type }>
+
+/** Fails to compile unless the event's payload is the object. */
+export type Carries<Event extends { readonly payload: Object }, Object> = Event
+
+/** An event: the caller's envelope (ids, time, routing) plus the type and payload the ontology decides. */
+export function event<Env extends object, Type extends string, Payload>(
+  envelope: Env,
+  type: Type,
+  payload: Payload,
+): Env & { readonly type: Type; readonly payload: Payload } {
+  return { ...envelope, type, payload }
+}
+
 // --- conformance: the ontology against the types it is backed by --------------
 
 /** Fails to compile unless `O` has property `K` whose type fits `T`. */

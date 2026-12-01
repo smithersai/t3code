@@ -1,7 +1,7 @@
 // The ontology rules. Each check reports the `.onto` line and names the valid
 // choices, so the fix is in the message.
 
-import type { ActionType, Diagnostic, Lifecycle, LinkType, ObjectType, Ontology, Transition } from "./Model.vibe"
+import type { ActionType, Diagnostic, EventType, Lifecycle, LinkType, ObjectType, Ontology, Transition } from "./Model.vibe"
 import { NEW } from "./Model.vibe"
 
 function list(values: ReadonlyArray<string>): string {
@@ -17,6 +17,7 @@ function duplicates(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
     ...ontology.lifecycles,
     ...ontology.actions,
     ...ontology.derived,
+    ...ontology.events,
   ]
   for (const declaration of [...all].sort((a, b) => a.line - b.line)) {
     const first = seen.get(declaration.name)
@@ -170,12 +171,29 @@ function checkAction(action: ActionType, ontology: Ontology, diagnostics: Array<
   } else if (moves.some((move) => move.from === NEW) && moves.some((move) => move.from !== NEW)) {
     diagnostics.push({ line: action.line, message: `action ${action.name} both creates ${object.name} (\`new ->\`) and changes an existing one. Split it into two actions.` })
   }
+  if (ontology.events.length > 0) {
+    for (const type of action.emits) {
+      if (!ontology.events.some((event) => event.type === type)) {
+        diagnostics.push({ line: action.line, message: `action ${action.name} emits \`${type}\`, which is not a declared event. Events: ${list(ontology.events.map((event) => event.type))}.` })
+      }
+    }
+  }
   const causes = new Set<string>(["Missing", "InvalidState", "AlreadyExists"])
   for (const refusal of action.refusals) {
     if (causes.has(refusal.cause)) {
       diagnostics.push({ line: refusal.line, message: `action ${action.name} already refuses with \`${refusal.cause}\`. Missing, InvalidState and AlreadyExists are built in; every other cause needs its own name.` })
     }
     causes.add(refusal.cause)
+  }
+}
+
+function checkEvent(event: EventType, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  if (event.carries !== undefined && !ontology.objects.some((object) => object.name === event.carries)) {
+    diagnostics.push({ line: event.line, message: `event ${event.name} carries \`${event.carries}\`, which is not a declared object. Objects: ${list(ontology.objects.map((object) => object.name))}.` })
+  }
+  const first = ontology.events.find((candidate) => candidate.type === event.type)
+  if (first !== undefined && first !== event) {
+    diagnostics.push({ line: event.line, message: `event ${event.name} is \`${event.type}\`, which ${first.name} (line ${first.line}) already is. One declaration per event type.` })
   }
 }
 
@@ -186,6 +204,7 @@ export function check(ontology: Ontology, diagnostics: Array<Diagnostic>): void 
   for (const link of ontology.links) checkLink(link, ontology, diagnostics)
   for (const lifecycle of ontology.lifecycles) checkLifecycle(lifecycle, ontology, diagnostics)
   for (const action of ontology.actions) checkAction(action, ontology, diagnostics)
+  for (const event of ontology.events) checkEvent(event, ontology, diagnostics)
   for (const derived of ontology.derived) {
     if (!ontology.objects.some((object) => object.name === derived.object)) {
       diagnostics.push({ line: derived.line, message: `derive ${derived.name} is on \`${derived.object}\`, which is not a declared object. Objects: ${list(ontology.objects.map((object) => object.name))}.` })

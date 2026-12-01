@@ -11,7 +11,7 @@ import type {
   Property,
   PropertyDescription,
 } from "./Model.vibe"
-import { NEW } from "./Model.vibe"
+import { builtEvent, NEW } from "./Model.vibe"
 
 function describeProperty(property: Property): PropertyDescription {
   return { name: property.name, type: property.type, optional: property.optional, key: property.key }
@@ -45,6 +45,7 @@ function describeAction(action: ActionType, ontology: Ontology): ActionDescripti
     refusals: action.refusals.map((refusal) => ({ cause: refusal.cause, when: refusal.when })),
     sets: action.sets.map((change) => change.property),
     emits: action.emits,
+    builds: builtEvent(action, ontology) === undefined ? null : `emit${action.name}`,
   }
 }
 
@@ -88,5 +89,6 @@ export function describe(ontology: Ontology): Description {
       type: derived.type,
       expression: derived.expression,
     })),
+    events: ontology.events.map((event) => ({ name: event.name, type: event.type, union: event.union, carries: event.carries ?? null })),
   }
 }
