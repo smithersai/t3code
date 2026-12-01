@@ -616,3 +616,45 @@ it.prop(
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
+
+// thread.background-work.settle, before: with a subagent, skip one that is not provider-native, not active, or started
+// after the Stop; without one, skip when no run is found or an active run moved to another attempt.
+it.prop(
+  "SettleBackgroundWork refuses where the old settle guards skipped",
+  {
+    presence: Schema.Literals(PRESENCE),
+    withSubagent: Schema.Boolean,
+    origin: Schema.UndefinedOr(Schema.Literals(["provider_native", "app_owned"])),
+    subagentStatus: Schema.UndefinedOr(Schema.Literals(SUBAGENT_STATES)),
+    startedAfterStop: Schema.Boolean,
+    run: Schema.Boolean,
+    runStatus: Schema.Literals(RUN_STATES),
+    onStoppedAttempt: Schema.Boolean,
+  },
+  (fields) => {
+    const oldSkips = fields.withSubagent
+      ? fields.origin !== "provider_native" ||
+        !["pending", "running", "waiting"].includes(fields.subagentStatus ?? "") ||
+        fields.startedAfterStop
+      : !fields.run ||
+        (["preparing", "starting", "running"].includes(fields.runStatus) &&
+          !fields.onStoppedAttempt);
+    const decision = Ontology.decideSettleBackgroundWork(
+      thread({ ...fields, settledOverride: null, updatedAt: 1_000 }),
+      {
+        subagent: fields.withSubagent
+          ? {
+              origin: fields.origin,
+              status: fields.subagentStatus,
+              startedAfterStop: fields.startedAfterStop,
+            }
+          : undefined,
+        stoppedRun: fields.run
+          ? { status: fields.runStatus, onStoppedAttempt: fields.onStoppedAttempt }
+          : undefined,
+      },
+    );
+    return (decision._tag === "Refused") === oldSkips;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
