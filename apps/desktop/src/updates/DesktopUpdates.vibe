@@ -8,6 +8,7 @@ import {
   type DesktopUpdateState,
 } from "@t3tools/contracts"
 import { errorTag } from "@t3tools/shared/observability"
+import * as Desktop from "@t3tools/client-runtime/ontology/desktop"
 import * as Cause from "effect/Cause"
 import * as Context from "effect/Context"
 import * as Effect from "effect/Effect"
@@ -41,7 +42,7 @@ import {
   reduceDesktopUpdateStateOnNoUpdate,
   reduceDesktopUpdateStateOnUpdateAvailable,
   resolveNotAppliedInstallVersion,
-} from "./updateMachine.ts"
+} from "./desktopUpdateMachine.vibe"
 
 const AUTO_UPDATE_STARTUP_DELAY = "15 seconds"
 const AUTO_UPDATE_POLL_INTERVAL = "4 minutes"
@@ -252,8 +253,10 @@ function createBaseUpdateState(
   }
 }
 
-function getCanRetryFromState(state: DesktopUpdateState): boolean {
-  return state.availableVersion !== null || state.downloadedVersion !== null
+// A check starts as CheckForUpdate, or restarts a running check (a channel change) as RecheckForUpdate.
+function canCheckForUpdate(state: DesktopUpdateState): boolean {
+  return Desktop.decideCheckForUpdate(state, {})._tag === "Allowed"
+    || Desktop.decideRecheckForUpdate(state, {})._tag === "Allowed"
 }
 
 function shouldBroadcastDownloadProgress(
@@ -446,7 +449,7 @@ export const make = effect {
         if (!(try Ref.get(updaterConfiguredRef))) return false
 
         const state = try Ref.get(updateStateRef)
-        if (state.status === "downloading") {
+        if (!canCheckForUpdate(state)) {
           try logUpdaterInfo("skipping update check while update is active", {
             reason,
             status: state.status,
@@ -498,7 +501,7 @@ export const make = effect {
 
   const downloadAvailableUpdate = effect {
     const state = try Ref.get(updateStateRef)
-    if (!(try Ref.get(updaterConfiguredRef)) || state.status !== "available") {
+    if (!(try Ref.get(updaterConfiguredRef)) || Desktop.decideStartDownload(state, {})._tag === "Refused") {
       return { accepted: false, completed: false }
     }
 
@@ -691,10 +694,7 @@ export const make = effect {
                   ? ("wait-for-check" as const)
                   : ("refused" as const)
               }
-              const hasInstallableDownload = state.status === "downloaded"
-                || (state.status === "error"
-                  && (state.errorContext === null || state.errorContext === "install"))
-              if (!hasInstallableDownload) return "refused" as const
+              if (Desktop.decideInstallUpdate(state, { expectedVersion })._tag === "Refused") return "refused" as const
               return (try tryStartUpdateAction("install"))
                 ? ("admitted" as const)
                 : ("refused" as const)
@@ -967,7 +967,7 @@ export const make = effect {
             checkedAt,
             downloadPercent: null,
             errorContext: current.errorContext,
-            canRetry: getCanRetryFromState(current),
+            canRetry: Desktop.hasKnownVersion(current),
           }))
         }
 
