@@ -38,7 +38,7 @@ import type {
   ThreadId,
   TurnItemId,
 } from "../index.ts"
-import type * as DateTime from "effect/DateTime"
+import * as DateTime from "effect/DateTime"
 
 // Shapes.
 
@@ -485,6 +485,7 @@ lifecycle ThreadPresence of Thread.presence {
   archived -> active by UnarchiveThread
   active -> deleted by DeleteThread when "the thread was live"
   archived -> deleted by DeleteThread when "the thread was archived"
+  stay deleted by DeleteThread
   stay active by SettleThread
   stay active by UnsettleThread
   stay active by SnoozeThread
@@ -546,6 +547,7 @@ action UnarchiveThread on Thread {
   emits "thread.unarchived"
 }
 
+// Deleting a deleted thread again finishes what the first delete left: its runs and requests end, deletedAt stays.
 action DeleteThread on Thread {
   by user
   command "thread.delete"
@@ -808,11 +810,14 @@ action DismissGuestMessage on Thread {
 }
 
 // The sweep that settles quiet threads. It runs SettleThread once its own snapshot check passes.
+// The sweep read the thread at snapshotAt. A change since, or a settle the user chose, wins over the sweep.
 action AutoSettleThread on Thread {
   by system
   command "thread.auto-settle"
   input threadId: ThreadId
-  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
+  input snapshotAt: DateTime.Utc
+  invalid says it.settledOverride !== null || DateTime.toEpochMillis(it.updatedAt) > DateTime.toEpochMillis(input.snapshotAt) ? `Thread ${input.threadId} changed before automatic settlement.` : it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
+  refuse ChangedSinceSnapshot when it.settledOverride !== null || DateTime.toEpochMillis(it.updatedAt) > DateTime.toEpochMillis(input.snapshotAt) says `Thread ${input.threadId} changed before automatic settlement.`
   emits "thread.settled"
 }
 
@@ -850,8 +855,6 @@ action MergeBackThread on Thread {
   command "thread.merge_back"
   emits "context-transfer.updated", "context-transfer.created"
 }
-
-
 
 action SettleBackgroundWork on Thread {
   by system

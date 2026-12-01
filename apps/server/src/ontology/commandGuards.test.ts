@@ -1,6 +1,6 @@
 import { assert, it } from "@effect/vitest";
 import type { OrchestrationV2Subagent } from "@t3tools/contracts";
-import { Schema } from "effect";
+import { DateTime, Schema } from "effect";
 
 import * as Ontology from "./t3code.onto.vibe";
 
@@ -31,10 +31,10 @@ function subagent(fields: {
 // delegated_task.remote.stop, before: find the task with the id, origin app_owned, a remote child and a result.
 function oldRemoteStopRefuses(task: OrchestrationV2Subagent | undefined): boolean {
   return (
-    task === undefined
-    || task.origin !== "app_owned"
-    || task.remoteChild === undefined
-    || task.result === null
+    task === undefined ||
+    task.origin !== "app_owned" ||
+    task.remoteChild === undefined ||
+    task.result === null
   );
 }
 
@@ -51,14 +51,16 @@ it.prop(
     const task = present ? subagent(fields) : undefined;
     const decision = Ontology.decideStopRemoteDelegatedTask(task, ids);
     // A result is only recorded with a finished status, so the lifecycle's states add no refusal there.
-    const reachable = task === undefined || task.result === null
-      || ["completed", "failed", "cancelled", "interrupted"].includes(task.status);
+    const reachable =
+      task === undefined ||
+      task.result === null ||
+      ["completed", "failed", "cancelled", "interrupted"].includes(task.status);
     if (!reachable) return true;
     if (decision._tag === "Allowed") return !oldRemoteStopRefuses(task);
     return (
-      oldRemoteStopRefuses(task)
-      && decision.message
-        === "Delegated task node:task is not a finished remote task of thread thread:parent."
+      oldRemoteStopRefuses(task) &&
+      decision.message ===
+        "Delegated task node:task is not a finished remote task of thread thread:parent."
     );
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
@@ -101,12 +103,23 @@ const runFields = {
   rooted: Schema.Boolean,
   stopping: Schema.Boolean,
 };
-function parentRun(fields: { readonly present: boolean; readonly status: string; readonly rooted: boolean }) {
+function parentRun(fields: {
+  readonly present: boolean;
+  readonly status: string;
+  readonly rooted: boolean;
+}) {
   return fields.present
-    ? ({ id: "run:parent", status: fields.status, rootNodeId: fields.rooted ? "node:root" : null } as never)
+    ? ({
+        id: "run:parent",
+        status: fields.status,
+        rootNodeId: fields.rooted ? "node:root" : null,
+      } as never)
     : undefined;
 }
-function message(decision: { readonly _tag: string; readonly message?: string }): string | undefined {
+function message(decision: {
+  readonly _tag: string;
+  readonly message?: string;
+}): string | undefined {
   return decision._tag === "Refused" ? decision.message : undefined;
 }
 
@@ -116,20 +129,22 @@ it.prop(
   { ...runFields, node: Schema.Literals(["in-run", "other-run", "no-run", "missing"]) },
   (fields) => {
     const run = parentRun(fields);
-    const parentNodeRunId = fields.node === "in-run"
-      ? "run:parent"
-      : fields.node === "other-run"
-      ? "run:other"
-      : fields.node === "no-run"
-      ? null
-      : undefined;
-    const old = !fields.present || !BLOCKING.includes(fields.status)
-      ? "Parent run run:parent is not active."
-      : fields.stopping
-      ? "Parent run run:parent is stopping."
-      : fields.node !== "in-run" || !fields.rooted
-      ? "Parent node node:asking is not part of active run run:parent."
-      : undefined;
+    const parentNodeRunId =
+      fields.node === "in-run"
+        ? "run:parent"
+        : fields.node === "other-run"
+          ? "run:other"
+          : fields.node === "no-run"
+            ? null
+            : undefined;
+    const old =
+      !fields.present || !BLOCKING.includes(fields.status)
+        ? "Parent run run:parent is not active."
+        : fields.stopping
+          ? "Parent run run:parent is stopping."
+          : fields.node !== "in-run" || !fields.rooted
+            ? "Parent node node:asking is not part of active run run:parent."
+            : undefined;
     const decision = Ontology.decideRequestDelegatedTask(run, {
       parentRunId: "run:parent" as never,
       parentNodeId: "node:asking" as never,
@@ -146,11 +161,12 @@ it.prop(
   "RequestRemoteDelegatedTask refuses where the old remote delegation guard refused, with its message",
   runFields,
   (fields) => {
-    const old = !fields.present || !BLOCKING.includes(fields.status) || !fields.rooted
-      ? "Parent run run:parent is not active."
-      : fields.stopping
-      ? "Parent run run:parent is stopping."
-      : undefined;
+    const old =
+      !fields.present || !BLOCKING.includes(fields.status) || !fields.rooted
+        ? "Parent run run:parent is not active."
+        : fields.stopping
+          ? "Parent run run:parent is stopping."
+          : undefined;
     const decision = Ontology.decideRequestRemoteDelegatedTask(parentRun(fields), {
       parentRunId: "run:parent" as never,
       stopping: fields.stopping,
@@ -165,12 +181,14 @@ it.prop(
   "ForkFromRun refuses where the old fork guard refused, with its message",
   { present: Schema.Boolean, status: Schema.Literals(RUN_STATES) },
   ({ present, status }) => {
-    const forkable = ["completed", "waiting", "failed", "interrupted", "cancelled"].includes(status);
+    const forkable = ["completed", "waiting", "failed", "interrupted", "cancelled"].includes(
+      status,
+    );
     const old = !present
       ? "No stable source run was found for fork source latest_stable."
       : !forkable
-      ? `Fork source run run:parent is ${status}; in-progress and rolled-back runs cannot be forked.`
-      : undefined;
+        ? `Fork source run run:parent is ${status}; in-progress and rolled-back runs cannot be forked.`
+        : undefined;
     const run = present ? ({ id: "run:parent", status } as never) : undefined;
     return message(Ontology.decideForkFromRun(run, { sourcePointType: "latest_stable" })) === old;
   },
@@ -223,8 +241,11 @@ it.prop(
       threadId: "thread:1" as never,
     });
     const missing = decision._tag === "Refused" && decision.cause === "Missing";
-    return missing === !present
-      && (!missing || decision.message === "Provider session session:1 does not belong to thread thread:1.");
+    return (
+      missing === !present &&
+      (!missing ||
+        decision.message === "Provider session session:1 does not belong to thread thread:1.")
+    );
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
@@ -241,18 +262,24 @@ it.prop(
     asked: Schema.Literals(["always", "settled_only"]),
   },
   ({ present, status, origin, wake, asked }) => {
-    const task = present ? ({ id: ids.taskId, status, origin, completionWake: wake } as never) : undefined;
+    const task = present
+      ? ({ id: ids.taskId, status, origin, completionWake: wake } as never)
+      : undefined;
     const notOwned = !present || origin !== "app_owned";
     const owned = "Delegated task node:task is not an app-owned task of thread thread:parent.";
     const oldWake = notOwned
       ? owned
       : wake === asked
-      ? `Delegated task node:task already wakes the parent with completionWake ${asked}.`
-      : undefined;
+        ? `Delegated task node:task already wakes the parent with completionWake ${asked}.`
+        : undefined;
     const input = { ...ids, completionWake: asked as never };
-    return message(Ontology.decideSetDelegatedTaskWakePolicy(task, input)) === oldWake
-      && message(Ontology.decideAcknowledgeCompletionDelivery(task, ids)) === (notOwned ? owned : undefined)
-      && message(Ontology.decideDisposeCompletionDelivery(task, ids)) === (notOwned ? owned : undefined);
+    return (
+      message(Ontology.decideSetDelegatedTaskWakePolicy(task, input)) === oldWake &&
+      message(Ontology.decideAcknowledgeCompletionDelivery(task, ids)) ===
+        (notOwned ? owned : undefined) &&
+      message(Ontology.decideDisposeCompletionDelivery(task, ids)) ===
+        (notOwned ? owned : undefined)
+    );
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
@@ -269,9 +296,10 @@ it.prop(
   },
   ({ present, ...fields }) => {
     const task = present ? subagent({ ...fields, result: null }) : undefined;
-    const old = !present || fields.origin !== "app_owned" || !fields.remote
-      ? "Delegated task node:task is not a remote task of thread thread:parent."
-      : undefined;
+    const old =
+      !present || fields.origin !== "app_owned" || !fields.remote
+        ? "Delegated task node:task is not a remote task of thread thread:parent."
+        : undefined;
     return message(Ontology.decideCompleteRemoteDelegatedTask(task, ids)) === old;
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
@@ -291,16 +319,26 @@ it.prop(
   },
   (fields) => {
     const run = fields.present
-      ? ({ id: "run:parent", status: fields.status, rootNodeId: fields.root === "none" ? null : fields.root } as never)
+      ? ({
+          id: "run:parent",
+          status: fields.status,
+          rootNodeId: fields.root === "none" ? null : fields.root,
+        } as never)
       : undefined;
-    const parentNodeRunId = fields.node === "in-run" ? "run:parent" : fields.node === "other-run" ? "run:other" : undefined;
-    const old = !fields.present || fields.node !== "in-run" || fields.root !== "node:root"
-      ? "Parent node node:root is not the root of run run:parent."
-      : !fields.sameProject
-      ? "Target thread thread:child belongs to another project."
-      : fields.targetRun === "elsewhere"
-      ? "Target run run:child does not belong to thread thread:child."
-      : undefined;
+    const parentNodeRunId =
+      fields.node === "in-run"
+        ? "run:parent"
+        : fields.node === "other-run"
+          ? "run:other"
+          : undefined;
+    const old =
+      !fields.present || fields.node !== "in-run" || fields.root !== "node:root"
+        ? "Parent node node:root is not the root of run run:parent."
+        : !fields.sameProject
+          ? "Target thread thread:child belongs to another project."
+          : fields.targetRun === "elsewhere"
+            ? "Target run run:child does not belong to thread thread:child."
+            : undefined;
     const decision = Ontology.decideRecordCreatedThread(run, {
       parentRunId: "run:parent" as never,
       parentNodeId: "node:root" as never,
@@ -311,6 +349,60 @@ it.prop(
       targetRunFound: fields.targetRun === "found",
     });
     return message(decision) === old;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
+const PRESENCE = ["active", "archived", "deleted"] as const;
+function thread(fields: {
+  readonly presence: (typeof PRESENCE)[number];
+  readonly settledOverride: "settled" | "unsettled" | null;
+  readonly updatedAt: number;
+}) {
+  const at = DateTime.makeUnsafe(1_000);
+  return {
+    id: "thread:t",
+    deletedAt: fields.presence === "deleted" ? at : null,
+    archivedAt: fields.presence === "archived" ? at : null,
+    settledOverride: fields.settledOverride,
+    updatedAt: DateTime.makeUnsafe(fields.updatedAt),
+  } as never;
+}
+
+// thread.auto-settle, before: a settle override or a change after the sweep's snapshot, then thread.settle's decider.
+it.prop(
+  "AutoSettleThread refuses where the old auto-settle guard and SettleThread refused, with the same message",
+  {
+    presence: Schema.Literals(PRESENCE),
+    settledOverride: Schema.Literals(["settled", "unsettled", null]),
+    updatedAt: Schema.Literals([1_000, 2_000, 3_000]),
+  },
+  (fields) => {
+    const it = thread(fields);
+    const input = { threadId: "thread:t" as never, snapshotAt: DateTime.makeUnsafe(2_000) };
+    const old =
+      fields.settledOverride !== null || fields.updatedAt > 2_000
+        ? "Thread thread:t changed before automatic settlement."
+        : message(Ontology.decideSettleThread(it, input));
+    const now =
+      message(Ontology.decideAutoSettleThread(it, input)) ??
+      message(Ontology.decideSettleThread(it, input));
+    return now === old;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
+// thread.delete, before: no guard. A deleted thread is deleted again (its deletedAt kept), so the decider allows every presence.
+it.prop(
+  "DeleteThread allows every thread the old delete handler accepted",
+  {
+    presence: Schema.Literals(PRESENCE),
+    settledOverride: Schema.Literals(["settled", "unsettled", null]),
+    updatedAt: Schema.Literals([1_000, 2_000]),
+  },
+  (fields) => {
+    const decision = Ontology.decideDeleteThread(thread(fields), {});
+    return decision._tag === "Allowed" && decision.targets.includes("deleted");
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );

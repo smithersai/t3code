@@ -12183,16 +12183,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
             ),
           )
-        if (
-          thread.settledOverride !== null
-          || DateTime.toEpochMillis(thread.updatedAt) > DateTime.toEpochMillis(command.snapshotAt)
-        ) {
-          return yield* new OrchestratorDispatchError({
-            commandId: command.commandId,
-            commandType: command.type,
-            cause: `Thread ${command.threadId} changed before automatic settlement.`,
-          })
-        }
+        yield* allow(command, Ontology.decideAutoSettleThread(thread, command))
         yield* dispatchThreadMutation(
           {
             type: "thread.settle",
@@ -12220,6 +12211,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               (cause) => new OrchestratorProjectionError({ threadId: command.threadId, cause }),
             ),
           )
+        yield* allow(command, Ontology.decideDeleteThread(projection.thread, {}))
         return yield* mapDispatchError(command)(
           planThreadDeletion({
             command,
