@@ -24,7 +24,7 @@ it("a client redeems an available link; only a user revokes one", () => {
   assert.deepStrictEqual(names("available", "client"), ["RedeemPairingLink"]);
   assert.deepStrictEqual(names("available", "user"), ["RevokePairingLink"]);
   assert.deepStrictEqual(names("consumed", "client"), []);
-  assert.deepStrictEqual(PairingOntology.clientRole.may, ["RedeemPairingLink", "RedeemSeededPairingGrant"]);
+  assert.deepStrictEqual(PairingOntology.clientRole.may, ["RedeemPairingLink", "RedeemSeededPairingGrant", "IssueSession", "UseSession"]);
 });
 
 const NOW = DateTime.makeUnsafe(Date.parse("2026-12-01T12:00:00.000Z"));
@@ -119,4 +119,27 @@ it.prop(
     assert.strictEqual(decision._tag === "Allowed" ? "Allowed" : decision.cause, expected);
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
+type Session = Parameters<typeof PairingOntology.decideUseSession>[0] & {};
+
+it.prop(
+  "a stored session is usable exactly when the hand-written load accepted it",
+  {
+    present: Schema.Boolean,
+    revoked: Schema.Boolean,
+    connected: Schema.Boolean,
+    expiresInMs: Schema.Literals([-1, 0, 1, 60_000]),
+  },
+  ({ present, revoked, connected, expiresInMs }) => {
+    const session = present
+      ? ({ sessionId: "session-1", expiresAt: at(expiresInMs), revokedAt: revoked ? at(-10) : null } as unknown as Session)
+      : undefined;
+    // SessionStore.loadActiveSession, before auth.onto declared it.
+    const accepted = session !== undefined
+      && session.revokedAt === null
+      && !(!connected && session.expiresAt.epochMilliseconds <= NOW.epochMilliseconds);
+    assert.strictEqual(PairingOntology.decideUseSession(session, { now: NOW, connected })._tag === "Allowed", accepted);
+  },
+  { arbitrary: { runs: 200, seed: 20261201 } },
 );
