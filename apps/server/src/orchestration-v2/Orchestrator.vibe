@@ -3830,13 +3830,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const session = projection.providerSessions.find(
         (candidate) => candidate.id === command.providerSessionId,
       )
-      if (session === undefined) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Provider session ${command.providerSessionId} does not belong to thread ${command.threadId}.`,
-        })
-      }
+      const release = Ontology.decideReleaseProviderSession(session, command)
+      // Only a session missing from the thread refuses here: a stopped session is still unbound.
+      if (release._tag === "Refused" && release.cause === "Missing") yield* allow(command, release)
+      if (session === undefined) return
       const now = yield* DateTime.now
       yield* emit(
         events,
