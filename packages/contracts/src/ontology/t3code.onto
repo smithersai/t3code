@@ -1552,12 +1552,19 @@ action CaptureCheckpoint on Checkpoint {
   emits "checkpoint.captured"
 }
 
+// Only a ready checkpoint of the scope the user chose is restored. The server supplies whether the checkpoint's scope
+// row is on record (scopeRecorded); the provider thread, capabilities, workspace and provider turn stay the server's.
+// A client that holds the checkpoint and no scope rows passes neither scope fact and asks only about its state.
 action RollBackToCheckpoint on Checkpoint {
   by user
   command "checkpoint.rollback"
   input checkpointId: CheckpointId
-  missing says `Checkpoint ${input.checkpointId} cannot be restored.`
-  invalid says `Checkpoint ${input.checkpointId} cannot be restored.`
+  input scopeId?: CheckpointScopeId | undefined
+  given scopeRecorded?: boolean | undefined
+  missing says `Checkpoint ${input.checkpointId} was not found.`
+  invalid says `Checkpoint ${input.checkpointId} is ${it.status} and cannot be restored.`
+  refuse ScopeMissing when given.scopeRecorded === false says `Checkpoint scope ${it.scopeId} was not found.`
+  refuse OtherScope when input.scopeId !== undefined && it.scopeId !== input.scopeId says `Checkpoint ${input.checkpointId} belongs to scope ${it.scopeId}, not ${input.scopeId}.`
   emits "thread.metadata-updated", "checkpoint.rollback-requested"
 }
 
