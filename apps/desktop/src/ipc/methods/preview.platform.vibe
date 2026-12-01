@@ -11,6 +11,13 @@ import { PREVIEW_WEBVIEW_PREFERENCES } from "../../preview/WebviewPreferences.ts
 import * as IpcChannels from "../channels.ts"
 import * as DesktopIpc from "../DesktopIpc.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   import * as NodeURL from "node:url"
 
@@ -39,7 +46,7 @@ export function resolvePartitionScope(
   }
   // JSON framing preserves lone UTF-16 surrogates; URI encoding throws and replacement would collide.
   return {
-    scope: JSON.stringify([environmentId, profileId]),
+    scope: jsonStringify([environmentId, profileId]),
     persistent: profileId !== INCOGNITO_BROWSER_PROFILE_ID,
     namespace: "profile" as const,
   }
