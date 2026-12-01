@@ -1,0 +1,87 @@
+import { assert, it } from "@effect/vitest"
+import { analyze, lower } from "./Lower.vibe"
+
+// `given`: a fact the caller supplies beside the command. The ontology declares its name and type; the server
+// computes it (with helpers the ontology's package cannot import) and passes it in the decider's input.
+const SOURCE = `object Watch {
+  key id: string
+  status: "on" | "off"
+  startedAt: string
+}
+
+lifecycle WatchStatus of Watch.status {
+  states on, off
+  initial on
+  stay on by SyncWatch
+  on -> off by EndWatch
+}
+
+action SyncWatch on Watch {
+  by system
+  command "watch.sync"
+  input startedAt: string
+  given currentStartedAt: string | null
+  refuse Stale when given.currentStartedAt !== input.startedAt says "The watch ended while it was read."
+}
+
+action EndWatch on Watch {
+  by user
+}
+`
+
+const check = (source: string) =>
+  analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+
+it.effect("lowers a given fact into the decider's input, on its own line", effect () => {
+  const result = try lower(SOURCE)
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    assert.strictEqual(
+      lines[17],
+      "type SyncWatch_given_currentStartedAt = { readonly currentStartedAt: string | null }",
+    )
+    assert.ok(
+      lines[18]?.includes(
+        "{ const given: SyncWatchGiven = input; return (given.currentStartedAt !== input.startedAt) ? Onto.refused(",
+      ),
+      lines[18],
+    )
+    assert.ok(lines[19]?.includes("export type SyncWatchGiven = SyncWatch_given_currentStartedAt"), lines[19])
+    assert.ok(
+      lines[19]?.includes("export type SyncWatchInput = SyncWatch_input_startedAt & SyncWatch_given_currentStartedAt"),
+      lines[19],
+    )
+    // The object's command decider takes the command with the fact beside it, so a caller that omits it does not compile.
+    assert.ok(result.code.includes("({ readonly type: \"watch.sync\" } & SyncWatchInput)"))
+  })
+})
+
+it.effect("describes a given fact apart from the command's inputs", effect () => {
+  const { description } = try lower(SOURCE)
+  try Effect.try(() => {
+    const sync = description.actions.find((action) => action.name === "SyncWatch")
+    assert.deepStrictEqual(sync?.inputs.map((input) => input.name), ["startedAt"])
+    assert.deepStrictEqual(sync?.given?.map((fact) => fact.name), ["currentStartedAt"])
+    assert.strictEqual(description.actions.find((action) => action.name === "EndWatch")?.given, undefined)
+  })
+})
+
+it("refuses a rule that reads a fact the action does not declare, and names the declared ones", () => {
+  assert.deepStrictEqual(check(SOURCE.replace("given.currentStartedAt !==", "given.startedNow !==")), [
+    "19: action SyncWatch reads `given.startedNow`, which it does not declare. Given: currentStartedAt. Add `given startedNow: Type` to the action.",
+  ])
+})
+
+it("refuses a fact that shadows an input", () => {
+  assert.deepStrictEqual(
+    check(
+      SOURCE.replace("given currentStartedAt: string | null", "given startedAt: string").replace(
+        "given.currentStartedAt",
+        "given.startedAt",
+      ),
+    ),
+    [
+      "18: action SyncWatch has an input and a given fact both named `startedAt`. The command carries an input; the caller supplies a fact. Rename one.",
+    ],
+  )
+})

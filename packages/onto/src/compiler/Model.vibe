@@ -139,6 +139,8 @@ export interface ActionType {
   readonly actors: ReadonlyArray<Actor>
   readonly command?: string
   readonly inputs: ReadonlyArray<Property>
+  /** `given` lines: facts the caller supplies beside the command, read as `given.<name>`. */
+  readonly givens?: ReadonlyArray<Property>
   readonly missing?: Says
   readonly invalid?: Says
   readonly refusals: ReadonlyArray<Refusal>
@@ -246,6 +248,8 @@ export interface ActionDescription {
   readonly command: string | null
   readonly creates: boolean
   readonly inputs: ReadonlyArray<PropertyDescription>
+  /** Facts the caller supplies beside the command; present only when the action declares any. */
+  readonly given?: ReadonlyArray<PropertyDescription>
   readonly validIn: ReadonlyArray<string>
   readonly refusals: ReadonlyArray<{ readonly cause: string; readonly when: string }>
   readonly sets: ReadonlyArray<string>

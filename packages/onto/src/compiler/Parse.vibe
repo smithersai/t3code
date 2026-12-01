@@ -290,6 +290,7 @@ export function parseAction(
   if (header === null) diagnostics.push({ line: block.line, message: `Write \`action ${block.name} on Object {\`.` })
   const by: Array<Actor> = []
   const inputs: Array<Property> = []
+  const givens: Array<Property> = []
   const refusals: Array<Refusal> = []
   const sets: Array<{ readonly property: string; readonly line: number }> = []
   const emits: Array<string> = []
@@ -305,6 +306,9 @@ export function parseAction(
     else if (key === "input") {
       const parsed = property(statement, rest, diagnostics, `\`${rest}\` is not an input.`)
       if (parsed !== undefined) inputs.push(parsed)
+    } else if (key === "given") {
+      const parsed = property(statement, rest, diagnostics, `\`${rest}\` is not a given fact.`)
+      if (parsed !== undefined) givens.push(parsed)
     } else if (key === "missing") missing = says(statement, rest, diagnostics)
     else if (key === "invalid") invalid = says(statement, rest, diagnostics)
     else if (key === "refuse") {
@@ -317,7 +321,7 @@ export function parseAction(
     else {
       diagnostics.push({
         line: statement.line,
-        message: `An action has no \`${key}\`. Use by, command, input, missing, invalid, refuse, sets or emits.`,
+        message: `An action has no \`${key}\`. Use by, command, input, given, missing, invalid, refuse, sets or emits.`,
       })
     }
   }
@@ -328,6 +332,7 @@ export function parseAction(
     object: header?.[1] ?? "",
     actors: by,
     inputs,
+    ...(givens.length === 0 ? {} : { givens }),
     refusals,
     sets,
     emits,
