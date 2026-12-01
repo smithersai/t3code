@@ -513,6 +513,7 @@ export const make = effect {
 
     listPullRequests: Effect.fn("BitbucketPullRequestApi.listPullRequests")(function(input) {
       return withRepository(input.repository, (path) => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
         const search = input.query?.trim() ?? ""
         // Exclude already-sent IDs at the inclusive timestamp before applying the page limit.
         const predicates = [
@@ -535,7 +536,8 @@ export const make = effect {
           page: 1,
           collected: [],
         })
-      })
+      }, catch: (e) => e })))
+})
     }),
 
     getPullRequest: Effect.fn("BitbucketPullRequestApi.getPullRequest")(function(input) {
@@ -552,7 +554,7 @@ export const make = effect {
     getRepositoryPermission: Effect.fn("BitbucketPullRequestApi.getRepositoryPermission")(
       function(input) {
         return withRepository(input.repository, (_path, workspace, slug) =>
-          readPage({
+          Effect.flatten(Effect.orDie(Effect.try({ try: () => readPage({
             operation: "getRepositoryPermission",
             url: `/user/workspaces/${encodeUriComponent(workspace)}/permissions/repositories?q=${
               encodeUriComponent(
@@ -560,7 +562,7 @@ export const make = effect {
               )
             }`,
             decode: decodeRepositoryPermissionJson,
-          })) |> Effect.catchIf(%, isRepositoryPermissionUnavailableError, () => Effect.succeed(true))
+          }), catch: (e) => e })))) |> Effect.catchIf(%, isRepositoryPermissionUnavailableError, () => Effect.succeed(true))
       },
     ),
 
@@ -644,7 +646,7 @@ export const make = effect {
     listReviewerCandidates: Effect.fn("BitbucketPullRequestApi.listReviewerCandidates")(
       function(input) {
         return withRepository(input.repository, (path, workspace) =>
-          Effect.all(
+          Effect.flatten(Effect.orDie(Effect.try({ try: () => Effect.all(
             [
               readPage({
                 operation: "getPullRequest",
@@ -671,7 +673,7 @@ export const make = effect {
               ),
               truncated: members.next !== null,
             }
-          }))
+          }), catch: (e) => e }))))
       },
     ),
 
@@ -684,6 +686,7 @@ export const make = effect {
           decode: decodePullRequestJson,
         })
           |> Effect.flatMap(%, (current) => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
             // Bitbucket replaces the entire reviewer list.
             const uuids = new Set(current.reviewerIds)
             for (const reviewer of input.reviewers) {
@@ -695,13 +698,15 @@ export const make = effect {
               url: pullRequest,
               body: jsonStringify({ reviewers: [...uuids].map((uuid) => ({ uuid })) }),
             })
-          })
+          }, catch: (e) => e })))
+})
           |> Effect.asVoid(%)
       })
     }),
 
     runAction: Effect.fn("BitbucketPullRequestApi.runAction")(function(input) {
       return withRepository(input.repository, (path) => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
         const pullRequest = `${path}/pullrequests/${input.number}`
         if (input.action === "merge") {
           return bitbucket
@@ -713,13 +718,14 @@ export const make = effect {
         }
         return bitbucket
           .request({ method: "POST", url: `${pullRequest}/decline` }) |> Effect.asVoid(%)
-      })
+      }, catch: (e) => e })))
+})
     }),
 
     updateChangeRequest: Effect.fn("BitbucketPullRequestApi.updateChangeRequest")(function(input) {
       return withRepository(input.repository, (path) =>
         // Partial PUTs preserve concurrent edits to unchanged fields.
-        bitbucket
+        Effect.flatten(Effect.orDie(Effect.try({ try: () => bitbucket
           .request({
             method: "PUT",
             url: `${path}/pullrequests/${input.number}`,
@@ -727,22 +733,22 @@ export const make = effect {
               ...(input.title === undefined ? {} : { title: input.title }),
               ...(input.body === undefined ? {} : { description: input.body }),
             }),
-          }) |> Effect.asVoid(%))
+          }) |> Effect.asVoid(%), catch: (e) => e }))))
     }),
 
     comment: Effect.fn("BitbucketPullRequestApi.comment")(function(input) {
       return withRepository(input.repository, (path) =>
-        bitbucket
+        Effect.flatten(Effect.orDie(Effect.try({ try: () => bitbucket
           .request({
             method: "POST",
             url: `${path}/pullrequests/${input.number}/comments`,
             body: jsonStringify({ content: { raw: input.body } }),
-          }) |> Effect.asVoid(%))
+          }) |> Effect.asVoid(%), catch: (e) => e }))))
     }),
 
     updateComment: Effect.fn("BitbucketPullRequestApi.updateComment")(function(input) {
       return withRepository(input.repository, (path) =>
-        bitbucket
+        Effect.flatten(Effect.orDie(Effect.try({ try: () => bitbucket
           .request({
             method: "PUT",
             url: `${path}/pullrequests/${input.number}/comments/${
@@ -751,7 +757,7 @@ export const make = effect {
               )
             }`,
             body: jsonStringify({ content: { raw: input.body } }),
-          }) |> Effect.asVoid(%))
+          }) |> Effect.asVoid(%), catch: (e) => e }))))
     }),
 
     submitReview: Effect.fn("BitbucketPullRequestApi.submitReview")(function(input) {
@@ -761,7 +767,7 @@ export const make = effect {
         try Effect.forEach(
           input.comments,
           (comment) =>
-            bitbucket.request({
+            Effect.flatten(Effect.orDie(Effect.try({ try: () => bitbucket.request({
               method: "POST",
               url: `${pullRequest}/comments`,
               body: jsonStringify({
@@ -771,7 +777,7 @@ export const make = effect {
                   ...bitbucketReviewPosition(comment.position),
                 },
               }),
-            }),
+            }), catch: (e) => e }))),
           { discard: true },
         )
         if (input.body.trim().length > 0) {
@@ -792,7 +798,7 @@ export const make = effect {
 
     replyToComment: Effect.fn("BitbucketPullRequestApi.replyToComment")(function(input) {
       return withRepository(input.repository, (path) =>
-        bitbucket
+        Effect.flatten(Effect.orDie(Effect.try({ try: () => bitbucket
           .request({
             method: "POST",
             url: `${path}/pullrequests/${input.number}/comments`,
@@ -800,13 +806,13 @@ export const make = effect {
               content: { raw: input.body },
               parent: { id: Number(input.commentId) },
             }),
-          }) |> Effect.asVoid(%))
+          }) |> Effect.asVoid(%), catch: (e) => e }))))
     }),
 
     setCommentResolution: Effect.fn("BitbucketPullRequestApi.setCommentResolution")(
       function(input) {
         return withRepository(input.repository, (path) =>
-          bitbucket
+          Effect.flatten(Effect.orDie(Effect.try({ try: () => bitbucket
             .request({
               method: input.resolved ? "POST" : "DELETE",
               url: `${path}/pullrequests/${input.number}/comments/${
@@ -814,7 +820,7 @@ export const make = effect {
                   input.commentId,
                 )
               }/resolve`,
-            }) |> Effect.asVoid(%))
+            }) |> Effect.asVoid(%), catch: (e) => e }))))
       },
     ),
   })

@@ -579,7 +579,7 @@ export const make = effect {
         return {
           items: page.items,
           revision,
-          nextCursor: page.next === null ? null : try Effect.orDie(Effect.try({ try: () => encodeDiffCursor({ ...revision, after: page.next }), catch: (e) => e })),
+          nextCursor: page.next === null ? null : try Effect.orDie(Effect.try({ try: () => encodeDiffCursor({ ...revision, after: page.next! }), catch: (e) => e })),
         }
       },
       "GitCafePullRequestProvider.readDiffPage",
@@ -834,6 +834,7 @@ export const make = effect {
             base,
           )
           const readPage = Effect.fn("readPage")(function(rows: number, after: string | null) {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
             const query = new URLSearchParams({ limit: String(rows), sort: "newest" })
             if (input.state !== "all") query.set("state", input.state)
             if (input.query?.trim()) query.set("q", input.query.trim())
@@ -851,7 +852,8 @@ export const make = effect {
               { path: `${base}/pulls?${query}` },
               Json.GitCafePulls,
             ) |> Effect.tap(%, effect (page) => learnAuthors(input.host, page.items))
-          })
+          }, catch: (e) => e })))
+})
           if (unresolvedAuthor !== null) {
             // Rows are only ever handed out narrowed by actor, so a continuation always carries on
             // the same narrowed listing.
@@ -955,7 +957,7 @@ export const make = effect {
                 : readPages(
                   "getChangeRequest",
                   input,
-                  `${base}/commits/${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(pull.headOid), catch: (e) => e }))}/checks`,
+                  `${base}/commits/${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(pull.headOid!), catch: (e) => e }))}/checks`,
                   Json.GitCafeChecks,
                 ),
               pull.headOid === null

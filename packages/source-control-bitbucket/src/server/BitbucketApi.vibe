@@ -767,7 +767,7 @@ export const make = effect {
     )
 
   const getRepositoryFromLocator = (repository: BitbucketRepositoryLocator) =>
-    executeJson(
+    Effect.flatten(Effect.orDie(Effect.try({ try: () => executeJson(
       "getRepository",
       HttpClientRequest.get(
         apiUrl(
@@ -775,7 +775,7 @@ export const make = effect {
         ),
       ),
       RawBitbucketRepositorySchema,
-    )
+    ), catch: (e) => e })))
 
   const getRepository = (input: {
     readonly cwd: string
@@ -784,7 +784,7 @@ export const make = effect {
   }) => resolveRepository(input) |> Effect.flatMap(%, getRepositoryFromLocator)
 
   const getBranchingModelFromLocator = (repository: BitbucketRepositoryLocator) =>
-    executeJson(
+    Effect.flatten(Effect.orDie(Effect.try({ try: () => executeJson(
       "getBranchingModel",
       HttpClientRequest.get(
         apiUrl(
@@ -794,13 +794,13 @@ export const make = effect {
         ),
       ),
       RawBitbucketBranchingModelSchema,
-    )
+    ), catch: (e) => e })))
 
   const getRawPullRequestFromRepository = (
     repository: BitbucketRepositoryLocator,
     reference: string,
   ) =>
-    executeJson(
+    Effect.flatten(Effect.orDie(Effect.try({ try: () => executeJson(
       "getPullRequest",
       HttpClientRequest.get(
         apiUrl(
@@ -810,7 +810,7 @@ export const make = effect {
         ),
       ),
       BitbucketPullRequestSchema,
-    )
+    ), catch: (e) => e })))
 
   const getRawPullRequest = (input: {
     readonly cwd: string
@@ -978,6 +978,7 @@ export const make = effect {
     listPullRequests: Effect.fn("BitbucketApi.listPullRequests")(function(input) {
       return resolveRepository(input)
         |> Effect.flatMap(%, (repository) => {
+  return Effect.flatten(Effect.orDie(Effect.try({ try: () => {
           const states = toBitbucketStates(input.state)
           const query: Record<string, string | ReadonlyArray<string>> = {
             pagelen: String(Math.max(1, Math.min(input.limit ?? 20, 50))),
@@ -1001,7 +1002,8 @@ export const make = effect {
             ),
             BitbucketPullRequestListSchema,
           )
-        })
+        }, catch: (e) => e })))
+})
         |> Effect.map(%, (list) => list.values.map(normalizeBitbucketPullRequestRecord))
     }),
     getPullRequest: Effect.fn("BitbucketApi.getPullRequest")(function(input) {
@@ -1013,7 +1015,7 @@ export const make = effect {
     createRepository: Effect.fn("BitbucketApi.createRepository")(function(input) {
       return requireRepositoryLocator(input.repository)
         |> Effect.flatMap(%, (repository) =>
-          executeJson(
+          Effect.flatten(Effect.orDie(Effect.try({ try: () => executeJson(
             "createRepository",
             HttpClientRequest.post(
               apiUrl(
@@ -1026,7 +1028,7 @@ export const make = effect {
               }),
             ),
             RawBitbucketRepositorySchema,
-          ))
+          ), catch: (e) => e }))))
         |> Effect.map(%, normalizeRepositoryCloneUrls)
     }),
     createPullRequest: effect (

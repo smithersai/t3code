@@ -1250,7 +1250,7 @@ export const make = effect {
         }
 
         const readFile = (revision: string, filePath: string) =>
-          api
+          Effect.flatten(Effect.orDie(Effect.try({ try: () => api
             .rest({
               host: input.host,
               operation: "getPullRequestDiffFileContents",
@@ -1276,7 +1276,7 @@ export const make = effect {
                   }),
                 )
                 : Effect.succeed(response.body),
-          )
+          ), catch: (e) => e })))
 
         const [oldContents, newContents] = try Effect.all(
           [
@@ -2276,12 +2276,12 @@ export const make = effect {
       return Effect.forEach(
         input.labels,
         (label) =>
-          api.rest({
+          Effect.flatten(Effect.orDie(Effect.try({ try: () => api.rest({
             host: input.host,
             operation: "setLabels",
             method: "DELETE",
             path: `${issue}/${encodeUriComponent(label)}`,
-          }),
+          }), catch: (e) => e }))),
         { concurrency: 1, discard: true },
       )
     }),
