@@ -25,7 +25,7 @@ import {
 import * as ServerConfig from "../config.vibe"
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion"
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit"
-import { parseGitCloneProgressLine, type GitCloneProgressLine } from "../project/gitCloneProgress.ts"
+import { parseGitCloneProgressLine, type GitCloneProgressLine } from "../project/gitCloneProgress.vibe"
 import * as GitVcsDriver from "../vcs/GitVcsDriver.vibe"
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider"
 import * as SourceControlProviderRegistry from "./SourceControlProviderRegistry.vibe"
