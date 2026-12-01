@@ -92,3 +92,17 @@ it("pausing a paused task or resuming an active one is refused, so setEnabled tr
   assert.deepInclude(TaskOntology.decidePauseScheduledTask(active, {}), { _tag: "Allowed", targets: ["paused"] });
   assert.deepInclude(TaskOntology.decideResumeScheduledTask(paused, {}), { _tag: "Allowed", targets: ["active"] });
 });
+
+it("a task links to its project and, when it posts to one, its thread", () => {
+  const projects = [{ id: "project-1" }, { id: "project-2" }] as unknown as Parameters<typeof TaskOntology.projectOfScheduledTask>[1];
+  const threads = [{ id: "thread-1" }] as unknown as Parameters<typeof TaskOntology.threadOfScheduledTask>[1];
+  const posting = { id: "task-1", projectId: "project-2", threadId: "thread-1" } as unknown as Task;
+  const fresh = { id: "task-2", projectId: "project-2", threadId: null } as unknown as Task;
+  assert.strictEqual(TaskOntology.projectOfScheduledTask(posting, projects)?.id, "project-2");
+  assert.strictEqual(TaskOntology.threadOfScheduledTask(posting, threads)?.id, "thread-1");
+  assert.strictEqual(TaskOntology.threadOfScheduledTask(fresh, threads), undefined);
+  assert.deepStrictEqual(
+    TaskOntology.scheduledTasksOfProject([...projects][1]!, [posting, fresh]).map((task) => task.id),
+    ["task-1", "task-2"],
+  );
+});
