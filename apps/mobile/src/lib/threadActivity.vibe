@@ -67,6 +67,13 @@ import type { McpAppReference } from "@t3tools/shared/mcpApp"
 import { compactDynamicToolOutput, htmlRenderFromToolItem, mcpAppFromToolItem } from "@t3tools/shared/toolOutput"
 import { IDLE_COMPACTION_TITLES, IDLE_COMPACTING_LABELS } from "@t3tools/client-runtime/user-message"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export type PendingApproval = ThreadPendingApproval
 export type PendingUserInput = ThreadPendingUserInput
 
@@ -846,7 +853,7 @@ export function formatItemFullDetail(
   row: OrchestrationV2ProjectedTurnItem,
   item: OrchestrationV2TurnItem,
 ): string {
-  return JSON.stringify(
+  return jsonStringify(
     {
       visibility: row.visibility,
       sourceThreadId: row.sourceThreadId,

@@ -46,7 +46,18 @@ export const IncomingShareDraftSchema = Schema.Struct({
   warnings: Schema.Array(Schema.String),
 })
 
-const decodeIncomingShareDraftSync = Schema.decodeUnknownSync(IncomingShareDraftSchema)
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeUnknownSync = <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: unknown, parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeUnknownSync(schema, options)(input, parseOptions)
+}
+
+import { decodeUnknownSync } from throwing
+
+const decodeIncomingShareDraftSync = decodeUnknownSync(IncomingShareDraftSchema)
 
 export function decodeIncomingShareDraft(value: unknown): IncomingShareDraft {
   return decodeIncomingShareDraftSync(value)

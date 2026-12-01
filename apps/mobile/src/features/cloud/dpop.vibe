@@ -11,6 +11,13 @@ import { DpopPublicJwk, normalizeDpopHtu } from "@t3tools/shared/dpopCommon"
 import * as Layer from "effect/Layer"
 import { base64UrlToBytes, publicJwkFromUncompressedPublicKey, restoreStoredDpopKeyPair } from "./dpopKeyEncoding"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export class CloudDpopError extends Data.TaggedError("CloudDpopError")<{
   readonly message: string
   readonly cause?: unknown
@@ -106,7 +113,7 @@ function base64UrlSha256(
 }
 
 function dpopThumbprintInput(jwk: DpopPublicJwk): string {
-  return JSON.stringify({
+  return jsonStringify({
     crv: jwk.crv,
     kty: jwk.kty,
     x: jwk.x,

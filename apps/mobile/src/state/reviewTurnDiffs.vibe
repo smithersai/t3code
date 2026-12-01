@@ -2,6 +2,13 @@ import type { EnvironmentId, OrchestrationGetTurnDiffResult, ThreadId } from "@t
 import * as Effect from "effect/Effect"
 import { type AtomRegistry } from "effect/reactivity"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const EMPTY_TURN_DIFFS = Object.freeze<Readonly<Record<number, string>>>({})
 
 // The last answered diff of each single turn, keyed by its turn count, so review keeps showing
@@ -14,7 +21,7 @@ const lastTurnDiffsFamily = Atom.family((key: string) =>
 )
 
 export function lastReviewTurnDiffsAtom(environmentId: EnvironmentId, threadId: ThreadId) {
-  return lastTurnDiffsFamily(JSON.stringify([environmentId, threadId]))
+  return lastTurnDiffsFamily(jsonStringify([environmentId, threadId]))
 }
 
 export const recordReviewTurnDiffAnswer = effect (

@@ -29,6 +29,19 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 import { RpcClient, RpcSerialization } from "effect/rpc"
 import { Socket } from "effect/socket"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+  export const encodeUriComponent = (component: string | number | boolean): string =>
+    encodeURIComponent(component)
+}
+
+import { encodeSync, encodeUriComponent } from throwing
+
 const RenderReport = Schema.Struct({
   commits: Schema.Number,
   totalRenders: Schema.Number,
@@ -50,7 +63,7 @@ const CdpReply = Schema.Struct({
   ),
 })
 const decodeCdpReply = Schema.decodeUnknownOption(Schema.fromJsonString(CdpReply))
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeJson = encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 class MeasureError extends Schema.TaggedError<MeasureError>()("MeasureError", {
   message: Schema.String,
@@ -167,7 +180,7 @@ const connectServer = Effect.fn("measure.connectServer")(function*(options: Opti
         Socket.layerWebSocket(
           `${
             options.server.replace(/^http/, "ws")
-          }/ws?orchestrationProtocol=${ORCHESTRATION_PROTOCOL_VERSION}&wsTicket=${encodeURIComponent(ticket.ticket)}`,
+          }/ws?orchestrationProtocol=${ORCHESTRATION_PROTOCOL_VERSION}&wsTicket=${encodeUriComponent(ticket.ticket)}`,
         ),
       ),
       Layer.provide(RpcSerialization.layerJson),
