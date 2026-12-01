@@ -1,0 +1,34 @@
+// What the server does with a decision of the ontology when it moves an object
+// on its own, outside a command: shutdown, recovery, deletion, the queue.
+
+import type * as DateTime from "effect/DateTime"
+import * as Effect from "effect/Effect"
+import * as Ontology from "./t3code.onto.vibe"
+
+type Decided = { readonly _tag: "Allowed" } | { readonly _tag: "Refused"; readonly message: string }
+
+/** The `Allowed` of a decision. A refusal here is a defect of the server, not of a caller: it dies with the decider's message. */
+export const declared = <Decision extends Decided>(
+  decision: Decision,
+): Extract<Decision, { readonly _tag: "Allowed" }>!never =>
+  decision._tag === "Refused"
+    ? Effect.die(new Error(`ontology: ${decision.message}`))
+    : Effect.succeed(decision as Extract<Decision, { readonly _tag: "Allowed" }>)
+
+/** The server ends a run nobody finished: a queued run leaves the queue, a run in progress is cancelled. */
+export const cancelledRun = <Env extends object>(
+  run: Ontology.Run,
+  completedAt: DateTime.Utc,
+  envelope: Env,
+): (Env & { readonly type: "run.updated"; readonly payload: Ontology.Run })!never => {
+  const change = { status: "cancelled", queuePosition: null, completedAt } as const
+  return run.status === "queued"
+    ? Effect.map(
+      declared(Ontology.decideCancelQueuedRun(run, { runId: run.id })),
+      (cancel) => Ontology.emitCancelQueuedRun(cancel, change, envelope),
+    )
+    : Effect.map(
+      declared(Ontology.decideCancelRun(run, {})),
+      (cancel) => Ontology.emitCancelRun(cancel, change, envelope),
+    )
+}
