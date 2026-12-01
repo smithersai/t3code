@@ -1,0 +1,88 @@
+import { assert, it } from "@effect/vitest"
+import { analyze, lower } from "../../compiler/Lower.vibe"
+import * as Onto from "../../runtime/Onto.vibe"
+
+const SOURCE = `object Share {
+  key id: string
+  guestName: string | null
+}
+
+role guest "someone the owner invited through a share link"
+
+derive stage on Share: "invited" | "joined" = it.guestName === null ? "invited" : "joined"
+
+lifecycle ShareStage of Share.stage {
+  states invited, joined
+  initial invited
+  new -> invited by OpenShare
+  invited -> joined by Redeem
+  stay joined by Redeem
+  stay joined by Submit
+}
+
+action OpenShare on Share {
+  by user
+}
+
+action Redeem on Share {
+  by guest
+}
+
+action Submit on Share {
+  by guest, user
+}
+`
+
+const check = (source: string) => analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+
+it.effect("lowers a role on its own line to the actions it may run", effect () => {
+  const result = try lower(SOURCE, { runtime: "../../runtime/Onto.vibe" })
+  try Effect.try(() => {
+    assert.strictEqual(
+      result.code.split("\n")[5],
+      "export const guestRole = { name: \"guest\", says: \"someone the owner invited through a share link\", may: [\"Redeem\", \"Submit\"] } as const",
+    )
+    assert.strictEqual(result.code.split("\n").length, SOURCE.split("\n").length + 2)
+  })
+})
+
+it.effect("describes roles and answers what a role may do", effect () => {
+  const { description } = try lower(SOURCE)
+  try Effect.try(() => {
+    assert.deepStrictEqual(description.roles, [
+      { name: "guest", says: "someone the owner invited through a share link", may: ["Redeem", "Submit"] },
+    ])
+    assert.deepStrictEqual(Onto.validActions(description, "Share", "invited", "guest").map((action) => action.name), ["Redeem"])
+    assert.deepStrictEqual(Onto.validActions(description, "Share", "joined", "guest").map((action) => action.name), ["Redeem", "Submit"])
+    assert.deepStrictEqual(Onto.validActions(description, "Share", "invited", "user").map((action) => action.name), [])
+  })
+})
+
+it.effect("leaves the description of an ontology without roles unchanged", effect () => {
+  const { description } = try lower("object A {\n  key id: string\n}\n")
+  try Effect.try(() => assert.strictEqual("roles" in description, false))
+})
+
+it("refuses an actor that is neither built in nor a declared role", () => {
+  const found = check(SOURCE.replace("by guest, user", "by visitor, user"))
+  assert.deepStrictEqual(found, [
+    "28: `visitor` cannot run an action. Use user, provider, system, guest.",
+  ])
+})
+
+it("refuses a role that shadows a built-in actor, or runs nothing", () => {
+  assert.deepStrictEqual(check(`${SOURCE}role user "a person"\n`), [
+    "30: role user is a built-in actor. Built-in actors: user, provider, system; give the role its own name.",
+  ])
+  assert.deepStrictEqual(check(`${SOURCE}role peer "another environment"\n`), [
+    "30: role peer runs no action. Add `by peer` to the actions it may run, or remove it.",
+  ])
+})
+
+it("refuses a role without its sentence, or with a capitalized name", () => {
+  assert.deepStrictEqual(check(`${SOURCE}role Peer "x"\n`).slice(0, 1), [
+    "30: role Peer must start with a lowercase letter, like the built-in actors user, provider, system.",
+  ])
+  // Without a string the line is not a role declaration; it passes through as Vibe.
+  assert.deepStrictEqual(check(`${SOURCE}role peer\n`), [])
+})

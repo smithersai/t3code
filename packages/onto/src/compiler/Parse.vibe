@@ -22,6 +22,7 @@ import type {
 } from "./Model.vibe"
 import { ACTORS, CARDINALITIES } from "./Model.vibe"
 import type { Block, Statement } from "./Scan.vibe"
+import { parseRole } from "../forms/roles/Role.vibe"
 import { parseStorage } from "../forms/persistence/Storage.vibe"
 import { parseContracts } from "../forms/contracts/Contracts.vibe"
 import { parseProjection } from "../forms/persistence/Projection.vibe"
@@ -256,18 +257,18 @@ function refusal(statement: Statement, rest: string, diagnostics: Array<Diagnost
   }
 }
 
-function actors(statement: Statement, rest: string, diagnostics: Array<Diagnostic>): ReadonlyArray<Actor> {
+function actors(statement: Statement, rest: string, diagnostics: Array<Diagnostic>, roles: ReadonlyArray<string>): ReadonlyArray<Actor> {
+  const known = [...ACTORS, ...roles]
   const out: Array<Actor> = []
   for (const name of names(rest)) {
-    const actor = ACTORS.find((candidate) => candidate === name)
-    if (actor === undefined) {
-      diagnostics.push({ line: statement.line, message: `\`${name}\` cannot run an action. Use ${ACTORS.join(", ")}.` })
-    } else out.push(actor)
+    if (known.includes(name)) out.push(name)
+    else diagnostics.push({ line: statement.line, message: `\`${name}\` cannot run an action. Use ${known.join(", ")}.` })
   }
   return out
 }
 
-export function parseAction(block: Block, diagnostics: Array<Diagnostic>): ActionType {
+/** `roles` are the names of the file's `role` declarations, which may run actions besides the built-in actors. */
+export function parseAction(block: Block, diagnostics: Array<Diagnostic>, roles: ReadonlyArray<string> = []): ActionType {
   const header = block.header.match(new RegExp(`^on[ \\t]+(${NAME})$`))
   if (header === null) diagnostics.push({ line: block.line, message: `Write \`action ${block.name} on Object {\`.` })
   const by: Array<Actor> = []
@@ -281,7 +282,7 @@ export function parseAction(block: Block, diagnostics: Array<Diagnostic>): Actio
   for (const statement of block.statements) {
     const key = statement.text.split(/[ \t]+/)[0] ?? ""
     const rest = statement.text.slice(key.length).trim()
-    if (key === "by") by.push(...actors(statement, rest, diagnostics))
+    if (key === "by") by.push(...actors(statement, rest, diagnostics, roles))
     else if (key === "command" && /^"[^"]*"$/.test(rest)) command = rest.slice(1, -1)
     else if (key === "input") {
       const parsed = property(statement, rest, diagnostics, `\`${rest}\` is not an input.`)
@@ -360,9 +361,10 @@ export function parse(blocks: ReadonlyArray<Block>, diagnostics: Array<Diagnosti
     shapes: pick("shape").map((block) => parseShape(block, diagnostics)),
     links: pick("link").map((block) => parseLink(block, diagnostics)),
     lifecycles: pick("lifecycle").map((block) => parseLifecycle(block, diagnostics)),
-    actions: pick("action").map((block) => parseAction(block, diagnostics)),
+    actions: pick("action").map((block) => parseAction(block, diagnostics, pick("role").map((role) => role.name))),
     derived: pick("derive").map((block) => parseDerived(block, diagnostics)),
     events: pick("event").map((block) => parseEvent(block, diagnostics)),
+    roles: pick("role").map((block) => parseRole(block, diagnostics)),
     contracts: parseContracts(blocks, diagnostics),
     storages: pick("storage").map((block) => parseStorage(block, diagnostics)),
     projections: pick("projection").map((block) => parseProjection(block, diagnostics)),

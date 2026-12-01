@@ -17,6 +17,7 @@ import type {
 } from "./Model.vibe"
 import { builtEvent, NEW } from "./Model.vibe"
 import { quote } from "./Text.vibe"
+import { emitRole } from "../forms/roles/Role.vibe"
 import { emitStorages } from "../forms/persistence/Storage.vibe"
 import { emitProjections } from "../forms/persistence/Projection.vibe"
 
@@ -353,6 +354,7 @@ export function emit(ontology: Ontology): Lines {
   for (const lifecycle of ontology.lifecycles) emitLifecycle(lifecycle, ontology, lines)
   for (const action of ontology.actions) emitAction(action, ontology, lines)
   for (const derived of ontology.derived) emitDerived(derived, lines)
+  for (const role of ontology.roles ?? []) put(lines, role.line, emitRole(role, ontology))
   for (const event of ontology.events) emitEvent(event, lines)
   emitContracts(ontology, lines)
   emitStorages(ontology, (line, code) => put(lines, line, code))
