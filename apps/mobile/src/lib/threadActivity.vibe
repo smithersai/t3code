@@ -66,6 +66,14 @@ import type { HtmlRenderReference } from "@t3tools/shared/htmlRender"
 import type { McpAppReference } from "@t3tools/shared/mcpApp"
 import { compactDynamicToolOutput, htmlRenderFromToolItem, mcpAppFromToolItem } from "@t3tools/shared/toolOutput"
 import { IDLE_COMPACTION_TITLES, IDLE_COMPACTING_LABELS } from "@t3tools/client-runtime/user-message"
+import * as Ontology from "@t3tools/contracts/ontology"
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string =>
+    JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
 
 export type PendingApproval = ThreadPendingApproval
 export type PendingUserInput = ThreadPendingUserInput
@@ -846,7 +854,7 @@ export function formatItemFullDetail(
   row: OrchestrationV2ProjectedTurnItem,
   item: OrchestrationV2TurnItem,
 ): string {
-  return JSON.stringify(
+  return jsonStringify(
     {
       visibility: row.visibility,
       sourceThreadId: row.sourceThreadId,
@@ -1053,14 +1061,9 @@ function unsettledRunId(latestRun: ThreadFeedLatestRun | null): RunId | null {
 export function threadFeedRunIsUnsettled(
   run: ThreadFeedLatestRun | null,
 ): run is ThreadFeedLatestRun {
-  if (run === null || run.status === "queued") return false
-  return (
-    run.completedAt === null
-    || run.status === "preparing"
-    || run.status === "starting"
-    || run.status === "running"
-    || run.status === "waiting"
-  )
+  // A queued run has not started; a started run is unsettled until it completes and stops blocking its thread.
+  if (run === null || Ontology.isQueued(run)) return false
+  return run.completedAt === null || Ontology.isBlocking(run)
 }
 
 export function threadFeedActivityIsVisible(
