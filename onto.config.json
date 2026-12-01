@@ -1,5 +1,5 @@
 {
-  "include": ["apps", "packages"],
+  "include": ["apps", "packages", "infra"],
   "exclude": ["packages/onto/docs/evidence/bad", "apps/server/src/ontology/t3code.onto.vibe"],
   "runtime": {
     "packages/onto/examples/board.onto": "../src/runtime/Onto.vibe",
