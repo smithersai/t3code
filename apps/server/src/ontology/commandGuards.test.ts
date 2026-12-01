@@ -92,3 +92,70 @@ it.prop(
   },
   { arbitrary: { runs: 300, seed: 20261201 } },
 );
+
+const RUN_STATES = Ontology.RunStatusStates;
+const BLOCKING = ["preparing", "starting", "running", "waiting"];
+const runFields = {
+  present: Schema.Boolean,
+  status: Schema.Literals(RUN_STATES),
+  rooted: Schema.Boolean,
+  stopping: Schema.Boolean,
+};
+function parentRun(fields: { readonly present: boolean; readonly status: string; readonly rooted: boolean }) {
+  return fields.present
+    ? ({ id: "run:parent", status: fields.status, rootNodeId: fields.rooted ? "node:root" : null } as never)
+    : undefined;
+}
+function message(decision: { readonly _tag: string; readonly message?: string }): string | undefined {
+  return decision._tag === "Refused" ? decision.message : undefined;
+}
+
+// delegated_task.request, before: an inactive run, then a stop, then a node outside the run or a run with no root.
+it.prop(
+  "RequestDelegatedTask refuses where the old delegation guard refused, with its message",
+  { ...runFields, node: Schema.Literals(["in-run", "other-run", "no-run", "missing"]) },
+  (fields) => {
+    const run = parentRun(fields);
+    const parentNodeRunId = fields.node === "in-run"
+      ? "run:parent"
+      : fields.node === "other-run"
+      ? "run:other"
+      : fields.node === "no-run"
+      ? null
+      : undefined;
+    const old = !fields.present || !BLOCKING.includes(fields.status)
+      ? "Parent run run:parent is not active."
+      : fields.stopping
+      ? "Parent run run:parent is stopping."
+      : fields.node !== "in-run" || !fields.rooted
+      ? "Parent node node:asking is not part of active run run:parent."
+      : undefined;
+    const decision = Ontology.decideRequestDelegatedTask(run, {
+      parentRunId: "run:parent" as never,
+      parentNodeId: "node:asking" as never,
+      stopping: fields.stopping,
+      parentNodeRunId: parentNodeRunId as never,
+    });
+    return message(decision) === old;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);
+
+// delegated_task.remote.request, before: an inactive run or one with no root, then a stop.
+it.prop(
+  "RequestRemoteDelegatedTask refuses where the old remote delegation guard refused, with its message",
+  runFields,
+  (fields) => {
+    const old = !fields.present || !BLOCKING.includes(fields.status) || !fields.rooted
+      ? "Parent run run:parent is not active."
+      : fields.stopping
+      ? "Parent run run:parent is stopping."
+      : undefined;
+    const decision = Ontology.decideRequestRemoteDelegatedTask(parentRun(fields), {
+      parentRunId: "run:parent" as never,
+      stopping: fields.stopping,
+    });
+    return message(decision) === old;
+  },
+  { arbitrary: { runs: 300, seed: 20261201 } },
+);

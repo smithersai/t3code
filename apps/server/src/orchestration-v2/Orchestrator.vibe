@@ -6968,37 +6968,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               }),
           ),
         )
-      const parentRun = parentProjection.runs.find(
-        (candidate) => candidate.id === command.parentRunId,
-      )
-      if (parentRun === undefined || !isBlockingRun(parentRun)) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Parent run ${command.parentRunId} is not active.`,
-        })
-      }
-      if (yield* stopReachedRun(command, command.parentThreadId, parentRun.id)) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Parent run ${command.parentRunId} is stopping.`,
-        })
-      }
       const parentNode = parentProjection.nodes.find(
         (candidate) => candidate.id === command.parentNodeId,
       )
-      if (
-        parentNode === undefined
-        || parentNode.runId !== parentRun.id
-        || parentRun.rootNodeId === null
-      ) {
-        return yield* new OrchestratorDispatchError({
-          commandId: command.commandId,
-          commandType: command.type,
-          cause: `Parent node ${command.parentNodeId} is not part of active run ${parentRun.id}.`,
-        })
-      }
+      const parentRun = (yield* allow(
+        command,
+        Ontology.decideRequestDelegatedTask(
+          parentProjection.runs.find((candidate) => candidate.id === command.parentRunId),
+          {
+            parentRunId: command.parentRunId,
+            parentNodeId: command.parentNodeId,
+            stopping: yield* stopReachedRun(command, command.parentThreadId, command.parentRunId),
+            parentNodeRunId: parentNode?.runId,
+          },
+        ),
+      )).object
+      // RequestDelegatedTask refused a run with no root node and a missing node; these only narrow the types.
+      if (parentNode === undefined || parentRun.rootNodeId === null) return
 
       const targetAdapter = yield* providerAdapters.get(command.modelSelection.instanceId).pipe(
         Effect.mapError(
@@ -7401,23 +7387,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
         ),
       )
-    const parentRun = parentProjection.runs.find(
-      (candidate) => candidate.id === command.parentRunId,
-    )
-    if (parentRun === undefined || !isBlockingRun(parentRun) || parentRun.rootNodeId === null) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `Parent run ${command.parentRunId} is not active.`,
-      })
-    }
-    if (yield* stopReachedRun(command, command.parentThreadId, parentRun.id)) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `Parent run ${command.parentRunId} is stopping.`,
-      })
-    }
+    const parentRun = (yield* allow(
+      command,
+      Ontology.decideRequestRemoteDelegatedTask(
+        parentProjection.runs.find((candidate) => candidate.id === command.parentRunId),
+        {
+          parentRunId: command.parentRunId,
+          stopping: yield* stopReachedRun(command, command.parentThreadId, command.parentRunId),
+        },
+      ),
+    )).object
+    // RequestRemoteDelegatedTask refused a run with no root node; this only narrows the type.
+    if (parentRun.rootNodeId === null) return
     const now = yield* DateTime.now
     const taskNodeId = idAllocator.derive.delegatedTaskNode({ commandId: command.commandId })
     const taskTurnItemId = idAllocator.derive.delegatedTaskTurnItem({
