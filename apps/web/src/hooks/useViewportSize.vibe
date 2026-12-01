@@ -1,0 +1,24 @@
+import { useSyncExternalStore } from "react"
+
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserWindow() {
+    return window
+  }
+}
+
+import * as Platform from platform
+
+const subscribeToViewport = (onChange: () => void) => {
+  Platform.browserWindow().addEventListener("resize", onChange)
+  return () => Platform.browserWindow().removeEventListener("resize", onChange)
+}
+const readViewportWidth = () => Platform.browserWindow().innerWidth
+const readViewportHeight = () => Platform.browserWindow().innerHeight
+
+/** The window's CSS viewport, re-read on every resize. */
+export function useViewportSize() {
+  const width = useSyncExternalStore(subscribeToViewport, readViewportWidth)
+  const height = useSyncExternalStore(subscribeToViewport, readViewportHeight)
+  return { width, height }
+}

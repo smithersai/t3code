@@ -1,0 +1,14 @@
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserWindow() {
+    return window
+  }
+}
+
+import * as Platform from platform
+/** The page a guest link opens. It shows one shared thread to a browser with no T3 session. */
+export const GUEST_PAGE_PATH = "/guest"
+
+export function isGuestPage(): boolean {
+  return Platform.browserWindow().location.pathname === GUEST_PAGE_PATH
+}

@@ -1,0 +1,35 @@
+import { ClientSettingsSchema, type ClientSettings } from "@t3tools/contracts"
+
+import { getLocalStorageItem, setLocalStorageItem } from "./hooks/useLocalStorage"
+
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  /** @throws {never} */
+  export function typeOfWindow() {
+    return typeof window
+  }
+}
+
+import * as Platform from platform
+
+const CLIENT_SETTINGS_STORAGE_KEY = "t3code:client-settings:v1"
+
+function hasWindow(): boolean {
+  return Platform.typeOfWindow() !== "undefined"
+}
+
+export function readBrowserClientSettings(): ClientSettings | null {
+  if (!hasWindow()) {
+    return null
+  }
+
+  return getLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, ClientSettingsSchema)
+}
+
+export function writeBrowserClientSettings(settings: ClientSettings): void {
+  if (!hasWindow()) {
+    return
+  }
+
+  setLocalStorageItem(CLIENT_SETTINGS_STORAGE_KEY, settings, ClientSettingsSchema)
+}
