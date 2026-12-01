@@ -1076,6 +1076,29 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         return withId
       })
 
+  /** The ontology decided. A refusal fails the command with the decider's message; nothing is built without an `Allowed`. */
+  const allow = <Decision extends { readonly _tag: "Allowed" } | { readonly _tag: "Refused"; readonly message: string }>(
+    command: { readonly commandId: CommandId; readonly type: string },
+    decision: Decision,
+  ): Extract<Decision, { readonly _tag: "Allowed" }>!OrchestratorDispatchError =>
+    decision._tag === "Refused"
+      ? Effect.fail(
+        new OrchestratorDispatchError({
+          commandId: command.commandId,
+          commandType: command.type,
+          cause: decision.message,
+        }),
+      )
+      : Effect.succeed(decision as Extract<Decision, { readonly _tag: "Allowed" }>)
+
+  /** The same outside a command, where the server itself moves an object. A refusal there is a defect of the server. */
+  const declared = <Decision extends { readonly _tag: "Allowed" } | { readonly _tag: "Refused"; readonly message: string }>(
+    decision: Decision,
+  ): Extract<Decision, { readonly _tag: "Allowed" }>!never =>
+    decision._tag === "Refused"
+      ? Effect.die(new Error(`ontology: ${decision.message}`))
+      : Effect.succeed(decision as Extract<Decision, { readonly _tag: "Allowed" }>)
+
   // Runs in every command transaction; avoid reading thousands of finished leaf nodes.
   const readCommandProjection = (threadId: ThreadId) =>
     projectionStore
@@ -1281,20 +1304,20 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           (candidate) => candidate.id === input.run.activeAttemptId,
         )
       const emitEvent = emit(input.events, input.command)
-      yield* emitEvent({
-        type: "run.updated",
-        threadId: input.run.threadId,
-        runId: input.run.id,
-        ...(input.run.rootNodeId === null ? {} : { nodeId: input.run.rootNodeId }),
-        providerInstanceId: input.run.providerInstanceId,
-        occurredAt: input.now,
-        payload: {
-          ...input.run,
-          status: "cancelled",
-          queuePosition: null,
-          completedAt: input.now,
-        },
-      })
+      const cancel = yield* allow(input.command, Ontology.decideCancelQueuedRun(input.run, { runId: input.run.id }))
+      yield* emitEvent(
+        Ontology.emitCancelQueuedRun(
+          cancel,
+          { status: "cancelled", queuePosition: null, completedAt: input.now },
+          {
+            threadId: input.run.threadId,
+            runId: input.run.id,
+            ...(input.run.rootNodeId === null ? {} : { nodeId: input.run.rootNodeId }),
+            providerInstanceId: input.run.providerInstanceId,
+            occurredAt: input.now,
+          },
+        ),
+      )
       if (attempt !== undefined && rootNode !== undefined) {
         yield* emitEvent({
           type: "run-attempt.updated",
@@ -1364,6 +1387,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       code: handoffUnsupported ? "context_handoff_unsupported" : "queued_start_failed",
       class: handoffUnsupported ? "validation_error" : "unknown",
     })
+    const failRun = yield* declared(Ontology.decideFailRun(queuedRun, {}))
     yield* writeSystemEvents([
       ...(attempt !== undefined && rootNode !== undefined
         ? [
@@ -1424,15 +1448,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             },
           },
         ]),
-      {
-        type: "run.updated",
-        threadId,
-        runId: queuedRun.id,
-        ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
-        providerInstanceId: queuedRun.providerInstanceId,
-        occurredAt: now,
-        payload: { ...queuedRun, status: "failed", queuePosition: null, completedAt: now },
-      },
+      Ontology.emitFailRun(
+        failRun,
+        { status: "failed", queuePosition: null, completedAt: now },
+        {
+          threadId,
+          runId: queuedRun.id,
+          ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
+          providerInstanceId: queuedRun.providerInstanceId,
+          occurredAt: now,
+        },
+      ),
     ])
   })
 
@@ -1507,16 +1533,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ) {
         const now = yield* DateTime.now
         yield* writeSystemEvents(
-          projection.runs
-            .filter((run) => run.status === "queued")
-            .map((run) => ({
-              type: "run.updated" as const,
-              threadId,
-              runId: run.id,
-              providerInstanceId: run.providerInstanceId,
-              occurredAt: now,
-              payload: { ...run, queueHeld: true },
-            })),
+          yield* Effect.forEach(
+            projection.runs.filter((run) => run.status === "queued"),
+            (run) =>
+              declared(Ontology.decideHoldQueuedRun(run, {}))
+                |> Effect.map(%, (hold) =>
+                  Ontology.emitHoldQueuedRun(hold, { queueHeld: true }, {
+                    threadId,
+                    runId: run.id,
+                    providerInstanceId: run.providerInstanceId,
+                    occurredAt: now,
+                  })),
+          ),
         )
         return
       }
@@ -1844,11 +1872,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ),
         updatedAt: now,
       }
-      const startingRun: OrchestrationV2Run = {
-        ...queuedRun,
+      const releaseRun = yield* declared(Ontology.decideReleaseQueuedRun(queuedRun, {}))
+      const starting = {
         providerThreadId: queuedProviderThread.id,
         ordinal,
-        status: "starting",
+        status: "starting" as const,
         queuePosition: null,
         startedAt: null,
         contextHandoffId: activeHandoff?.id ?? null,
@@ -1858,6 +1886,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           restartContinuationOfRunId: queuedRun.restartContinuationOfRunId,
         }),
       }
+      const startingRun: OrchestrationV2Run = { ...queuedRun, ...starting }
       const userTurnItem: OrchestrationV2TurnItem = {
         ...(legacyQueuedTurnItem ?? {
           id: idAllocator.derive.userTurnItem({ messageId: queuedMessage.id }),
@@ -2100,15 +2129,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             occurredAt: now,
             payload: notificationTurnItem(userTurnItem, queuedMessage, projection.subagents),
           },
-          {
-            type: "run.updated",
+          Ontology.emitReleaseQueuedRun(releaseRun, starting, {
             threadId,
             runId: queuedRun.id,
             nodeId: rootNodeId,
             providerInstanceId: queuedRun.providerInstanceId,
             occurredAt: now,
-            payload: startingRun,
-          },
+          }),
         ],
         [
           ...sessionsToDetach.map((session) => ({
@@ -2283,18 +2310,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           taskIds: remainingTaskIds,
         },
     }
-    yield* emitEvent({
-      type: "run.updated",
-      threadId: command.parentThreadId,
-      runId: parentRun.id,
-      ...(parentRun.rootNodeId === null ? {} : { nodeId: parentRun.rootNodeId }),
-      providerInstanceId: parentRun.providerInstanceId,
-      occurredAt: now,
-      payload: {
-        ...parentRun,
-        delegatedCompletion: updatedCohort,
-      },
-    })
+    yield* emitEvent(
+      Ontology.emitRecordDelegatedCompletion(
+        yield* allow(command, Ontology.decideRecordDelegatedCompletion(parentRun, {})),
+        { delegatedCompletion: updatedCohort },
+        {
+          threadId: command.parentThreadId,
+          runId: parentRun.id,
+          ...(parentRun.rootNodeId === null ? {} : { nodeId: parentRun.rootNodeId }),
+          providerInstanceId: parentRun.providerInstanceId,
+          occurredAt: now,
+        },
+      ),
+    )
 
     if (deliveryRun?.status === "queued") {
       if (remainingTaskIds.length === 0) {
@@ -2364,18 +2392,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       nextGeneration: cohort?.nextGeneration ?? 1,
       delivery: null,
     } as const
-    yield* emitEvent({
-      type: "run.updated",
-      threadId: parentRun.threadId,
-      runId: parentRun.id,
-      ...(parentRun.rootNodeId === null ? {} : { nodeId: parentRun.rootNodeId }),
-      providerInstanceId: parentRun.providerInstanceId,
-      occurredAt: input.now,
-      payload: {
-        ...parentRun,
-        delegatedCompletion: nextCohort,
-      },
-    })
+    yield* emitEvent(
+      Ontology.emitRecordDelegatedCompletion(
+        yield* allow(input.command, Ontology.decideRecordDelegatedCompletion(parentRun, {})),
+        { delegatedCompletion: nextCohort },
+        {
+          threadId: parentRun.threadId,
+          runId: parentRun.id,
+          ...(parentRun.rootNodeId === null ? {} : { nodeId: parentRun.rootNodeId }),
+          providerInstanceId: parentRun.providerInstanceId,
+          occurredAt: input.now,
+        },
+      ),
+    )
     for (const task of tasks) {
       if (
         task.completionDelivery?.state === "acknowledged"
@@ -3616,14 +3645,23 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           turnItemRunIds: preparingRuns.map((run) => run.id),
         })).turnItems
       for (const run of projection.runs.filter((candidate) => activeRunIds.has(candidate.id))) {
-        yield* emitEvent({
-          type: "run.updated",
+        const change = { status: "cancelled", queuePosition: null, completedAt: now } as const
+        const scope = {
           threadId: command.threadId,
           runId: run.id,
           providerInstanceId: run.providerInstanceId,
           occurredAt: now,
-          payload: { ...run, status: "cancelled", queuePosition: null, completedAt: now },
-        })
+        }
+        // A queued run is taken out of the queue; one that was preparing is ended by the server.
+        yield* emitEvent(
+          run.status === "queued"
+            ? Ontology.emitCancelQueuedRun(
+              yield* allow(command, Ontology.decideCancelQueuedRun(run, { runId: run.id })),
+              change,
+              scope,
+            )
+            : Ontology.emitCancelRun(yield* allow(command, Ontology.decideCancelRun(run, {})), change, scope),
+        )
       }
       for (const run of preparingRuns) {
         const preparationItem = preparationItems.find(
@@ -4636,17 +4674,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }),
       ),
     )
-    const restartedRun: OrchestrationV2Run = {
-      ...targetRun,
+    const restarted = {
       providerInstanceId: input.modelSelection.instanceId,
       modelSelection: input.modelSelection,
       providerThreadId: restartProviderThread.id,
       rootNodeId: nextRootNodeId,
       activeAttemptId: nextAttemptId,
       userMessageId: input.messageId,
-      status: "starting",
+      status: "starting" as const,
       contextHandoffId: restartHandoff?.id ?? targetRun.contextHandoffId,
     }
+    const restartedRun: OrchestrationV2Run = { ...targetRun, ...restarted }
     const nextAttempt: OrchestrationV2RunAttempt = {
       id: nextAttemptId,
       runId: targetRun.id,
@@ -4745,15 +4783,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         payload: restartTransfer,
       })
     }
-    yield* emitEvent({
-      type: "run.updated",
-      threadId: input.command.threadId,
-      runId: targetRun.id,
-      nodeId: nextRootNodeId,
-      providerInstanceId: input.modelSelection.instanceId,
-      occurredAt: now,
-      payload: restartedRun,
-    })
+    yield* emitEvent(
+      Ontology.emitRestartRun(
+        yield* allow(input.command, Ontology.decideRestartRun(targetRun, {})),
+        restarted,
+        {
+          threadId: input.command.threadId,
+          runId: targetRun.id,
+          nodeId: nextRootNodeId,
+          providerInstanceId: input.modelSelection.instanceId,
+          occurredAt: now,
+        },
+      ),
+    )
     yield* emitEvent({
       type: "run-attempt.created",
       threadId: input.command.threadId,
@@ -5311,17 +5353,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       : []
     const releasedAt = yield* DateTime.now
     for (const held of heldRunsToRelease) {
-      yield* emit(
-        events,
-        command,
-      )({
-        type: "run.updated",
-        threadId: command.threadId,
-        runId: held.id,
-        providerInstanceId: held.providerInstanceId,
-        occurredAt: releasedAt,
-        payload: { ...held, queueHeld: false },
-      })
+      yield* emit(events, command)(
+        Ontology.emitUnholdQueuedRun(
+          yield* allow(command, Ontology.decideUnholdQueuedRun(held, {})),
+          { queueHeld: false },
+          {
+            threadId: command.threadId,
+            runId: held.id,
+            providerInstanceId: held.providerInstanceId,
+            occurredAt: releasedAt,
+          },
+        ),
+      )
     }
     if (shouldQueue) {
       if (pendingMergeBackTransfers.length > 0) {
@@ -7309,13 +7352,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       result: null,
     }
     const emitEvent = emit(events, command)
-    yield* emitEvent({
-      type: "run.updated",
-      threadId: child.id,
-      runId: run.id,
-      occurredAt: now,
-      payload: { ...run, delegatedTaskId: taskId },
-    })
+    yield* emitEvent(
+      Ontology.emitAttachDelegatedTask(
+        yield* allow(command, Ontology.decideAttachDelegatedTask(run, {})),
+        { delegatedTaskId: taskId },
+        { threadId: child.id, runId: run.id, occurredAt: now },
+      ),
+    )
     yield* emitEvent({
       type: "node.updated",
       threadId: parentThreadId,
@@ -7595,15 +7638,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       payload: plan.task,
     })
     if (plan.parentRun !== undefined) {
-      yield* emitEvent({
-        type: "run.updated",
-        threadId: command.parentThreadId,
-        runId: plan.parentRun.id,
-        ...(plan.parentRun.rootNodeId === null ? {} : { nodeId: plan.parentRun.rootNodeId }),
-        providerInstanceId: plan.parentRun.providerInstanceId,
-        occurredAt: now,
-        payload: plan.parentRun,
-      })
+      yield* emitEvent(
+        Ontology.emitRecordDelegatedCompletion(
+          yield* allow(command, Ontology.decideRecordDelegatedCompletion(plan.parentRun, {})),
+          { delegatedCompletion: plan.parentRun.delegatedCompletion },
+          {
+            threadId: command.parentThreadId,
+            runId: plan.parentRun.id,
+            ...(plan.parentRun.rootNodeId === null ? {} : { nodeId: plan.parentRun.rootNodeId }),
+            providerInstanceId: plan.parentRun.providerInstanceId,
+            occurredAt: now,
+          },
+        ),
+      )
     }
     if (plan.message !== undefined) {
       yield* emitEvent({
@@ -7795,17 +7842,21 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       return
     }
     if (completionPlan.parentRun !== undefined) {
-      yield* emitEvent({
-        type: "run.updated",
-        threadId: command.parentThreadId,
-        runId: completionPlan.parentRun.id,
-        ...(completionPlan.parentRun.rootNodeId === null
-          ? {}
-          : { nodeId: completionPlan.parentRun.rootNodeId }),
-        providerInstanceId: completionPlan.parentRun.providerInstanceId,
-        occurredAt: now,
-        payload: completionPlan.parentRun,
-      })
+      yield* emitEvent(
+        Ontology.emitRecordDelegatedCompletion(
+          yield* allow(command, Ontology.decideRecordDelegatedCompletion(completionPlan.parentRun, {})),
+          { delegatedCompletion: completionPlan.parentRun.delegatedCompletion },
+          {
+            threadId: command.parentThreadId,
+            runId: completionPlan.parentRun.id,
+            ...(completionPlan.parentRun.rootNodeId === null
+              ? {}
+              : { nodeId: completionPlan.parentRun.rootNodeId }),
+            providerInstanceId: completionPlan.parentRun.providerInstanceId,
+            occurredAt: now,
+          },
+        ),
+      )
     }
     if (completionPlan.message !== undefined) {
       yield* emitEvent({
@@ -8720,15 +8771,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       if (goalCommand !== null) {
         yield* ensureGoalCommandSupported(command, queuedMessage, queuedRun.providerInstanceId)
       }
-      yield* emitEvent({
-        type: "run.updated",
-        threadId: command.threadId,
-        runId: queuedRun.id,
-        nodeId: queuedRootNode.id,
-        providerInstanceId: queuedRun.providerInstanceId,
-        occurredAt: now,
-        payload: { ...queuedRun, queuePosition: 1 },
-      })
+      yield* emitEvent(
+        Ontology.emitPositionQueuedRun(
+          yield* allow(command, Ontology.decidePositionQueuedRun(queuedRun, {})),
+          { queuePosition: 1 },
+          {
+            threadId: command.threadId,
+            runId: queuedRun.id,
+            nodeId: queuedRootNode.id,
+            providerInstanceId: queuedRun.providerInstanceId,
+            occurredAt: now,
+          },
+        ),
+      )
       const stops = isLiveRun(target)
         && !(yield* stopReachedRun(command, command.threadId, target.id))
       return yield* stopRunForQueuedCommand({
@@ -8747,15 +8802,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const goal = projection.providerThreads.find(
         (candidate) => candidate.id === target?.providerThreadId,
       )?.goal
-      yield* emitEvent({
-        type: "run.updated",
-        threadId: command.threadId,
-        runId: queuedRun.id,
-        nodeId: queuedRootNode.id,
-        providerInstanceId: queuedRun.providerInstanceId,
-        occurredAt: now,
-        payload: { ...queuedRun, queuePosition: 1 },
-      })
+      yield* emitEvent(
+        Ontology.emitPositionQueuedRun(
+          yield* allow(command, Ontology.decidePositionQueuedRun(queuedRun, {})),
+          { queuePosition: 1 },
+          {
+            threadId: command.threadId,
+            runId: queuedRun.id,
+            nodeId: queuedRootNode.id,
+            providerInstanceId: queuedRun.providerInstanceId,
+            occurredAt: now,
+          },
+        ),
+      )
       const stops = target !== undefined
         && isLiveRun(target)
         && goalCommandStopsActiveRun(goalCommand, goal?.status ?? null)
@@ -8772,20 +8831,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         now,
       })
     }
-    yield* emitEvent({
-      type: "run.updated",
-      threadId: command.threadId,
-      runId: queuedRun.id,
-      nodeId: queuedRootNode.id,
-      providerInstanceId: queuedRun.providerInstanceId,
-      occurredAt: now,
-      payload: {
-        ...queuedRun,
-        status: "cancelled",
-        queuePosition: null,
-        completedAt: now,
-      },
-    })
+    yield* emitEvent(
+      Ontology.emitPromoteQueuedRunToSteer(
+        yield* allow(command, Ontology.decidePromoteQueuedRunToSteer(queuedRun, command)),
+        { status: "cancelled", queuePosition: null, completedAt: now },
+        {
+          threadId: command.threadId,
+          runId: queuedRun.id,
+          nodeId: queuedRootNode.id,
+          providerInstanceId: queuedRun.providerInstanceId,
+          occurredAt: now,
+        },
+      ),
+    )
     yield* emitEvent({
       type: "run-attempt.updated",
       threadId: command.threadId,
@@ -8907,18 +8965,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           if (run.queuePosition === queuePosition) {
             return
           }
-          yield* emitEvent({
-            type: "run.updated",
-            threadId: command.threadId,
-            runId: run.id,
-            ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
-            providerInstanceId: run.providerInstanceId,
-            occurredAt: now,
-            payload: {
-              ...run,
-              queuePosition,
-            },
-          })
+          yield* emitEvent(
+            Ontology.emitReorderQueuedRun(
+              yield* allow(command, Ontology.decideReorderQueuedRun(run, command)),
+              { queuePosition },
+              {
+                threadId: command.threadId,
+                runId: run.id,
+                ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
+                providerInstanceId: run.providerInstanceId,
+                occurredAt: now,
+              },
+            ),
+          )
         }),
       { concurrency: 1 },
     )
@@ -9524,14 +9583,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     const failureOwnsQueue = latestExecutedRun(projection.runs)?.id === state.run.id
     for (const run of projection.runs) {
       if (!failureOwnsQueue || run.status !== "queued" || run.queueHeld !== true) continue
-      yield* emitEvent({
-        type: "run.updated",
-        threadId: command.threadId,
-        runId: run.id,
-        providerInstanceId: run.providerInstanceId,
-        occurredAt: now,
-        payload: { ...run, queueHeld: false },
-      })
+      yield* emitEvent(
+        Ontology.emitUnholdQueuedRun(
+          yield* allow(command, Ontology.decideUnholdQueuedRun(run, {})),
+          { queueHeld: false },
+          {
+            threadId: command.threadId,
+            runId: run.id,
+            providerInstanceId: run.providerInstanceId,
+            occurredAt: now,
+          },
+        ),
+      )
     }
   })
 
@@ -9904,15 +9967,13 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       })
     }
     const { delegatedCompletion: _delegatedCompletion, ...runWithoutDelegatedCompletion } = run
-    yield* emitEvent({
-      ...base,
-      type: "run.updated",
-      payload: {
-        ...runWithoutDelegatedCompletion,
-        status: "interrupted",
-        completedAt: input.now,
-      },
-    })
+    yield* emitEvent(
+      Ontology.emitInterruptRun(
+        yield* allow(input.command, Ontology.decideInterruptRun(runWithoutDelegatedCompletion, {})),
+        { status: "interrupted", completedAt: input.now },
+        base,
+      ),
+    )
     const scopeId = rootNode.checkpointScopeId
     if (scopeId !== null) {
       yield* Ref.update(input.effects, (effects) => [
@@ -10091,14 +10152,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         continue
       }
       if (run.queueHeld === true) continue
-      yield* emitEvent({
-        type: "run.updated",
-        threadId: thread.id,
-        runId: run.id,
-        providerInstanceId: run.providerInstanceId,
-        occurredAt: input.now,
-        payload: { ...run, queueHeld: true },
-      })
+      yield* emitEvent(
+        Ontology.emitHoldQueuedRun(
+          yield* allow(input.command, Ontology.decideHoldQueuedRun(run, {})),
+          { queueHeld: true },
+          {
+            threadId: thread.id,
+            runId: run.id,
+            providerInstanceId: run.providerInstanceId,
+            occurredAt: input.now,
+          },
+        ),
+      )
     }
     const pullRequests = thread.pullRequests ?? []
     if (pullRequests.some((link) => link.watch !== undefined)) {
@@ -10950,18 +11015,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       for (const [index, run] of others.entries()) {
         const queuePosition = index + 2
         if (run.queuePosition === queuePosition) continue
-        yield* emit(
-          events,
-          command,
-        )({
-          type: "run.updated",
-          threadId: command.threadId,
-          runId: run.id,
-          ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
-          providerInstanceId: run.providerInstanceId,
-          occurredAt: now,
-          payload: { ...run, queuePosition },
-        })
+        yield* emit(events, command)(
+          Ontology.emitPositionQueuedRun(
+            yield* allow(command, Ontology.decidePositionQueuedRun(run, {})),
+            { queuePosition },
+            {
+              threadId: command.threadId,
+              runId: run.id,
+              ...(run.rootNodeId === null ? {} : { nodeId: run.rootNodeId }),
+              providerInstanceId: run.providerInstanceId,
+              occurredAt: now,
+            },
+          ),
+        )
       }
       if (targetRunId === undefined) return undefined
       const interruptEvents = yield* Ref.make<Array<OrchestrationV2DomainEvent>>([])
@@ -11746,17 +11812,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...(completionPlan.parentRun === undefined
           ? []
           : [
-            {
-              type: "run.updated" as const,
-              threadId: parentThreadId,
-              runId: completionPlan.parentRun.id,
-              ...(completionPlan.parentRun.rootNodeId === null
-                ? {}
-                : { nodeId: completionPlan.parentRun.rootNodeId }),
-              providerInstanceId: completionPlan.parentRun.providerInstanceId,
-              occurredAt: now,
-              payload: completionPlan.parentRun,
-            },
+            Ontology.emitRecordDelegatedCompletion(
+              yield* declared(Ontology.decideRecordDelegatedCompletion(completionPlan.parentRun, {})),
+              { delegatedCompletion: completionPlan.parentRun.delegatedCompletion },
+              {
+                threadId: parentThreadId,
+                runId: completionPlan.parentRun.id,
+                ...(completionPlan.parentRun.rootNodeId === null
+                  ? {}
+                  : { nodeId: completionPlan.parentRun.rootNodeId }),
+                providerInstanceId: completionPlan.parentRun.providerInstanceId,
+                occurredAt: now,
+              },
+            ),
           ]),
         ...(completionPlan.message === undefined
           ? []
@@ -12052,15 +12120,17 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     })
     yield* writeSystemEvents([
       ...taskEvents,
-      {
-        type: "run.updated",
-        threadId,
-        runId: updatedParentRun.id,
-        ...(updatedParentRun.rootNodeId === null ? {} : { nodeId: updatedParentRun.rootNodeId }),
-        providerInstanceId: updatedParentRun.providerInstanceId,
-        occurredAt: now,
-        payload: updatedParentRun,
-      },
+      Ontology.emitRecordDelegatedCompletion(
+        yield* declared(Ontology.decideRecordDelegatedCompletion(updatedParentRun, {})),
+        { delegatedCompletion: updatedParentRun.delegatedCompletion },
+        {
+          threadId,
+          runId: updatedParentRun.id,
+          ...(updatedParentRun.rootNodeId === null ? {} : { nodeId: updatedParentRun.rootNodeId }),
+          providerInstanceId: updatedParentRun.providerInstanceId,
+          occurredAt: now,
+        },
+      ),
     ])
     if (nextDelivery !== null) {
       yield* offerDelegatedCompletionDelivery(threadId, parentRun.id)
@@ -12142,21 +12212,24 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         payload: { ...task, completionDelivery: { state, observedByRunId: null }, updatedAt: now },
       })
     }
-    yield* emitEvent({
-      type: "run.updated",
-      threadId: command.threadId,
-      runId: parentRun.id,
-      providerInstanceId: parentRun.providerInstanceId,
-      occurredAt: now,
-      payload: {
-        ...parentRun,
-        delegatedCompletion: {
-          ...cohort,
-          nextGeneration: cohort.nextGeneration + (nextDelivery === null ? 0 : 1),
-          delivery: nextDelivery,
+    yield* emitEvent(
+      Ontology.emitRecordDelegatedCompletion(
+        yield* allow(command, Ontology.decideRecordDelegatedCompletion(parentRun, {})),
+        {
+          delegatedCompletion: {
+            ...cohort,
+            nextGeneration: cohort.nextGeneration + (nextDelivery === null ? 0 : 1),
+            delivery: nextDelivery,
+          },
         },
-      },
-    })
+        {
+          threadId: command.threadId,
+          runId: parentRun.id,
+          providerInstanceId: parentRun.providerInstanceId,
+          occurredAt: now,
+        },
+      ),
+    )
     return parentRun.id
   })
 
@@ -12444,17 +12517,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         const now = yield* DateTime.now
         const queued = projection.runs.filter((run) => run.status === "queued")
         for (const run of queued) {
-          yield* emit(
-            events,
-            command,
-          )({
-            type: "run.updated",
-            threadId: command.threadId,
-            runId: run.id,
-            providerInstanceId: run.providerInstanceId,
-            occurredAt: now,
-            payload: { ...run, queueHeld: false },
-          })
+          yield* emit(events, command)(
+            Ontology.emitStartQueuedRun(
+              yield* allow(command, Ontology.decideStartQueuedRun(run, command)),
+              { queueHeld: false },
+              {
+                threadId: command.threadId,
+                runId: run.id,
+                providerInstanceId: run.providerInstanceId,
+                occurredAt: now,
+              },
+            ),
+          )
         }
         if (queued.length === 0) {
           yield* emit(
