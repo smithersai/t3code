@@ -17,7 +17,7 @@ $O describe $F --out packages/onto/docs/t3code-ontology.json
 $O graph $F --out packages/onto/docs/t3code-ontology.svg
 $O doc $F                                     # every object, link, lifecycle, action and event as tables
 
-# The server on the ontology: the fourteen test files that touch what was rewired (364 tests)
+# The server on the ontology: the fourteen test files that touch what was rewired (365 tests)
 cd apps/server && vp test run src/orchestration-v2/Orchestrator.control-reads.test.ts \
   src/orchestration-v2/RuntimeRequestService.test.ts src/orchestration-v2/runtimeLayer.test.ts \
   src/orchestration-v2/ThreadStop.test.ts src/orchestration-v2/ThreadMessageIntake.test.ts \
