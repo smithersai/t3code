@@ -7708,20 +7708,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           (cause) => new OrchestratorProjectionError({ threadId: command.parentThreadId, cause }),
         ),
       )
-    const task = subagents.find(
-      (candidate) =>
-        candidate.id === command.taskId
-        && candidate.origin === "app_owned"
-        && candidate.remoteChild !== undefined
-        && candidate.result !== null,
-    )
-    if (task?.remoteChild === undefined) {
-      return yield* new OrchestratorDispatchError({
-        commandId: command.commandId,
-        commandType: command.type,
-        cause: `Delegated task ${command.taskId} is not a finished remote task of thread ${command.parentThreadId}.`,
-      })
-    }
+    const task = (yield* allow(
+      command,
+      Ontology.decideStopRemoteDelegatedTask(
+        subagents.find((candidate) => candidate.id === command.taskId),
+        command,
+      ),
+    )).object
+    // StopRemoteDelegatedTask refused a task with no remote child; this only narrows the type.
+    if (task.remoteChild === undefined) return
     yield* emitRemoteStopOwed(events, command, task, task.remoteChild)
   })
 

@@ -1243,9 +1243,15 @@ action ReportSubagentState on Subagent {
   emits "subagent.updated"
 }
 
+// Only a finished remote task owes a stop there; its result stands.
 action StopRemoteDelegatedTask on Subagent {
   by system
   command "delegated_task.remote.stop"
+  input taskId: NodeId
+  input parentThreadId: ThreadId
+  missing says `Delegated task ${input.taskId} is not a finished remote task of thread ${input.parentThreadId}.`
+  invalid says `Delegated task ${input.taskId} is not a finished remote task of thread ${input.parentThreadId}.`
+  refuse NotFinishedRemote when it.origin !== "app_owned" || it.remoteChild === undefined || it.result === null says `Delegated task ${input.taskId} is not a finished remote task of thread ${input.parentThreadId}.`
   emits "subagent.updated"
 }
 
