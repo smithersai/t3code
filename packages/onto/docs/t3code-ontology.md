@@ -166,75 +166,75 @@ States: pending, resolved, expired, cancelled. Initial: pending. Terminal: expir
 
 States: active, archived, deleted. Initial: active. Terminal: deleted.
 
-| From     | To       | Action                          | When                    |
-| -------- | -------- | ------------------------------- | ----------------------- |
-| new      | active   | CreateThread                    |                         |
-| active   | archived | ArchiveThread                   |                         |
-| archived | active   | UnarchiveThread                 |                         |
-| active   | deleted  | DeleteThread                    | the thread was live     |
-| archived | deleted  | DeleteThread                    | the thread was archived |
-| deleted  | deleted  | DeleteThread                    |                         |
-| active   | active   | SettleThread                    |                         |
-| active   | active   | UnsettleThread                  |                         |
-| active   | active   | SnoozeThread                    |                         |
-| active   | active   | UnsnoozeThread                  |                         |
-| active   | active   | SetThreadAutoSettle             |                         |
-| active   | active   | PinThread                       |                         |
-| active   | active   | UnpinThread                     |                         |
-| active   | active   | ReorderPinnedThread             |                         |
-| active   | active   | ReorderActiveThread             |                         |
-| active   | active   | SyncThreadPullRequest           |                         |
-| active   | active   | VisitThread                     |                         |
-| archived | archived | VisitThread                     |                         |
-| active   | active   | MarkThreadUnread                |                         |
-| archived | archived | MarkThreadUnread                |                         |
-| active   | active   | UpdateThreadMetadata            |                         |
-| archived | archived | UpdateThreadMetadata            |                         |
-| active   | active   | CompleteThreadTitleRegeneration |                         |
-| archived | archived | CompleteThreadTitleRegeneration |                         |
-| active   | active   | LinkThreadPullRequest           |                         |
-| archived | archived | LinkThreadPullRequest           |                         |
-| active   | active   | UnlinkThreadPullRequest         |                         |
-| archived | archived | UnlinkThreadPullRequest         |                         |
-| active   | active   | SyncThreadPullRequestLink       |                         |
-| archived | archived | SyncThreadPullRequestLink       |                         |
-| active   | active   | WatchThreadPullRequest          |                         |
-| archived | archived | WatchThreadPullRequest          |                         |
-| active   | active   | SyncThreadPullRequestWatch      |                         |
-| archived | archived | SyncThreadPullRequestWatch      |                         |
-| active   | active   | SetThreadRuntimeMode            |                         |
-| archived | archived | SetThreadRuntimeMode            |                         |
-| active   | active   | SetThreadInteractionMode        |                         |
-| archived | archived | SetThreadInteractionMode        |                         |
-| active   | active   | SetThreadModelSelection         |                         |
-| archived | archived | SetThreadModelSelection         |                         |
-| active   | active   | SwitchThreadProvider            |                         |
-| archived | archived | SwitchThreadProvider            |                         |
-| active   | active   | OpenGuestShare                  |                         |
-| archived | archived | OpenGuestShare                  |                         |
-| active   | active   | RedeemGuestShare                |                         |
-| archived | archived | RedeemGuestShare                |                         |
-| active   | active   | CloseGuestShare                 |                         |
-| archived | archived | CloseGuestShare                 |                         |
-| active   | active   | SubmitGuestMessage              |                         |
-| archived | archived | SubmitGuestMessage              |                         |
-| active   | active   | DismissGuestMessage             |                         |
-| archived | archived | DismissGuestMessage             |                         |
-| active   | active   | AutoSettleThread                |                         |
-| active   | active   | ResumeQueue                     |                         |
-| active   | active   | StopThread                      |                         |
-| archived | archived | StopThread                      |                         |
-| active   | active   | FailCheckpointRollback          |                         |
-| archived | archived | FailCheckpointRollback          |                         |
-| active   | active   | ForkThread                      |                         |
-| archived | archived | ForkThread                      |                         |
-| deleted  | deleted  | ForkThread                      |                         |
-| active   | active   | MergeBackThread                 |                         |
-| archived | archived | MergeBackThread                 |                         |
-| deleted  | deleted  | MergeBackThread                 |                         |
-| active   | active   | SettleBackgroundWork            |                         |
-| archived | archived | SettleBackgroundWork            |                         |
-| deleted  | deleted  | SettleBackgroundWork            |                         |
+| From     | To       | Action                          | When |
+| -------- | -------- | ------------------------------- | ---- |
+| new      | active   | CreateThread                    |      |
+| active   | archived | ArchiveThread                   |      |
+| archived | active   | UnarchiveThread                 |      |
+| active   | deleted  | DeleteThread                    |      |
+| archived | deleted  | DeleteThread                    |      |
+| deleted  | deleted  | DeleteThread                    |      |
+| active   | active   | SettleThread                    |      |
+| active   | active   | UnsettleThread                  |      |
+| active   | active   | SnoozeThread                    |      |
+| active   | active   | UnsnoozeThread                  |      |
+| active   | active   | SetThreadAutoSettle             |      |
+| active   | active   | PinThread                       |      |
+| active   | active   | UnpinThread                     |      |
+| active   | active   | ReorderPinnedThread             |      |
+| active   | active   | ReorderActiveThread             |      |
+| active   | active   | SyncThreadPullRequest           |      |
+| active   | active   | AutoSettleThread                |      |
+| active   | active   | ResumeQueue                     |      |
+| active   | active   | VisitThread                     |      |
+| archived | archived | VisitThread                     |      |
+| active   | active   | MarkThreadUnread                |      |
+| archived | archived | MarkThreadUnread                |      |
+| active   | active   | UpdateThreadMetadata            |      |
+| archived | archived | UpdateThreadMetadata            |      |
+| active   | active   | CompleteThreadTitleRegeneration |      |
+| archived | archived | CompleteThreadTitleRegeneration |      |
+| active   | active   | LinkThreadPullRequest           |      |
+| archived | archived | LinkThreadPullRequest           |      |
+| active   | active   | UnlinkThreadPullRequest         |      |
+| archived | archived | UnlinkThreadPullRequest         |      |
+| active   | active   | SyncThreadPullRequestLink       |      |
+| archived | archived | SyncThreadPullRequestLink       |      |
+| active   | active   | WatchThreadPullRequest          |      |
+| archived | archived | WatchThreadPullRequest          |      |
+| active   | active   | SyncThreadPullRequestWatch      |      |
+| archived | archived | SyncThreadPullRequestWatch      |      |
+| active   | active   | SetThreadRuntimeMode            |      |
+| archived | archived | SetThreadRuntimeMode            |      |
+| active   | active   | SetThreadInteractionMode        |      |
+| archived | archived | SetThreadInteractionMode        |      |
+| active   | active   | SetThreadModelSelection         |      |
+| archived | archived | SetThreadModelSelection         |      |
+| active   | active   | SwitchThreadProvider            |      |
+| archived | archived | SwitchThreadProvider            |      |
+| active   | active   | OpenGuestShare                  |      |
+| archived | archived | OpenGuestShare                  |      |
+| active   | active   | RedeemGuestShare                |      |
+| archived | archived | RedeemGuestShare                |      |
+| active   | active   | CloseGuestShare                 |      |
+| archived | archived | CloseGuestShare                 |      |
+| active   | active   | SubmitGuestMessage              |      |
+| archived | archived | SubmitGuestMessage              |      |
+| active   | active   | DismissGuestMessage             |      |
+| archived | archived | DismissGuestMessage             |      |
+| active   | active   | StopThread                      |      |
+| archived | archived | StopThread                      |      |
+| active   | active   | FailCheckpointRollback          |      |
+| archived | archived | FailCheckpointRollback          |      |
+| active   | active   | ForkThread                      |      |
+| archived | archived | ForkThread                      |      |
+| deleted  | deleted  | ForkThread                      |      |
+| active   | active   | MergeBackThread                 |      |
+| archived | archived | MergeBackThread                 |      |
+| deleted  | deleted  | MergeBackThread                 |      |
+| active   | active   | SettleBackgroundWork            |      |
+| archived | archived | SettleBackgroundWork            |      |
+| deleted  | deleted  | SettleBackgroundWork            |      |
 
 ### RunStatus (Run.status)
 
@@ -262,37 +262,41 @@ States: preparing, queued, starting, running, waiting, completed, interrupted, f
 | running     | waiting     | AwaitRun                     | the provider's turn ended and the run waits for its checkpoint or an answer |
 | starting    | waiting     | AwaitRun                     | it asks before the provider reports a start                                 |
 | waiting     | running     | ResumeRun                    |                                                                             |
-| running     | completed   | CompleteRun                  | the provider finished                                                       |
-| waiting     | completed   | CompleteRun                  | the provider finished while waiting                                         |
-| starting    | completed   | CompleteRun                  | the provider finished before it reported a start                            |
-| preparing   | completed   | CompleteRun                  | it ended while the workspace was being prepared                             |
+| preparing   | completed   | CompleteRun                  |                                                                             |
+| starting    | completed   | CompleteRun                  |                                                                             |
+| running     | completed   | CompleteRun                  |                                                                             |
+| waiting     | completed   | CompleteRun                  |                                                                             |
 | starting    | failed      | FailRun                      | the provider never started                                                  |
 | running     | failed      | FailRun                      | the provider failed                                                         |
 | queued      | failed      | FailRun                      | it could not be started from the queue                                      |
 | interrupted | failed      | FailRun                      | the provider reports a failure after the stop                               |
 | cancelled   | failed      | FailRun                      | the provider reports a failure after the cancel                             |
-| preparing   | interrupted | InterruptRun                 | stopped while preparing                                                     |
-| starting    | interrupted | InterruptRun                 | stopped while starting                                                      |
-| running     | interrupted | InterruptRun                 | stopped while running                                                       |
-| waiting     | interrupted | InterruptRun                 | stopped while waiting                                                       |
+| preparing   | interrupted | InterruptRun                 |                                                                             |
+| starting    | interrupted | InterruptRun                 |                                                                             |
+| running     | interrupted | InterruptRun                 |                                                                             |
+| waiting     | interrupted | InterruptRun                 |                                                                             |
 | completed   | interrupted | InterruptRun                 | stopped while its background work ran                                       |
-| preparing   | cancelled   | CancelRun                    | the server shut down while it prepared                                      |
-| starting    | cancelled   | CancelRun                    | the server shut down or lost the provider before it started                 |
-| running     | cancelled   | CancelRun                    | the server shut down or lost the provider while it ran                      |
-| waiting     | cancelled   | CancelRun                    | the server shut down or lost the provider while it waited                   |
+| preparing   | cancelled   | CancelRun                    |                                                                             |
+| starting    | cancelled   | CancelRun                    |                                                                             |
+| running     | cancelled   | CancelRun                    |                                                                             |
+| waiting     | cancelled   | CancelRun                    |                                                                             |
 | running     | starting    | RestartRun                   |                                                                             |
 | completed   | starting    | ReopenRun                    | the provider is asked to continue it                                        |
 | completed   | running     | ReopenRun                    | the provider kept working after it reported the end                         |
 | completed   | waiting     | ReopenRun                    | the provider asks something after it reported the end                       |
 | failed      | running     | ReopenRun                    | the provider recovered                                                      |
-| completed   | rolled_back | RollBackRun                  | the thread goes back to before a finished run                               |
-| interrupted | rolled_back | RollBackRun                  | the thread goes back to before a stopped run                                |
-| failed      | rolled_back | RollBackRun                  | the thread goes back to before a failed run                                 |
-| cancelled   | rolled_back | RollBackRun                  | the thread goes back to before a cancelled run                              |
+| completed   | rolled_back | RollBackRun                  |                                                                             |
+| interrupted | rolled_back | RollBackRun                  |                                                                             |
+| failed      | rolled_back | RollBackRun                  |                                                                             |
+| cancelled   | rolled_back | RollBackRun                  |                                                                             |
 | queued      | queued      | StartQueuedRun               |                                                                             |
 | queued      | queued      | PromoteQueuedRunToSteer      |                                                                             |
 | queued      | queued      | EditQueuedRun                |                                                                             |
 | queued      | queued      | ReorderQueuedRun             |                                                                             |
+| queued      | queued      | HoldQueuedRun                |                                                                             |
+| queued      | queued      | UnholdQueuedRun              |                                                                             |
+| queued      | queued      | PositionQueuedRun            |                                                                             |
+| preparing   | preparing   | ReportPreparedRunProgress    |                                                                             |
 | preparing   | preparing   | RequestDelegatedTask         |                                                                             |
 | starting    | starting    | RequestDelegatedTask         |                                                                             |
 | running     | running     | RequestDelegatedTask         |                                                                             |
@@ -341,10 +345,6 @@ States: preparing, queued, starting, running, waiting, completed, interrupted, f
 | failed      | failed      | RecordLinkRequest            |                                                                             |
 | cancelled   | cancelled   | RecordLinkRequest            |                                                                             |
 | rolled_back | rolled_back | RecordLinkRequest            |                                                                             |
-| preparing   | preparing   | ReportPreparedRunProgress    |                                                                             |
-| queued      | queued      | HoldQueuedRun                |                                                                             |
-| queued      | queued      | UnholdQueuedRun              |                                                                             |
-| queued      | queued      | PositionQueuedRun            |                                                                             |
 | preparing   | preparing   | RecordDelegatedCompletion    |                                                                             |
 | queued      | queued      | RecordDelegatedCompletion    |                                                                             |
 | starting    | starting    | RecordDelegatedCompletion    |                                                                             |
@@ -377,13 +377,13 @@ States: preparing, queued, starting, running, waiting, completed, interrupted, f
 
 ### SubagentStatus (Subagent.status)
 
-States: idle, pending, running, waiting, completed, failed, cancelled, interrupted. Initial: idle, pending, running. Terminal: none.
+States: idle, pending, running, waiting, completed, failed, cancelled, interrupted. Initial: idle, pending, running. Terminal: failed, interrupted.
 
 | From        | To          | Action                        | When                                        |
 | ----------- | ----------- | ----------------------------- | ------------------------------------------- |
-| pending     | cancelled   | StopSubagent                  | stopped before it started                   |
-| running     | cancelled   | StopSubagent                  | stopped while running                       |
-| waiting     | cancelled   | StopSubagent                  | stopped while waiting                       |
+| pending     | cancelled   | StopSubagent                  | the user stops it                           |
+| running     | cancelled   | StopSubagent                  | the user stops it                           |
+| waiting     | cancelled   | StopSubagent                  | the user stops it                           |
 | idle        | idle        | StopSubagent                  |                                             |
 | completed   | completed   | StopSubagent                  |                                             |
 | failed      | failed      | StopSubagent                  |                                             |
@@ -417,14 +417,14 @@ States: idle, pending, running, waiting, completed, failed, cancelled, interrupt
 | failed      | failed      | StopRemoteDelegatedTask       |                                             |
 | cancelled   | cancelled   | StopRemoteDelegatedTask       |                                             |
 | interrupted | interrupted | StopRemoteDelegatedTask       |                                             |
-| running     | completed   | CompleteRemoteDelegatedTask   | the other machine reports it finished       |
-| running     | failed      | CompleteRemoteDelegatedTask   | the other machine reports it failed         |
-| running     | cancelled   | CompleteRemoteDelegatedTask   | the other machine reports it cancelled      |
-| running     | interrupted | CompleteRemoteDelegatedTask   | the other machine reports it interrupted    |
 | completed   | completed   | CompleteRemoteDelegatedTask   |                                             |
 | failed      | failed      | CompleteRemoteDelegatedTask   |                                             |
 | cancelled   | cancelled   | CompleteRemoteDelegatedTask   |                                             |
 | interrupted | interrupted | CompleteRemoteDelegatedTask   |                                             |
+| running     | completed   | CompleteRemoteDelegatedTask   | the other machine reports it finished       |
+| running     | failed      | CompleteRemoteDelegatedTask   | the other machine reports it failed         |
+| running     | cancelled   | CompleteRemoteDelegatedTask   | the other machine reports it cancelled      |
+| running     | interrupted | CompleteRemoteDelegatedTask   | the other machine reports it interrupted    |
 | idle        | running     | ReportSubagentState           | the provider wakes it                       |
 | idle        | pending     | ReportSubagentState           | the provider queues it                      |
 | pending     | idle        | ReportSubagentState           | the provider puts it back                   |
@@ -453,21 +453,21 @@ States: starting, ready, running, waiting, stopped, error. Initial: starting. Te
 | waiting  | running  | ContinueProviderWork    |                                                                    |
 | running  | ready    | FinishProviderWork      | the turn ended                                                     |
 | waiting  | ready    | FinishProviderWork      | the turn ended while waiting                                       |
-| starting | stopped  | ReleaseProviderSession  | released before it was ready                                       |
-| ready    | stopped  | ReleaseProviderSession  | idle timeout or shutdown                                           |
-| running  | stopped  | ReleaseProviderSession  | shutdown during a turn                                             |
-| waiting  | stopped  | ReleaseProviderSession  | shutdown while waiting                                             |
-| starting | error    | FailProviderSession     | it never started                                                   |
-| ready    | error    | FailProviderSession     | runtime error while idle                                           |
-| running  | error    | FailProviderSession     | runtime error during a turn                                        |
-| waiting  | error    | FailProviderSession     | runtime error while waiting                                        |
+| starting | stopped  | ReleaseProviderSession  | released or shut down                                              |
+| ready    | stopped  | ReleaseProviderSession  | released or shut down                                              |
+| running  | stopped  | ReleaseProviderSession  | released or shut down                                              |
+| waiting  | stopped  | ReleaseProviderSession  | released or shut down                                              |
+| error    | stopped  | ReleaseProviderSession  | released after an error                                            |
+| starting | error    | FailProviderSession     |                                                                    |
+| ready    | error    | FailProviderSession     |                                                                    |
+| running  | error    | FailProviderSession     |                                                                    |
+| waiting  | error    | FailProviderSession     |                                                                    |
 | ready    | stopped  | EndProviderSession      | the provider ended after the server asked it to stop               |
 | error    | stopped  | EndProviderSession      | the provider ended after failing while the server asked it to stop |
-| stopped  | starting | RestartProviderSession  | the thread is used again                                           |
-| error    | starting | RestartProviderSession  | recovery                                                           |
-| stopped  | ready    | ReattachProviderSession | the thread is used again and the provider is ready at once         |
-| error    | ready    | ReattachProviderSession | recovery, and the provider is ready at once                        |
-| error    | stopped  | ReleaseProviderSession  | released after an error                                            |
+| stopped  | starting | RestartProviderSession  |                                                                    |
+| error    | starting | RestartProviderSession  |                                                                    |
+| stopped  | ready    | ReattachProviderSession |                                                                    |
+| error    | ready    | ReattachProviderSession |                                                                    |
 
 ### ProviderTurnStatus (ProviderTurn.status)
 
@@ -479,14 +479,14 @@ States: pending, running, completed, interrupted, failed, cancelled. Initial: pe
 | new     | running     | OpenProviderTurn      | the provider started it at once                                         |
 | new     | completed   | OpenProviderTurn      | it finished before this session saw it (Codex, after a provider switch) |
 | pending | running     | StartProviderTurn     |                                                                         |
-| pending | completed   | CompleteProviderTurn  | it finished before it was seen running                                  |
-| running | completed   | CompleteProviderTurn  | it finished                                                             |
-| pending | interrupted | InterruptProviderTurn | stopped before it ran                                                   |
-| running | interrupted | InterruptProviderTurn | stopped while running                                                   |
-| pending | failed      | FailProviderTurn      | it never ran                                                            |
-| running | failed      | FailProviderTurn      | it failed while running                                                 |
-| pending | cancelled   | CancelProviderTurn    | cancelled before it ran                                                 |
-| running | cancelled   | CancelProviderTurn    | cancelled while running                                                 |
+| pending | completed   | CompleteProviderTurn  |                                                                         |
+| running | completed   | CompleteProviderTurn  |                                                                         |
+| pending | interrupted | InterruptProviderTurn |                                                                         |
+| running | interrupted | InterruptProviderTurn |                                                                         |
+| pending | failed      | FailProviderTurn      |                                                                         |
+| running | failed      | FailProviderTurn      |                                                                         |
+| pending | cancelled   | CancelProviderTurn    |                                                                         |
+| running | cancelled   | CancelProviderTurn    |                                                                         |
 
 ### CheckpointStatus (Checkpoint.status)
 
@@ -580,7 +580,7 @@ States: ready, missing, error, stale. Initial: ready, missing, error. Terminal: 
 | BeginRun                        | Run             | provider               |                                                  | starting                                                                                              |                                           | status, startedAt                                                                                                          | run.updated                                                                                                                      |
 | AwaitRun                        | Run             | provider               |                                                  | running, starting                                                                                     |                                           | status                                                                                                                     | run.updated                                                                                                                      |
 | ResumeRun                       | Run             | provider               |                                                  | waiting                                                                                               |                                           | status                                                                                                                     | run.updated                                                                                                                      |
-| CompleteRun                     | Run             | provider               |                                                  | running, waiting, starting, preparing                                                                 |                                           | status, completedAt, checkpointId                                                                                          | run.updated                                                                                                                      |
+| CompleteRun                     | Run             | provider               |                                                  | preparing, starting, running, waiting                                                                 |                                           | status, completedAt, checkpointId                                                                                          | run.updated                                                                                                                      |
 | FailRun                         | Run             | provider, system       |                                                  | starting, running, queued, interrupted, cancelled                                                     |                                           | status, completedAt, queuePosition                                                                                         | run.updated                                                                                                                      |
 | InterruptRun                    | Run             | user, system           | `run.interrupt`                                  | preparing, starting, running, waiting, completed                                                      |                                           | status, completedAt                                                                                                        | run.updated                                                                                                                      |
 | AdoptRun                        | Run             | provider, system       |                                                  | new                                                                                                   |                                           |                                                                                                                            | run.created                                                                                                                      |
@@ -592,7 +592,7 @@ States: ready, missing, error, stale. Initial: ready, missing, error. Terminal: 
 | SetDelegatedTaskWakePolicy      | Subagent        | provider               | `delegated_task.wake-policy`                     | idle, pending, running, waiting, completed, failed, cancelled, interrupted                            | NotAppOwned, Unchanged                    |                                                                                                                            | subagent.updated, run.updated, message.updated                                                                                   |
 | AcknowledgeCompletionDelivery   | Subagent        | user, system           | `delegated_task.completion-delivery.acknowledge` | idle, pending, running, waiting, completed, failed, cancelled, interrupted                            | NotAppOwned                               |                                                                                                                            | subagent.updated, run.updated, message.updated                                                                                   |
 | DisposeCompletionDelivery       | Subagent        | user, system           | `delegated_task.completion-delivery.dispose`     | idle, pending, running, waiting, completed, failed, cancelled, interrupted                            | NotAppOwned                               |                                                                                                                            | subagent.updated, run.updated, message.updated                                                                                   |
-| CompleteRemoteDelegatedTask     | Subagent        | system                 | `delegated_task.remote.complete`                 | running, completed, failed, cancelled, interrupted                                                    | NotRemote                                 | status                                                                                                                     | subagent.updated, run.updated, message.updated, node.updated, turn-item.updated                                                  |
+| CompleteRemoteDelegatedTask     | Subagent        | system                 | `delegated_task.remote.complete`                 | completed, failed, cancelled, interrupted, running                                                    | NotRemote                                 | status                                                                                                                     | subagent.updated, run.updated, message.updated, node.updated, turn-item.updated                                                  |
 | ReportSubagentState             | Subagent        | provider, system       |                                                  | idle, pending, completed, running, waiting, cancelled                                                 |                                           | status                                                                                                                     | subagent.updated                                                                                                                 |
 | StopRemoteDelegatedTask         | Subagent        | system                 | `delegated_task.remote.stop`                     | completed, failed, cancelled, interrupted                                                             | NotFinishedRemote                         |                                                                                                                            | subagent.updated                                                                                                                 |
 | AttachProviderSession           | ProviderSession | system                 |                                                  | new                                                                                                   |                                           |                                                                                                                            | provider-session.attached                                                                                                        |

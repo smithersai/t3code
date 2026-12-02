@@ -1340,13 +1340,13 @@
           "from": "active",
           "to": "deleted",
           "action": "DeleteThread",
-          "condition": "the thread was live"
+          "condition": null
         },
         {
           "from": "archived",
           "to": "deleted",
           "action": "DeleteThread",
-          "condition": "the thread was archived"
+          "condition": null
         },
         {
           "from": "deleted",
@@ -1417,222 +1417,6 @@
         {
           "from": "active",
           "to": "active",
-          "action": "VisitThread",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "VisitThread",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "MarkThreadUnread",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "MarkThreadUnread",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "UpdateThreadMetadata",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "UpdateThreadMetadata",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "CompleteThreadTitleRegeneration",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "CompleteThreadTitleRegeneration",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "LinkThreadPullRequest",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "LinkThreadPullRequest",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "UnlinkThreadPullRequest",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "UnlinkThreadPullRequest",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "SyncThreadPullRequestLink",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "SyncThreadPullRequestLink",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "WatchThreadPullRequest",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "WatchThreadPullRequest",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "SyncThreadPullRequestWatch",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "SyncThreadPullRequestWatch",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "SetThreadRuntimeMode",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "SetThreadRuntimeMode",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "SetThreadInteractionMode",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "SetThreadInteractionMode",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "SetThreadModelSelection",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "SetThreadModelSelection",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "SwitchThreadProvider",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "SwitchThreadProvider",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "OpenGuestShare",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "OpenGuestShare",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "RedeemGuestShare",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "RedeemGuestShare",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "CloseGuestShare",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "CloseGuestShare",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "SubmitGuestMessage",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "SubmitGuestMessage",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
-          "action": "DismissGuestMessage",
-          "condition": null
-        },
-        {
-          "from": "archived",
-          "to": "archived",
-          "action": "DismissGuestMessage",
-          "condition": null
-        },
-        {
-          "from": "active",
-          "to": "active",
           "action": "AutoSettleThread",
           "condition": null
         },
@@ -1640,6 +1424,222 @@
           "from": "active",
           "to": "active",
           "action": "ResumeQueue",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "VisitThread",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "VisitThread",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "MarkThreadUnread",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "MarkThreadUnread",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "UpdateThreadMetadata",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "UpdateThreadMetadata",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "CompleteThreadTitleRegeneration",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "CompleteThreadTitleRegeneration",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "LinkThreadPullRequest",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "LinkThreadPullRequest",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "UnlinkThreadPullRequest",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "UnlinkThreadPullRequest",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "SyncThreadPullRequestLink",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "SyncThreadPullRequestLink",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "WatchThreadPullRequest",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "WatchThreadPullRequest",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "SyncThreadPullRequestWatch",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "SyncThreadPullRequestWatch",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "SetThreadRuntimeMode",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "SetThreadRuntimeMode",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "SetThreadInteractionMode",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "SetThreadInteractionMode",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "SetThreadModelSelection",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "SetThreadModelSelection",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "SwitchThreadProvider",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "SwitchThreadProvider",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "OpenGuestShare",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "OpenGuestShare",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "RedeemGuestShare",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "RedeemGuestShare",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "CloseGuestShare",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "CloseGuestShare",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "SubmitGuestMessage",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "SubmitGuestMessage",
+          "condition": null
+        },
+        {
+          "from": "active",
+          "to": "active",
+          "action": "DismissGuestMessage",
+          "condition": null
+        },
+        {
+          "from": "archived",
+          "to": "archived",
+          "action": "DismissGuestMessage",
           "condition": null
         },
         {
@@ -1868,28 +1868,28 @@
           "condition": null
         },
         {
-          "from": "running",
+          "from": "preparing",
           "to": "completed",
           "action": "CompleteRun",
-          "condition": "the provider finished"
-        },
-        {
-          "from": "waiting",
-          "to": "completed",
-          "action": "CompleteRun",
-          "condition": "the provider finished while waiting"
+          "condition": null
         },
         {
           "from": "starting",
           "to": "completed",
           "action": "CompleteRun",
-          "condition": "the provider finished before it reported a start"
+          "condition": null
         },
         {
-          "from": "preparing",
+          "from": "running",
           "to": "completed",
           "action": "CompleteRun",
-          "condition": "it ended while the workspace was being prepared"
+          "condition": null
+        },
+        {
+          "from": "waiting",
+          "to": "completed",
+          "action": "CompleteRun",
+          "condition": null
         },
         {
           "from": "starting",
@@ -1925,25 +1925,25 @@
           "from": "preparing",
           "to": "interrupted",
           "action": "InterruptRun",
-          "condition": "stopped while preparing"
+          "condition": null
         },
         {
           "from": "starting",
           "to": "interrupted",
           "action": "InterruptRun",
-          "condition": "stopped while starting"
+          "condition": null
         },
         {
           "from": "running",
           "to": "interrupted",
           "action": "InterruptRun",
-          "condition": "stopped while running"
+          "condition": null
         },
         {
           "from": "waiting",
           "to": "interrupted",
           "action": "InterruptRun",
-          "condition": "stopped while waiting"
+          "condition": null
         },
         {
           "from": "completed",
@@ -1955,25 +1955,25 @@
           "from": "preparing",
           "to": "cancelled",
           "action": "CancelRun",
-          "condition": "the server shut down while it prepared"
+          "condition": null
         },
         {
           "from": "starting",
           "to": "cancelled",
           "action": "CancelRun",
-          "condition": "the server shut down or lost the provider before it started"
+          "condition": null
         },
         {
           "from": "running",
           "to": "cancelled",
           "action": "CancelRun",
-          "condition": "the server shut down or lost the provider while it ran"
+          "condition": null
         },
         {
           "from": "waiting",
           "to": "cancelled",
           "action": "CancelRun",
-          "condition": "the server shut down or lost the provider while it waited"
+          "condition": null
         },
         {
           "from": "running",
@@ -2009,25 +2009,25 @@
           "from": "completed",
           "to": "rolled_back",
           "action": "RollBackRun",
-          "condition": "the thread goes back to before a finished run"
+          "condition": null
         },
         {
           "from": "interrupted",
           "to": "rolled_back",
           "action": "RollBackRun",
-          "condition": "the thread goes back to before a stopped run"
+          "condition": null
         },
         {
           "from": "failed",
           "to": "rolled_back",
           "action": "RollBackRun",
-          "condition": "the thread goes back to before a failed run"
+          "condition": null
         },
         {
           "from": "cancelled",
           "to": "rolled_back",
           "action": "RollBackRun",
-          "condition": "the thread goes back to before a cancelled run"
+          "condition": null
         },
         {
           "from": "queued",
@@ -2054,300 +2054,6 @@
           "condition": null
         },
         {
-          "from": "preparing",
-          "to": "preparing",
-          "action": "RequestDelegatedTask",
-          "condition": null
-        },
-        {
-          "from": "starting",
-          "to": "starting",
-          "action": "RequestDelegatedTask",
-          "condition": null
-        },
-        {
-          "from": "running",
-          "to": "running",
-          "action": "RequestDelegatedTask",
-          "condition": null
-        },
-        {
-          "from": "waiting",
-          "to": "waiting",
-          "action": "RequestDelegatedTask",
-          "condition": null
-        },
-        {
-          "from": "preparing",
-          "to": "preparing",
-          "action": "RequestRemoteDelegatedTask",
-          "condition": null
-        },
-        {
-          "from": "starting",
-          "to": "starting",
-          "action": "RequestRemoteDelegatedTask",
-          "condition": null
-        },
-        {
-          "from": "running",
-          "to": "running",
-          "action": "RequestRemoteDelegatedTask",
-          "condition": null
-        },
-        {
-          "from": "waiting",
-          "to": "waiting",
-          "action": "RequestRemoteDelegatedTask",
-          "condition": null
-        },
-        {
-          "from": "preparing",
-          "to": "preparing",
-          "action": "AcceptNotificationDelivery",
-          "condition": null
-        },
-        {
-          "from": "queued",
-          "to": "queued",
-          "action": "AcceptNotificationDelivery",
-          "condition": null
-        },
-        {
-          "from": "starting",
-          "to": "starting",
-          "action": "AcceptNotificationDelivery",
-          "condition": null
-        },
-        {
-          "from": "running",
-          "to": "running",
-          "action": "AcceptNotificationDelivery",
-          "condition": null
-        },
-        {
-          "from": "waiting",
-          "to": "waiting",
-          "action": "AcceptNotificationDelivery",
-          "condition": null
-        },
-        {
-          "from": "completed",
-          "to": "completed",
-          "action": "AcceptNotificationDelivery",
-          "condition": null
-        },
-        {
-          "from": "interrupted",
-          "to": "interrupted",
-          "action": "AcceptNotificationDelivery",
-          "condition": null
-        },
-        {
-          "from": "failed",
-          "to": "failed",
-          "action": "AcceptNotificationDelivery",
-          "condition": null
-        },
-        {
-          "from": "cancelled",
-          "to": "cancelled",
-          "action": "AcceptNotificationDelivery",
-          "condition": null
-        },
-        {
-          "from": "rolled_back",
-          "to": "rolled_back",
-          "action": "AcceptNotificationDelivery",
-          "condition": null
-        },
-        {
-          "from": "preparing",
-          "to": "preparing",
-          "action": "RecordSecretRequest",
-          "condition": null
-        },
-        {
-          "from": "queued",
-          "to": "queued",
-          "action": "RecordSecretRequest",
-          "condition": null
-        },
-        {
-          "from": "starting",
-          "to": "starting",
-          "action": "RecordSecretRequest",
-          "condition": null
-        },
-        {
-          "from": "running",
-          "to": "running",
-          "action": "RecordSecretRequest",
-          "condition": null
-        },
-        {
-          "from": "waiting",
-          "to": "waiting",
-          "action": "RecordSecretRequest",
-          "condition": null
-        },
-        {
-          "from": "completed",
-          "to": "completed",
-          "action": "RecordSecretRequest",
-          "condition": null
-        },
-        {
-          "from": "interrupted",
-          "to": "interrupted",
-          "action": "RecordSecretRequest",
-          "condition": null
-        },
-        {
-          "from": "failed",
-          "to": "failed",
-          "action": "RecordSecretRequest",
-          "condition": null
-        },
-        {
-          "from": "cancelled",
-          "to": "cancelled",
-          "action": "RecordSecretRequest",
-          "condition": null
-        },
-        {
-          "from": "rolled_back",
-          "to": "rolled_back",
-          "action": "RecordSecretRequest",
-          "condition": null
-        },
-        {
-          "from": "preparing",
-          "to": "preparing",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "queued",
-          "to": "queued",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "starting",
-          "to": "starting",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "running",
-          "to": "running",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "waiting",
-          "to": "waiting",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "completed",
-          "to": "completed",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "interrupted",
-          "to": "interrupted",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "failed",
-          "to": "failed",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "cancelled",
-          "to": "cancelled",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "rolled_back",
-          "to": "rolled_back",
-          "action": "RecordCreatedThread",
-          "condition": null
-        },
-        {
-          "from": "preparing",
-          "to": "preparing",
-          "action": "RecordLinkRequest",
-          "condition": null
-        },
-        {
-          "from": "queued",
-          "to": "queued",
-          "action": "RecordLinkRequest",
-          "condition": null
-        },
-        {
-          "from": "starting",
-          "to": "starting",
-          "action": "RecordLinkRequest",
-          "condition": null
-        },
-        {
-          "from": "running",
-          "to": "running",
-          "action": "RecordLinkRequest",
-          "condition": null
-        },
-        {
-          "from": "waiting",
-          "to": "waiting",
-          "action": "RecordLinkRequest",
-          "condition": null
-        },
-        {
-          "from": "completed",
-          "to": "completed",
-          "action": "RecordLinkRequest",
-          "condition": null
-        },
-        {
-          "from": "interrupted",
-          "to": "interrupted",
-          "action": "RecordLinkRequest",
-          "condition": null
-        },
-        {
-          "from": "failed",
-          "to": "failed",
-          "action": "RecordLinkRequest",
-          "condition": null
-        },
-        {
-          "from": "cancelled",
-          "to": "cancelled",
-          "action": "RecordLinkRequest",
-          "condition": null
-        },
-        {
-          "from": "rolled_back",
-          "to": "rolled_back",
-          "action": "RecordLinkRequest",
-          "condition": null
-        },
-        {
-          "from": "preparing",
-          "to": "preparing",
-          "action": "ReportPreparedRunProgress",
-          "condition": null
-        },
-        {
           "from": "queued",
           "to": "queued",
           "action": "HoldQueuedRun",
@@ -2363,6 +2069,300 @@
           "from": "queued",
           "to": "queued",
           "action": "PositionQueuedRun",
+          "condition": null
+        },
+        {
+          "from": "preparing",
+          "to": "preparing",
+          "action": "ReportPreparedRunProgress",
+          "condition": null
+        },
+        {
+          "from": "preparing",
+          "to": "preparing",
+          "action": "RequestDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "starting",
+          "to": "starting",
+          "action": "RequestDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "running",
+          "to": "running",
+          "action": "RequestDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "waiting",
+          "to": "waiting",
+          "action": "RequestDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "preparing",
+          "to": "preparing",
+          "action": "RequestRemoteDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "starting",
+          "to": "starting",
+          "action": "RequestRemoteDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "running",
+          "to": "running",
+          "action": "RequestRemoteDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "waiting",
+          "to": "waiting",
+          "action": "RequestRemoteDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "preparing",
+          "to": "preparing",
+          "action": "AcceptNotificationDelivery",
+          "condition": null
+        },
+        {
+          "from": "queued",
+          "to": "queued",
+          "action": "AcceptNotificationDelivery",
+          "condition": null
+        },
+        {
+          "from": "starting",
+          "to": "starting",
+          "action": "AcceptNotificationDelivery",
+          "condition": null
+        },
+        {
+          "from": "running",
+          "to": "running",
+          "action": "AcceptNotificationDelivery",
+          "condition": null
+        },
+        {
+          "from": "waiting",
+          "to": "waiting",
+          "action": "AcceptNotificationDelivery",
+          "condition": null
+        },
+        {
+          "from": "completed",
+          "to": "completed",
+          "action": "AcceptNotificationDelivery",
+          "condition": null
+        },
+        {
+          "from": "interrupted",
+          "to": "interrupted",
+          "action": "AcceptNotificationDelivery",
+          "condition": null
+        },
+        {
+          "from": "failed",
+          "to": "failed",
+          "action": "AcceptNotificationDelivery",
+          "condition": null
+        },
+        {
+          "from": "cancelled",
+          "to": "cancelled",
+          "action": "AcceptNotificationDelivery",
+          "condition": null
+        },
+        {
+          "from": "rolled_back",
+          "to": "rolled_back",
+          "action": "AcceptNotificationDelivery",
+          "condition": null
+        },
+        {
+          "from": "preparing",
+          "to": "preparing",
+          "action": "RecordSecretRequest",
+          "condition": null
+        },
+        {
+          "from": "queued",
+          "to": "queued",
+          "action": "RecordSecretRequest",
+          "condition": null
+        },
+        {
+          "from": "starting",
+          "to": "starting",
+          "action": "RecordSecretRequest",
+          "condition": null
+        },
+        {
+          "from": "running",
+          "to": "running",
+          "action": "RecordSecretRequest",
+          "condition": null
+        },
+        {
+          "from": "waiting",
+          "to": "waiting",
+          "action": "RecordSecretRequest",
+          "condition": null
+        },
+        {
+          "from": "completed",
+          "to": "completed",
+          "action": "RecordSecretRequest",
+          "condition": null
+        },
+        {
+          "from": "interrupted",
+          "to": "interrupted",
+          "action": "RecordSecretRequest",
+          "condition": null
+        },
+        {
+          "from": "failed",
+          "to": "failed",
+          "action": "RecordSecretRequest",
+          "condition": null
+        },
+        {
+          "from": "cancelled",
+          "to": "cancelled",
+          "action": "RecordSecretRequest",
+          "condition": null
+        },
+        {
+          "from": "rolled_back",
+          "to": "rolled_back",
+          "action": "RecordSecretRequest",
+          "condition": null
+        },
+        {
+          "from": "preparing",
+          "to": "preparing",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "queued",
+          "to": "queued",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "starting",
+          "to": "starting",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "running",
+          "to": "running",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "waiting",
+          "to": "waiting",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "completed",
+          "to": "completed",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "interrupted",
+          "to": "interrupted",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "failed",
+          "to": "failed",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "cancelled",
+          "to": "cancelled",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "rolled_back",
+          "to": "rolled_back",
+          "action": "RecordCreatedThread",
+          "condition": null
+        },
+        {
+          "from": "preparing",
+          "to": "preparing",
+          "action": "RecordLinkRequest",
+          "condition": null
+        },
+        {
+          "from": "queued",
+          "to": "queued",
+          "action": "RecordLinkRequest",
+          "condition": null
+        },
+        {
+          "from": "starting",
+          "to": "starting",
+          "action": "RecordLinkRequest",
+          "condition": null
+        },
+        {
+          "from": "running",
+          "to": "running",
+          "action": "RecordLinkRequest",
+          "condition": null
+        },
+        {
+          "from": "waiting",
+          "to": "waiting",
+          "action": "RecordLinkRequest",
+          "condition": null
+        },
+        {
+          "from": "completed",
+          "to": "completed",
+          "action": "RecordLinkRequest",
+          "condition": null
+        },
+        {
+          "from": "interrupted",
+          "to": "interrupted",
+          "action": "RecordLinkRequest",
+          "condition": null
+        },
+        {
+          "from": "failed",
+          "to": "failed",
+          "action": "RecordLinkRequest",
+          "condition": null
+        },
+        {
+          "from": "cancelled",
+          "to": "cancelled",
+          "action": "RecordLinkRequest",
+          "condition": null
+        },
+        {
+          "from": "rolled_back",
+          "to": "rolled_back",
+          "action": "RecordLinkRequest",
           "condition": null
         },
         {
@@ -2560,25 +2560,28 @@
         "pending",
         "running"
       ],
-      "terminal": [],
+      "terminal": [
+        "failed",
+        "interrupted"
+      ],
       "transitions": [
         {
           "from": "pending",
           "to": "cancelled",
           "action": "StopSubagent",
-          "condition": "stopped before it started"
+          "condition": "the user stops it"
         },
         {
           "from": "running",
           "to": "cancelled",
           "action": "StopSubagent",
-          "condition": "stopped while running"
+          "condition": "the user stops it"
         },
         {
           "from": "waiting",
           "to": "cancelled",
           "action": "StopSubagent",
-          "condition": "stopped while waiting"
+          "condition": "the user stops it"
         },
         {
           "from": "idle",
@@ -2776,6 +2779,30 @@
           "from": "interrupted",
           "to": "interrupted",
           "action": "StopRemoteDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "completed",
+          "to": "completed",
+          "action": "CompleteRemoteDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "failed",
+          "to": "failed",
+          "action": "CompleteRemoteDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "cancelled",
+          "to": "cancelled",
+          "action": "CompleteRemoteDelegatedTask",
+          "condition": null
+        },
+        {
+          "from": "interrupted",
+          "to": "interrupted",
+          "action": "CompleteRemoteDelegatedTask",
           "condition": null
         },
         {
@@ -2801,30 +2828,6 @@
           "to": "interrupted",
           "action": "CompleteRemoteDelegatedTask",
           "condition": "the other machine reports it interrupted"
-        },
-        {
-          "from": "completed",
-          "to": "completed",
-          "action": "CompleteRemoteDelegatedTask",
-          "condition": null
-        },
-        {
-          "from": "failed",
-          "to": "failed",
-          "action": "CompleteRemoteDelegatedTask",
-          "condition": null
-        },
-        {
-          "from": "cancelled",
-          "to": "cancelled",
-          "action": "CompleteRemoteDelegatedTask",
-          "condition": null
-        },
-        {
-          "from": "interrupted",
-          "to": "interrupted",
-          "action": "CompleteRemoteDelegatedTask",
-          "condition": null
         },
         {
           "from": "idle",
@@ -2975,49 +2978,55 @@
           "from": "starting",
           "to": "stopped",
           "action": "ReleaseProviderSession",
-          "condition": "released before it was ready"
+          "condition": "released or shut down"
         },
         {
           "from": "ready",
           "to": "stopped",
           "action": "ReleaseProviderSession",
-          "condition": "idle timeout or shutdown"
+          "condition": "released or shut down"
         },
         {
           "from": "running",
           "to": "stopped",
           "action": "ReleaseProviderSession",
-          "condition": "shutdown during a turn"
+          "condition": "released or shut down"
         },
         {
           "from": "waiting",
           "to": "stopped",
           "action": "ReleaseProviderSession",
-          "condition": "shutdown while waiting"
+          "condition": "released or shut down"
+        },
+        {
+          "from": "error",
+          "to": "stopped",
+          "action": "ReleaseProviderSession",
+          "condition": "released after an error"
         },
         {
           "from": "starting",
           "to": "error",
           "action": "FailProviderSession",
-          "condition": "it never started"
+          "condition": null
         },
         {
           "from": "ready",
           "to": "error",
           "action": "FailProviderSession",
-          "condition": "runtime error while idle"
+          "condition": null
         },
         {
           "from": "running",
           "to": "error",
           "action": "FailProviderSession",
-          "condition": "runtime error during a turn"
+          "condition": null
         },
         {
           "from": "waiting",
           "to": "error",
           "action": "FailProviderSession",
-          "condition": "runtime error while waiting"
+          "condition": null
         },
         {
           "from": "ready",
@@ -3035,31 +3044,25 @@
           "from": "stopped",
           "to": "starting",
           "action": "RestartProviderSession",
-          "condition": "the thread is used again"
+          "condition": null
         },
         {
           "from": "error",
           "to": "starting",
           "action": "RestartProviderSession",
-          "condition": "recovery"
+          "condition": null
         },
         {
           "from": "stopped",
           "to": "ready",
           "action": "ReattachProviderSession",
-          "condition": "the thread is used again and the provider is ready at once"
+          "condition": null
         },
         {
           "from": "error",
           "to": "ready",
           "action": "ReattachProviderSession",
-          "condition": "recovery, and the provider is ready at once"
-        },
-        {
-          "from": "error",
-          "to": "stopped",
-          "action": "ReleaseProviderSession",
-          "condition": "released after an error"
+          "condition": null
         }
       ]
     },
@@ -3114,49 +3117,49 @@
           "from": "pending",
           "to": "completed",
           "action": "CompleteProviderTurn",
-          "condition": "it finished before it was seen running"
+          "condition": null
         },
         {
           "from": "running",
           "to": "completed",
           "action": "CompleteProviderTurn",
-          "condition": "it finished"
+          "condition": null
         },
         {
           "from": "pending",
           "to": "interrupted",
           "action": "InterruptProviderTurn",
-          "condition": "stopped before it ran"
+          "condition": null
         },
         {
           "from": "running",
           "to": "interrupted",
           "action": "InterruptProviderTurn",
-          "condition": "stopped while running"
+          "condition": null
         },
         {
           "from": "pending",
           "to": "failed",
           "action": "FailProviderTurn",
-          "condition": "it never ran"
+          "condition": null
         },
         {
           "from": "running",
           "to": "failed",
           "action": "FailProviderTurn",
-          "condition": "it failed while running"
+          "condition": null
         },
         {
           "from": "pending",
           "to": "cancelled",
           "action": "CancelProviderTurn",
-          "condition": "cancelled before it ran"
+          "condition": null
         },
         {
           "from": "running",
           "to": "cancelled",
           "action": "CancelProviderTurn",
-          "condition": "cancelled while running"
+          "condition": null
         }
       ]
     },
@@ -5589,10 +5592,10 @@
       "creates": false,
       "inputs": [],
       "validIn": [
-        "running",
-        "waiting",
+        "preparing",
         "starting",
-        "preparing"
+        "running",
+        "waiting"
       ],
       "refusals": [],
       "sets": [
@@ -5986,11 +5989,11 @@
         }
       ],
       "validIn": [
-        "running",
         "completed",
         "failed",
         "cancelled",
-        "interrupted"
+        "interrupted",
+        "running"
       ],
       "refusals": [
         {
