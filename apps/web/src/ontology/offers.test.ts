@@ -53,18 +53,21 @@ describe("threadOffers on the shell the thread list holds", () => {
         const thread = threadOf(raw);
         const offers = threadOffers(raw);
         const input = { threadId };
-        const full: Record<string, ReturnType<typeof Ontology.decideArchiveThread>["_tag"]> = {
-          ArchiveThread: Ontology.decideArchiveThread(thread, input)._tag,
-          UnarchiveThread: Ontology.decideUnarchiveThread(thread, input)._tag,
-          DeleteThread: Ontology.decideDeleteThread(thread, {})._tag,
-          PinThread: Ontology.decidePinThread(thread, input)._tag,
-          SettleThread: Ontology.decideSettleThread(thread, input)._tag,
-          MarkThreadUnread: Ontology.decideMarkThreadUnread(thread, input)._tag,
-          StopThread: Ontology.decideStopThread(thread, {})._tag,
-          ResumeQueue: Ontology.decideResumeQueue(thread, input)._tag,
+        const deleteDecision = Ontology.decideDeleteThread(thread, {});
+        const full: Record<string, boolean> = {
+          ArchiveThread: Ontology.decideArchiveThread(thread, input)._tag === "Allowed",
+          UnarchiveThread: Ontology.decideUnarchiveThread(thread, input)._tag === "Allowed",
+          DeleteThread:
+            deleteDecision._tag === "Allowed" &&
+            deleteDecision.targets.some((to) => to !== deleteDecision.from),
+          PinThread: Ontology.decidePinThread(thread, input)._tag === "Allowed",
+          SettleThread: Ontology.decideSettleThread(thread, input)._tag === "Allowed",
+          MarkThreadUnread: Ontology.decideMarkThreadUnread(thread, input)._tag === "Allowed",
+          StopThread: Ontology.decideStopThread(thread, {})._tag === "Allowed",
+          ResumeQueue: Ontology.decideResumeQueue(thread, input)._tag === "Allowed",
         };
-        for (const [action, tag] of Object.entries(full)) {
-          expect(offers[action as ThreadAction].enabled).toBe(tag === "Allowed");
+        for (const [action, enabled] of Object.entries(full)) {
+          expect(offers[action as ThreadAction].enabled).toBe(enabled);
         }
       }),
       { seed: 20261201, numRuns: 300 },

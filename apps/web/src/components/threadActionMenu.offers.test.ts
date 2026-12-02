@@ -112,8 +112,10 @@ describe("the thread menu asks the ontology", () => {
         expect(offers.MarkThreadUnread.enabled).toBe(
           Ontology.decideMarkThreadUnread(thread, input)._tag === "Allowed",
         );
+        const deleteDecision = Ontology.decideDeleteThread(thread, {});
         expect(offers.DeleteThread.enabled).toBe(
-          Ontology.decideDeleteThread(thread, {})._tag === "Allowed",
+          deleteDecision._tag === "Allowed" &&
+            deleteDecision.targets.some((to) => to !== deleteDecision.from),
         );
         const refused = Ontology.decideSettleThread(thread, input);
         expect(offers.SettleThread.reason).toBe(
