@@ -112,6 +112,16 @@ export type ThreadAction =
 /** Per action, whether a control on `thread` is enabled and the ontology's sentence when it is not. */
 export type ThreadOffers = { readonly [Action in ThreadAction]: Offer }
 
+// Deleting a deleted thread is an idempotent server retry (`stay deleted by DeleteThread`).
+// The web screens only offer Delete when it moves the thread into `deleted`.
+function deleteThreadOffer(thread: OrchestrationV2ThreadShell | Thread): Offer {
+  const decision = Web.Sidebar.partial.DeleteThread(thread, {})
+  if (decision._tag === "Refused") return offer(decision)
+  return decision.targets.some((to) => to !== decision.from)
+    ? offer(decision)
+    : { enabled: false, reason: `Thread ${thread.id} is deleted.`, cause: "InvalidState" }
+}
+
 /**
  * What the screens that show a thread offer on it, each answer from the decider of the screen
  * that offers it. The screens' partial deciders read only the properties their rules read, so
@@ -126,7 +136,7 @@ export function threadOffers(thread: OrchestrationV2ThreadShell | Thread): Threa
   return {
     ArchiveThread: offer(sidebar.ArchiveThread(thread, input)),
     UnarchiveThread: offer(Web.ArchivedThreads.partial.UnarchiveThread(thread, input)),
-    DeleteThread: offer(sidebar.DeleteThread(thread, {})),
+    DeleteThread: deleteThreadOffer(thread),
     SettleThread: offer(sidebar.SettleThread(thread, input)),
     UnsettleThread: offer(sidebar.UnsettleThread(thread, input)),
     SnoozeThread: offer(sidebar.SnoozeThread(thread, input)),
