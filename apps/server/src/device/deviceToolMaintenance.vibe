@@ -98,19 +98,17 @@ function pruneTools(root, specs, flat) {
 const DeviceToolMaintenanceErrorExitCodeField: Schema.NullOr<Schema.Int> = Schema.NullOr(Schema.Int)
 const DeviceToolMaintenanceErrorCauseField: Schema.Defect = Schema.Defect()
 schema error DeviceToolMaintenanceError {
-  readonly operation: "prune"
   readonly tool: "hub" | "agent"
   exitCode: DeviceToolMaintenanceErrorExitCodeField
   cause: DeviceToolMaintenanceErrorCauseField
   override get message() {
-    return `Device tool ${this.operation} failed for ${this.tool} (exit code ${this.exitCode ?? "unknown"}).`
+    return `Device tool prune failed for ${this.tool} (exit code ${this.exitCode ?? "unknown"}).`
   }
 }
 
 const runMaintenance = effect (
   nodePath: string,
   script: string,
-  operation: "prune",
   tool: "agent" | "hub",
 ) =>
   try withSpan(
@@ -128,7 +126,6 @@ const runMaintenance = effect (
       })
       if (result.code !== 0) {
         throw new DeviceToolMaintenanceError({
-          operation,
           tool,
           exitCode: result.code,
           cause: result,
@@ -157,7 +154,6 @@ export const pruneLocalDeviceTools = effect (
             ),
           catch: (e) => e,
         }))}, false)`,
-        "prune",
         tool,
       )
     },

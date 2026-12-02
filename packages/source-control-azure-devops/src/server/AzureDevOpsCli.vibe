@@ -139,7 +139,6 @@ const azureDevOpsDecodeErrorFields = {
 export class AzureDevOpsPullRequestListDecodeError extends Schema.TaggedError<AzureDevOpsPullRequestListDecodeError>()(
   "AzureDevOpsPullRequestListDecodeError",
   {
-    operation: Schema.Literal("listPullRequests"),
     ...azureDevOpsDecodeErrorFields,
   },
 ) {
@@ -148,14 +147,13 @@ export class AzureDevOpsPullRequestListDecodeError extends Schema.TaggedError<Az
   }
 
   override get message(): string {
-    return `Azure DevOps CLI failed in ${this.operation}: ${this.detail}`
+    return `Azure DevOps CLI failed in listPullRequests: ${this.detail}`
   }
 }
 
 export class AzureDevOpsPullRequestDecodeError extends Schema.TaggedError<AzureDevOpsPullRequestDecodeError>()(
   "AzureDevOpsPullRequestDecodeError",
   {
-    operation: Schema.Literal("getPullRequest"),
     ...azureDevOpsDecodeErrorFields,
   },
 ) {
@@ -164,7 +162,7 @@ export class AzureDevOpsPullRequestDecodeError extends Schema.TaggedError<AzureD
   }
 
   override get message(): string {
-    return `Azure DevOps CLI failed in ${this.operation}: ${this.detail}`
+    return `Azure DevOps CLI failed in getPullRequest: ${this.detail}`
   }
 }
 
@@ -420,7 +418,6 @@ export const make = effect {
                 if (!Result.isSuccess(decoded)) {
                   return Effect.fail(
                     new AzureDevOpsPullRequestListDecodeError({
-                      operation: "listPullRequests",
                       command: "az",
                       cwd: input.cwd,
                       outputLength: raw.length,
@@ -454,7 +451,6 @@ export const make = effect {
             if (!Result.isSuccess(decoded)) {
               return Effect.fail(
                 new AzureDevOpsPullRequestDecodeError({
-                  operation: "getPullRequest",
                   command: "az",
                   cwd: input.cwd,
                   outputLength: raw.length,

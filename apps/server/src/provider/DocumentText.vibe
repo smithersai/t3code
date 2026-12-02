@@ -11,12 +11,11 @@ const extensions = new Set(["docx", "xlsx", "pptx", "odt", "ods", "odp", "rtf", 
 
 const DocumentTextErrorCauseField: Schema.Defect = Schema.Defect()
 schema error DocumentTextError {
-  operation: "extract"
   path: string
   extension: string
   cause: DocumentTextErrorCauseField
   override get message(): string {
-    return `Failed to ${this.operation} ${this.extension} document text.`
+    return `Failed to extract ${this.extension} document text.`
   }
 }
 
@@ -61,7 +60,7 @@ const make = Effect.gen(function*() {
           environment,
           signal,
         ),
-      catch: (cause) => new DocumentTextError({ operation: "extract", path, extension, cause }),
+      catch: (cause) => new DocumentTextError({ path, extension, cause }),
     }).pipe(
       Effect.tapError(({ cause }) => {
         if (failed.size >= 1024) failed.delete(failed.keys().next().value!)
