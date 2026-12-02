@@ -6,6 +6,8 @@
 import { describe } from "../compiler/Describe.vibe"
 import { analyze, formatDiagnostics, lower } from "../compiler/Lower.vibe"
 import type { Description } from "../compiler/Model.vibe"
+import { checkT3File, type T3Diagnostic } from "../forms/t3code/Check.vibe"
+import { matchGlob, matchesAny, normalizePath, t3CodeConfigFrom, type T3CodeConfig } from "../forms/t3code/Config.vibe"
 import { hold } from "./Format.vibe"
 
 export interface Config {
@@ -17,6 +19,8 @@ export interface Config {
   readonly runtime: Readonly<Record<string, string>>
   /** The ontologies a source reads by import alias (`translate … in T3`, a screen's `offers`), when the `.onto` is not beside the import. */
   readonly uses: Readonly<Record<string, Readonly<Record<string, string>>>>
+  /** Declarative `t3codelang` static check rules (boundaries, schema errors, named spans). */
+  readonly t3code: T3CodeConfig
 }
 
 export interface Project {
@@ -41,6 +45,8 @@ export const LOWERED_SUFFIX = ".vibe"
 /** A file being written before it replaces a lowered file. One left by a killed process is ignored by git. */
 export const SCRATCH_PREFIX = ".onto-lowering-"
 const SKIPPED = new Set(["node_modules", "dist", "dist-electron", "build", "target"])
+const NON_DIR_FILE =
+  /\.(?:vibe|tsx?|jsx?|mjs|cjs|json|md|txt|svg|png|jpe?g|webp|css|html|map|sql|lock|yaml|yml|owner|wasm|ttf|woff2?)$/i
 
 function strings(value: unknown): ReadonlyArray<string> {
   return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
@@ -74,6 +80,7 @@ export function configFrom(json: unknown): Config {
     exclude: strings(record["exclude"]),
     runtime,
     uses: usesFrom(record["uses"]),
+    t3code: t3CodeConfigFrom(record),
   }
 }
 
@@ -115,7 +122,7 @@ effect function walk(
     if (excluded.has(full)) continue
     if (name.endsWith(".onto")) found.push(full)
     else if (name.endsWith(".onto" + LOWERED_SUFFIX)) lowered.push(full)
-    else if (!name.startsWith(".") && !SKIPPED.has(name)) {
+    else if (!name.startsWith(".") && !SKIPPED.has(name) && !NON_DIR_FILE.test(name)) {
       const info = fs.stat(full) catch () => undefined
       if (info !== undefined && info.type === "Directory") try walk(full, excluded, found, lowered)
     }
@@ -260,6 +267,102 @@ export effect function check(project: Project, sources: ReadonlyArray<string>) {
     }
   }
   return errors
+}
+
+const T3_SKIPPED_DIRS = new Set(["node_modules", "dist", "dist-electron", "build", "target", "_generated"])
+
+function isT3SourceFile(name: string): boolean {
+  if (!name.endsWith(".vibe") && !name.endsWith(".ts")) return false
+  if (
+    name.endsWith(".d.ts") || name.endsWith(".d.vibe.ts") || name.endsWith(".onto.vibe")
+    || name.endsWith(".gen.ts") || name.includes(".test.") || name.includes(".spec.")
+    || name.includes(".testkit.") || name.includes(".node-test.")
+  ) {
+    return false
+  }
+  return true
+}
+
+effect function walkT3(
+  directory: string,
+  root: string,
+  excludedGlobs: ReadonlyArray<string>,
+  found: Array<string>,
+): void!PlatformError.PlatformError!(FileSystem.FileSystem | Path.Path) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const relDir = normalizePath(path.relative(root, directory))
+  if (relDir !== "" && matchesAny(relDir, excludedGlobs)) return
+  const names = fs.readDirectory(directory) catch () => []
+  for (const name of names) {
+    const full = path.join(directory, name)
+    const rel = normalizePath(path.relative(root, full))
+    if (matchesAny(rel, excludedGlobs)) continue
+    if (isT3SourceFile(name)) {
+      found.push(full)
+    } else if (!name.startsWith(".") && !T3_SKIPPED_DIRS.has(name) && !NON_DIR_FILE.test(name)) {
+      const info = fs.stat(full) catch () => undefined
+      if (info !== undefined && info.type === "Directory") try walkT3(full, root, excludedGlobs, found)
+    }
+  }
+}
+
+export interface T3CheckReport {
+  readonly filesChecked: number
+  readonly diagnostics: ReadonlyArray<T3Diagnostic>
+}
+
+/** Runs `t3codelang` static checks across the project or specific files/globs. */
+export effect function checkT3(project: Project, targets: ReadonlyArray<string> = []) {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const excludedGlobs = project.config.t3code.exclude
+  const files: Array<string> = []
+  if (targets.length === 0) {
+    for (const entry of project.config.t3code.include) {
+      try walkT3(path.resolve(project.root, entry), project.root, excludedGlobs, files)
+    }
+  } else {
+    const globs: Array<string> = []
+    for (const target of targets) {
+      if (target.includes("*") || target.includes("?")) {
+        globs.push(target)
+        continue
+      }
+      const resolved = path.resolve(target)
+      const info = fs.stat(resolved) catch () => undefined
+      if (info?.type === "Directory") {
+        try walkT3(resolved, project.root, excludedGlobs, files)
+      } else if (info !== undefined) {
+        files.push(resolved)
+      } else {
+        const fromRoot = path.resolve(project.root, target)
+        const rootInfo = fs.stat(fromRoot) catch () => undefined
+        if (rootInfo?.type === "Directory") try walkT3(fromRoot, project.root, excludedGlobs, files)
+        else if (rootInfo !== undefined) files.push(fromRoot)
+      }
+    }
+    if (globs.length > 0) {
+      const candidates: Array<string> = []
+      for (const entry of project.config.t3code.include) {
+        try walkT3(path.resolve(project.root, entry), project.root, excludedGlobs, candidates)
+      }
+      for (const file of candidates) {
+        const rel = normalizePath(path.relative(project.root, file))
+        if (globs.some((pattern) => matchGlob(rel, pattern))) files.push(file)
+      }
+    }
+  }
+  const uniqueFiles = [...new Set(files)].sort()
+  const diagnostics: Array<T3Diagnostic> = []
+  for (const file of uniqueFiles) {
+    const source = fs.readFileString(file) catch () => undefined
+    if (source === undefined) continue
+    const rel = normalizePath(path.relative(project.root, file))
+    diagnostics.push(...checkT3File(rel, source, project.config.t3code))
+  }
+  const report: T3CheckReport = { filesChecked: uniqueFiles.length, diagnostics }
+  return report
 }
 
 export error FormatError {

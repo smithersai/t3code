@@ -108,6 +108,18 @@ export interface Transition {
   readonly line: number
 }
 
+export interface StateGroup {
+  readonly name: string
+  readonly states: ReadonlyArray<string>
+  readonly line: number
+}
+
+export interface OneWayAllowance {
+  readonly state: string
+  readonly reason: string
+  readonly line: number
+}
+
 export interface Lifecycle {
   readonly name: string
   readonly line: number
@@ -116,6 +128,9 @@ export interface Lifecycle {
   readonly states: ReadonlyArray<string>
   readonly initial: ReadonlyArray<string>
   readonly terminal: ReadonlyArray<string>
+  readonly groups?: ReadonlyArray<StateGroup>
+  readonly defaultInvalid?: Says
+  readonly allowOneWay?: ReadonlyArray<OneWayAllowance>
   readonly transitions: ReadonlyArray<Transition>
 }
 

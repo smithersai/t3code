@@ -1,0 +1,198 @@
+// Declarative configuration and glob matching for the `t3codelang` static checks.
+// Rules live under the `t3code` (or `boundaries`) section of `onto.config.json`.
+
+export interface ForbiddenPattern {
+  readonly pattern: string
+  readonly label: string
+}
+
+export interface BoundaryRule {
+  readonly name: string
+  readonly files: ReadonlyArray<string>
+  readonly exclude: ReadonlyArray<string>
+  readonly forbidImports: ReadonlyArray<string>
+  readonly forbidPatterns: ReadonlyArray<ForbiddenPattern>
+  readonly reason: string
+}
+
+export interface SchemaErrorRule {
+  readonly enabled: boolean
+  readonly files: ReadonlyArray<string>
+  readonly exclude: ReadonlyArray<string>
+  readonly forbidCauseMessageInGetter: boolean
+  readonly singleLiteralFields: ReadonlyArray<string>
+}
+
+export interface NamedSpanRule {
+  readonly enabled: boolean
+  readonly files: ReadonlyArray<string>
+  readonly exclude: ReadonlyArray<string>
+  readonly untracedAnnotation: string
+}
+
+export interface T3CodeConfig {
+  readonly include: ReadonlyArray<string>
+  readonly exclude: ReadonlyArray<string>
+  readonly boundaries: ReadonlyArray<BoundaryRule>
+  readonly schemaErrors: SchemaErrorRule
+  readonly namedSpans: NamedSpanRule
+}
+
+export const DEFAULT_SCHEMA_ERROR_RULE: SchemaErrorRule = {
+  enabled: true,
+  files: ["**/*.vibe", "**/*.ts"],
+  exclude: [],
+  forbidCauseMessageInGetter: true,
+  singleLiteralFields: ["kind", "reason", "operation"],
+}
+
+export const DEFAULT_NAMED_SPAN_RULE: NamedSpanRule = {
+  enabled: true,
+  files: ["**/*Service.vibe", "**/*Service.ts"],
+  exclude: [],
+  untracedAnnotation: "untraced:",
+}
+
+export const DEFAULT_T3CODE_CONFIG: T3CodeConfig = {
+  include: ["apps", "packages"],
+  exclude: ["packages/onto/docs/evidence"],
+  boundaries: [],
+  schemaErrors: DEFAULT_SCHEMA_ERROR_RULE,
+  namedSpans: DEFAULT_NAMED_SPAN_RULE,
+}
+
+function asRecord(value: unknown): Readonly<Record<string, unknown>> {
+  return typeof value === "object" && value !== null ? value as Readonly<Record<string, unknown>> : {}
+}
+
+function asStrings(value: unknown): ReadonlyArray<string> {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : []
+}
+
+function asBoolean(value: unknown, fallback: boolean): boolean {
+  return typeof value === "boolean" ? value : fallback
+}
+
+function parsePatterns(value: unknown): ReadonlyArray<ForbiddenPattern> {
+  if (!Array.isArray(value)) return []
+  const out: Array<ForbiddenPattern> = []
+  for (const item of value) {
+    if (typeof item === "string") {
+      out.push({ pattern: item, label: item })
+    } else if (typeof item === "object" && item !== null) {
+      const record = asRecord(item)
+      const pattern = record["pattern"]
+      const label = record["label"]
+      if (typeof pattern === "string" && pattern !== "") {
+        out.push({ pattern, label: typeof label === "string" && label !== "" ? label : pattern })
+      }
+    }
+  }
+  return out
+}
+
+function parseBoundaries(value: unknown): ReadonlyArray<BoundaryRule> {
+  if (!Array.isArray(value)) return []
+  const out: Array<BoundaryRule> = []
+  for (const item of value) {
+    const record = asRecord(item)
+    const name = typeof record["name"] === "string" && record["name"] !== "" ? record["name"] : "boundary"
+    const files = asStrings(record["files"])
+    if (files.length === 0) continue
+    out.push({
+      name,
+      files,
+      exclude: asStrings(record["exclude"]),
+      forbidImports: asStrings(record["forbidImports"]),
+      forbidPatterns: parsePatterns(record["forbidPatterns"]),
+      reason: typeof record["reason"] === "string" ? record["reason"] : "Forbidden capability in boundary file.",
+    })
+  }
+  return out
+}
+
+/** Reads `t3code` (and optional top-level `boundaries`) settings from parsed `onto.config.json`. */
+export function t3CodeConfigFrom(json: unknown): T3CodeConfig {
+  const root = asRecord(json)
+  const section = asRecord(root["t3code"])
+  const include = asStrings(section["include"])
+  const exclude = asStrings(section["exclude"])
+  const boundaries = parseBoundaries(section["boundaries"] ?? root["boundaries"])
+  const schemaSection = asRecord(section["schemaErrors"])
+  const schemaFiles = asStrings(schemaSection["files"])
+  const singleLiteralFields = asStrings(schemaSection["singleLiteralFields"])
+  const spanSection = asRecord(section["namedSpans"])
+  const spanFiles = asStrings(spanSection["files"])
+  const untraced = spanSection["untracedAnnotation"]
+  return {
+    include: include.length === 0 ? DEFAULT_T3CODE_CONFIG.include : include,
+    exclude: exclude.length === 0 ? DEFAULT_T3CODE_CONFIG.exclude : exclude,
+    boundaries,
+    schemaErrors: {
+      enabled: asBoolean(schemaSection["enabled"], DEFAULT_SCHEMA_ERROR_RULE.enabled),
+      files: schemaFiles.length === 0 ? DEFAULT_SCHEMA_ERROR_RULE.files : schemaFiles,
+      exclude: asStrings(schemaSection["exclude"]),
+      forbidCauseMessageInGetter: asBoolean(
+        schemaSection["forbidCauseMessageInGetter"],
+        DEFAULT_SCHEMA_ERROR_RULE.forbidCauseMessageInGetter,
+      ),
+      singleLiteralFields: singleLiteralFields.length === 0
+        ? DEFAULT_SCHEMA_ERROR_RULE.singleLiteralFields
+        : singleLiteralFields,
+    },
+    namedSpans: {
+      enabled: asBoolean(spanSection["enabled"], DEFAULT_NAMED_SPAN_RULE.enabled),
+      files: spanFiles.length === 0 ? DEFAULT_NAMED_SPAN_RULE.files : spanFiles,
+      exclude: asStrings(spanSection["exclude"]),
+      untracedAnnotation: typeof untraced === "string" && untraced.trim() !== ""
+        ? untraced.trim()
+        : DEFAULT_NAMED_SPAN_RULE.untracedAnnotation,
+    },
+  }
+}
+
+/** Normalizes a path to forward slashes without leading `./`. */
+export function normalizePath(filePath: string): string {
+  return filePath.replace(/\\/g, "/").replace(/^\.\//, "")
+}
+
+/** Matches a normalized relative path against a glob supporting `**`, `*`, and `?`. */
+export function matchGlob(filePath: string, pattern: string): boolean {
+  const path = normalizePath(filePath)
+  const raw = normalizePath(pattern)
+  let regex = "^"
+  for (let index = 0; index < raw.length; index += 1) {
+    const ch = raw[index] ?? ""
+    if (ch === "*" && raw[index + 1] === "*") {
+      if (raw[index + 2] === "/") {
+        regex += "(?:.*/)?"
+        index += 2
+      } else {
+        regex += ".*"
+        index += 1
+      }
+    } else if (ch === "*") {
+      regex += "[^/]*"
+    } else if (ch === "?") {
+      regex += "[^/]"
+    } else if (/[.+^${}()|[\]\\]/.test(ch)) {
+      regex += `\\${ch}`
+    } else {
+      regex += ch
+    }
+  }
+  regex += "$"
+  return new RegExp(regex).test(path)
+}
+
+export function matchesAny(filePath: string, patterns: ReadonlyArray<string>): boolean {
+  return patterns.some((pattern) => matchGlob(filePath, pattern))
+}
+
+export function ruleMatches(
+  filePath: string,
+  include: ReadonlyArray<string>,
+  exclude: ReadonlyArray<string>,
+): boolean {
+  return matchesAny(filePath, include) && !matchesAny(filePath, exclude)
+}

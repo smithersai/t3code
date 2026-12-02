@@ -182,7 +182,7 @@ it("refuses a transition from or to an undeclared state", () => {
 
 it("refuses a state nothing reaches", () => {
   const found = check(
-    `${BASE}lifecycle S of Ticket.status {\n  states open, closed, archived\n  initial open\n  open -> closed by Close\n}\naction Close on Ticket {\n  by user\n}\n`,
+    `${BASE}lifecycle S of Ticket.status {\n  states open, closed, archived\n  initial open\n  terminal closed\n  open -> closed by Close\n}\naction Close on Ticket {\n  by user\n}\n`,
   )
   assert.deepStrictEqual(found, [
     "5: lifecycle S has state `archived`, which nothing reaches. Add `<state> -> archived by <Action>`, list it under `initial`, or remove it.",
@@ -200,9 +200,9 @@ it("refuses an action no lifecycle uses", () => {
 
 it("refuses two actions that claim one transition without a condition", () => {
   const body = (suffix: string) =>
-    `${BASE}lifecycle S of Ticket.status {\n  states open, closed\n  initial open\n  open -> closed by Close${suffix}\n  open -> closed by Resolve\n}\naction Close on Ticket {\n  by user\n}\naction Resolve on Ticket {\n  by user\n}\n`
+    `${BASE}lifecycle S of Ticket.status {\n  states open, closed\n  initial open\n  terminal closed\n  open -> closed by Close${suffix}\n  open -> closed by Resolve\n}\naction Close on Ticket {\n  by user\n}\naction Resolve on Ticket {\n  by user\n}\n`
   assert.deepStrictEqual(check(body("")), [
-    "9: lifecycle S: Close (line 8) and Resolve both claim `open -> closed` with nothing to tell them apart. Give each a different `when \"condition\"`.",
+    "10: lifecycle S: Close (line 9) and Resolve both claim `open -> closed` with nothing to tell them apart. Give each a different `when \"condition\"`.",
   ])
   assert.strictEqual(check(body(" when \"abandoned\"")).length, 1)
   assert.deepStrictEqual(
