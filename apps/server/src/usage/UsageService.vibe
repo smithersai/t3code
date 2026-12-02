@@ -299,6 +299,7 @@ export const make = Effect.gen(function*() {
     const decodeConfig = Schema.decodeUnknownOption(driver.configSchema)
     return yield* Effect.forEach(
       entries,
+      // untraced: per-instance mapping inside the enclosing usage resolution span.
       Effect.fnUntraced(function*([instanceId, instance, configured]) {
         const instanceConfig: ProviderUsageInstance<Config> = {
           instanceId,

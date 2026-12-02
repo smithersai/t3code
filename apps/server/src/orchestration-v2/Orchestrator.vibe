@@ -7140,6 +7140,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     },
   )
 
+  // untraced: internal helper sharing the enclosing message.dispatch span.
   const recordSubagentFollowup = Effect.fnUntraced(function*(
     command: Extract<OrchestrationV2Command, { readonly type: "message.dispatch" }>,
     events: Ref.Ref<Array<OrchestrationV2DomainEvent>>,
@@ -9517,6 +9518,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       liveness.set(providerThreadId, live)
       return live
     })
+    // untraced: per-thread probe inside the enclosing background-work settle span.
     const stillReportsBackgroundWork = Effect.fnUntraced(function*(
       providerThread: OrchestrationV2ProviderThread,
     ) {
@@ -9664,6 +9666,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     }
   })
 
+  // untraced: internal helper sharing the enclosing interrupt or settle span.
   const runInterruptReason = Effect.fnUntraced(function*(
     command: Extract<
       OrchestrationV2ServerCommand,
@@ -9888,6 +9891,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         mapDispatchError(command),
       )
 
+  // untraced: internal helper sharing the enclosing stop or interrupt span.
   const markStoppedRun = Effect.fnUntraced(function*(input: {
     readonly command: Extract<
       OrchestrationV2ServerCommand,
