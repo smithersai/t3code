@@ -1,0 +1,354 @@
+import { assert, it } from "@effect/vitest"
+import { analyze, lower } from "./Lower.vibe"
+import * as Onto from "../runtime/Onto.vibe"
+
+const check = (source: string) =>
+  analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+
+const BASE = `object Thread {
+  key id: string
+  archivedAt: string | null
+  deletedAt: string | null
+  title: string
+}
+
+derive presence on Thread: "active" | "archived" | "deleted" = it.deletedAt !== null ? "deleted" : it.archivedAt !== null ? "archived" : "active"
+`
+
+const GROUPED_SOURCE = `${BASE}
+lifecycle ThreadPresence of Thread.presence {
+  states active, archived, deleted
+  initial active
+  terminal deleted
+  group live = active, archived
+  group any = live, deleted
+  default invalid says it.deletedAt !== null ? \`Thread \${it.id} is deleted.\` : \`Thread \${it.id} is archived.\`
+  new -> active by CreateThread
+  active -> archived by ArchiveThread
+  archived -> active by UnarchiveThread
+  live -> deleted by DeleteThread
+  stay deleted by DeleteThread
+  stay active by PinThread, SnoozeThread
+  stay live by RenameThread, VisitThread
+  stay any by ForkThread
+}
+
+action CreateThread on Thread {
+  by user
+}
+
+action ArchiveThread on Thread {
+  by user
+  invalid says it.deletedAt !== null ? \`Thread \${it.id} is deleted.\` : \`Thread \${it.id} is already archived.\`
+  sets archivedAt
+}
+
+action UnarchiveThread on Thread {
+  by user
+  sets archivedAt
+}
+
+action DeleteThread on Thread {
+  by user
+  sets deletedAt
+}
+
+action PinThread on Thread {
+  by user
+}
+
+action SnoozeThread on Thread {
+  by user
+}
+
+action RenameThread on Thread {
+  by user
+  sets title
+}
+
+action VisitThread on Thread {
+  by user
+}
+
+action ForkThread on Thread {
+  by user
+}
+`
+
+const EXPANDED_SOURCE = `${BASE}
+lifecycle ThreadPresence of Thread.presence {
+  states active, archived, deleted
+  initial active
+  terminal deleted
+  new -> active by CreateThread
+  active -> archived by ArchiveThread
+  archived -> active by UnarchiveThread
+  active -> deleted by DeleteThread
+  archived -> deleted by DeleteThread
+  stay deleted by DeleteThread
+  stay active by PinThread
+  stay active by SnoozeThread
+  stay active, archived by RenameThread
+  stay active, archived by VisitThread
+  stay active, archived, deleted by ForkThread
+}
+
+action CreateThread on Thread {
+  by user
+}
+
+action ArchiveThread on Thread {
+  by user
+  invalid says it.deletedAt !== null ? \`Thread \${it.id} is deleted.\` : \`Thread \${it.id} is already archived.\`
+  sets archivedAt
+}
+
+action UnarchiveThread on Thread {
+  by user
+  invalid says it.deletedAt !== null ? \`Thread \${it.id} is deleted.\` : \`Thread \${it.id} is archived.\`
+  sets archivedAt
+}
+
+action DeleteThread on Thread {
+  by user
+  sets deletedAt
+}
+
+action PinThread on Thread {
+  by user
+  invalid says it.deletedAt !== null ? \`Thread \${it.id} is deleted.\` : \`Thread \${it.id} is archived.\`
+}
+
+action SnoozeThread on Thread {
+  by user
+  invalid says it.deletedAt !== null ? \`Thread \${it.id} is deleted.\` : \`Thread \${it.id} is archived.\`
+}
+
+action RenameThread on Thread {
+  by user
+  invalid says it.deletedAt !== null ? \`Thread \${it.id} is deleted.\` : \`Thread \${it.id} is archived.\`
+  sets title
+}
+
+action VisitThread on Thread {
+  by user
+  invalid says it.deletedAt !== null ? \`Thread \${it.id} is deleted.\` : \`Thread \${it.id} is archived.\`
+}
+
+action ForkThread on Thread {
+  by user
+}
+`
+
+it.effect("expands state groups and multi-action stay to the exact same description as hand-written lines", effect () => {
+  const grouped = try lower(GROUPED_SOURCE)
+  const expanded = try lower(EXPANDED_SOURCE)
+  try Effect.try(() => {
+    assert.deepStrictEqual(grouped.description, expanded.description)
+    assert.deepStrictEqual(
+      Onto.validActions(grouped.description, "Thread", "archived", "user").map((action) => action.name),
+      ["UnarchiveThread", "DeleteThread", "RenameThread", "VisitThread", "ForkThread"],
+    )
+    assert.deepStrictEqual(
+      Onto.validActions(grouped.description, "Thread", "deleted", "user").map((action) => action.name),
+      ["DeleteThread", "ForkThread"],
+    )
+  })
+})
+
+it.effect("lowers lifecycle default invalid says once and includes its reads in action partial types", effect () => {
+  const result = try lower(GROUPED_SOURCE)
+  try Effect.try(() => {
+    assert.ok(
+      result.code.includes(
+        "function ThreadPresence_defaultInvalid(it: Pick<Thread, \"deletedAt\" | \"id\">): string { return it.deletedAt !== null ? `Thread ${it.id} is deleted.` : `Thread ${it.id} is archived.` }",
+      ),
+    )
+    // Inheriting actions call the shared helper and include `id` in their partial Reads type.
+    assert.ok(
+      result.code.includes("export type PinThreadReads = Pick<Thread, \"deletedAt\" | \"archivedAt\" | \"id\">"),
+    )
+    assert.ok(result.code.includes("ThreadPresence_defaultInvalid(it)"))
+    // Overriding actions keep their own invalid helper.
+    assert.ok(result.code.includes("function ArchiveThread_invalid(it: ArchiveThreadReads, input: ArchiveThreadInput)"))
+    assert.ok(!result.code.includes("function PinThread_invalid("))
+  })
+})
+
+it.effect("supports default invalid says referencing input fields per action", effect () => {
+  const source = `object Ticket {
+  key id: string
+  status: "open" | "closed"
+}
+lifecycle TicketStatus of Ticket.status {
+  states open, closed
+  initial open
+  terminal closed
+  default invalid says \`Ticket \${input.ticketId} is \${it.status}.\`
+  open -> closed by CloseTicket
+  stay open by EditTicket
+}
+action CloseTicket on Ticket {
+  by user
+  input ticketId: string
+}
+action EditTicket on Ticket {
+  by user
+  input ticketId: string
+}
+`
+  const result = try lower(source)
+  try Effect.try(() => {
+    assert.ok(result.code.includes("function CloseTicket_invalid(it: CloseTicketReads, input: CloseTicketInput)"))
+    assert.ok(result.code.includes("function EditTicket_invalid(it: EditTicketReads, input: EditTicketInput)"))
+    assert.ok(!result.code.includes("TicketStatus_defaultInvalid"))
+  })
+})
+
+it("reports invalid state group declarations", () => {
+  const shadowed = `${BASE}
+lifecycle S of Thread.presence {
+  states active, archived, deleted
+  initial active
+  terminal deleted
+  group active = archived
+  group bad = active, missing
+  group a = b
+  group b = a
+  active -> deleted by Delete
+  archived -> deleted by Delete
+}
+action Delete on Thread {
+  by user
+}
+`
+  const found = check(shadowed)
+  assert.ok(found.some((line) => line.includes("group `active` has the same name as a state")))
+  assert.ok(found.some((line) => line.includes("group `bad` names `missing`, which is not one of its states")))
+  assert.ok(found.some((line) => line.includes("group `a` references itself in a cycle")))
+  assert.ok(found.some((line) => line.includes("group `b` references itself in a cycle")))
+})
+
+it("refuses a transition whose target is a state group", () => {
+  const source = `${BASE}
+lifecycle S of Thread.presence {
+  states active, archived, deleted
+  initial active
+  terminal deleted
+  group live = active, archived
+  deleted -> live by Restore
+}
+action Restore on Thread {
+  by user
+}
+`
+  const found = check(source)
+  assert.ok(found.some((line) => line.includes("moves to group `live`; a transition must end at a single state")))
+})
+
+it("flags non-terminal one-way door states that have incoming transitions and zero outgoing transitions", () => {
+  const trapped = `object Job {
+  key id: string
+  status: "queued" | "running" | "stuck"
+}
+lifecycle JobStatus of Job.status {
+  states queued, running, stuck
+  initial queued
+  queued -> running by Start
+  running -> queued by Retry
+  running -> stuck by Stall
+  stay stuck by Inspect
+}
+action Start on Job {
+  by system
+}
+action Retry on Job {
+  by system
+}
+action Stall on Job {
+  by system
+}
+action Inspect on Job {
+  by user
+}
+`
+  const found = check(trapped)
+  assert.deepStrictEqual(found, [
+    "5: lifecycle JobStatus: state stuck is a one-way door: add a transition out, mark it terminal, or declare `allow one-way stuck \"<reason>\"`.",
+  ])
+})
+
+it("accepts one-way states when marked terminal, given an outgoing transition, or declared with allow one-way", () => {
+  const withTerminal = `object Job {
+  key id: string
+  status: "queued" | "done"
+}
+lifecycle JobStatus of Job.status {
+  states queued, done
+  initial queued
+  terminal done
+  queued -> done by Finish
+}
+action Finish on Job {
+  by system
+}
+`
+  const withAllowance = `object Share {
+  key id: string
+  stage: "invited" | "joined"
+}
+lifecycle ShareStage of Share.stage {
+  states invited, joined
+  initial invited
+  allow one-way joined "a joined share stays active until replaced or expired"
+  new -> invited by Open
+  invited -> joined by Join
+  stay joined by Use
+}
+action Open on Share {
+  by user
+}
+action Join on Share {
+  by user
+}
+action Use on Share {
+  by user
+}
+`
+  assert.deepStrictEqual(check(withTerminal), [])
+  assert.deepStrictEqual(check(withAllowance), [])
+})
+
+it("refuses allow one-way with an undeclared state or missing reason", () => {
+  const badState = `object Job {
+  key id: string
+  status: "queued" | "done"
+}
+lifecycle JobStatus of Job.status {
+  states queued, done
+  initial queued
+  terminal done
+  allow one-way ghost "not real"
+  queued -> done by Finish
+}
+action Finish on Job {
+  by system
+}
+`
+  const emptyReason = `object Job {
+  key id: string
+  status: "queued" | "done"
+}
+lifecycle JobStatus of Job.status {
+  states queued, done
+  initial queued
+  allow one-way done ""
+  queued -> done by Finish
+}
+action Finish on Job {
+  by system
+}
+`
+  assert.ok(check(badState).some((line) => line.includes("allows one-way `ghost`, which is not one of its states")))
+  assert.ok(check(emptyReason).some((line) => line.includes("Write `allow one-way <state> \"<reason>\"`")))
+})

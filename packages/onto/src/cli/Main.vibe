@@ -13,6 +13,7 @@ import { can } from "../runtime/Onto.vibe"
 import { countLines, lineCountIn, linePairsIn, mapText, type Texts } from "../tooling/Map.vibe"
 import { ontoChanges, runMapped } from "../tooling/Run.vibe"
 import * as Project from "../tooling/Project.vibe"
+import { formatT3Diagnostic } from "../forms/t3code/Check.vibe"
 import { formatSource } from "vibelang/format"
 import { argv, cwd, exitCode } from "./Host.ts"
 
@@ -33,6 +34,8 @@ export const USAGE = `onto: a Vibe superset for a domain's ontology
       the directories). --watch keeps lowering as the files change.
   onto check <file.onto> | --all
       Report every ontology error with its line. Exit code 1 when there are any.
+  onto check --t3 [file|dir|glob...]
+      Run T3 Code Layer 2 static checks (boundaries, schema errors, named spans).
   onto fmt [--check] <file.onto>... | --all
       Format the declaration forms. --check writes nothing and exits 1 when a
       file would change. Vibe lines are left to vibelang-format.
@@ -231,6 +234,23 @@ export effect function run(args: ReadonlyArray<string>) {
     try formatCommand(args, positionals(args).slice(1))
   } else if (command === "compile" && args.includes("--all")) {
     try runAll(args)
+  } else if (command === "check" && args.includes("--t3")) {
+    const project = try Project.open(cwd())
+    const report = try Project.checkT3(project, positionals(args).slice(1))
+    for (const diagnostic of report.diagnostics) {
+      try Console.error(formatT3Diagnostic(diagnostic))
+    }
+    const counts = new Map<string, number>()
+    for (const diagnostic of report.diagnostics) {
+      counts.set(diagnostic.rule, (counts.get(diagnostic.rule) ?? 0) + 1)
+    }
+    const summary = [...counts.entries()].map(([rule, count]) => `${rule}: ${count}`).join(", ")
+    if (report.diagnostics.length > 0) {
+      throw fail([
+        `t3codelang: ${report.filesChecked} files checked, ${report.diagnostics.length} findings (${summary}).`,
+      ])
+    }
+    try Console.log(`t3codelang: ${report.filesChecked} files checked, 0 findings.`)
   } else if (command === "check" && args.includes("--all")) {
     const project = try Project.open(cwd())
     const errors = try Project.check(project, project.sources)

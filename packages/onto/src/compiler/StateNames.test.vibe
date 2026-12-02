@@ -6,7 +6,7 @@ import { analyze } from "./Lower.vibe"
 const kebab = (parts: ReadonlyArray<string>) => ["s", ...parts].join("-")
 
 const lifecycleOf = (from: string, to: string) =>
-  `object Update {\n  key id: string\n  status: "${from}" | "${to}"\n}\nlifecycle UpdateStatus of Update.status {\n  states ${from}, ${to}\n  initial ${from}\n  ${from} -> ${to} by Finish\n  stay ${to} by Report\n}\naction Finish on Update {\n  by system\n}\naction Report on Update {\n  by system\n}\n`
+  `object Update {\n  key id: string\n  status: "${from}" | "${to}"\n}\nlifecycle UpdateStatus of Update.status {\n  states ${from}, ${to}\n  initial ${from}\n  terminal ${to}\n  ${from} -> ${to} by Finish\n  stay ${to} by Report\n}\naction Finish on Update {\n  by system\n}\naction Report on Update {\n  by system\n}\n`
 
 it("accepts a kebab-case state in a transition", () => {
   const found = analyze(lifecycleOf("checking", "up-to-date"))
