@@ -67,6 +67,13 @@ runs:
         restore-keys: |
           pnpm-full-v1-${{ runner.os }}-${{ runner.arch }}-
 
+    - name: Pack VibeLang toolchain tarballs
+      shell: bash
+      run: |
+        mkdir -p .vibelang-toolchain/0.0.15-21ea99419129/tarballs
+        npm pack vibelang@0.0.15 vibelang-runtime@0.0.15 vibelang-vite@0.0.15 vibelang-unplugin@0.0.15 \
+          --pack-destination .vibelang-toolchain/0.0.15-21ea99419129/tarballs/
+
     - name: Install dependencies
       shell: bash
       run: vp install

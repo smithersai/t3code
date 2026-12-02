@@ -109,6 +109,9 @@ jobs:
       - name: Check generated Expo GraphQL operations
         run: vp run --filter t3 generate --check
 
+      - name: Check ontologies
+        run: node packages/onto/bin/onto.mjs check --all
+
       - name: Check
         run: |
           vp check
@@ -529,9 +532,16 @@ jobs:
         with:
           node-version-file: package.json
           cache: true
-          run-install: |
-            args:
-              - --filter=@t3tools/scripts...
+          run-install: false
+
+      - name: Pack VibeLang toolchain tarballs
+        run: |
+          mkdir -p .vibelang-toolchain/0.0.15-21ea99419129/tarballs
+          npm pack vibelang@0.0.15 vibelang-runtime@0.0.15 vibelang-vite@0.0.15 vibelang-unplugin@0.0.15 \
+            --pack-destination .vibelang-toolchain/0.0.15-21ea99419129/tarballs/
+
+      - name: Install scripts dependencies
+        run: vp install --filter=@t3tools/scripts...
 
       - name: Install mobile native static analysis tools
         run: brew bundle install --file apps/mobile/Brewfile
