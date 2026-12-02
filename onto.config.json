@@ -53,7 +53,9 @@
         "exclude": [
           "packages/client-runtime/src/rpc/**",
           "packages/effect-acp/**",
-          "packages/provider-pi/src/server/rpc.vibe"
+          "packages/provider-pi/src/server/rpc.vibe",
+          "apps/*/scripts/**",
+          "apps/*/integration/**"
         ],
         "forbidImports": [
           "effect/rpc/RpcClient",

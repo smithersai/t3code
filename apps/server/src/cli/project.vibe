@@ -53,7 +53,6 @@ const isEnvironmentHttpCommonError = Schema.is(EnvironmentHttpCommonError)
 
 const ProjectCommandIdGenerationErrorCauseField: Schema.Defect = Schema.Defect()
 export schema error ProjectCommandIdGenerationError {
-  readonly operation: "generateProjectCommandId"
   cause: ProjectCommandIdGenerationErrorCauseField
   override get message(): string {
     return "Failed to generate a project command identifier."
@@ -62,7 +61,6 @@ export schema error ProjectCommandIdGenerationError {
 
 const ProjectLiveServerDeclaredResponseErrorCauseField: Schema.Defect = Schema.Defect()
 export schema error ProjectLiveServerDeclaredResponseError {
-  readonly operation: "callLiveServer"
   readonly code: string
   readonly traceId: string
   cause: ProjectLiveServerDeclaredResponseErrorCauseField
@@ -73,7 +71,6 @@ export schema error ProjectLiveServerDeclaredResponseError {
 
 const ProjectLiveServerUndeclaredStatusErrorCauseField: Schema.Defect = Schema.Defect()
 export schema error ProjectLiveServerUndeclaredStatusError {
-  readonly operation: "callLiveServer"
   readonly status: Schema.Int
   cause: ProjectLiveServerUndeclaredStatusErrorCauseField
   override get message(): string {
@@ -83,7 +80,6 @@ export schema error ProjectLiveServerUndeclaredStatusError {
 
 const ProjectLiveServerRequestErrorCauseField: Schema.Defect = Schema.Defect()
 export schema error ProjectLiveServerRequestError {
-  readonly operation: "callLiveServer"
   cause: ProjectLiveServerRequestErrorCauseField
   override get message(): string {
     return "Failed to call the running server."
@@ -91,7 +87,6 @@ export schema error ProjectLiveServerRequestError {
 }
 
 export schema error ProjectTitleEmptyError {
-  readonly operation: "validateProjectTitle"
   readonly title: string
   override get message(): string {
     return "Project title cannot be empty."
@@ -99,7 +94,6 @@ export schema error ProjectTitleEmptyError {
 }
 
 export schema error ProjectIdentifierEmptyError {
-  readonly operation: "resolveProjectTarget"
   readonly identifier: string
   override get message(): string {
     return "Project identifier cannot be empty."
@@ -109,7 +103,6 @@ export schema error ProjectIdentifierEmptyError {
 export class ProjectNotFoundError extends Schema.TaggedError<ProjectNotFoundError>()(
   "ProjectNotFoundError",
   {
-    operation: Schema.Literal("resolveProjectTarget"),
     identifier: Schema.String,
     normalizedWorkspaceRoot: Schema.optional(Schema.String),
     activeProjectCount: Schema.Number,
@@ -122,7 +115,6 @@ export class ProjectNotFoundError extends Schema.TaggedError<ProjectNotFoundErro
 }
 
 export schema error ProjectAlreadyExistsError {
-  readonly operation: "addProject"
   readonly projectId: ProjectId
   readonly workspaceRoot: string
   override get message(): string {
@@ -143,7 +135,6 @@ export schema ProjectCommandError =
 function projectCommandErrorFromLiveServerRequest(cause: unknown): ProjectCommandError {
   if (isEnvironmentHttpCommonError(cause)) {
     return new ProjectLiveServerDeclaredResponseError({
-      operation: "callLiveServer",
       code: cause.code,
       traceId: cause.traceId,
       cause,
@@ -151,13 +142,12 @@ function projectCommandErrorFromLiveServerRequest(cause: unknown): ProjectComman
   }
   if (HttpClientError.isHttpClientError(cause) && cause.response !== undefined) {
     return new ProjectLiveServerUndeclaredStatusError({
-      operation: "callLiveServer",
       status: cause.response.status,
       cause,
     })
   }
 
-  return new ProjectLiveServerRequestError({ operation: "callLiveServer", cause })
+  return new ProjectLiveServerRequestError({ cause })
 }
 
 const projectCommandUuid = Crypto.Crypto.pipe(
@@ -165,7 +155,6 @@ const projectCommandUuid = Crypto.Crypto.pipe(
   Effect.mapError(
     (cause) =>
       new ProjectCommandIdGenerationError({
-        operation: "generateProjectCommandId",
         cause,
       }),
   ),
@@ -228,7 +217,6 @@ const resolveProjectTitle = effect (
           return trimmed
         }
         throw new ProjectTitleEmptyError({
-          operation: "validateProjectTitle",
           title: explicitTitle,
         })
       }
@@ -246,7 +234,6 @@ const findActiveProjectTarget = effect (input: { readonly snapshot: ProjectSnaps
       const trimmedIdentifier = input.identifier.trim()
       if (trimmedIdentifier.length === 0) {
         throw new ProjectIdentifierEmptyError({
-          operation: "resolveProjectTarget",
           identifier: input.identifier,
         })
       }
@@ -276,7 +263,6 @@ const findActiveProjectTarget = effect (input: { readonly snapshot: ProjectSnaps
       const resolved = exactWorkspaceMatch
       if (!resolved) {
         throw new ProjectNotFoundError({
-          operation: "resolveProjectTarget",
           identifier: trimmedIdentifier,
           activeProjectCount: activeProjects.length,
           ...(normalizedWorkspaceRoot === null ? {} : { normalizedWorkspaceRoot }),
@@ -461,7 +447,6 @@ const projectAddCommand = Command.make("add", {
         )
         if (existingProject) {
           return yield* new ProjectAlreadyExistsError({
-            operation: "addProject",
             projectId: existingProject.id,
             workspaceRoot,
           })

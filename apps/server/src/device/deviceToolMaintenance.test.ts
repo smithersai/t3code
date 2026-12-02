@@ -110,21 +110,18 @@ it.effect("maintenance failures retain safe context and the original process res
       stdoutInvalidUtf8: false,
       stderrInvalidUtf8: false,
     };
-    for (const [operation, run] of [["prune", pruneLocalDeviceTools]] as const) {
-      const error = yield* run("/tools", process.execPath, "hub").pipe(
-        Effect.provideService(ProcessRunner.ProcessRunner, { run: () => Effect.succeed(output) }),
-        Effect.flip,
-      );
-      expect(error).toMatchObject({
-        _tag: "DeviceToolMaintenanceError",
-        operation,
-        tool: "hub",
-        exitCode: 1,
-        cause: output,
-      });
-      expect(error.message).toBe(`Device tool ${operation} failed for hub (exit code 1).`);
-      expect(error.message).not.toContain(output.stderr);
-    }
+    const error = yield* pruneLocalDeviceTools("/tools", process.execPath, "hub").pipe(
+      Effect.provideService(ProcessRunner.ProcessRunner, { run: () => Effect.succeed(output) }),
+      Effect.flip,
+    );
+    expect(error).toMatchObject({
+      _tag: "DeviceToolMaintenanceError",
+      tool: "hub",
+      exitCode: 1,
+      cause: output,
+    });
+    expect(error.message).toBe("Device tool prune failed for hub (exit code 1).");
+    expect(error.message).not.toContain(output.stderr);
   }).pipe(Effect.provide(NodePathLayer.layer)),
 );
 

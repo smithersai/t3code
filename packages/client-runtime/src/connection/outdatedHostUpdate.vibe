@@ -12,6 +12,7 @@ import * as HttpClient from "effect/http/HttpClient"
 import * as Socket from "effect/socket/Socket"
 
 import { fetchRemoteEnvironmentDescriptor } from "../environment/descriptor.vibe"
+// t3-boundary-ok: outdated hosts behind the protocol version gate require a bare self-update RPC socket.
 import { makeWsRpcProtocolClient, PING_TIMEOUT } from "../rpc/protocol.ts"
 import { isLegacyUpdateHandoffLoss, resolveServerUpdateProgressResult } from "../state/server.vibe"
 import * as RelayEnvironmentDiscovery from "../relay/discovery.vibe"

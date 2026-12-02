@@ -164,7 +164,6 @@ export class GitLabMergeRequestListDecodeError extends Schema.TaggedError<GitLab
   "GitLabMergeRequestListDecodeError",
   {
     ...gitLabCliDecodeErrorContext,
-    operation: Schema.Literal("listMergeRequests"),
   },
 ) {
   get detail(): string {
@@ -172,7 +171,7 @@ export class GitLabMergeRequestListDecodeError extends Schema.TaggedError<GitLab
   }
 
   override get message(): string {
-    return `GitLab CLI failed in ${this.operation}: ${this.detail}`
+    return `GitLab CLI failed in listMergeRequests: ${this.detail}`
   }
 }
 
@@ -180,7 +179,6 @@ export class GitLabMergeRequestDecodeError extends Schema.TaggedError<GitLabMerg
   "GitLabMergeRequestDecodeError",
   {
     ...gitLabCliDecodeErrorContext,
-    operation: Schema.Literal("getMergeRequest"),
     reference: Schema.String,
   },
 ) {
@@ -189,7 +187,7 @@ export class GitLabMergeRequestDecodeError extends Schema.TaggedError<GitLabMerg
   }
 
   override get message(): string {
-    return `GitLab CLI failed in ${this.operation}: ${this.detail}`
+    return `GitLab CLI failed in getMergeRequest: ${this.detail}`
   }
 }
 
@@ -214,7 +212,6 @@ export class GitLabNamespaceDecodeError extends Schema.TaggedError<GitLabNamespa
   "GitLabNamespaceDecodeError",
   {
     ...gitLabCliDecodeErrorContext,
-    operation: Schema.Literal("createRepository"),
     namespacePath: Schema.String,
   },
 ) {
@@ -223,7 +220,7 @@ export class GitLabNamespaceDecodeError extends Schema.TaggedError<GitLabNamespa
   }
 
   override get message(): string {
-    return `GitLab CLI failed in ${this.operation}: ${this.detail}`
+    return `GitLab CLI failed in createRepository: ${this.detail}`
   }
 }
 
@@ -488,7 +485,6 @@ export const make = effect {
                 if (!Result.isSuccess(decoded)) {
                   return Effect.fail(
                     new GitLabMergeRequestListDecodeError({
-                      operation: "listMergeRequests",
                       command: "glab",
                       cwd: input.cwd,
                       cause: decoded.failure,
@@ -514,7 +510,6 @@ export const make = effect {
             if (!Result.isSuccess(decoded)) {
               return Effect.fail(
                 new GitLabMergeRequestDecodeError({
-                  operation: "getMergeRequest",
                   command: "glab",
                   cwd: input.cwd,
                   reference: input.reference,
@@ -568,7 +563,6 @@ export const make = effect {
                   %,
                   (cause) =>
                     new GitLabNamespaceDecodeError({
-                      operation: "createRepository",
                       command: "glab",
                       cwd: input.cwd,
                       namespacePath,
