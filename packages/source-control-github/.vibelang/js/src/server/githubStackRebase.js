@@ -61,7 +61,7 @@ export const cascadeRebaseStack = (input) => {
         );
         // Keep the token in this process's header, outside URLs, argv and git config.
         const remote = input.remote ?? remoteUrl(input.host, input.repository);
-        const authorization = `AUTHORIZATION: basic ${Base64.encode(`x-access-token:${Redacted.value(token)}`)}`;
+        const authorization = `AUTHORIZATION: basic ${Base64.encode(`x-access-token:${yield* Effect.orDie(Effect.try({ try: () => Redacted.value(token), catch: (e) => e }))}`)}`;
         const env = {
             GIT_TERMINAL_PROMPT: "0",
             GIT_CONFIG_COUNT: "3",

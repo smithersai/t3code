@@ -1,0 +1,38 @@
+// Preview tabs: who steers a tab. A desktop tab follows its webview; a tab the server runs
+// in headless Chromium is steered only by the server's own automation. PreviewManager calls
+// the deciders and keeps the doing: the session map, revisions and events.
+import type { PreviewSessionSnapshot, PreviewTabId } from "@t3tools/contracts"
+
+object PreviewSession backed by PreviewSessionSnapshot {
+  key tabId: PreviewTabId
+  runtime?: "desktop" | "server" | undefined
+}
+
+// Older tabs have no runtime; they run in the desktop.
+derive control on PreviewSession: "desktop" | "server" = it.runtime === "server" ? "server" : "desktop"
+
+lifecycle PreviewControl of PreviewSession.control {
+  states desktop, server
+  initial desktop, server
+  stay desktop by NavigatePreview
+  stay desktop by ReportPreviewStatus
+  stay server by ReportPreviewStatus
+}
+
+// A client navigates a desktop tab; it asks the server to steer a server tab instead.
+action NavigatePreview on PreviewSession {
+  by user, provider
+  rpc "preview.navigate"
+  requires "preview:operate"
+  command "preview.navigate"
+  invalid says "The server controls this tab."
+}
+
+action ReportPreviewStatus on PreviewSession {
+  by user, system
+  rpc "preview.reportStatus"
+  requires "preview:operate"
+  command "preview.reportStatus"
+  input serverControlled: boolean
+  refuse ControlRequired when it.runtime === "server" && !input.serverControlled says "The server controls this tab."
+}

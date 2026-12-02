@@ -19,6 +19,12 @@ import * as HostProcess from "@t3tools/shared/HostProcess"
 
 import * as ServerConfig from "../config.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   // The platform code of NativeAppIconResolver.vibe, which VibeLang code does not use directly (EK4402).
   import * as Effect from "effect/Effect"
@@ -41,7 +47,7 @@ export class NativeAppIconResolver extends Context.Service<
 >()("t3/assets/NativeAppIconResolver") {}
 
 function appCacheKey(app: ToolActivityNativeAppReference): string {
-  return JSON.stringify(app)
+  return jsonStringify(app)
 }
 
 const existingFile = Effect.fn("NativeAppIconResolver.existingFile")(function*(filePath: string) {

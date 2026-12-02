@@ -165,49 +165,41 @@ export const make = Effect.gen(function*() {
           ;(try Effect.orDie(Effect.try({
             try: () =>
               db
-                .delete(relayLiveActivities),
-            catch: (e) => e,
-          })))
-            .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
+                .delete(relayLiveActivities)
+                .where(
                   and(
                     eq(relayLiveActivities.userId, input.userId),
                     eq(relayLiveActivities.deviceId, input.deviceId),
                   ),
-                catch: (e) => e,
-              })),
-            ) catch effect (cause) => {
-              throw new DeviceUnregistrationPersistenceError({
-                userId: input.userId,
-                deviceId: input.deviceId,
-                stage: "delete-live-activity",
-                cause,
-              })
-            }
+                ),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
+            throw new DeviceUnregistrationPersistenceError({
+              userId: input.userId,
+              deviceId: input.deviceId,
+              stage: "delete-live-activity",
+              cause,
+            })
+          }
           ;(try Effect.orDie(Effect.try({
             try: () =>
               db
-                .delete(relayMobileDevices),
-            catch: (e) => e,
-          })))
-            .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
+                .delete(relayMobileDevices)
+                .where(
                   and(
                     eq(relayMobileDevices.userId, input.userId),
                     eq(relayMobileDevices.deviceId, input.deviceId),
                   ),
-                catch: (e) => e,
-              })),
-            ) catch effect (cause) => {
-              throw new DeviceUnregistrationPersistenceError({
-                userId: input.userId,
-                deviceId: input.deviceId,
-                stage: "delete-device",
-                cause,
-              })
-            }
+                ),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
+            throw new DeviceUnregistrationPersistenceError({
+              userId: input.userId,
+              deviceId: input.deviceId,
+              stage: "delete-device",
+              cause,
+            })
+          }
         })(),
         "relay.devices.unregister",
       ),
@@ -229,17 +221,14 @@ export const make = Effect.gen(function*() {
                   preferences: relayMobileDevices.preferencesJson,
                   updatedAt: relayMobileDevices.updatedAt,
                 })
-                .from(relayMobileDevices),
+                .from(relayMobileDevices)
+                .where(
+                  eq(relayMobileDevices.userId, input.userId),
+                ),
             catch: (e) => e,
-          })))
-            .where(
-              try Effect.orDie(Effect.try({
-                try: () => eq(relayMobileDevices.userId, input.userId),
-                catch: (e) => e,
-              })),
-            ) catch effect (cause) => {
-              throw new DeviceListPersistenceError({ userId: input.userId, cause })
-            }
+          }))) catch effect (cause) => {
+            throw new DeviceListPersistenceError({ userId: input.userId, cause })
+          }
           return rows.map((row) => ({
             deviceId: row.deviceId,
             label: row.label,

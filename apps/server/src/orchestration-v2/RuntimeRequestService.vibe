@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema"
 
 import * as ProjectionStore from "./ProjectionStore.vibe"
 import * as ProviderSessionManager from "./ProviderSessionManager.vibe"
+import * as Ontology from "../ontology/t3code.onto.vibe"
 
 export class RuntimeRequestResponseExecutionError extends Schema.TaggedError<RuntimeRequestResponseExecutionError>()(
   "RuntimeRequestResponseExecutionError",
@@ -78,29 +79,15 @@ export const layer: Layer.Layer<
         try withSpan(
           effect {
             const request = try projections.getRuntimeRequest(input.threadId, input.requestId)
-            if (request === undefined) {
-              throw new RuntimeRequestResponseExecutionError({
-                reason: "request-missing",
-                threadId: input.threadId,
-                providerSessionId: input.providerSessionId,
-                requestId: input.requestId,
-              })
-            }
             // Dispatch persists resolution before this effect runs; pending requests are not executable.
-            if (request.status !== "resolved") {
+            const delivery = Ontology.decideDeliverRuntimeRequestResponse(request, input)
+            if (delivery._tag === "Refused") {
               throw new RuntimeRequestResponseExecutionError({
-                reason: "request-not-ready",
-                threadId: input.threadId,
-                providerSessionId: input.providerSessionId,
-                requestId: input.requestId,
-              })
-            }
-            if (
-              request.responseCapability.type !== "live"
-              || request.responseCapability.providerSessionId !== input.providerSessionId
-            ) {
-              throw new RuntimeRequestResponseExecutionError({
-                reason: "request-not-resumable",
+                reason: match (delivery.cause) {
+                  when "Missing": "request-missing";
+                  when "InvalidState": "request-not-ready";
+                  when "NotResumable": "request-not-resumable";
+                },
                 threadId: input.threadId,
                 providerSessionId: input.providerSessionId,
                 requestId: input.requestId,

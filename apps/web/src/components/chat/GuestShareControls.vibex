@@ -37,6 +37,7 @@ import { buildExpandedImagePreview, type ExpandedImagePreview } from "./Expanded
 import { GuestMessageAttachments } from "./GuestMessageAttachments"
 import { GuestMessageName, guestBubbleClassName } from "./guestMessageStyle"
 import { guestShareDialogThreadAtom } from "./guestShareDialogState.vibe"
+import { useThreadOffers } from "../../ontology/useThreadOffers.vibe"
 
 function useThreadGuestShare(threadRef: ScopedThreadRef | null): ThreadGuestShare | null {
   return useQuietThreadProjection(threadRef)?.projection.thread.guestShare ?? null
@@ -68,6 +69,7 @@ function GuestShareDialog({
   readonly onClose: () => void
 }) {
   const activeShare = useThreadGuestShare(threadRef)
+  const open = useThreadOffers(threadRef)?.OpenGuestShare
   const canCreate = useAtomValue(
     serverEnvironment.createGuestShare.permissionAtom(threadRef.environmentId),
   )
@@ -164,7 +166,8 @@ function GuestShareDialog({
               <Button
                   size="sm"
                   onClick={() => void create()}
-                  disabled={!canCreate || state.status === "creating"}
+                  disabled={!canCreate || open?.enabled === false || state.status === "creating"}
+                  title={open?.reason ?? undefined}
                 >
                 {state.status === "creating" ? "Creating..." : "Create link"}
               </Button>
@@ -179,6 +182,7 @@ function GuestShareDialog({
 /** Header status for a shared thread, with the way to end the share. */
 export function GuestShareIndicator({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const share = useThreadGuestShare(threadRef)
+  const close = useThreadOffers(threadRef)?.CloseGuestShare
   const closeGuestShare = useOrchestrationCommand(threadEnvironment.closeGuestShare, {
     label: "stop guest share",
   })
@@ -191,7 +195,8 @@ export function GuestShareIndicator({ threadRef }: { readonly threadRef: ScopedT
       <Button
         size="xs"
         variant="ghost-muted"
-        disabled={closing}
+        disabled={closing || close?.enabled === false}
+        title={close?.reason ?? undefined}
         onClick={async () => {
           setClosing(true)
           await closeGuestShare({
@@ -228,6 +233,7 @@ export function GuestPendingMessages({
   readonly onFileOpen: (attachment: ChatFileAttachment) => void
 }) {
   const share = useThreadGuestShare(threadRef)
+  const dismiss = useThreadOffers(threadRef)?.DismissGuestMessage
   const canOperate = useEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)
   const resolveGuestMessage = useOrchestrationCommand(threadEnvironment.resolveGuestMessage, {
     label: "resolve guest message",
@@ -306,7 +312,7 @@ export function GuestPendingMessages({
                 <Button
                     size="xs"
                     variant="ghost-muted"
-                    disabled={busy}
+                    disabled={busy || dismiss?.enabled === false}
                     aria-label={`Dismiss message from ${guestName}`}
                     onClick={() => void resolve(message.id, "dismiss")}
                   >
@@ -314,7 +320,7 @@ export function GuestPendingMessages({
                 </Button>
                 <Button
                     size="xs"
-                    disabled={busy}
+                    disabled={busy || dismiss?.enabled === false}
                     aria-label={`Send message from ${guestName}`}
                     onClick={() => void resolve(message.id, "send")}
                   >

@@ -15,12 +15,12 @@
   ],
   "type": "module",
   "scripts": {
-    "dev": "node --import vibelang/register --watch --watch-path=src --watch-path=../../packages --watch-path=package.json src/bin.ts",
+    "dev": "onto run --watch -- node --import vibelang/register --watch --watch-path=src --watch-path=../../packages --watch-path=package.json src/bin.ts",
     "dev:built": "vp run dev",
-    "build:bundle": "vp pack",
+    "build:bundle": "onto compile --all && vp pack",
     "build:exe": "node --import vibelang/register scripts/cli.vibe build-exe",
     "start": "node dist/bin.mjs",
-    "typecheck": "vibelang --noEmit",
+    "typecheck": "onto run -- vibelang --noEmit",
     "test": "vp test run",
     "record:codex-replay": "bun scripts/record-codex-app-server-replay-fixture.ts",
     "record:claude-replay": "bun scripts/record-claude-agent-sdk-replay-fixture.ts",
@@ -68,7 +68,7 @@
     "stream-chain": "^4.2.5",
     "stream-json": "3.6.0",
     "undici": "catalog:",
-    "vibelang-runtime": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-runtime-0.0.14-pre.6279f9f9fbfc.tgz",
+    "vibelang-runtime": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-runtime-0.0.15.tgz",
     "yaml": "catalog:",
     "yauzl": "^3.4.0",
     "zod": "^4.6.5"
@@ -78,6 +78,7 @@
     "@effect/vitest": "catalog:",
     "@modelcontextprotocol/sdk": "1.29.0",
     "@t3tools/contracts": "workspace:*",
+    "@t3tools/onto": "workspace:*",
     "@t3tools/provider-testing": "workspace:*",
     "@t3tools/shared": "workspace:*",
     "@t3tools/source-control-testing": "workspace:*",
@@ -90,8 +91,8 @@
     "effect-acp": "workspace:*",
     "effect-codex-app-server": "workspace:*",
     "graphql": "16.14.1",
-    "vibelang": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-0.0.14-pre.6279f9f9fbfc.tgz",
-    "vibelang-vite": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-vite-0.0.14-pre.6279f9f9fbfc.tgz",
+    "vibelang": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-0.0.15.tgz",
+    "vibelang-vite": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-vite-0.0.15.tgz",
     "vite-plus": "catalog:"
   },
   "engines": {

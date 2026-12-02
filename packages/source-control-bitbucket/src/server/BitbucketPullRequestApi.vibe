@@ -38,6 +38,13 @@ import {
 } from "./bitbucketPullRequestJson.vibe"
 import type { ProviderListCursor } from "@t3tools/source-control-core/server/PullRequestProvider"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { encodeUriComponent, jsonStringify } from throwing
+
 const BitbucketPullRequestReadErrorCauseField: Schema.Defect = Schema.Defect()
 export schema error BitbucketPullRequestReadError {
   readonly operation: string
@@ -258,8 +265,8 @@ function repositorySegments(
 }
 
 function repositoryPathOf(segments: { readonly workspace: string; readonly slug: string }): string {
-  return `/repositories/${encodeURIComponent(segments.workspace)}/${
-    encodeURIComponent(
+  return `/repositories/${encodeUriComponent(segments.workspace)}/${
+    encodeUriComponent(
       segments.slug,
     )
   }`
@@ -504,28 +511,33 @@ export const make = effect {
 
     listPullRequests: Effect.fn("BitbucketPullRequestApi.listPullRequests")(function(input) {
       return withRepository(input.repository, (path) => {
-        const search = input.query?.trim() ?? ""
-        // Exclude already-sent IDs at the inclusive timestamp before applying the page limit.
-        const predicates = [
-          ...(search.length === 0 ? [] : [searchFilter(search)]),
-          ...(input.author === undefined ? [] : [authorFilter(input.author)]),
-          ...(input.draft === undefined ? [] : [`draft = ${input.draft}`]),
-          ...(input.cursor === undefined ? [] : [`updated_on <= ${input.cursor.updatedBefore}`]),
-          ...(input.cursor?.seenAt ?? []).map((number) => `id != ${number}`),
-        ]
-        return listPage({
-          // Listings omit reviewers needed by `viewerReviewRequested`.
-          url: `${path}/pullrequests?${
-            stateParams(input.state)
-              .map((state) => `state=${state}`)
-              .join("&")
-          }&pagelen=${MAX_PAGE_SIZE}&sort=-updated_on&fields=%2Bvalues.reviewers${
-            predicates.length === 0 ? "" : `&q=${encodeURIComponent(predicates.join(" AND "))}`
-          }`,
-          limit: input.limit,
-          page: 1,
-          collected: [],
-        })
+        return Effect.flatten(Effect.orDie(Effect.try({
+          try: () => {
+            const search = input.query?.trim() ?? ""
+            // Exclude already-sent IDs at the inclusive timestamp before applying the page limit.
+            const predicates = [
+              ...(search.length === 0 ? [] : [searchFilter(search)]),
+              ...(input.author === undefined ? [] : [authorFilter(input.author)]),
+              ...(input.draft === undefined ? [] : [`draft = ${input.draft}`]),
+              ...(input.cursor === undefined ? [] : [`updated_on <= ${input.cursor.updatedBefore}`]),
+              ...(input.cursor?.seenAt ?? []).map((number) => `id != ${number}`),
+            ]
+            return listPage({
+              // Listings omit reviewers needed by `viewerReviewRequested`.
+              url: `${path}/pullrequests?${
+                stateParams(input.state)
+                  .map((state) => `state=${state}`)
+                  .join("&")
+              }&pagelen=${MAX_PAGE_SIZE}&sort=-updated_on&fields=%2Bvalues.reviewers${
+                predicates.length === 0 ? "" : `&q=${encodeUriComponent(predicates.join(" AND "))}`
+              }`,
+              limit: input.limit,
+              page: 1,
+              collected: [],
+            })
+          },
+          catch: (e) => e,
+        })))
       })
     }),
 
@@ -542,16 +554,22 @@ export const make = effect {
     // Permission endpoints may return 403/404/410 (CHANGE-2770); let writes enforce access.
     getRepositoryPermission: Effect.fn("BitbucketPullRequestApi.getRepositoryPermission")(
       function(input) {
-        return withRepository(input.repository, (_path, workspace, slug) =>
-          readPage({
-            operation: "getRepositoryPermission",
-            url: `/user/workspaces/${encodeURIComponent(workspace)}/permissions/repositories?q=${
-              encodeURIComponent(
-                `repository.full_name="${filterLiteral(`${workspace}/${slug}`)}"`,
-              )
-            }`,
-            decode: decodeRepositoryPermissionJson,
-          })) |> Effect.catchIf(%, isRepositoryPermissionUnavailableError, () => Effect.succeed(true))
+        return withRepository(
+          input.repository,
+          (_path, workspace, slug) =>
+            Effect.flatten(Effect.orDie(Effect.try({
+              try: () => readPage({
+                operation: "getRepositoryPermission",
+                url: `/user/workspaces/${encodeUriComponent(workspace)}/permissions/repositories?q=${
+                  encodeUriComponent(
+                    `repository.full_name="${filterLiteral(`${workspace}/${slug}`)}"`,
+                  )
+                }`,
+                decode: decodeRepositoryPermissionJson,
+              }),
+              catch: (e) => e,
+            }))),
+        ) |> Effect.catchIf(%, isRepositoryPermissionUnavailableError, () => Effect.succeed(true))
       },
     ),
 
@@ -567,7 +585,9 @@ export const make = effect {
           }
           return try (Cache.get(
             revisionPatches,
-            encodeRevisionKey([input.repository, input.number]),
+            try Effect.orDie(
+              Effect.try({ try: () => encodeRevisionKey([input.repository, input.number]), catch: (e) => e }),
+            ),
           )
             |> Effect.map(%, (diff) => {
               const revisions = new Map(diff.revisions)
@@ -634,35 +654,42 @@ export const make = effect {
 
     listReviewerCandidates: Effect.fn("BitbucketPullRequestApi.listReviewerCandidates")(
       function(input) {
-        return withRepository(input.repository, (path, workspace) =>
-          Effect.all(
-            [
-              readPage({
-                operation: "getPullRequest",
-                url: `${path}/pullrequests/${input.number}`,
-                decode: decodePullRequestJson,
-              }),
-              readPage({
-                operation: "listReviewerCandidates",
-                url: `/workspaces/${encodeURIComponent(workspace)}/members?pagelen=${MAX_PAGE_SIZE}`,
-                decode: decodeWorkspaceMembersJson,
-              }),
-            ],
-            { concurrency: 2 },
-          )
-          |> Effect.map(%, ([pullRequest, members]) => {
-            const requested = new Set(pullRequest.reviewerIds)
-            const author = pullRequest.author?.login
-            return {
-              // Bitbucket forbids requesting a review from the PR author.
-              candidates: members.items.flatMap((candidate) =>
-                candidate.login === author
-                  ? []
-                  : [{ ...candidate, isRequested: requested.has(candidate.id) }]
-              ),
-              truncated: members.next !== null,
-            }
-          }))
+        return withRepository(
+          input.repository,
+          (path, workspace) =>
+            Effect.flatten(Effect.orDie(Effect.try({
+              try: () =>
+                Effect.all(
+                  [
+                    readPage({
+                      operation: "getPullRequest",
+                      url: `${path}/pullrequests/${input.number}`,
+                      decode: decodePullRequestJson,
+                    }),
+                    readPage({
+                      operation: "listReviewerCandidates",
+                      url: `/workspaces/${encodeUriComponent(workspace)}/members?pagelen=${MAX_PAGE_SIZE}`,
+                      decode: decodeWorkspaceMembersJson,
+                    }),
+                  ],
+                  { concurrency: 2 },
+                )
+                |> Effect.map(%, ([pullRequest, members]) => {
+                  const requested = new Set(pullRequest.reviewerIds)
+                  const author = pullRequest.author?.login
+                  return {
+                    // Bitbucket forbids requesting a review from the PR author.
+                    candidates: members.items.flatMap((candidate) =>
+                      candidate.login === author
+                        ? []
+                        : [{ ...candidate, isRequested: requested.has(candidate.id) }]
+                    ),
+                    truncated: members.next !== null,
+                  }
+                }),
+              catch: (e) => e,
+            }))),
+        )
       },
     ),
 
@@ -675,17 +702,22 @@ export const make = effect {
           decode: decodePullRequestJson,
         })
           |> Effect.flatMap(%, (current) => {
-            // Bitbucket replaces the entire reviewer list.
-            const uuids = new Set(current.reviewerIds)
-            for (const reviewer of input.reviewers) {
-              if (input.requested) uuids.add(reviewer.id)
-              else uuids.delete(reviewer.id)
-            }
-            return bitbucket.request({
-              method: "PUT",
-              url: pullRequest,
-              body: JSON.stringify({ reviewers: [...uuids].map((uuid) => ({ uuid })) }),
-            })
+            return Effect.flatten(Effect.orDie(Effect.try({
+              try: () => {
+                // Bitbucket replaces the entire reviewer list.
+                const uuids = new Set(current.reviewerIds)
+                for (const reviewer of input.reviewers) {
+                  if (input.requested) uuids.add(reviewer.id)
+                  else uuids.delete(reviewer.id)
+                }
+                return bitbucket.request({
+                  method: "PUT",
+                  url: pullRequest,
+                  body: jsonStringify({ reviewers: [...uuids].map((uuid) => ({ uuid })) }),
+                })
+              },
+              catch: (e) => e,
+            })))
           })
           |> Effect.asVoid(%)
       })
@@ -693,56 +725,73 @@ export const make = effect {
 
     runAction: Effect.fn("BitbucketPullRequestApi.runAction")(function(input) {
       return withRepository(input.repository, (path) => {
-        const pullRequest = `${path}/pullrequests/${input.number}`
-        if (input.action === "merge") {
-          return bitbucket
-            .request({
-              method: "POST",
-              url: `${pullRequest}/merge`,
-              body: JSON.stringify({ merge_strategy: mergeStrategy(input.mergeMethod) }),
-            }) |> Effect.asVoid(%)
-        }
-        return bitbucket
-          .request({ method: "POST", url: `${pullRequest}/decline` }) |> Effect.asVoid(%)
+        return Effect.flatten(Effect.orDie(Effect.try({
+          try: () => {
+            const pullRequest = `${path}/pullrequests/${input.number}`
+            if (input.action === "merge") {
+              return bitbucket
+                .request({
+                  method: "POST",
+                  url: `${pullRequest}/merge`,
+                  body: jsonStringify({ merge_strategy: mergeStrategy(input.mergeMethod) }),
+                }) |> Effect.asVoid(%)
+            }
+            return bitbucket
+              .request({ method: "POST", url: `${pullRequest}/decline` }) |> Effect.asVoid(%)
+          },
+          catch: (e) => e,
+        })))
       })
     }),
 
     updateChangeRequest: Effect.fn("BitbucketPullRequestApi.updateChangeRequest")(function(input) {
       return withRepository(input.repository, (path) =>
         // Partial PUTs preserve concurrent edits to unchanged fields.
-        bitbucket
-          .request({
-            method: "PUT",
-            url: `${path}/pullrequests/${input.number}`,
-            body: JSON.stringify({
-              ...(input.title === undefined ? {} : { title: input.title }),
-              ...(input.body === undefined ? {} : { description: input.body }),
-            }),
-          }) |> Effect.asVoid(%))
+        Effect.flatten(Effect.orDie(Effect.try({
+          try: () =>
+            bitbucket
+              .request({
+                method: "PUT",
+                url: `${path}/pullrequests/${input.number}`,
+                body: jsonStringify({
+                  ...(input.title === undefined ? {} : { title: input.title }),
+                  ...(input.body === undefined ? {} : { description: input.body }),
+                }),
+              }) |> Effect.asVoid(%),
+          catch: (e) => e,
+        }))))
     }),
 
     comment: Effect.fn("BitbucketPullRequestApi.comment")(function(input) {
       return withRepository(input.repository, (path) =>
-        bitbucket
-          .request({
-            method: "POST",
-            url: `${path}/pullrequests/${input.number}/comments`,
-            body: JSON.stringify({ content: { raw: input.body } }),
-          }) |> Effect.asVoid(%))
+        Effect.flatten(Effect.orDie(Effect.try({
+          try: () =>
+            bitbucket
+              .request({
+                method: "POST",
+                url: `${path}/pullrequests/${input.number}/comments`,
+                body: jsonStringify({ content: { raw: input.body } }),
+              }) |> Effect.asVoid(%),
+          catch: (e) => e,
+        }))))
     }),
 
     updateComment: Effect.fn("BitbucketPullRequestApi.updateComment")(function(input) {
       return withRepository(input.repository, (path) =>
-        bitbucket
-          .request({
-            method: "PUT",
-            url: `${path}/pullrequests/${input.number}/comments/${
-              encodeURIComponent(
-                input.commentId,
-              )
-            }`,
-            body: JSON.stringify({ content: { raw: input.body } }),
-          }) |> Effect.asVoid(%))
+        Effect.flatten(Effect.orDie(Effect.try({
+          try: () =>
+            bitbucket
+              .request({
+                method: "PUT",
+                url: `${path}/pullrequests/${input.number}/comments/${
+                  encodeUriComponent(
+                    input.commentId,
+                  )
+                }`,
+                body: jsonStringify({ content: { raw: input.body } }),
+              }) |> Effect.asVoid(%),
+          catch: (e) => e,
+        }))))
     }),
 
     submitReview: Effect.fn("BitbucketPullRequestApi.submitReview")(function(input) {
@@ -752,24 +801,29 @@ export const make = effect {
         try Effect.forEach(
           input.comments,
           (comment) =>
-            bitbucket.request({
-              method: "POST",
-              url: `${pullRequest}/comments`,
-              body: JSON.stringify({
-                content: { raw: comment.body },
-                inline: {
-                  path: comment.path,
-                  ...bitbucketReviewPosition(comment.position),
-                },
+            Effect.flatten(Effect.orDie(Effect.try({
+              try: () => bitbucket.request({
+                method: "POST",
+                url: `${pullRequest}/comments`,
+                body: jsonStringify({
+                  content: { raw: comment.body },
+                  inline: {
+                    path: comment.path,
+                    ...bitbucketReviewPosition(comment.position),
+                  },
+                }),
               }),
-            }),
+              catch: (e) => e,
+            }))),
           { discard: true },
         )
         if (input.body.trim().length > 0) {
           try bitbucket.request({
             method: "POST",
             url: `${pullRequest}/comments`,
-            body: JSON.stringify({ content: { raw: input.body } }),
+            body: try Effect.orDie(
+              Effect.try({ try: () => JSON.stringify({ content: { raw: input.body } }), catch: (e) => e }),
+            ),
           })
         }
         if (input.verdict === "approve") {
@@ -783,29 +837,37 @@ export const make = effect {
 
     replyToComment: Effect.fn("BitbucketPullRequestApi.replyToComment")(function(input) {
       return withRepository(input.repository, (path) =>
-        bitbucket
-          .request({
-            method: "POST",
-            url: `${path}/pullrequests/${input.number}/comments`,
-            body: JSON.stringify({
-              content: { raw: input.body },
-              parent: { id: Number(input.commentId) },
-            }),
-          }) |> Effect.asVoid(%))
+        Effect.flatten(Effect.orDie(Effect.try({
+          try: () =>
+            bitbucket
+              .request({
+                method: "POST",
+                url: `${path}/pullrequests/${input.number}/comments`,
+                body: jsonStringify({
+                  content: { raw: input.body },
+                  parent: { id: Number(input.commentId) },
+                }),
+              }) |> Effect.asVoid(%),
+          catch: (e) => e,
+        }))))
     }),
 
     setCommentResolution: Effect.fn("BitbucketPullRequestApi.setCommentResolution")(
       function(input) {
         return withRepository(input.repository, (path) =>
-          bitbucket
-            .request({
-              method: input.resolved ? "POST" : "DELETE",
-              url: `${path}/pullrequests/${input.number}/comments/${
-                encodeURIComponent(
-                  input.commentId,
-                )
-              }/resolve`,
-            }) |> Effect.asVoid(%))
+          Effect.flatten(Effect.orDie(Effect.try({
+            try: () =>
+              bitbucket
+                .request({
+                  method: input.resolved ? "POST" : "DELETE",
+                  url: `${path}/pullrequests/${input.number}/comments/${
+                    encodeUriComponent(
+                      input.commentId,
+                    )
+                  }/resolve`,
+                }) |> Effect.asVoid(%),
+            catch: (e) => e,
+          }))))
       },
     ),
   })

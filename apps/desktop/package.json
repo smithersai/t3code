@@ -7,7 +7,7 @@
   "scripts": {
     "ensure:electron": "node scripts/ensure-electron-runtime.mjs",
     "start": "node scripts/start-electron.mjs",
-    "test": "vp test run --passWithNoTests"
+    "test": "node ../../packages/onto/bin/onto.mjs run -- vp test run --passWithNoTests"
   },
   "dependencies": {
     "@clerk/electron": "catalog:",
@@ -17,6 +17,7 @@
     "@napi-rs/keyring": "^1.3.0",
     "@t3tools/client-runtime": "workspace:*",
     "@t3tools/contracts": "workspace:*",
+    "@t3tools/onto": "workspace:*",
     "@t3tools/shared": "workspace:*",
     "@t3tools/ssh": "workspace:*",
     "@t3tools/tailscale": "workspace:*",
@@ -30,7 +31,7 @@
     "playwright-core": "1.60.0",
     "react-grab": "^0.1.32",
     "tldts": "catalog:",
-    "vibelang-runtime": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-runtime-0.0.14-pre.6279f9f9fbfc.tgz"
+    "vibelang-runtime": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-runtime-0.0.15.tgz"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",
@@ -38,9 +39,10 @@
     "acorn": "8.16.0",
     "cross-env": "^10.1.0",
     "electron-builder": "26.16.1",
+    "fast-check": "4.10.2",
     "tailwindcss": "^4.0.0",
-    "vibelang": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-0.0.14-pre.6279f9f9fbfc.tgz",
-    "vibelang-vite": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-vite-0.0.14-pre.6279f9f9fbfc.tgz",
+    "vibelang": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-0.0.15.tgz",
+    "vibelang-vite": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-vite-0.0.15.tgz",
     "vite": "catalog:",
     "vite-plus": "catalog:"
   },

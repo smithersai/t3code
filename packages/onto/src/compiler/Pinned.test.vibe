@@ -1,0 +1,33 @@
+// Every lowered ontology is generated beside its source and ignored by git. This
+// test requires each `x.onto.vibe` on disk to be exactly what `x.onto` lowers to
+// under `onto.config.json`. It reads through FileSystem on purpose: a bundler
+// import of `./x.onto` may be answered with `x.onto.vibe`.
+
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, it } from "@effect/vitest"
+import * as Project from "../tooling/Project.vibe"
+
+effect function pinned() {
+  const fs = try FileSystem.FileSystem
+  const path = try Path.Path
+  const project = try Project.open(path.resolve(import.meta.dirname, "../../../.."))
+  const checked: Array<string> = []
+  for (const file of project.sources) {
+    const lowered = try Project.lowerSource(project, file)
+    const name = lowered.shown.split(path.sep).join("/")
+    const onDisk = try fs.readFileString(`${file}.vibe`)
+    try Effect.try(() => {
+      assert.strictEqual(lowered.errors, undefined, `${name} is not sound`)
+      assert.strictEqual(lowered.code, onDisk, `${name}.vibe is stale: run \`onto compile --all\``)
+    })
+    checked.push(name)
+  }
+  try Effect.try(() => {
+    assert.ok(checked.includes("packages/contracts/src/ontology/t3code.onto"))
+    assert.ok(checked.includes("packages/contracts/src/orchestrationV2Objects.onto"))
+    assert.ok(checked.includes("packages/onto/examples/board.onto"))
+    assert.ok(checked.includes("apps/web/src/ontology/web.onto"))
+  })
+}
+
+it.effect("every .onto.vibe is exactly what its .onto lowers to", () => Effect.provide(pinned(), NodeServices.layer))

@@ -32,6 +32,15 @@ import * as SqlClient from "effect/sql/SqlClient"
 import * as EventSink from "../EventSink.vibe"
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 const IMPORT_EVENT_PREFIX = "migration:v1"
 const TRANSCRIPT_EVENT_BATCH_SIZE = 100
 
@@ -183,7 +192,7 @@ function settledOverrideFor(value: string | null): OrchestrationV2AppThread["set
 }
 
 function dateTime(value: string): DateTime.Utc {
-  return DateTime.makeUnsafe(value)
+  return makeUnsafe(value)
 }
 
 function nullableDateTime(value: string | null): DateTime.Utc | null {

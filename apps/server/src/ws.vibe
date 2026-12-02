@@ -227,7 +227,7 @@ import * as ProcessResourceMonitor from "./diagnostics/ProcessResourceMonitor.vi
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.vibe"
 import * as HostResources from "./resourceTelemetry/HostResources.vibe"
 import * as AnalyticsService from "./telemetry/AnalyticsService.vibe"
-import { commandFeatureUsage, featureUsage } from "./telemetry/FeatureUsage.ts"
+import { commandFeatureUsage, featureUsage } from "./telemetry/FeatureUsage.vibe"
 import type { TelemetryOwner } from "./telemetry/Identify.vibe"
 import * as UsageService from "./usage/UsageService.vibe"
 import * as TraceDiagnostics from "./diagnostics/TraceDiagnostics.vibe"
@@ -235,7 +235,7 @@ import * as TriageService from "./triage/TriageService.vibe"
 import * as PullRequestService from "./pullRequest/PullRequestService.vibe"
 import * as PullRequestReviewGuideService from "./pullRequest/PullRequestReviewGuideService.vibe"
 import { listLinkedPullRequestThreads } from "./pullRequest/linkedThreads.vibe"
-import { pullRequestSyncKey } from "./pullRequest/pullRequestSyncKey.ts"
+import { pullRequestSyncKey } from "./pullRequest/pullRequestSyncKey.vibe"
 import { unexpectedCompatibilityError } from compatibility
 import * as SqlClient from "effect/sql/SqlClient"
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.vibe"
@@ -258,6 +258,18 @@ import * as AgentSessionScanner from "./project/AgentSessionScanner.vibe"
 import * as AgentSessionImporter from "./project/AgentSessionImporter.vibe"
 import * as UsageLimitSources from "./usage/UsageLimitSources.vibe"
 import * as RequestUrl from "./RequestUrl.vibe"
+
+module throwing {
+  import { HttpServerResponse } from "effect/http"
+  export const jsonUnsafe = (
+    body: unknown,
+    options?: HttpServerResponse.Options.WithContentType | undefined,
+  ): HttpServerResponse.HttpServerResponse => HttpServerResponse.jsonUnsafe(body, options)
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify, jsonUnsafe } from throwing
 
 module compatibility {
   export function unexpectedCompatibilityError(error: never): never {
@@ -3107,7 +3119,7 @@ export const layerWsRpc = (
                 // Compare initial paired values with the snapshot; blindly dropping them loses changes between snapshot and subscription.
                 (updates) => Stream.concat(rpcInitialItems([config.providers]), updates),
                 Stream.changesWith(
-                  (previous, next) => JSON.stringify(previous) === JSON.stringify(next),
+                  (previous, next) => jsonStringify(previous) === jsonStringify(next),
                 ),
                 Stream.drop(1),
                 Stream.map((providers) => ({
@@ -3259,7 +3271,7 @@ export const layer = Layer.unwrap(
         const request = yield* HttpServerRequest.HttpServerRequest
         const requestUrl = RequestUrl.toURL(request)
         if (Option.isNone(requestUrl) || !hasCompatibleOrchestrationProtocol(requestUrl.value)) {
-          return HttpServerResponse.jsonUnsafe(
+          return jsonUnsafe(
             {
               code: "orchestration_protocol_incompatible",
               message:

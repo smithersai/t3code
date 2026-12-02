@@ -51,8 +51,15 @@ import { projectDomainEventForWire, projectTurnItemForDetail } from "../orchestr
 import * as ProviderRegistry from "../provider/ProviderRegistry.vibe"
 import * as ServerSettings from "../serverSettings.vibe"
 import * as AnalyticsService from "../telemetry/AnalyticsService.vibe"
-import { guestShareView, guestThreadModel } from "./guestView.ts"
-import { classifyGuestUploads, GUEST_UPLOAD_HEADER_BYTES, type GuestUpload } from "./guestAttachments.ts"
+import * as GuestOntology from "./guest.onto.vibe"
+import { guestShareView, guestThreadModel } from "./guestView.vibe"
+import { classifyGuestUploads, GUEST_UPLOAD_HEADER_BYTES, type GuestUpload } from "./guestAttachments.vibe"
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
 
 module platform {
   // The platform code of GuestShareService.vibe, which VibeLang code does not use directly (EK4402).
@@ -142,6 +149,26 @@ const inviteSignature = (shareId: string, key: Uint8Array) =>
 
 const inactive = new GuestShareAccessError({ reason: "inactive" })
 
+/** Why a link was not opened, as the owner is told it. A new share never exists yet, so AlreadyExists cannot happen. */
+const openRefusalReason = (cause: GuestOntology.OpenGuestShareCause): GuestShareCreateError["reason"] => match (cause) {
+  when "Disabled": "disabled";
+  when "ConnectUnavailable": "connect_unavailable";
+  when "AlreadyExists": "changed";
+}
+
+/** A guest is told only that the link is no longer open, unless the message itself was the problem. */
+const submitRefusalReason = (cause: GuestOntology.SubmitGuestMessageCause): GuestShareAccessError["reason"] => match (cause) {
+  when "StalePage": "stale_page";
+  when "Empty": "empty";
+  when "Missing": "inactive";
+  when "InvalidState": "inactive";
+  when "SharingOff": "inactive";
+  when "Replaced": "inactive";
+  when "ThreadClosed": "inactive";
+  when "Expired": "inactive";
+  when "HostMoved": "inactive";
+}
+
 export class GuestShareService extends Context.Service<
   GuestShareService,
   {
@@ -222,7 +249,7 @@ const make = Effect.gen(function*() {
     Effect.map(signingKey, (key) => `${shareId}.${inviteSignature(shareId, key)}`)
   const signSession = (claims: SessionClaims) =>
     Effect.map(signingKey, (key) => {
-      const payload = base64UrlEncode(JSON.stringify(claims))
+      const payload = base64UrlEncode(jsonStringify(claims))
       return `${payload}.${signPayload(payload, key)}`
     })
   const splitToken = (token: string) => {
@@ -293,31 +320,30 @@ const make = Effect.gen(function*() {
     const { thread } = yield* orchestrator
       .getThreadRecords(claims.value.threadId, [])
       .pipe(Effect.mapError(() => inactive))
-    const share = thread.guestShare
-    const now = yield* DateTime.now
-    if (
-      !(yield* sharingEnabled)
-      || !share
-      || share.id !== claims.value.shareId
-      || thread.archivedAt !== null
-      || thread.deletedAt !== null
-      || DateTime.toEpochMillis(now) >= Date.parse(share.expiresAt)
-      || (kind === "session" && share.guestName === null)
-      || (yield* connectHostname) !== share.host
-    ) {
-      return yield* inactive
+    const share = thread.guestShare ?? undefined
+    const access = {
+      shareId: claims.value.shareId,
+      sharingEnabled: yield* sharingEnabled,
+      threadOpen: thread.archivedAt === null && thread.deletedAt === null,
+      now: DateTime.toEpochMillis(yield* DateTime.now),
+      host: yield* connectHostname,
     }
-    return { thread, share }
+    const decision = kind === "invite"
+      ? GuestOntology.decideRedeemGuestInvite(share, access)
+      : GuestOntology.decideUseGuestSession(share, access)
+    if (decision._tag === "Refused") return yield* inactive
+    return { thread, share: decision.object, access }
   })
 
   const create = Effect.fn("GuestShareService.create")(function*(input: GuestShareCreateInput) {
-    if (!(yield* sharingEnabled)) {
-      return yield* new GuestShareCreateError({ reason: "disabled" })
-    }
+    const enabled = yield* sharingEnabled
     const host = yield* connectHostname
-    if (host === null) {
-      return yield* new GuestShareCreateError({ reason: "connect_unavailable" })
+    const opening = GuestOntology.decideOpenGuestShare(undefined, { sharingEnabled: enabled, host })
+    if (opening._tag === "Refused") {
+      return yield* new GuestShareCreateError({ reason: openRefusalReason(opening.cause) })
     }
+    // Narrows the type only: OpenGuestShare already refused a missing host.
+    if (host === null) return yield* new GuestShareCreateError({ reason: "connect_unavailable" })
     const shareId = GuestShareId.make(
       base64UrlEncode(yield* crypto.randomBytes(SHARE_ID_BYTES).pipe(Effect.orDie)),
     )
@@ -433,12 +459,15 @@ const make = Effect.gen(function*() {
     request: GuestSubmitRequest,
     uploads: ReadonlyArray<GuestUpload>,
   ) {
-    const { thread, share } = yield* authorize(session, "session")
-    if (request.shareId !== share.id) {
-      return yield* new GuestShareAccessError({ reason: "stale_page" })
-    }
-    if (request.text === "" && uploads.length === 0) {
-      return yield* new GuestShareAccessError({ reason: "empty" })
+    const { thread, share, access } = yield* authorize(session, "session")
+    const submitting = GuestOntology.decideSubmitGuestMessage(share, {
+      ...access,
+      pageShareId: request.shareId,
+      text: request.text,
+      uploads: uploads.length,
+    })
+    if (submitting._tag === "Refused") {
+      return yield* new GuestShareAccessError({ reason: submitRefusalReason(submitting.cause) })
     }
     const attachments = yield* storeUploads(thread.id, uploads)
     yield* dispatchGuestCommand({

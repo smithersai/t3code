@@ -56,9 +56,22 @@ import { isWithinRoot } from "../workspace/KnownWorkspaces.vibe"
 import * as WorkspacePaths from "../workspace/WorkspacePaths.vibe"
 import * as NativeAppIconResolver from "./NativeAppIconResolver.vibe"
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts"
-import { extractIcnsPng } from "./icns.ts"
+import { extractIcnsPng } from "./icns.vibe"
 import { openMediaFile, readMediaFileHeader, type OpenMediaFile } from "./MediaFile.vibe"
 import * as HostProcess from "@t3tools/shared/HostProcess"
+
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync, encodeUriComponent } from throwing
 
 module platform {
   // The platform code of AssetAccess.vibe, which VibeLang code does not use directly (EK4402).
@@ -185,7 +198,7 @@ type AssetClaims = typeof AssetClaimsSchema.Type
 
 const AssetClaimsJson = Schema.fromJsonString(AssetClaimsSchema)
 const decodeAssetClaims = Schema.decodeUnknownOption(AssetClaimsJson)
-const encodeAssetClaims = Schema.encodeSync(AssetClaimsJson)
+const encodeAssetClaims = encodeSync(AssetClaimsJson)
 
 export type ResolvedAsset =
   | {
@@ -865,7 +878,7 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function*(in
   const encodedPayload = base64UrlEncode(encodeAssetClaims(claims))
   const token = `${encodedPayload}.${signPayload(encodedPayload, signingSecret)}`
   return {
-    relativeUrl: `${ASSET_ROUTE_PREFIX}/${token}/${encodeURIComponent(fileName)}`,
+    relativeUrl: `${ASSET_ROUTE_PREFIX}/${token}/${encodeUriComponent(fileName)}`,
     expiresAt,
     ...(sourcePath !== undefined ? { sourcePath } : {}),
     ...(imageDimensions !== null ? { imageDimensions } : {}),

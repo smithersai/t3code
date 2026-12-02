@@ -75,9 +75,7 @@ export class GitHubStackRebaseFailedError extends Schema.TaggedError<GitHubStack
   { ...stackErrorIdentity, completed: Schema.Int, cause: Schema.Defect() },
 ) {
   override get message(): string {
-    return this.cause instanceof Error && this.cause.message !== ""
-      ? this.cause.message
-      : `Stack rebase stopped at PR #${this.number} after ${this.completed} layers. Earlier updates remain on GitHub; resolve the failing layer before retrying.`
+    return `Stack rebase stopped at PR #${this.number} after ${this.completed} layers. Earlier updates remain on GitHub; resolve the failing layer before retrying.`
   }
 }
 
@@ -257,7 +255,9 @@ export const runGitHubStackAction = effect (
         const poll = try api.rest({
           host: input.host,
           operation: "runGitHubStackAction",
-          path: `${endpoint}/pulls/${input.number}/merge-async/${encodeURIComponent(uuid)}`,
+          path: `${endpoint}/pulls/${input.number}/merge-async/${try Effect.orDie(
+            Effect.try({ try: () => encodeURIComponent(uuid), catch: (e) => e }),
+          )}`,
         })
         result = try decode(poll.body)
       }

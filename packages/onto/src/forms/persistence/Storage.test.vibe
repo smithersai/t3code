@@ -1,0 +1,451 @@
+import { assert, it } from "@effect/vitest"
+import * as Schema from "effect/Schema"
+import { analyze, lower } from "../../compiler/Lower.vibe"
+import { parseTerm, snakeCase, topLevelParts, unionMembers, type IndexTerm } from "./Storage.vibe"
+
+const SOURCE = `import * as SqlClient from "effect/sql/SqlClient"
+
+object Receipt {
+  key commandId: CommandId
+  aggregateKind: "project" | "thread"
+  resultSequence: number
+  error: string | null
+}
+
+storage Receipt in command_receipts {
+  column commandId TEXT
+  column aggregateKind TEXT
+  column resultSequence INTEGER as result_seq
+  column error TEXT null
+  index command_receipts_sequence on resultSequence
+  unique index command_receipts_kind on aggregateKind, commandId
+}
+`
+
+it.effect("lowers a storage to the table's shape and the row SQL", effect () => {
+  const result = try lower(SOURCE)
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    assert.strictEqual(
+      lines[9],
+      "export const ReceiptTable = {\"object\":\"Receipt\",\"table\":\"command_receipts\",\"columns\":[{\"property\":\"commandId\",\"column\":\"command_id\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":true},{\"property\":\"aggregateKind\",\"column\":\"aggregate_kind\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false},{\"property\":\"resultSequence\",\"column\":\"result_seq\",\"type\":\"INTEGER\",\"nullable\":false,\"primaryKey\":false},{\"property\":\"error\",\"column\":\"error\",\"type\":\"TEXT\",\"nullable\":true,\"primaryKey\":false}],\"primaryKey\":[\"command_id\"],\"indexes\":[{\"name\":\"command_receipts_sequence\",\"unique\":false,\"columns\":[\"result_seq\"]},{\"name\":\"command_receipts_kind\",\"unique\":true,\"columns\":[\"aggregate_kind\",\"command_id\"]}],\"unique\":[],\"withoutRowid\":false} as const",
+    )
+    for (const line of [10, 11, 12, 13, 14, 15]) assert.strictEqual(lines[line], "")
+    const sql = lines[16] ?? ""
+    assert.ok(
+      sql.includes(
+        "export type ReceiptRow = typeof Receipt.Encoded; export type ReceiptKey = Pick<ReceiptRow, \"commandId\">",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "export function upsertReceipt(sql: SqlClient.SqlClient, row: ReceiptRow) { return sql`INSERT INTO command_receipts (command_id, aggregate_kind, result_seq, error) VALUES (${row.commandId}, ${row.aggregateKind}, ${row.resultSequence}, ${row.error}) ON CONFLICT (command_id) DO UPDATE SET aggregate_kind = excluded.aggregate_kind, result_seq = excluded.result_seq, error = excluded.error` }",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "export function insertReceiptIfAbsent(sql: SqlClient.SqlClient, row: ReceiptRow) { return sql`INSERT INTO command_receipts (command_id, aggregate_kind, result_seq, error) VALUES (${row.commandId}, ${row.aggregateKind}, ${row.resultSequence}, ${row.error}) ON CONFLICT (command_id) DO NOTHING RETURNING command_id` }",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "export function findReceipt(sql: SqlClient.SqlClient, key: ReceiptKey) { return sql`SELECT command_id AS \"commandId\", aggregate_kind AS \"aggregateKind\", result_seq AS \"resultSequence\", error AS \"error\" FROM command_receipts WHERE command_id = ${key.commandId}` }",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "export function deleteReceipt(sql: SqlClient.SqlClient, key: ReceiptKey) { return sql`DELETE FROM command_receipts WHERE command_id = ${key.commandId}` }",
+      ),
+    )
+    assert.strictEqual(lines.length, SOURCE.split("\n").length + 2)
+  })
+})
+
+it.effect("a composite primary key keys the conflict and the lookup", effect () => {
+  const source =
+    "object Mark {\n  key id: string\n  host: string\n  path: string\n}\nstorage Mark in marks {\n  column id TEXT\n  column host TEXT\n  column path TEXT\n  primary key host, path\n  without rowid\n}\n"
+  const result = try lower(source)
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    assert.ok(lines[5]?.includes("\"primaryKey\":[\"host\",\"path\"]"))
+    assert.ok(lines[5]?.includes("\"withoutRowid\":true"))
+    assert.ok(lines[11]?.includes("ON CONFLICT (host, path) DO UPDATE SET id = excluded.id"))
+    assert.ok(lines[11]?.includes("WHERE host = ${key.host} AND path = ${key.path}"))
+  })
+})
+
+const check = (source: string) =>
+  analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+const OBJECT = "object Ticket {\n  key id: string\n  note: string | null\n}\n"
+
+it("refuses a property with no column and a column with no property", () => {
+  assert.deepStrictEqual(check(`${OBJECT}storage Ticket in tickets {\n  column id TEXT\n  column title TEXT\n}\n`), [
+    "5: storage Ticket keeps no column for `note`. Every property of Ticket needs `column <property> <type>`.",
+    "7: storage Ticket has column `title` for `title`, which Ticket does not have. Ticket has id, note.",
+  ])
+})
+
+it("refuses a column whose nullability differs from its property", () => {
+  assert.deepStrictEqual(
+    check(`${OBJECT}storage Ticket in tickets {\n  column id TEXT null\n  column note TEXT\n}\n`),
+    [
+      "6: column id is `null`, but Ticket.id is `string`, which holds no null. Remove `null` or add `| null` to the property.",
+      "7: column note is NOT NULL, but Ticket.note is `string | null`, which holds null. Write `column note TEXT null`.",
+    ],
+  )
+})
+
+it("refuses an unknown object, SQL type, key, index and statement", () => {
+  assert.deepStrictEqual(check(`${OBJECT}storage Tikcet in tickets {\n  column id TEXT\n}\n`), [
+    "5: storage Tikcet is for an object this file does not declare. Objects: Ticket.",
+  ])
+  assert.deepStrictEqual(
+    check(
+      `${OBJECT}storage Ticket in tickets {\n  column id VARCHAR\n  column note TEXT null\n  primary key ide\n  index by_x on x\n  partition by id\n}\n`,
+    ),
+    [
+      "6: column id has SQL type `VARCHAR`. SQL types: TEXT, INTEGER, REAL, BLOB, NUMERIC.",
+      "10: `partition by id` is not a storage statement. Statements: `column <property> <TEXT|INTEGER|REAL|BLOB|NUMERIC> [null] [json [by <Schema>]] [from <path> | given] [as <column>]`, `document <column> by <Schema>`, `primary key <property>, …`, `[unique] index <name> on <term>, … [where <sql>]`, `unique <property>, …`, `without rowid`.",
+    ],
+  )
+  assert.deepStrictEqual(
+    check(
+      `${OBJECT}storage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n  primary key ide\n  index by_x on x\n}\n`,
+    ),
+    [
+      "8: primary key of Ticket names `ide`, which has no column. Columns: id, note.",
+      "9: index by_x names `x`, which has no column in Ticket. Columns: id, note.",
+    ],
+  )
+})
+
+it("refuses two storages of one object and two objects in one table", () => {
+  const source =
+    `${OBJECT}object Board {\n  key id: string\n}\nstorage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n}\nstorage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n}\nstorage Board in tickets {\n  column id TEXT\n}\n`
+  assert.deepStrictEqual(check(source), [
+    "12: Ticket is already stored on line 8. An object has one storage.",
+    "12: table tickets already stores another object on line 8.",
+    "16: table tickets already stores another object on line 8.",
+  ])
+})
+
+it("names columns in snake case and splits unions at the top level", () => {
+  assert.strictEqual(snakeCase("aggregateKind"), "aggregate_kind")
+  assert.strictEqual(snakeCase("providerInstanceID"), "provider_instance_id")
+  assert.strictEqual(snakeCase("id"), "id")
+  assert.deepStrictEqual(unionMembers("Option<string | null> | \"a|b\" | null"), [
+    "Option<string | null>",
+    "\"a|b\"",
+    "null",
+  ])
+})
+
+// For any object and any choice of which properties get a column and which
+// columns say `null`, the checker reports exactly the properties left without
+// a column and exactly the columns whose nullability disagrees with the type.
+it.prop(
+  "a storage agrees with its object exactly when every property has one matching column",
+  {
+    properties: Schema.Array(
+      Schema.Struct({ nullable: Schema.Boolean, stored: Schema.Boolean, saysNull: Schema.Boolean }),
+    ).check(Schema.isMaxLength(8)),
+  },
+  ({ properties }) => {
+    const props = properties.map((property, index) => ({ ...property, name: `field${index}` }))
+    const object = `object Thing {\n  key id: string\n${
+      props.map((property) => `  ${property.name}: ${property.nullable ? "string | null" : "string"}\n`).join("")
+    }}\n`
+    const stored = props.filter((property) => property.stored)
+    const storage = `storage Thing in things {\n  column id TEXT\n${
+      stored.map((property) => `  column ${property.name} TEXT${property.saysNull ? " null" : ""}\n`).join("")
+    }}\n`
+    const messages = analyze(object + storage).diagnostics.map((diagnostic) => diagnostic.message)
+    const missing = props.filter((property) => !property.stored).map((property) => `\`${property.name}\``)
+    const expectedMissing = missing.length === 0
+      ? []
+      : [
+        `storage Thing keeps no column for ${
+          missing.join(", ")
+        }. Every property of Thing needs \`column <property> <type>\`.`,
+      ]
+    const disagreeing = stored.filter((property) => property.nullable !== property.saysNull).map((property) =>
+      property.name
+    )
+    assert.deepStrictEqual(messages.filter((message) => message.includes("keeps no column")), expectedMissing)
+    assert.deepStrictEqual(
+      messages.filter((message) => message.startsWith("column ")).map((message) => message.split(" ")[1]),
+      disagreeing,
+    )
+    assert.strictEqual(messages.length, expectedMissing.length + disagreeing.length)
+  },
+  { arbitrary: { seed: 20261201, runs: 300 } },
+)
+
+it.effect("a table-level unique constraint is part of the declared shape", effect () => {
+  const source =
+    "object Link {\n  key id: string\n  credential: string\n}\nstorage Link in links {\n  column id TEXT\n  column credential TEXT\n  unique credential\n}\n"
+  const result = try lower(source)
+  try Effect.try(() => assert.ok(result.code.split("\n")[4]?.includes("\"unique\":[[\"credential\"]]")))
+})
+
+it("refuses a unique constraint on a property with no column", () => {
+  assert.deepStrictEqual(
+    check(`${OBJECT}storage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n  unique title\n}\n`),
+    [
+      "8: unique of Ticket names `title`, which has no column. Columns: id, note.",
+    ],
+  )
+})
+
+const OUTBOX = `import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+import * as SqlClient from "effect/sql/SqlClient"
+
+object Effectful {
+  key effectId: string
+  request: { readonly type: string; readonly body: string }
+  note: string | null
+}
+
+storage Effectful in outbox {
+  column effectId TEXT
+  column request TEXT json as payload_json
+  column effectType TEXT from request.type
+  column note TEXT null
+  index outbox_type on effectType, effectId desc where note IS NOT NULL
+  index outbox_body on (json_extract(payload_json,  '$.body'))
+}
+`
+
+it.effect("a JSON column is encoded, a derived column reads its path, an index keeps order and WHERE", effect () => {
+  const result = try lower(OUTBOX)
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    const table = lines[10] ?? ""
+    assert.ok(
+      table.includes(
+        "{\"property\":\"request\",\"column\":\"payload_json\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"json\":true}",
+      ),
+    )
+    assert.ok(
+      table.includes(
+        "{\"property\":\"effectType\",\"column\":\"effect_type\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"from\":\"request.type\"}",
+      ),
+    )
+    assert.ok(
+      table.includes(
+        "{\"name\":\"outbox_type\",\"unique\":false,\"columns\":[\"effect_type\",\"effect_id DESC\"],\"where\":\"note IS NOT NULL\"}",
+      ),
+    )
+    assert.ok(
+      table.includes(
+        "{\"name\":\"outbox_body\",\"unique\":false,\"columns\":[\"json_extract(payload_json, '$.body')\"]}",
+      ),
+    )
+    const sql = lines[17] ?? ""
+    assert.ok(
+      sql.includes(
+        "export function encodeEffectfulRow(value: typeof Effectful.Encoded) { return Effect.map(Effect.all({ payload_json: encodeEffectfulJson(value.request) }), (json) => ({ effect_id: value.effectId, payload_json: json.payload_json, effect_type: value.request.type, note: value.note ?? null })) }",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "ON CONFLICT (effect_id) DO UPDATE SET payload_json = excluded.payload_json, effect_type = excluded.effect_type, note = excluded.note",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "SELECT effect_id AS \"effectId\", payload_json AS \"request\", note AS \"note\" FROM outbox WHERE effect_id = ${key.effectId}",
+      ),
+    )
+  })
+})
+
+const THREAD = `import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+import * as SqlClient from "effect/sql/SqlClient"
+
+const ThreadSchema = Schema.Struct({ id: Schema.String, title: Schema.String, archived: Schema.Boolean, owner: Schema.NullOr(Schema.String) })
+
+object Thread backed by typeof ThreadSchema.Type {
+  key id: string
+  title: string
+  archived: boolean
+  owner: string | null
+}
+
+storage Thread in threads {
+  document payload_json by ThreadSchema
+  column id TEXT as thread_id
+  column archived INTEGER
+  column ownerName TEXT null from owner
+}
+`
+
+it.effect("a document keeps the whole object; columns read its encoded form", effect () => {
+  const result = try lower(THREAD)
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    assert.ok(
+      lines[13]?.includes(
+        "{\"property\":\"\",\"column\":\"payload_json\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"document\":true}",
+      ),
+    )
+    const sql = lines[18] ?? ""
+    assert.ok(sql.includes("const decodeThreadDocument = Schema.decodeEffect(Schema.fromJsonString(ThreadSchema))"))
+    assert.ok(
+      sql.includes(
+        "Effect.flatMap(encodeThreadValue(value), (encoded) => Effect.map(Effect.all({ payload_json: encodeThreadJson(encoded) }), (json) => ({ thread_id: encoded.id, archived: ((value) => typeof value === \"boolean\" ? Number(value) : value)(encoded.archived), owner_name: encoded.owner ?? null, payload_json: json.payload_json })))",
+      ),
+    )
+    assert.ok(
+      sql.includes(
+        "INSERT INTO threads (thread_id, archived, owner_name, payload_json) VALUES (${row.thread_id}, ${row.archived}, ${row.owner_name}, ${row.payload_json}) ON CONFLICT (thread_id) DO UPDATE SET archived = excluded.archived, owner_name = excluded.owner_name, payload_json = excluded.payload_json",
+      ),
+    )
+    assert.ok(sql.includes("SELECT payload_json AS document FROM threads WHERE thread_id = ${key.id}"))
+  })
+})
+
+it("a document lets properties go without a column; derived columns are checked", () => {
+  const object = "object Doc {\n  key id: string\n  owner: string | null\n  body: string\n}\n"
+  assert.deepStrictEqual(
+    check(
+      `${object}storage Doc in docs {\n  document payload_json by S\n  column id TEXT\n  column ownerName TEXT from owner\n  column body TEXT from body\n  column missing TEXT from nothing.here\n  column tags INTEGER json\n  column payloadJson TEXT from body\n}\n`,
+    ),
+    [
+      "7: storage Doc names column `payload_json` twice; the first is on line 13.",
+      "9: column ownerName is NOT NULL, but Doc.owner is `string | null`, which holds null. Write `column ownerName TEXT null from owner`.",
+      "10: column body is a property of Doc; it keeps the property, so drop `from`.",
+      "11: column missing is derived from `nothing.here`, but Doc has no `nothing`. Doc has id, owner, body.",
+      "12: column tags is `json`, so it is TEXT, not INTEGER.",
+      "12: storage Doc has column `tags` for `tags`, which Doc does not have. Doc has id, owner, body.",
+    ],
+  )
+  const columns = "  column id TEXT\n  column owner TEXT null\n  column body TEXT\n"
+  assert.deepStrictEqual(
+    check(`${object}storage Doc in docs {\n${columns}  index by_x on id, x desc, (lower(body)) where body <> ''\n}\n`),
+    [
+      "10: index by_x names `x`, which has no column in Doc. Columns: id, owner, body.",
+    ],
+  )
+  assert.deepStrictEqual(check(`${object}storage Doc in docs {\n${columns}  index by_bad on id + 1\n}\n`), [
+    "10: index by_bad has term `id + 1`. Write `<property> [asc|desc]` or `(<sql>)`.",
+  ])
+})
+
+it("an object may be identified by two properties, and a link may not point at it", () => {
+  const source =
+    "object Context {\n  key threadId: string\n  key itemId: string\n  text: string\n}\nstorage Context in contexts {\n  column threadId TEXT\n  column itemId TEXT\n  column text TEXT\n}\n"
+  assert.deepStrictEqual(check(source), [])
+  const lowered = analyze(source)
+  assert.strictEqual(lowered.diagnostics.length, 0)
+})
+
+it.effect("a composite object key keys the conflict and the lookup", effect () => {
+  const source =
+    "import * as SqlClient from \"effect/sql/SqlClient\"\nobject Context {\n  key threadId: string\n  key itemId: string\n  text: string\n}\nstorage Context in contexts {\n  column threadId TEXT\n  column itemId TEXT\n  column text TEXT\n}\n"
+  const result = try lower(source)
+  try Effect.try(() => {
+    assert.ok(result.code.includes("\"primaryKey\":[\"thread_id\",\"item_id\"]"))
+    assert.ok(result.code.includes("ON CONFLICT (thread_id, item_id) DO UPDATE SET text = excluded.text"))
+    assert.ok(result.code.includes("export type ContextKey = Pick<ContextRow, \"threadId\" | \"itemId\">"))
+    assert.ok(!result.code.includes("ContextId"))
+  })
+})
+
+// Any list of index terms, written with any spacing, parses back to the terms
+// it was written from, and commas inside an expression never split a term.
+it.prop(
+  "index terms survive any spacing and nested commas",
+  {
+    terms: Schema.Array(
+      Schema.Struct({
+        expression: Schema.Boolean,
+        name: Schema.Literals(["a", "threadId", "updated_at"]),
+        order: Schema.Literals(["", "asc", "desc"]),
+        spaces: Schema.Literals([" ", "  ", "\t"]),
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(6)),
+  },
+  ({ terms }) => {
+    const written = terms.map((term) =>
+      term.expression
+        ? `(json_extract(${term.name},${term.spaces}'$.a, b'))`
+        : `${term.name}${term.order === "" ? "" : `${term.spaces}${term.order}`}`
+    )
+    const parsed = topLevelParts(written.join(`,${terms[0]?.spaces ?? " "}`)).map(parseTerm)
+    const expected: Array<IndexTerm | undefined> = terms.map((term): IndexTerm =>
+      term.expression
+        ? { kind: "expression", sql: `json_extract(${term.name}, '$.a, b')` }
+        : { kind: "column", name: term.name, order: term.order === "asc" ? "ASC" : term.order === "desc" ? "DESC" : "" }
+    )
+    assert.deepStrictEqual(parsed, expected)
+  },
+  { arbitrary: { seed: 20261201, runs: 300 } },
+)
+
+it.effect("a given column takes its value from the caller, beside the document", effect () => {
+  const source = THREAD.replace(
+    "  column archived INTEGER\n",
+    "  column archived INTEGER\n  column projectId TEXT given\n",
+  )
+  const result = try lower(source)
+  try Effect.try(() => {
+    assert.ok(
+      result.code.includes(
+        "export function upsertThread(sql: SqlClient.SqlClient, value: Thread, given: { readonly projectId: string }) { return Effect.flatMap(encodeThreadRow(value, given)",
+      ),
+    )
+    assert.ok(result.code.includes("project_id: given.projectId"))
+    assert.ok(
+      result.code.includes(
+        "{\"property\":\"projectId\",\"column\":\"project_id\",\"type\":\"TEXT\",\"nullable\":false,\"primaryKey\":false,\"given\":true}",
+      ),
+    )
+  })
+})
+
+it("refuses a given column without a document", () => {
+  assert.deepStrictEqual(
+    check(
+      `${OBJECT}storage Ticket in tickets {\n  column id TEXT\n  column note TEXT null\n  column owner TEXT given\n}\n`,
+    ),
+    ["8: column owner is `given`, which only a storage with a `document` takes."],
+  )
+})
+
+it("an optional property may be kept in a nullable column, never a NOT NULL one", () => {
+  const object = "object Seen {\n  key id: string\n  at?: string\n}\n"
+  assert.deepStrictEqual(check(`${object}storage Seen in seen {\n  column id TEXT\n  column at TEXT null\n}\n`), [])
+})
+
+it("a document's column may be nullable for a property that never is; a plain storage's may not", () => {
+  const object = "object Seen {\n  key id: string\n  at: string\n}\n"
+  assert.deepStrictEqual(
+    check(
+      `${object}storage Seen in seen {\n  document payload_json by S\n  column id TEXT\n  column at TEXT null\n}\n`,
+    ),
+    [],
+  )
+  assert.deepStrictEqual(check(`${object}storage Seen in seen {\n  column id TEXT\n  column at TEXT null\n}\n`), [
+    "7: column at is `null`, but Seen.at is `string`, which holds no null. Remove `null` or add `| null` to the property.",
+  ])
+})
+
+it.effect("a JSON column may name the schema it encodes and decodes with", effect () => {
+  const result = try lower(
+    OUTBOX.replace(
+      "column request TEXT json as payload_json",
+      "column request TEXT json by RequestSchema as payload_json",
+    ),
+  )
+  try Effect.try(() => {
+    assert.ok(
+      result.code.includes("const Effectful_requestJson = Schema.fromJsonString(Schema.suspend(() => RequestSchema))"),
+    )
+    assert.ok(result.code.includes("payload_json: encodeEffectful_requestJson(value.request)"))
+    assert.ok(result.code.includes("request: decodeEffectful_requestJson(row.request)"))
+    assert.ok(result.code.includes("\"json\":\"RequestSchema\""))
+  })
+})

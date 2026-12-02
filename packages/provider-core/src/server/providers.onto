@@ -1,0 +1,289 @@
+// What each coding agent's adapter sends and what each event does to the shared ontology,
+// whose objects, lifecycles and actions this file uses and never redeclares. One line of
+// ProviderEvent says the action an event causes, the stored event it becomes (`as`), where
+// it is filed (`at`) and the hand-written step it passes through (`through`).
+import type { OrchestrationV2ProviderCapabilities } from "@t3tools/contracts"
+import type { ProviderAdapterV2Event } from "./ProviderAdapter.vibe"
+import * as T3 from "@t3tools/contracts/ontology"
+
+translate ProviderEvent of ProviderAdapterV2Event in T3 {
+  "app_thread.created" records Thread with appThread causes CreateThread through createOrRetitleThread
+  "provider_session.updated" moves ProviderSession with providerSession as "provider-session.updated"
+  "provider_thread.updated" records ProviderThread with providerThread as "provider-thread.updated" at thread providerThread.appThreadId through rollBackRewoundRuns
+  "provider_turn.updated" moves ProviderTurn with providerTurn causes BeginRun, AdoptRun, ReopenRun as "provider-turn.updated" at thread threadId, node providerTurn.nodeId through dismissInputsOfEndedTurn
+  "node.updated" records ExecutionNode with node as "node.updated" at thread node.threadId, run node.runId, node node.id through unlessStored
+  "subagent.updated" moves Subagent with subagent as "subagent.updated" at thread subagent.threadId, run subagent.runId, node subagent.id
+  "message.updated" records Message with message as "message.updated" at thread message.threadId, run message.runId, node message.nodeId
+  "turn_item.updated" records TurnItem with turnItem as "turn-item.updated" at thread turnItem.threadId, run turnItem.runId, node turnItem.nodeId through boundForStorage
+  "runtime_request.updated" records RuntimeRequest with runtimeRequest causes OpenRuntimeRequest, ReopenRuntimeRequest, AwaitRun, ResumeRun as "runtime-request.updated" at thread threadId, node runtimeRequest.nodeId
+  "plan.updated" ignores "plans are not objects of the ontology; the server stores them as they come" through planWithStepDurations
+  "command_output.delta" ignores "live output goes to the command output hub and is never stored"
+  "turn.terminal" causes CompleteRun, FailRun through terminalTurn
+}
+
+// Each provider says what it can do (the adapters return <Name>Capabilities); `sends`
+// lists the event types its adapter's source writes.
+
+provider Codex {
+  driver "codex"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "command_output.delta", "turn.terminal"
+  capabilities OrchestrationV2ProviderCapabilities
+  can sessions supportsMultipleProviderThreadsPerSession, supportsModelSwitchInSession, supportsProviderSwitchingViaHandoff, supportsRuntimeModeSwitchInSession
+  cannot sessions pendingRequestsSurviveRestart
+  can threads canCreateEmptyThread, canReadThreadSnapshot, canRollbackThread, canForkThread, canForkFromTurn, canForkFromSubagentThread, exposesNativeThreadId
+  is turns.terminalStatusQuality "strong"
+  can turns exposesNativeTurnId, emitsTurnStarted, emitsTurnCompleted, supportsInterrupt, supportsActiveSteering, supportsSteeringByInterruptRestart, supportsQueuedMessages
+  can streaming streamsAssistantText, streamsReasoning, streamsToolOutput, streamsPlanText, emitsMessageCompleted
+  can tools exposesToolItemIds, emitsToolStarted, emitsToolCompleted, emitsToolOutput, supportsMcpTools, supportsDynamicToolCallbacks
+  can approvals supportsCommandApproval, supportsFileReadApproval, supportsFileChangeApproval, supportsApplyPatchApproval, approvalsHaveNativeRequestIds, approvalCallbacksAreLiveOnly, approvalsCanOriginateFromSubagents
+  can planning emitsPlanUpdated, emitsTodoList, emitsProposedPlan, supportsStructuredQuestions, planDeltasHaveItemIds
+  can subagents supportsSubagents, exposesSubagentThreadIds, emitsSubagentLifecycle, canWaitForSubagents, canCloseSubagents, canForkSubagentThread
+  is context.maxRecommendedHandoffChars null
+  can context acceptsSystemContext, acceptsDeveloperContext, acceptsSyntheticUserContext, canGenerateSummaries, canConsumeHandoffSummaries, supportsDeltaHandoff, supportsFullThreadHandoff
+  can checkpointing appCanCheckpointFilesystem, supportsNestedCheckpointScopes, providerCanRollbackConversation, providerRollbackReturnsSnapshot, providerCanReadConversationSnapshot
+  is identity.nativeThreadIds "strong"
+  is identity.nativeTurnIds "strong"
+  is identity.nativeItemIds "strong"
+  is identity.nativeRequestIds "strong"
+  is runtimePolicy.enforcement "native"
+}
+
+provider Claude {
+  driver "claudeAgent"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "command_output.delta", "turn.terminal"
+  capabilities OrchestrationV2ProviderCapabilities
+  can sessions supportsModelSwitchInSession, supportsProviderSwitchingViaHandoff
+  cannot sessions supportsMultipleProviderThreadsPerSession, supportsRuntimeModeSwitchInSession, pendingRequestsSurviveRestart
+  can threads canCreateEmptyThread, canRollbackThread, canForkThread, canForkFromTurn, exposesNativeThreadId
+  cannot threads canReadThreadSnapshot, canForkFromSubagentThread
+  is turns.terminalStatusQuality "strong"
+  can turns emitsTurnStarted, emitsTurnCompleted, supportsInterrupt, supportsActiveSteering, activeSteeringInterruptsTools, supportsQueuedMessages
+  cannot turns exposesNativeTurnId, supportsSteeringByInterruptRestart
+  can streaming streamsAssistantText, streamsReasoning, emitsMessageCompleted
+  cannot streaming streamsToolOutput, streamsPlanText
+  can tools exposesToolItemIds, emitsToolStarted, emitsToolCompleted, emitsToolOutput, supportsMcpTools, supportsDynamicToolCallbacks
+  can approvals supportsCommandApproval, supportsFileReadApproval, supportsFileChangeApproval, approvalsHaveNativeRequestIds, approvalCallbacksAreLiveOnly
+  cannot approvals supportsApplyPatchApproval, approvalsCanOriginateFromSubagents
+  can planning emitsPlanUpdated, emitsTodoList, emitsProposedPlan, supportsStructuredQuestions
+  cannot planning planDeltasHaveItemIds
+  can subagents supportsSubagents, emitsSubagentLifecycle
+  cannot subagents exposesSubagentThreadIds, canWaitForSubagents, canCloseSubagents, canForkSubagentThread
+  is context.maxRecommendedHandoffChars null
+  can context acceptsSystemContext, acceptsDeveloperContext, acceptsSyntheticUserContext, canGenerateSummaries, canConsumeHandoffSummaries, supportsDeltaHandoff, supportsFullThreadHandoff
+  can checkpointing appCanCheckpointFilesystem, supportsNestedCheckpointScopes, providerCanRollbackConversation, providerRollbackReturnsSnapshot
+  cannot checkpointing providerCanReadConversationSnapshot
+  is identity.nativeThreadIds "strong"
+  is identity.nativeTurnIds "weak"
+  is identity.nativeItemIds "strong"
+  is identity.nativeRequestIds "strong"
+  is runtimePolicy.enforcement "native"
+}
+
+provider OpenCode {
+  driver "opencode"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_session.updated", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "turn.terminal"
+  capabilities OrchestrationV2ProviderCapabilities
+  // The directory-bound client/server is not safe for cross-thread pooling.
+  can sessions supportsModelSwitchInSession, supportsProviderSwitchingViaHandoff
+  cannot sessions supportsMultipleProviderThreadsPerSession, supportsRuntimeModeSwitchInSession, pendingRequestsSurviveRestart
+  can threads canCreateEmptyThread, canReadThreadSnapshot, canRollbackThread, canForkThread, canForkFromTurn, canForkFromSubagentThread, exposesNativeThreadId
+  is turns.terminalStatusQuality "strong"
+  can turns emitsTurnStarted, emitsTurnCompleted, supportsInterrupt, supportsActiveSteering, supportsSteeringByInterruptRestart, supportsQueuedMessages
+  cannot turns exposesNativeTurnId
+  can streaming streamsAssistantText, streamsReasoning, streamsToolOutput, emitsMessageCompleted
+  cannot streaming streamsPlanText
+  can tools exposesToolItemIds, emitsToolStarted, emitsToolCompleted, emitsToolOutput, supportsMcpTools
+  cannot tools supportsDynamicToolCallbacks
+  can approvals supportsCommandApproval, supportsFileReadApproval, supportsFileChangeApproval, supportsApplyPatchApproval, approvalsHaveNativeRequestIds, approvalCallbacksAreLiveOnly, approvalsCanOriginateFromSubagents
+  can planning emitsPlanUpdated, emitsTodoList, supportsStructuredQuestions
+  cannot planning emitsProposedPlan, planDeltasHaveItemIds
+  can subagents supportsSubagents, exposesSubagentThreadIds, emitsSubagentLifecycle, canWaitForSubagents, canForkSubagentThread
+  cannot subagents canCloseSubagents
+  is context.maxRecommendedHandoffChars null
+  can context acceptsSyntheticUserContext, canGenerateSummaries, canConsumeHandoffSummaries, supportsDeltaHandoff, supportsFullThreadHandoff
+  cannot context acceptsSystemContext, acceptsDeveloperContext
+  can checkpointing appCanCheckpointFilesystem, supportsNestedCheckpointScopes, providerCanRollbackConversation, providerRollbackReturnsSnapshot, providerCanReadConversationSnapshot
+  is identity.nativeThreadIds "strong"
+  is identity.nativeTurnIds "weak"
+  is identity.nativeItemIds "strong"
+  is identity.nativeRequestIds "strong"
+  is runtimePolicy.enforcement "native"
+}
+
+provider Cursor {
+  driver "cursor"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "plan.updated", "command_output.delta", "turn.terminal"
+  capabilities OrchestrationV2ProviderCapabilities
+  can sessions supportsModelSwitchInSession, supportsProviderSwitchingViaHandoff
+  cannot sessions supportsMultipleProviderThreadsPerSession, supportsRuntimeModeSwitchInSession, pendingRequestsSurviveRestart
+  can threads canCreateEmptyThread, canReadThreadSnapshot, exposesNativeThreadId
+  cannot threads canRollbackThread, canForkThread, canForkFromTurn, canForkFromSubagentThread
+  is turns.terminalStatusQuality "strong"
+  can turns exposesNativeTurnId, emitsTurnStarted, emitsTurnCompleted, supportsInterrupt, supportsSteeringByInterruptRestart, supportsQueuedMessages
+  cannot turns supportsActiveSteering
+  can streaming streamsAssistantText, streamsReasoning, streamsToolOutput, streamsPlanText, emitsMessageCompleted
+  can tools exposesToolItemIds, emitsToolStarted, emitsToolCompleted, emitsToolOutput, supportsMcpTools
+  cannot tools supportsDynamicToolCallbacks
+  cannot approvals supportsCommandApproval, supportsFileReadApproval, supportsFileChangeApproval, supportsApplyPatchApproval, approvalsHaveNativeRequestIds, approvalCallbacksAreLiveOnly, approvalsCanOriginateFromSubagents
+  can planning emitsPlanUpdated, emitsTodoList, emitsProposedPlan, planDeltasHaveItemIds
+  cannot planning supportsStructuredQuestions
+  can subagents supportsSubagents, emitsSubagentLifecycle, canWaitForSubagents
+  cannot subagents exposesSubagentThreadIds, canCloseSubagents, canForkSubagentThread
+  is context.maxRecommendedHandoffChars null
+  can context acceptsSyntheticUserContext, canGenerateSummaries, canConsumeHandoffSummaries, supportsDeltaHandoff, supportsFullThreadHandoff
+  cannot context acceptsSystemContext, acceptsDeveloperContext
+  can checkpointing appCanCheckpointFilesystem, supportsNestedCheckpointScopes, providerCanReadConversationSnapshot
+  cannot checkpointing providerCanRollbackConversation, providerRollbackReturnsSnapshot
+  is identity.nativeThreadIds "strong"
+  is identity.nativeTurnIds "strong"
+  is identity.nativeItemIds "weak"
+  is identity.nativeRequestIds "none"
+  is runtimePolicy.enforcement "native"
+}
+
+provider Pi {
+  driver "pi"
+  speaks ProviderEvent
+  sends "provider_session.updated", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "turn.terminal"
+  capabilities OrchestrationV2ProviderCapabilities
+  is runtimePolicy.enforcement "client-boundary"
+  // Restart on mode changes so the permission hook retains one immutable lifetime policy.
+  can sessions supportsModelSwitchInSession, supportsProviderSwitchingViaHandoff
+  cannot sessions supportsMultipleProviderThreadsPerSession, supportsRuntimeModeSwitchInSession, pendingRequestsSurviveRestart
+  can threads canCreateEmptyThread, canReadThreadSnapshot, canRollbackThread, canForkThread, canForkFromTurn, exposesNativeThreadId
+  cannot threads canForkFromSubagentThread
+  is turns.terminalStatusQuality "strong"
+  can turns emitsTurnStarted, emitsTurnCompleted, supportsInterrupt, supportsActiveSteering, supportsQueuedMessages
+  cannot turns exposesNativeTurnId, supportsSteeringByInterruptRestart
+  can streaming streamsAssistantText, streamsReasoning, streamsToolOutput, emitsMessageCompleted
+  cannot streaming streamsPlanText
+  can tools exposesToolItemIds, emitsToolStarted, emitsToolCompleted, emitsToolOutput, supportsMcpTools
+  cannot tools supportsDynamicToolCallbacks
+  can approvals supportsCommandApproval, supportsFileChangeApproval, approvalsHaveNativeRequestIds, approvalCallbacksAreLiveOnly
+  cannot approvals supportsFileReadApproval, supportsApplyPatchApproval, approvalsCanOriginateFromSubagents
+  can planning supportsStructuredQuestions
+  cannot planning emitsPlanUpdated, emitsTodoList, emitsProposedPlan, planDeltasHaveItemIds
+  can subagents supportsSubagents, emitsSubagentLifecycle
+  cannot subagents exposesSubagentThreadIds, canWaitForSubagents, canCloseSubagents, canForkSubagentThread
+  is context.maxRecommendedHandoffChars null
+  can context acceptsSyntheticUserContext, canConsumeHandoffSummaries, supportsDeltaHandoff, supportsFullThreadHandoff
+  cannot context acceptsSystemContext, acceptsDeveloperContext, canGenerateSummaries
+  // CommandPolicy requires a snapshot for rollback; rollbackThread returns the updated provider thread.
+  can checkpointing appCanCheckpointFilesystem, providerCanRollbackConversation, providerRollbackReturnsSnapshot, providerCanReadConversationSnapshot
+  cannot checkpointing supportsNestedCheckpointScopes
+  is identity.nativeThreadIds "strong"
+  is identity.nativeTurnIds "weak"
+  is identity.nativeItemIds "strong"
+  is identity.nativeRequestIds "strong"
+}
+
+provider Muse {
+  driver "muse"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_session.updated", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "turn.terminal"
+  capabilities OrchestrationV2ProviderCapabilities
+  is runtimePolicy.enforcement "native"
+  can sessions supportsModelSwitchInSession, supportsProviderSwitchingViaHandoff
+  cannot sessions supportsMultipleProviderThreadsPerSession, supportsRuntimeModeSwitchInSession, pendingRequestsSurviveRestart
+  can threads canCreateEmptyThread, canReadThreadSnapshot, exposesNativeThreadId
+  cannot threads canRollbackThread, canForkThread, canForkFromTurn, canForkFromSubagentThread
+  is turns.terminalStatusQuality "strong"
+  can turns exposesNativeTurnId, emitsTurnStarted, emitsTurnCompleted, supportsInterrupt, supportsActiveSteering, supportsQueuedMessages
+  cannot turns supportsSteeringByInterruptRestart
+  can streaming streamsAssistantText, streamsReasoning, streamsToolOutput, emitsMessageCompleted
+  cannot streaming streamsPlanText
+  can tools exposesToolItemIds, emitsToolStarted, emitsToolCompleted, emitsToolOutput, supportsMcpTools
+  cannot tools supportsDynamicToolCallbacks
+  can approvals supportsCommandApproval, supportsFileReadApproval, supportsFileChangeApproval, approvalsHaveNativeRequestIds, approvalCallbacksAreLiveOnly, approvalsCanOriginateFromSubagents
+  cannot approvals supportsApplyPatchApproval
+  can planning emitsPlanUpdated, emitsTodoList, supportsStructuredQuestions
+  cannot planning emitsProposedPlan, planDeltasHaveItemIds
+  can subagents supportsSubagents, emitsSubagentLifecycle
+  cannot subagents exposesSubagentThreadIds, canWaitForSubagents, canCloseSubagents, canForkSubagentThread
+  is context.maxRecommendedHandoffChars null
+  can context acceptsSyntheticUserContext, canConsumeHandoffSummaries, supportsDeltaHandoff, supportsFullThreadHandoff
+  cannot context acceptsSystemContext, acceptsDeveloperContext, canGenerateSummaries
+  can checkpointing appCanCheckpointFilesystem, providerCanReadConversationSnapshot
+  cannot checkpointing supportsNestedCheckpointScopes, providerCanRollbackConversation, providerRollbackReturnsSnapshot
+  is identity.nativeThreadIds "strong"
+  is identity.nativeTurnIds "strong"
+  is identity.nativeItemIds "strong"
+  is identity.nativeRequestIds "strong"
+}
+
+// Grok, Fx and Antigravity run on the shared ACP adapter (packages/provider-acp) and start
+// from the ACP registry's capabilities.
+
+provider AcpRegistry {
+  driver "acpRegistry"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "turn.terminal"
+  capabilities OrchestrationV2ProviderCapabilities
+  can sessions supportsProviderSwitchingViaHandoff
+  cannot sessions supportsMultipleProviderThreadsPerSession, supportsModelSwitchInSession, supportsRuntimeModeSwitchInSession, pendingRequestsSurviveRestart
+  can threads canCreateEmptyThread, canRollbackThread, exposesNativeThreadId
+  cannot threads canReadThreadSnapshot, canForkThread, canForkFromTurn, canForkFromSubagentThread
+  is turns.terminalStatusQuality "strong"
+  can turns emitsTurnStarted, emitsTurnCompleted, supportsInterrupt, supportsSteeringByInterruptRestart, supportsQueuedMessages
+  cannot turns exposesNativeTurnId, supportsActiveSteering
+  can streaming streamsAssistantText, streamsReasoning, streamsToolOutput, emitsMessageCompleted
+  cannot streaming streamsPlanText
+  can tools exposesToolItemIds, emitsToolStarted, emitsToolCompleted, emitsToolOutput
+  cannot tools supportsMcpTools, supportsDynamicToolCallbacks
+  can approvals supportsCommandApproval, supportsFileReadApproval, supportsFileChangeApproval, approvalCallbacksAreLiveOnly
+  cannot approvals supportsApplyPatchApproval, approvalsHaveNativeRequestIds, approvalsCanOriginateFromSubagents
+  can planning emitsPlanUpdated, emitsTodoList, supportsStructuredQuestions
+  cannot planning emitsProposedPlan, planDeltasHaveItemIds
+  cannot subagents supportsSubagents, exposesSubagentThreadIds, emitsSubagentLifecycle, canWaitForSubagents, canCloseSubagents, canForkSubagentThread
+  is context.maxRecommendedHandoffChars null
+  can context acceptsSyntheticUserContext, canGenerateSummaries, canConsumeHandoffSummaries, supportsDeltaHandoff, supportsFullThreadHandoff
+  cannot context acceptsSystemContext, acceptsDeveloperContext
+  // ACP lacks truncation; rollback restores T3 checkpoints and starts a fresh agent session.
+  can checkpointing appCanCheckpointFilesystem, supportsNestedCheckpointScopes, providerCanRollbackConversation, providerRollbackReturnsSnapshot
+  cannot checkpointing providerCanReadConversationSnapshot
+  is identity.nativeThreadIds "strong"
+  is identity.nativeTurnIds "weak"
+  is identity.nativeItemIds "weak"
+  is identity.nativeRequestIds "weak"
+  is runtimePolicy.enforcement "client-boundary"
+}
+
+provider Grok {
+  driver "grok"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "turn.terminal"
+  capabilities OrchestrationV2ProviderCapabilities like AcpRegistry
+  can sessions supportsModelSwitchInSession
+  cannot sessions supportsRuntimeModeSwitchInSession
+  can threads canReadThreadSnapshot
+  cannot threads canForkThread, canForkFromTurn
+  can subagents supportsSubagents, exposesSubagentThreadIds, emitsSubagentLifecycle
+  can tools supportsMcpTools
+  can checkpointing providerCanReadConversationSnapshot
+}
+
+provider Fx {
+  driver "fx"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "turn.terminal"
+  capabilities OrchestrationV2ProviderCapabilities like AcpRegistry
+  can sessions supportsModelSwitchInSession
+  can threads canReadThreadSnapshot
+  can tools supportsMcpTools
+  can checkpointing providerCanReadConversationSnapshot
+  can subagents supportsSubagents, emitsSubagentLifecycle
+}
+
+provider Antigravity {
+  driver "antigravity"
+  speaks ProviderEvent
+  sends "app_thread.created", "provider_thread.updated", "provider_turn.updated", "node.updated", "subagent.updated", "message.updated", "turn_item.updated", "runtime_request.updated", "plan.updated", "turn.terminal"
+  capabilities OrchestrationV2ProviderCapabilities like AcpRegistry
+  can sessions supportsModelSwitchInSession, supportsRuntimeModeSwitchInSession
+  can tools supportsMcpTools
+  can subagents supportsSubagents
+}

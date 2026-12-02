@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseTurnDiffFilesFromNumstat } from "./Diffs.ts";
+import { parseTurnDiffFilesFromNumstat } from "./Diffs.vibe";
 
 describe("parseTurnDiffFilesFromNumstat", () => {
   it("sorts files and preserves addition and deletion counts", () => {

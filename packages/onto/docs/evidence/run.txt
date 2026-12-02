@@ -1,0 +1,24 @@
+# The Vibe toolchain this branch pins is VibeLang 0.0.15 (npm). Put its four tarballs in
+# .vibelang-toolchain/0.0.15-21ea99419129/tarballs/ first: npm pack vibelang@0.0.15 vibelang-runtime@0.0.15
+# vibelang-vite@0.0.15 vibelang-unplugin@0.0.15
+pnpm install                                  # also lowers every .onto file and builds the declarations
+
+O="node packages/onto/bin/onto.mjs"
+F=packages/contracts/src/ontology/t3code.onto
+$O check --all                                # every ontology in the repository: 21 sources
+$O compile --all                              # writes each x.onto.vibe beside its source (ignored by git)
+$O fmt --check --all
+$O check $F                                   # one file, with its counts
+$O explain $F RuntimeRequest                  # one object, action, lifecycle, link or event, in sentences
+$O can $F PinThread archived                  # is this allowed in this state? exit code 2 when not
+$O describe $F --out packages/onto/docs/t3code-ontology.json
+$O graph $F --out packages/onto/docs/t3code-ontology.svg
+
+# The language: type-check it and run its tests (17 files, 104 tests)
+cd packages/onto && pnpm typecheck && pnpm test && cd ../..
+
+# The server on the ontology (114 files, 1844 tests, about 12 minutes on 4 cores)
+cd apps/server && pnpm typecheck && pnpm exec onto run -- vp test run src/orchestration-v2 src/ontology
+
+# This page
+python3 packages/onto/docs/build-explainer.py

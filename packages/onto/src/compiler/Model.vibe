@@ -1,0 +1,303 @@
+// The shapes the onto compiler works with: what a `.onto` file declares
+// (parsed forms), what went wrong (diagnostics), and the machine-readable
+// description of the whole ontology that people, agents and UIs read.
+
+import type { Storage } from "../forms/persistence/Storage.vibe"
+import type { Projection } from "../forms/persistence/Projection.vibe"
+
+import type { ContractDescription, ContractForms } from "../forms/contracts/Model.vibe"
+
+/** One problem in a `.onto` file. `line` is the 1-based line of the `.onto` source. */
+export interface Diagnostic {
+  readonly line: number
+  readonly message: string
+}
+
+import type { Role, RoleDescription } from "../forms/roles/Role.vibe"
+import type { Access } from "../forms/scopes/Requires.vibe"
+import type { Use } from "../forms/use/Use.vibe"
+export type { Role, RoleDescription, Use }
+
+export error OntoErrors {
+  diagnostics: ReadonlyArray<Diagnostic>
+}
+
+export const KINDS = [
+  "object",
+  "shape",
+  "link",
+  "lifecycle",
+  "action",
+  "derive",
+  "event",
+  "wire",
+  "message",
+  "api",
+  "translate",
+  "provider",
+  "storage",
+  "projection",
+  "role",
+  "screen",
+  "use",
+  "variant",
+] as const
+export type Kind = (typeof KINDS)[number]
+
+export const ACTORS = ["user", "provider", "system"] as const
+/** A built-in actor or a declared `role` (see forms/roles). */
+export type Actor = string
+
+export const CARDINALITIES = ["one", "many"] as const
+export type Cardinality = (typeof CARDINALITIES)[number]
+
+/** The state a lifecycle transition starts from when the object does not exist yet. */
+export const NEW = "new"
+
+export interface Property {
+  readonly name: string
+  readonly type: string
+  readonly optional: boolean
+  readonly key: boolean
+  readonly line: number
+}
+
+export interface ObjectType {
+  readonly name: string
+  readonly line: number
+  readonly backing?: string
+  readonly shapes: ReadonlyArray<string>
+  readonly properties: ReadonlyArray<Property>
+  /** There is exactly one of it, so it has no key. */
+  readonly singleton?: boolean
+}
+
+export interface Shape {
+  readonly name: string
+  readonly line: number
+  readonly properties: ReadonlyArray<Property>
+}
+
+export interface LinkEnd {
+  readonly object: string
+  readonly cardinality: Cardinality
+  readonly line: number
+}
+
+export interface LinkName {
+  readonly helper: string
+  readonly reads: string
+}
+
+export interface LinkType {
+  readonly name: string
+  readonly line: number
+  readonly from?: LinkEnd
+  readonly to?: LinkEnd
+  readonly via?: string
+  readonly viaLine: number
+  readonly forward?: LinkName
+  readonly reverse?: LinkName
+}
+
+export interface Transition {
+  readonly from: string
+  readonly to: string
+  readonly action: string
+  readonly condition?: string
+  readonly line: number
+}
+
+export interface StateGroup {
+  readonly name: string
+  readonly states: ReadonlyArray<string>
+  readonly line: number
+}
+
+export interface OneWayAllowance {
+  readonly state: string
+  readonly reason: string
+  readonly line: number
+}
+
+export interface Lifecycle {
+  readonly name: string
+  readonly line: number
+  readonly object: string
+  readonly property: string
+  readonly states: ReadonlyArray<string>
+  readonly initial: ReadonlyArray<string>
+  readonly terminal: ReadonlyArray<string>
+  readonly groups?: ReadonlyArray<StateGroup>
+  readonly defaultInvalid?: Says
+  readonly allowOneWay?: ReadonlyArray<OneWayAllowance>
+  readonly transitions: ReadonlyArray<Transition>
+}
+
+export interface Refusal {
+  readonly cause: string
+  readonly when: string
+  readonly says: string
+  readonly line: number
+}
+
+export interface Says {
+  readonly expression: string
+  readonly line: number
+}
+
+export interface ActionType {
+  readonly name: string
+  readonly line: number
+  readonly endLine: number
+  readonly object: string
+  readonly actors: ReadonlyArray<Actor>
+  readonly command?: string
+  readonly inputs: ReadonlyArray<Property>
+  /** `given` lines: facts the caller supplies beside the command, read as `given.<name>`. */
+  readonly givens?: ReadonlyArray<Property>
+  readonly missing?: Says
+  readonly invalid?: Says
+  readonly refusals: ReadonlyArray<Refusal>
+  readonly sets: ReadonlyArray<{ readonly property: string; readonly line: number }>
+  readonly emits: ReadonlyArray<string>
+  /** `rpc` and `requires` lines (src/forms/scopes). */
+  readonly access?: Access
+}
+
+export interface Derived {
+  readonly name: string
+  readonly line: number
+  readonly object: string
+  readonly type: string
+  readonly expression: string
+}
+
+/** One kind of event in the application's event union, and the object its payload carries, if any. */
+export interface EventType {
+  readonly name: string
+  readonly line: number
+  readonly type: string
+  readonly union: string
+  readonly carries?: string
+}
+
+/** Everything one `.onto` file declares. */
+export interface Ontology {
+  readonly objects: ReadonlyArray<ObjectType>
+  readonly shapes: ReadonlyArray<Shape>
+  readonly links: ReadonlyArray<LinkType>
+  readonly lifecycles: ReadonlyArray<Lifecycle>
+  readonly actions: ReadonlyArray<ActionType>
+  readonly derived: ReadonlyArray<Derived>
+  readonly events: ReadonlyArray<EventType>
+  readonly roles?: ReadonlyArray<Role>
+  readonly uses?: ReadonlyArray<Use>
+  readonly contracts?: ContractForms
+  readonly storages: ReadonlyArray<Storage>
+  readonly projections: ReadonlyArray<Projection>
+}
+
+/** The event an action's `emit<Action>` builds: the first one it emits that carries the action's own object. */
+export function builtEvent(action: ActionType, ontology: Ontology): EventType | undefined {
+  for (const type of action.emits) {
+    const event = ontology.events.find((candidate) => candidate.type === type && candidate.carries === action.object)
+    if (event !== undefined) return event
+  }
+  return undefined
+}
+
+export interface PropertyDescription {
+  readonly name: string
+  readonly type: string
+  readonly optional: boolean
+  readonly key: boolean
+}
+
+export interface ObjectDescription {
+  readonly name: string
+  /** The key property; a composite key's properties joined by ", "; "" for a singleton. */
+  readonly key: string
+  /** Present and true when there is exactly one of the object. */
+  readonly singleton?: boolean
+  readonly backing: string | null
+  readonly shapes: ReadonlyArray<string>
+  readonly properties: ReadonlyArray<PropertyDescription>
+  readonly lifecycle: string | null
+  readonly actions: ReadonlyArray<string>
+  readonly derived: ReadonlyArray<string>
+}
+
+export interface LinkDescription {
+  readonly name: string
+  readonly from: string
+  readonly fromCardinality: Cardinality
+  readonly to: string
+  readonly toCardinality: Cardinality
+  readonly via: string
+  readonly forward: LinkName
+  readonly reverse: LinkName
+}
+
+export interface TransitionDescription {
+  readonly from: string
+  readonly to: string
+  readonly action: string
+  readonly condition: string | null
+}
+
+export interface LifecycleDescription {
+  readonly name: string
+  readonly object: string
+  readonly property: string
+  readonly states: ReadonlyArray<string>
+  readonly initial: ReadonlyArray<string>
+  readonly terminal: ReadonlyArray<string>
+  readonly transitions: ReadonlyArray<TransitionDescription>
+}
+
+export interface ActionDescription {
+  readonly name: string
+  readonly object: string
+  readonly actors: ReadonlyArray<Actor>
+  readonly command: string | null
+  readonly creates: boolean
+  readonly inputs: ReadonlyArray<PropertyDescription>
+  /** Facts the caller supplies beside the command; present only when the action declares any. */
+  readonly given?: ReadonlyArray<PropertyDescription>
+  readonly validIn: ReadonlyArray<string>
+  readonly refusals: ReadonlyArray<{ readonly cause: string; readonly when: string }>
+  readonly sets: ReadonlyArray<string>
+  readonly emits: ReadonlyArray<string>
+  /** The lowered function that builds this action's event from an allowed decision, or null when it has none. */
+  readonly builds: string | null
+  /** The RPC method that runs the action, when it declares one. */
+  readonly rpc?: string
+  /** The scope a session must hold to run the action, when it declares one. */
+  readonly requires?: string
+}
+
+export interface EventDescription {
+  readonly name: string
+  readonly type: string
+  readonly union: string
+  readonly carries: string | null
+}
+
+export interface DerivedDescription {
+  readonly name: string
+  readonly object: string
+  readonly type: string
+  readonly expression: string
+}
+
+export interface Description extends ContractDescription {
+  readonly objects: ReadonlyArray<ObjectDescription>
+  readonly shapes: ReadonlyArray<{ readonly name: string; readonly properties: ReadonlyArray<PropertyDescription> }>
+  readonly links: ReadonlyArray<LinkDescription>
+  readonly lifecycles: ReadonlyArray<LifecycleDescription>
+  readonly actions: ReadonlyArray<ActionDescription>
+  readonly derived: ReadonlyArray<DerivedDescription>
+  readonly events: ReadonlyArray<EventDescription>
+  readonly roles?: ReadonlyArray<RoleDescription>
+}

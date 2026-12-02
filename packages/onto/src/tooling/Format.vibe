@@ -1,0 +1,136 @@
+// The onto formatter. A declaration form gets its header on one line with single
+// spaces, each statement on its own line indented two spaces, the closing brace
+// in the first column and no trailing whitespace. Lines outside a form are Vibe:
+// `formatWith` hands them to the Vibe formatter, with each form held in place.
+
+import { scan, stripComment } from "../compiler/Scan.vibe"
+
+const INDENT = "  "
+
+/** Collapses runs of spaces and tabs outside string literals to one space. */
+export function collapse(text: string): string {
+  let out = ""
+  let quote = ""
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index] ?? ""
+    if (quote !== "") {
+      out += character
+      if (character === "\\") {
+        out += text[index + 1] ?? ""
+        index += 1
+      } else if (character === quote) quote = ""
+    } else if (character === "\"" || character === "'" || character === "`") {
+      quote = character
+      out += character
+    } else if (character === " " || character === "\t") {
+      if (!out.endsWith(" ")) out += " "
+    } else {
+      out += character
+    }
+  }
+  return out
+}
+
+/** Splits a line into its code and its trailing `// comment`, both trimmed. */
+function parts(line: string): { readonly code: string; readonly comment: string } {
+  const code = stripComment(line)
+  return { code: code.trim(), comment: line.slice(code.length).trim() }
+}
+
+function withComment(code: string, comment: string): string {
+  if (comment === "") return code
+  return code === "" ? comment : `${code} ${comment}`
+}
+
+function header(line: string): string {
+  const { code, comment } = parts(line)
+  const collapsed = collapse(code)
+  const spaced = collapsed.endsWith("{") ? `${collapsed.slice(0, -1).trimEnd()} {` : collapsed
+  return withComment(spaced, comment)
+}
+
+function statement(line: string): string {
+  const { code, comment } = parts(line)
+  const text = withComment(code, comment)
+  return text === "" ? "" : INDENT + text
+}
+
+/** Formats every declaration form in a `.onto` source. Lines outside a form come back unchanged. */
+export function format(source: string): string {
+  const lines = source.split("\n")
+  for (const block of scan(source, [])) {
+    const first = block.line - 1
+    const last = block.endLine - 1
+    // A one-line form (`derive`, `event`) holds a Vibe expression or a string: only its trailing whitespace goes.
+    if (last === first) {
+      lines[first] = (lines[first] ?? "").trimEnd()
+      continue
+    }
+    lines[first] = header(lines[first] ?? "")
+    // In a variant, the fields after a `case` belong to it and sit one level deeper.
+    let inCase = false
+    for (let index = first + 1; index < last; index += 1) {
+      const code = parts(lines[index] ?? "").code
+      if (block.kind === "variant" && code.startsWith("case ")) inCase = true
+      const nested = inCase && code !== "" && !code.startsWith("case ")
+      lines[index] = nested ? INDENT + statement(lines[index] ?? "") : statement(lines[index] ?? "")
+    }
+    const closing = parts(lines[last] ?? "")
+    // A form the scanner could not close runs to the end of the file: its last line is a statement.
+    lines[last] = closing.code === "}" ? withComment("}", closing.comment) : statement(lines[last] ?? "")
+  }
+  return lines.join("\n")
+}
+
+const PADDING = "// __onto_form_line__"
+
+function standIn(index: number): string {
+  return `const __onto_form_${index}__ = 0`
+}
+
+/** A source with its forms formatted and held aside, so that the rest can be formatted as Vibe. */
+export interface Held {
+  /** The source as Vibe: each form is one declaration, then a comment for each further line it had. */
+  readonly text: string
+  /** Puts the forms back into the formatted Vibe. If a form's stand-in is missing, the Vibe lines stay as they were. */
+  readonly restore: (formatted: string) => string
+}
+
+/**
+ * Formats the forms of a `.onto` source as `format` does and holds them
+ * aside. The Vibe text keeps every line where it was, so the lines a Vibe
+ * formatter reports are the source's.
+ */
+export function hold(source: string): Held {
+  const formed = format(source)
+  const lines = formed.split("\n")
+  const blocks = scan(formed, [])
+  const stand = [...lines]
+  blocks.forEach((block, index) => {
+    for (let line = block.line; line <= block.endLine; line += 1) {
+      stand[line - 1] = line === block.line ? standIn(index) : PADDING
+    }
+  })
+  const places = new Map(blocks.map((block, index) => [standIn(index), lines.slice(block.line - 1, block.endLine)]))
+  const restore = (formatted: string) => {
+    const out: Array<string> = []
+    let restored = 0
+    for (const line of formatted.split("\n")) {
+      const form = places.get(line.trim().replace(/;$/, ""))
+      if (form !== undefined) {
+        out.push(...form)
+        restored += 1
+      } else if (line.trim() !== PADDING) {
+        out.push(line)
+      }
+    }
+    return restored === blocks.length ? out.join("\n") : formed
+  }
+  return { text: stand.join("\n"), restore }
+}
+
+/** Formats a whole `.onto` source: its forms as `format` does and every other line with the Vibe formatter given. */
+export function formatWith(source: string, vibe: (text: string) => string): string {
+  const held = hold(source)
+  return held.restore(vibe(held.text))
+}

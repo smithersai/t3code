@@ -356,6 +356,12 @@ import { countPreparingComposerImages, usePreparingComposerImages } from "./prep
 import { ComposerControlsBar } from "./ComposerControlsBar"
 import { composerCommandKeyHandler } from "./composerCommandKey"
 
+module throwing {
+  export const encodeUriComponent = (value: string | number | boolean): string => encodeURIComponent(value)
+}
+
+import { encodeUriComponent } from throwing
+
 function consumePasteAsTextShortcut(deadline: { current: number }): boolean {
   const armed = Date.now() <= deadline.current
   deadline.current = 0
@@ -489,6 +495,8 @@ export interface ChatComposerProps {
   } | null
   activePendingResolvedAnswers: Record<string, unknown> | null
   activePendingIsResponding: boolean
+  /** The ontology's answer to "may the first pending approval be answered now". */
+  activePendingApprovalCanRespond: boolean
   activePendingDraftAnswers: Record<string, PendingUserInputDraftAnswer>
   activePendingQuestionIndex: number
   respondingRequestIds: RuntimeRequestId[]
@@ -632,6 +640,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     activePendingProgress: incomingPendingProgress,
     activePendingResolvedAnswers,
     activePendingIsResponding: incomingPendingIsResponding,
+    activePendingApprovalCanRespond,
     activePendingDraftAnswers,
     activePendingQuestionIndex,
     respondingRequestIds,
@@ -1088,7 +1097,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const [composerHighlightedItemId, setComposerHighlightedItemId] = useState<string | null>(null)
   const composerSuggestionId = useId()
   const composerSuggestionListId = `${composerSuggestionId}-${
-    encodeURIComponent(draftId ?? activeThreadId ?? "new")
+    encodeUriComponent(draftId ?? activeThreadId ?? "new")
   }-suggestions`
   const promptHistoryPositionRef = useRef<
     {
@@ -3518,7 +3527,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                               activePendingApproval.requestId,
                             )}
                             options={activePendingApproval.options}
-                            canRespond={activePendingApproval.responseCapability === "live"}
+                            canRespond={activePendingApprovalCanRespond}
                             onRespondToApproval={onRespondToApproval}
                           />
                     </ComposerBanner.Actions>

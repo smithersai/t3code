@@ -186,33 +186,33 @@ const make = effect {
                   revokedAt: null,
                   createdAt: now,
                   updatedAt: now,
+                })
+                .onConflictDoUpdate({
+                  target: [relayEnvironmentLinks.userId, relayEnvironmentLinks.environmentId],
+                  set: {
+                    environmentPublicKey: proof.environmentPublicKey,
+                    environmentLabel: proof.descriptor.label,
+                    endpointHttpBaseUrl: endpoint.httpBaseUrl,
+                    endpointWsBaseUrl: endpoint.wsBaseUrl,
+                    endpointProviderKind: endpoint.providerKind,
+                    notificationsEnabled: request.notificationsEnabled,
+                    liveActivitiesEnabled: request.liveActivitiesEnabled,
+                    managedTunnelsEnabled: request.managedTunnelsEnabled,
+                    createdByDeviceId: request.deviceId ?? null,
+                    revokedAt: null,
+                    updatedAt: now,
+                    holdWebhooksWhileOffline: inheritedHoldWebhooks,
+                  },
                 }),
             catch: (e) => e,
-          })))
-            .onConflictDoUpdate({
-              target: [relayEnvironmentLinks.userId, relayEnvironmentLinks.environmentId],
-              set: {
-                environmentPublicKey: proof.environmentPublicKey,
-                environmentLabel: proof.descriptor.label,
-                endpointHttpBaseUrl: endpoint.httpBaseUrl,
-                endpointWsBaseUrl: endpoint.wsBaseUrl,
-                endpointProviderKind: endpoint.providerKind,
-                notificationsEnabled: request.notificationsEnabled,
-                liveActivitiesEnabled: request.liveActivitiesEnabled,
-                managedTunnelsEnabled: request.managedTunnelsEnabled,
-                createdByDeviceId: request.deviceId ?? null,
-                revokedAt: null,
-                updatedAt: now,
-                holdWebhooksWhileOffline: inheritedHoldWebhooks,
-              },
-            }) catch effect (cause) => {
-              throw new EnvironmentLinkUpsertPersistenceError({
-                userId: input.userId,
-                environmentId,
-                ...(request.deviceId === undefined ? {} : { deviceId: request.deviceId }),
-                cause,
-              })
-            }
+          }))) catch effect (cause) => {
+            throw new EnvironmentLinkUpsertPersistenceError({
+              userId: input.userId,
+              environmentId,
+              ...(request.deviceId === undefined ? {} : { deviceId: request.deviceId }),
+              cause,
+            })
+          }
         })(),
         "relay.environment_links.upsert",
       ),
@@ -231,10 +231,10 @@ const make = effect {
                   notificationsEnabled: relayEnvironmentLinks.notificationsEnabled,
                   liveActivitiesEnabled: relayEnvironmentLinks.liveActivitiesEnabled,
                 })
-                .from(relayEnvironmentLinks),
+                .from(relayEnvironmentLinks)
+                .where(agentAwarenessDeliveryUserKeyCondition(input)),
             catch: (e) => e,
           })))
-            .where(agentAwarenessDeliveryUserKeyCondition(input))
             |> Effect.map(%, (rows) =>
               rows.map((row) => ({
                 userId: row.userId,
@@ -266,19 +266,15 @@ const make = effect {
                   endpointProviderKind: relayEnvironmentLinks.endpointProviderKind,
                   createdAt: relayEnvironmentLinks.createdAt,
                 })
-                .from(relayEnvironmentLinks),
-            catch: (e) => e,
-          })))
-            .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
+                .from(relayEnvironmentLinks)
+                .where(
                   and(
                     eq(relayEnvironmentLinks.userId, input.userId),
                     isNull(relayEnvironmentLinks.revokedAt),
                   ),
-                catch: (e) => e,
-              })),
-            )
+                ),
+            catch: (e) => e,
+          })))
             |> Effect.map(%, (rows) =>
               rows.map((row) => ({
                 environmentId: row.environmentId as RelayClientEnvironmentRecord["environmentId"],
@@ -324,10 +320,10 @@ const make = effect {
                     eq(relayEnvironmentLinks.environmentId, input.environmentId),
                     isNull(relayEnvironmentLinks.revokedAt),
                   ),
-                ),
+                )
+                .limit(1),
             catch: (e) => e,
           })))
-            .limit(1)
             |> Effect.map(%, (rows) => {
               const row = rows[0]
               return row
@@ -376,12 +372,8 @@ const make = effect {
                   createdAt: relayEnvironmentLinks.createdAt,
                   holdWebhooksWhileOffline: relayEnvironmentLinks.holdWebhooksWhileOffline,
                 })
-                .from(relayEnvironmentLinks),
-            catch: (e) => e,
-          })))
-            .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
+                .from(relayEnvironmentLinks)
+                .where(
                   and(
                     eq(relayEnvironmentLinks.environmentId, input.environmentId),
                     isNull(relayEnvironmentLinks.revokedAt),
@@ -392,9 +384,9 @@ const make = effect {
                       ? undefined
                       : eq(relayEnvironmentLinks.environmentPublicKey, input.environmentPublicKey),
                   ),
-                catch: (e) => e,
-              })),
-            )
+                ),
+            catch: (e) => e,
+          })))
             |> Effect.map(%, (rows) =>
               rows.map((row) => ({
                 userId: row.userId,
@@ -426,25 +418,21 @@ const make = effect {
             try: () =>
               db
                 .update(relayEnvironmentLinks)
-                .set({ holdWebhooksWhileOffline: input.holdWebhooksWhileOffline }),
-            catch: (e) => e,
-          })))
-            .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
+                .set({ holdWebhooksWhileOffline: input.holdWebhooksWhileOffline })
+                .where(
                   and(
                     eq(relayEnvironmentLinks.environmentId, input.environmentId),
                     eq(relayEnvironmentLinks.environmentPublicKey, input.environmentPublicKey),
                     isNull(relayEnvironmentLinks.revokedAt),
                   ),
-                catch: (e) => e,
-              })),
-            ) catch effect (cause) => {
-              throw new EnvironmentLinkEnvironmentLookupPersistenceError({
-                environmentId: input.environmentId,
-                cause,
-              })
-            }
+                ),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
+            throw new EnvironmentLinkEnvironmentLookupPersistenceError({
+              environmentId: input.environmentId,
+              cause,
+            })
+          }
         })(),
         "relay.environment_links.set_hold_webhooks_while_offline",
       ),
@@ -470,16 +458,16 @@ const make = effect {
                     eq(relayEnvironmentLinks.environmentId, input.environmentId),
                     isNull(relayEnvironmentLinks.revokedAt),
                   ),
-                ),
+                )
+                .returning({ environmentId: relayEnvironmentLinks.environmentId }),
             catch: (e) => e,
-          })))
-            .returning({ environmentId: relayEnvironmentLinks.environmentId }) catch effect (cause) => {
-              throw new EnvironmentLinkRevokePersistenceError({
-                userId: input.userId,
-                environmentId: input.environmentId,
-                cause,
-              })
-            }
+          }))) catch effect (cause) => {
+            throw new EnvironmentLinkRevokePersistenceError({
+              userId: input.userId,
+              environmentId: input.environmentId,
+              cause,
+            })
+          }
           return rows.length > 0
         })(),
         "relay.environment_links.revoke_for_user",

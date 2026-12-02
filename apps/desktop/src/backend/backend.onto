@@ -1,0 +1,84 @@
+// One desktop backend instance: the server process the desktop keeps running.
+// DesktopBackendManager.vibe does the work and asks these deciders whether to
+// restart, start again or stop.
+import type { BackendManagerState } from "./DesktopBackendManager.vibe"
+
+// One per backend instance: each instance's manager holds its own state.
+object DesktopBackend backed by BackendManagerState {
+  singleton
+  desiredRunning: boolean
+  ready: boolean
+  active: Option.Option<unknown>
+  restartFiber: Option.Option<unknown>
+  restartAttempt: number
+  preflightFailureAttempt: number
+}
+
+// The phase is spread over four fields; the lifecycle follows it as one value.
+derive backendPhase on DesktopBackend: "stopped" | "stopping" | "starting" | "ready" | "restarting" = !it.desiredRunning ? (Option.isSome(it.active) ? "stopping" : "stopped") : Option.isNone(it.active) ? "restarting" : it.ready ? "ready" : "starting"
+
+lifecycle BackendPhase of DesktopBackend.backendPhase {
+  states stopped, stopping, starting, ready, restarting
+  initial stopped
+  stopped -> starting by StartBackend when "the configuration resolves and the preflight passes"
+  restarting -> starting by StartBackend when "the configuration resolves and the preflight passes"
+  stopping -> starting by StartBackend when "the old process is still exiting"
+  stay starting, ready by StartBackend
+  starting -> ready by MarkBackendReady
+  starting -> restarting by ExitBackendRun when "the process exited while wanted"
+  ready -> restarting by ExitBackendRun when "the process exited while wanted"
+  stopping -> stopped by ExitBackendRun when "the process exited after a stop"
+  stay starting, ready, restarting by ScheduleBackendRestart
+  restarting -> starting by RunScheduledRestart when "the restart delay has passed"
+  stay starting, ready by RunScheduledRestart
+  starting -> stopping by StopBackend
+  ready -> stopping by StopBackend
+  restarting -> stopped by StopBackend when "a stop is requested"
+  stay stopped, stopping by StopBackend
+  restarting -> stopped by GiveUpBackend when "the preflight kept failing or another process owns the state directory"
+}
+
+action StartBackend on DesktopBackend {
+  by user, system
+  sets desiredRunning, ready, active
+}
+
+action MarkBackendReady on DesktopBackend {
+  by system
+  sets ready, restartAttempt
+}
+
+action ExitBackendRun on DesktopBackend {
+  by system
+  sets active, ready
+}
+
+// A restart is scheduled once: while one is pending, the next failure waits for it.
+action ScheduleBackendRestart on DesktopBackend {
+  by system
+  input reason: string
+  invalid says `No restart for "${input.reason}": the backend is ${backendPhase(it)}, not wanted.`
+  refuse AlreadyScheduled when Option.isSome(it.restartFiber) says `A restart is already scheduled; "${input.reason}" waits for it.`
+  sets restartAttempt, restartFiber
+}
+
+// The scheduled restart fires only while the backend is still wanted. If something
+// started it meanwhile, starting again leaves the running process alone.
+action RunScheduledRestart on DesktopBackend {
+  by system
+  invalid says `The scheduled restart is dropped: the backend is ${backendPhase(it)}.`
+  sets restartFiber
+}
+
+action StopBackend on DesktopBackend {
+  by user, system
+  sets desiredRunning, ready, restartFiber
+}
+
+action GiveUpBackend on DesktopBackend {
+  by system
+  sets desiredRunning, ready
+}
+
+// What waiting for readiness has learned: settled once the backend is ready or no longer wanted.
+derive readiness on DesktopBackend: "ready" | "unwanted" | "pending" = !it.desiredRunning ? "unwanted" : it.ready ? "ready" : "pending"

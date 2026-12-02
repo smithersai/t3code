@@ -1,0 +1,68 @@
+// What one adapter event does to a provider session or a provider turn, as
+// providers.onto decides it from the lifecycles in t3code.onto. The event pump
+// keeps one memory per live session and asks for each event it reads; this
+// module only remembers snapshots and calls the lowered deciders.
+
+import type { ProviderAdapterV2Event } from "@t3tools/provider-core/server/ProviderAdapter"
+import type * as T3 from "@t3tools/contracts/ontology"
+import * as Providers from "@t3tools/provider-core/server/providers.onto"
+
+/** The last snapshot of each provider session and provider turn one adapter reported. */
+export interface ProviderMoveMemory {
+  readonly sessions: Map<string, T3.ProviderSession>
+  readonly turns: Map<string, T3.ProviderTurn>
+}
+
+/** A memory that starts from the session the server attached. */
+export function providerMoveMemory(session: T3.ProviderSession): ProviderMoveMemory {
+  return { sessions: new Map([[session.id, session]]), turns: new Map() }
+}
+
+export type ProviderEventMove =
+  | ReturnType<typeof Providers.decideProviderSessionUpdated>
+  | ReturnType<typeof Providers.decideProviderTurnUpdated>
+
+/** The lifecycles a provider's snapshots move. */
+export type ProviderLifecycle = "ProviderSessionStatus" | "ProviderTurnStatus"
+
+/**
+ * Enforced lifecycles drop a snapshot they refuse; observed ones log it and let it flow.
+ * Listed only when ProviderLifecycleCensus finds no refusal; ProviderTurnStatus waits for
+ * the census to cover provider switching.
+ */
+export const ENFORCED_PROVIDER_LIFECYCLES: ReadonlySet<ProviderLifecycle> = new Set<ProviderLifecycle>([
+  "ProviderSessionStatus",
+])
+
+/** The lifecycle a move belongs to. */
+export function lifecycleOf(move: ProviderEventMove): ProviderLifecycle {
+  return move.event === "provider_session.updated" ? "ProviderSessionStatus" : "ProviderTurnStatus"
+}
+
+/** Whether the move is refused by a lifecycle that is enforced. */
+export function isEnforcedRefusal(move: ProviderEventMove | undefined): boolean {
+  return move !== undefined && move._tag === "Refused" && ENFORCED_PROVIDER_LIFECYCLES.has(lifecycleOf(move))
+}
+
+/**
+ * Decides the move a session or turn snapshot makes, and remembers the snapshot
+ * unless an enforced lifecycle refuses it. Other events move nothing.
+ */
+export function decideProviderEventMove(
+  memory: ProviderMoveMemory,
+  event: ProviderAdapterV2Event,
+): ProviderEventMove | undefined {
+  if (event.type === "provider_session.updated") {
+    const next = event.providerSession
+    const decision = Providers.decideProviderSessionUpdated(memory.sessions.get(next.id), next)
+    if (!isEnforcedRefusal(decision)) memory.sessions.set(next.id, next)
+    return decision
+  }
+  if (event.type === "provider_turn.updated") {
+    const next = event.providerTurn
+    const decision = Providers.decideProviderTurnUpdated(memory.turns.get(next.id), next)
+    if (!isEnforcedRefusal(decision)) memory.turns.set(next.id, next)
+    return decision
+  }
+  return undefined
+}

@@ -8,6 +8,12 @@ import { projectEnvironmentPresentation } from "../../state/environments.vibe"
 import { environmentPresentations } from "../../state/presentation.vibe"
 import { environmentSession } from "../../state/session.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const storageKey = "t3code.permission-update.v1"
 
 const legacyPermissionEnvironmentsAtom = Atom.make((get) =>
@@ -60,7 +66,7 @@ export function installPermissionUpdateNotice(): () => void {
     const dismiss = () => {
       known.add(environment.environmentId)
       showing = false
-      void SecureStore.setItemAsync(storageKey, JSON.stringify([...known])).catch(() => {})
+      void SecureStore.setItemAsync(storageKey, jsonStringify([...known])).catch(() => {})
       presentNext()
     }
     Dialog.alert(

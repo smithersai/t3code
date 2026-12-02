@@ -1,0 +1,36 @@
+// Running another tool over an onto project: start it, and pass each line it
+// prints through a function. Watching the project's directories for a change
+// to a `.onto` file.
+
+import * as ChildProcess from "effect/process/ChildProcess"
+import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
+
+function lines(output: Stream.Stream<Uint8Array, PlatformError.PlatformError>) {
+  return Stream.splitLines(Stream.decodeText(output))
+}
+
+/**
+ * Runs a command with this process's input. Each line it prints goes through
+ * `mapLine` to the same stream it was printed on. Returns its exit code.
+ */
+export effect function runMapped(command: string, args: ReadonlyArray<string>, mapLine: (line: string) => string) {
+  const spawner = try ChildProcessSpawner.ChildProcessSpawner
+  return try scoped(effect {
+    const child = try spawner.spawn(ChildProcess.make(command, [...args], { stdin: "inherit" }))
+    const out = fork Stream.runForEach(lines(child.stdout), (line) => Console.log(mapLine(line)))
+    const err = fork Stream.runForEach(lines(child.stderr), (line) => Console.error(mapLine(line)))
+    const code = try child.exitCode
+    join out
+    join err
+    return Number(code)
+  })
+}
+
+/** Every change to a `.onto` file under the directories, after the writes settle. */
+export effect function ontoChanges(directories: ReadonlyArray<string>) {
+  const fs = try FileSystem.FileSystem
+  const events = Stream.mergeAll(directories.map((directory) => fs.watch(directory, { recursive: true })), {
+    concurrency: "unbounded",
+  })
+  return Stream.debounce(Stream.filter(events, (event) => event.path.endsWith(".onto")), "60 millis")
+}

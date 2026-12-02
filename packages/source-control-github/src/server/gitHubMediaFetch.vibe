@@ -43,7 +43,7 @@ export const make = effect {
         let target = request.url
         for (let hop = 0;; hop += 1) {
           const authorization = bearer !== null && isCredentialedHost(target)
-            ? `Bearer ${Redacted.value(bearer)}`
+            ? `Bearer ${try Effect.orDie(Effect.try({ try: () => Redacted.value(bearer), catch: (e) => e }))}`
             : null
           const response: HttpClientResponse.HttpClientResponse = try (httpClient
             .execute(

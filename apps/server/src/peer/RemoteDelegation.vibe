@@ -283,7 +283,9 @@ const make = Effect.gen(function*() {
           |> Effect.map(%, Option.getOrUndefined)
           |> Effect.orElseSucceed(%, () => undefined))
         const commandId = CommandId.make(
-          `command:mcp:${encodeURIComponent(scope.requestNamespace)}:remote-delegate:${encodeURIComponent(key)}`,
+          `command:mcp:${try Effect.orDie(
+            Effect.try({ try: () => encodeURIComponent(scope.requestNamespace), catch: (e) => e }),
+          )}:remote-delegate:${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(key), catch: (e) => e }))}`,
         )
         const remoteChild: OrchestrationV2RemoteTaskChild = {
           environmentId: target.environmentId,
@@ -718,9 +720,9 @@ const make = Effect.gen(function*() {
         const { reason } = input
         const there = followScope(scope.thread, remote)
         // A later cancel stops what started there since; a retry of this one, nothing new.
-        const key = `cancel:${encodeURIComponent(scope.requestNamespace)}:${
-          input.clientRequestId ?? (try (crypto.randomUUIDv4() |> Effect.orDie(%)))
-        }`
+        const key = `cancel:${try Effect.orDie(
+          Effect.try({ try: () => encodeURIComponent(scope.requestNamespace), catch: (e) => e }),
+        )}:${input.clientRequestId ?? (try (crypto.randomUUIDv4() |> Effect.orDie(%)))}`
         if (task.result !== null) {
           // Best effort: the result stands whether or not the stop gets there.
           try (stopThere(there, remote, key, reason)

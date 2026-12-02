@@ -1,0 +1,499 @@
+// Turns each scanned declaration into its typed form. Syntax problems are
+// collected as diagnostics that name the line and the valid choices.
+
+import type {
+  ActionType,
+  Actor,
+  Cardinality,
+  Derived,
+  Diagnostic,
+  EventType,
+  Lifecycle,
+  LinkEnd,
+  LinkName,
+  LinkType,
+  ObjectType,
+  OneWayAllowance,
+  Ontology,
+  Property,
+  Refusal,
+  Says,
+  Shape,
+  StateGroup,
+  Transition,
+} from "./Model.vibe"
+import { ACTORS, CARDINALITIES, NEW } from "./Model.vibe"
+import type { Block, Statement } from "./Scan.vibe"
+import { parseRole } from "../forms/roles/Role.vibe"
+import { type Access, parseAccessLine } from "../forms/scopes/Requires.vibe"
+import { parseUse } from "../forms/use/Use.vibe"
+import { parseStorage } from "../forms/persistence/Storage.vibe"
+import { parseContracts } from "../forms/contracts/Contracts.vibe"
+import { parseProjection } from "../forms/persistence/Projection.vibe"
+
+const NAME = "[A-Za-z_$][\\w$]*"
+// A state is a string literal of its property's type, so it may hold hyphens ("up-to-date").
+const STATE = "[A-Za-z_$][\\w$-]*"
+const PROPERTY = new RegExp(`^(key[ \\t]+)?(${NAME})(\\?)?[ \\t]*:[ \\t]*(.+)$`)
+
+function names(text: string): ReadonlyArray<string> {
+  return text.split(",").map((part) => part.trim()).filter((part) => part !== "")
+}
+
+export function property(
+  statement: Statement,
+  text: string,
+  diagnostics: Array<Diagnostic>,
+  what: string,
+): Property | undefined {
+  const found = text.match(PROPERTY)
+  if (found === null) {
+    diagnostics.push({
+      line: statement.line,
+      message: `${what} Write \`name: Type\`, \`name?: Type\` or \`key name: Type\`.`,
+    })
+    return undefined
+  }
+  return {
+    name: found[2] ?? "",
+    type: (found[4] ?? "").trim(),
+    optional: found[3] !== undefined,
+    key: found[1] !== undefined,
+    line: statement.line,
+  }
+}
+
+function properties(block: Block, diagnostics: Array<Diagnostic>): ReadonlyArray<Property> {
+  const out: Array<Property> = []
+  for (const statement of block.statements) {
+    if (statement.text === "singleton" && block.kind === "object") continue
+    const parsed = property(
+      statement,
+      statement.text,
+      diagnostics,
+      `\`${statement.text}\` is not a property of ${block.name}.`,
+    )
+    if (parsed === undefined) continue
+    if (out.some((existing) => existing.name === parsed.name)) {
+      diagnostics.push({ line: statement.line, message: `${block.name} declares \`${parsed.name}\` twice.` })
+      continue
+    }
+    out.push(parsed)
+  }
+  return out
+}
+
+export function parseObject(block: Block, diagnostics: Array<Diagnostic>): ObjectType {
+  const header = block.header.match(/^(?:backed[ \t]+by[ \t]+(.+?))?(?:(?:^|[ \t]+)is[ \t]+([\w$, \t]+))?$/)
+  if (header === null) {
+    diagnostics.push({
+      line: block.line,
+      message:
+        `Write \`object ${block.name} {\`, \`object ${block.name} backed by ExistingType {\` or add \`is Shape\`.`,
+    })
+  }
+  const backing = header?.[1]?.trim()
+  return {
+    name: block.name,
+    line: block.line,
+    ...(backing === undefined || backing === "" ? {} : { backing }),
+    shapes: names(header?.[2] ?? ""),
+    properties: properties(block, diagnostics),
+    ...(block.statements.some((statement) => statement.text === "singleton") ? { singleton: true } : {}),
+  }
+}
+
+export function parseShape(block: Block, diagnostics: Array<Diagnostic>): Shape {
+  if (block.header !== "") diagnostics.push({ line: block.line, message: `Write \`shape ${block.name} {\`.` })
+  return { name: block.name, line: block.line, properties: properties(block, diagnostics) }
+}
+
+function linkEnd(statement: Statement, rest: string, diagnostics: Array<Diagnostic>): LinkEnd | undefined {
+  const found = rest.match(new RegExp(`^(${NAME})[ \\t]+(\\w+)$`))
+  const cardinality = CARDINALITIES.find((candidate) => candidate === found?.[2])
+  if (found === null || cardinality === undefined) {
+    diagnostics.push({
+      line: statement.line,
+      message: `Write an object and how many of it: \`from Run many\`, \`to Thread one\`. Cardinality is ${
+        CARDINALITIES.join(" or ")
+      }.`,
+    })
+    return undefined
+  }
+  return { object: found[1] ?? "", cardinality: cardinality satisfies Cardinality, line: statement.line }
+}
+
+function linkName(statement: Statement, rest: string, diagnostics: Array<Diagnostic>): LinkName | undefined {
+  const found = rest.match(new RegExp(`^(${NAME})[ \\t]+"([^"]*)"$`))
+  if (found === null) {
+    diagnostics.push({
+      line: statement.line,
+      message: "Write a helper name and how the link reads: `forward thread \"belongs to\"`.",
+    })
+    return undefined
+  }
+  return { helper: found[1] ?? "", reads: found[2] ?? "" }
+}
+
+export function parseLink(block: Block, diagnostics: Array<Diagnostic>): LinkType {
+  let from: LinkEnd | undefined
+  let to: LinkEnd | undefined
+  let via: string | undefined
+  let viaLine = block.line
+  let forward: LinkName | undefined
+  let reverse: LinkName | undefined
+  for (const statement of block.statements) {
+    const [key = "", ...words] = statement.text.split(/[ \t]+/)
+    const rest = statement.text.slice(key.length).trim()
+    if (key === "from") from = linkEnd(statement, rest, diagnostics)
+    else if (key === "to") to = linkEnd(statement, rest, diagnostics)
+    else if (key === "via" && words.length === 1) {
+      via = words[0]
+      viaLine = statement.line
+    } else if (key === "forward") forward = linkName(statement, rest, diagnostics)
+    else if (key === "reverse") reverse = linkName(statement, rest, diagnostics)
+    else {
+      diagnostics.push({
+        line: statement.line,
+        message: `A link has no \`${key}\`. Use from, to, via, forward or reverse.`,
+      })
+    }
+  }
+  return {
+    name: block.name,
+    line: block.line,
+    viaLine,
+    ...(from === undefined ? {} : { from }),
+    ...(to === undefined ? {} : { to }),
+    ...(via === undefined ? {} : { via }),
+    ...(forward === undefined ? {} : { forward }),
+    ...(reverse === undefined ? {} : { reverse }),
+  }
+}
+
+const TRANSITION = new RegExp(
+  `^(${STATE})[ \\t]*->[ \\t]*(${STATE})[ \\t]+by[ \\t]+(${NAME})(?:[ \\t]+when[ \\t]+"([^"]*)")?$`,
+)
+const STAY = new RegExp(`^stay[ \\t]+(.+?)[ \\t]+by[ \\t]+(${NAME}(?:[ \\t]*,[ \\t]*${NAME})*)$`)
+const GROUP = new RegExp(`^group[ \\t]+(${STATE})[ \\t]*=[ \\t]*(.+)$`)
+const DEFAULT_INVALID = /^default[ \t]+invalid[ \t]+says[ \t]+(.+)$/
+const ALLOW_ONE_WAY = new RegExp(`^allow[ \\t]+one-way[ \\t]+(${STATE})[ \\t]+"([^"]+)"$`)
+
+function expandStateToken(
+  token: string,
+  states: ReadonlyArray<string>,
+  groups: ReadonlyArray<StateGroup>,
+  visited: ReadonlySet<string> = new Set(),
+): ReadonlyArray<string> {
+  if (states.includes(token)) return [token]
+  const group = groups.find((candidate) => candidate.name === token)
+  if (group === undefined) return [token]
+  if (visited.has(token)) return []
+  const nextVisited = new Set(visited)
+  nextVisited.add(token)
+  const out: Array<string> = []
+  for (const member of group.states) {
+    if (states.includes(member)) {
+      if (!out.includes(member)) out.push(member)
+    } else if (groups.some((candidate) => candidate.name === member)) {
+      for (const nested of expandStateToken(member, states, groups, nextVisited)) {
+        if (!out.includes(nested)) out.push(nested)
+      }
+    }
+  }
+  return out
+}
+
+function transitions(
+  statement: Statement,
+  lifecycleName: string,
+  states: ReadonlyArray<string>,
+  groups: ReadonlyArray<StateGroup>,
+  diagnostics: Array<Diagnostic>,
+): ReadonlyArray<Transition> {
+  const move = statement.text.match(TRANSITION)
+  if (move !== null) {
+    const rawFrom = move[1] ?? ""
+    const rawTo = move[2] ?? ""
+    const action = move[3] ?? ""
+    const condition = move[4]
+    if (!states.includes(rawTo) && groups.some((group) => group.name === rawTo)) {
+      diagnostics.push({
+        line: statement.line,
+        message: `lifecycle ${lifecycleName} moves to group \`${rawTo}\`; a transition must end at a single state.`,
+      })
+      return []
+    }
+    const froms = rawFrom === NEW ? [NEW] : expandStateToken(rawFrom, states, groups)
+    return froms.map((from) => ({
+      from,
+      to: rawTo,
+      action,
+      line: statement.line,
+      ...(condition === undefined ? {} : { condition }),
+    }))
+  }
+  const stay = statement.text.match(STAY)
+  if (stay !== null) {
+    const targets: Array<string> = []
+    for (const token of names(stay[1] ?? "")) {
+      for (const state of expandStateToken(token, states, groups)) {
+        if (!targets.includes(state)) targets.push(state)
+      }
+    }
+    const out: Array<Transition> = []
+    for (const action of names(stay[2] ?? "")) {
+      for (const state of targets) {
+        out.push({ from: state, to: state, action, line: statement.line })
+      }
+    }
+    return out
+  }
+  diagnostics.push({
+    line: statement.line,
+    message:
+      "A lifecycle line is `states a, b`, `initial a`, `terminal b`, `group g = a, b`, `default invalid says <text>`, `allow one-way s \"reason\"`, `a -> b by Action`, `a -> b by Action when \"condition\"`, `new -> a by Action` or `stay a, b by Action`.",
+  })
+  return []
+}
+
+export function parseLifecycle(block: Block, diagnostics: Array<Diagnostic>): Lifecycle {
+  const header = block.header.match(new RegExp(`^of[ \\t]+(${NAME})\\.(${NAME})$`))
+  if (header === null) {
+    diagnostics.push({ line: block.line, message: `Write \`lifecycle ${block.name} of Object.property {\`.` })
+  }
+  const states: Array<string> = []
+  const initial: Array<string> = []
+  const terminal: Array<string> = []
+  const groups: Array<StateGroup> = []
+  const allowOneWay: Array<OneWayAllowance> = []
+  let defaultInvalid: Says | undefined
+  const moveStatements: Array<Statement> = []
+  for (const statement of block.statements) {
+    const key = statement.text.split(/[ \t]+/)[0] ?? ""
+    const rest = names(statement.text.slice(key.length))
+    if (key === "states") states.push(...rest)
+    else if (key === "initial") initial.push(...rest)
+    else if (key === "terminal") terminal.push(...rest)
+    else if (key === "group") {
+      const found = statement.text.match(GROUP)
+      const members = found === null ? [] : names(found[2] ?? "")
+      if (found === null || members.length === 0) {
+        diagnostics.push({
+          line: statement.line,
+          message: "Write `group <name> = <state>, <state>` to name a group of states.",
+        })
+      } else {
+        groups.push({ name: found[1] ?? "", states: members, line: statement.line })
+      }
+    } else if (key === "default") {
+      const found = statement.text.match(DEFAULT_INVALID)
+      if (found === null) {
+        diagnostics.push({
+          line: statement.line,
+          message: "Write `default invalid says <text>`, where the text is a Vibe expression.",
+        })
+      } else if (defaultInvalid !== undefined) {
+        diagnostics.push({
+          line: statement.line,
+          message: `lifecycle ${block.name} declares \`default invalid says\` twice.`,
+        })
+      } else {
+        defaultInvalid = { expression: (found[1] ?? "").trim(), line: statement.line }
+      }
+    } else if (key === "allow") {
+      const found = statement.text.match(ALLOW_ONE_WAY)
+      if (found === null || (found[2] ?? "").trim() === "") {
+        diagnostics.push({
+          line: statement.line,
+          message: "Write `allow one-way <state> \"<reason>\"` with a non-empty reason.",
+        })
+      } else {
+        allowOneWay.push({ state: found[1] ?? "", reason: found[2] ?? "", line: statement.line })
+      }
+    } else moveStatements.push(statement)
+  }
+  const moves: Array<Transition> = []
+  for (const statement of moveStatements) {
+    moves.push(...transitions(statement, block.name, states, groups, diagnostics))
+  }
+  return {
+    name: block.name,
+    line: block.line,
+    object: header?.[1] ?? "",
+    property: header?.[2] ?? "",
+    states,
+    initial,
+    terminal,
+    ...(groups.length === 0 ? {} : { groups }),
+    ...(defaultInvalid === undefined ? {} : { defaultInvalid }),
+    ...(allowOneWay.length === 0 ? {} : { allowOneWay }),
+    transitions: moves,
+  }
+}
+
+function says(statement: Statement, rest: string, diagnostics: Array<Diagnostic>): Says | undefined {
+  const found = rest.match(/^says[ \t]+(.+)$/)
+  if (found === null) {
+    diagnostics.push({
+      line: statement.line,
+      message: "Write `missing says <text>` or `invalid says <text>`, where the text is a Vibe expression.",
+    })
+    return undefined
+  }
+  return { expression: (found[1] ?? "").trim(), line: statement.line }
+}
+
+function refusal(statement: Statement, rest: string, diagnostics: Array<Diagnostic>): Refusal | undefined {
+  const split = rest.lastIndexOf(" says ")
+  const found = rest.slice(0, Math.max(split, 0)).match(new RegExp(`^(${NAME})[ \\t]+when[ \\t]+(.+)$`))
+  if (split === -1 || found === null) {
+    diagnostics.push({
+      line: statement.line,
+      message:
+        "Write `refuse Cause when <condition> says <text>`. The condition and the text are Vibe expressions over `it` and `input`.",
+    })
+    return undefined
+  }
+  return {
+    cause: found[1] ?? "",
+    when: (found[2] ?? "").trim(),
+    says: rest.slice(split + 6).trim(),
+    line: statement.line,
+  }
+}
+
+function actors(
+  statement: Statement,
+  rest: string,
+  diagnostics: Array<Diagnostic>,
+  roles: ReadonlyArray<string>,
+): ReadonlyArray<Actor> {
+  const known = [...ACTORS, ...roles]
+  const out: Array<Actor> = []
+  for (const name of names(rest)) {
+    if (known.includes(name)) out.push(name)
+    else {
+      diagnostics.push({ line: statement.line, message: `\`${name}\` cannot run an action. Use ${known.join(", ")}.` })
+    }
+  }
+  return out
+}
+
+/** `roles` are the names of the file's `role` declarations, which may run actions besides the built-in actors. */
+export function parseAction(
+  block: Block,
+  diagnostics: Array<Diagnostic>,
+  roles: ReadonlyArray<string> = [],
+): ActionType {
+  const header = block.header.match(new RegExp(`^on[ \\t]+(${NAME})$`))
+  if (header === null) diagnostics.push({ line: block.line, message: `Write \`action ${block.name} on Object {\`.` })
+  const by: Array<Actor> = []
+  const inputs: Array<Property> = []
+  const givens: Array<Property> = []
+  const refusals: Array<Refusal> = []
+  const sets: Array<{ readonly property: string; readonly line: number }> = []
+  const emits: Array<string> = []
+  let command: string | undefined
+  let missing: Says | undefined
+  let invalid: Says | undefined
+  let access: Access = {}
+  for (const statement of block.statements) {
+    const key = statement.text.split(/[ \t]+/)[0] ?? ""
+    const rest = statement.text.slice(key.length).trim()
+    if (key === "by") by.push(...actors(statement, rest, diagnostics, roles))
+    else if (key === "command" && /^"[^"]*"$/.test(rest)) command = rest.slice(1, -1)
+    else if (key === "input") {
+      const parsed = property(statement, rest, diagnostics, `\`${rest}\` is not an input.`)
+      if (parsed !== undefined) inputs.push(parsed)
+    } else if (key === "given") {
+      const parsed = property(statement, rest, diagnostics, `\`${rest}\` is not a given fact.`)
+      if (parsed !== undefined) givens.push(parsed)
+    } else if (key === "missing") missing = says(statement, rest, diagnostics)
+    else if (key === "invalid") invalid = says(statement, rest, diagnostics)
+    else if (key === "refuse") {
+      const parsed = refusal(statement, rest, diagnostics)
+      if (parsed !== undefined) refusals.push(parsed)
+    } else if (key === "sets") sets.push(...names(rest).map((name) => ({ property: name, line: statement.line })))
+    else if (key === "rpc" || key === "requires") {
+      access = parseAccessLine(key, rest, statement.line, access, diagnostics)
+    } else if (key === "emits") emits.push(...names(rest).map((name) => name.replace(/^"|"$/g, "")))
+    else {
+      diagnostics.push({
+        line: statement.line,
+        message: `An action has no \`${key}\`. Use by, command, input, given, missing, invalid, refuse, sets or emits.`,
+      })
+    }
+  }
+  return {
+    name: block.name,
+    line: block.line,
+    endLine: block.endLine,
+    object: header?.[1] ?? "",
+    actors: by,
+    inputs,
+    ...(givens.length === 0 ? {} : { givens }),
+    refusals,
+    sets,
+    emits,
+    ...(command === undefined ? {} : { command }),
+    ...(missing === undefined ? {} : { missing }),
+    ...(invalid === undefined ? {} : { invalid }),
+    ...(access.rpc === undefined && access.requires === undefined ? {} : { access }),
+  }
+}
+
+export function parseDerived(block: Block, diagnostics: Array<Diagnostic>): Derived {
+  const header = block.header.match(new RegExp(`^on[ \\t]+(${NAME})[ \\t]*:[ \\t]*(.+?)[ \\t]+=[ \\t]+(.+)$`))
+  if (header === null) {
+    diagnostics.push({
+      line: block.line,
+      message: `Write \`derive ${block.name} on Object: Type = <expression over it>\` on one line.`,
+    })
+  }
+  return {
+    name: block.name,
+    line: block.line,
+    object: header?.[1] ?? "",
+    type: (header?.[2] ?? "unknown").trim(),
+    expression: (header?.[3] ?? "undefined").trim(),
+  }
+}
+
+export function parseEvent(block: Block, diagnostics: Array<Diagnostic>): EventType {
+  const header = block.header.match(new RegExp(`^"([^"]+)"[ \\t]+in[ \\t]+(.+?)(?:[ \\t]+carries[ \\t]+(${NAME}))?$`))
+  if (header === null) {
+    diagnostics.push({
+      line: block.line,
+      message:
+        `Write \`event ${block.name} "event.type" in EventUnion\` or add \`carries Object\` when its payload is that object, on one line.`,
+    })
+  }
+  const carries = header?.[3]
+  return {
+    name: block.name,
+    line: block.line,
+    type: header?.[1] ?? "",
+    union: (header?.[2] ?? "never").trim(),
+    ...(carries === undefined ? {} : { carries }),
+  }
+}
+
+/** Parses every scanned declaration into the ontology the file declares. */
+export function parse(blocks: ReadonlyArray<Block>, diagnostics: Array<Diagnostic>): Ontology {
+  const pick = (kind: Block["kind"]) => blocks.filter((block) => block.kind === kind)
+  return {
+    objects: pick("object").map((block) => parseObject(block, diagnostics)),
+    shapes: pick("shape").map((block) => parseShape(block, diagnostics)),
+    links: pick("link").map((block) => parseLink(block, diagnostics)),
+    lifecycles: pick("lifecycle").map((block) => parseLifecycle(block, diagnostics)),
+    actions: pick("action").map((block) => parseAction(block, diagnostics, pick("role").map((role) => role.name))),
+    derived: pick("derive").map((block) => parseDerived(block, diagnostics)),
+    events: pick("event").map((block) => parseEvent(block, diagnostics)),
+    roles: pick("role").map((block) => parseRole(block, diagnostics)),
+    uses: pick("use").map((block) => parseUse(block, diagnostics)),
+    contracts: parseContracts(blocks, diagnostics),
+    storages: pick("storage").map((block) => parseStorage(block, diagnostics)),
+    projections: pick("projection").map((block) => parseProjection(block, diagnostics)),
+  }
+}

@@ -4,6 +4,12 @@ import type { EnvironmentId } from "@t3tools/contracts"
 
 import { connectionAtomRuntime } from "./runtime.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const onboardingScheduler = createAtomCommandScheduler()
 
 export const connectPairingUrl = createRuntimeCommand(connectionAtomRuntime, {
@@ -13,7 +19,7 @@ export const connectPairingUrl = createRuntimeCommand(connectionAtomRuntime, {
     mode: "singleFlight",
     // The same link used for another machine needs its own expected-machine check.
     key: (input: { readonly pairingUrl: string; readonly expectedEnvironmentId?: EnvironmentId }) =>
-      JSON.stringify([input.pairingUrl, input.expectedEnvironmentId ?? null]),
+      jsonStringify([input.pairingUrl, input.expectedEnvironmentId ?? null]),
   },
   execute: (input: {
     readonly pairingUrl: string

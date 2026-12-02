@@ -47,6 +47,12 @@ import * as ThreadManagement from "../orchestration-v2/ThreadManagementService.v
 import * as ProjectService from "../project/ProjectService.vibe"
 import { forkParked } from "../serverActivation.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export service AgentAwarenessRelay: {
   readonly publishThread: (threadId: ThreadId) => void!!;
   readonly drain: void!!;
@@ -157,7 +163,7 @@ function agentAwarenessPublishIdentity(state: RelayAgentActivityState | null): s
     return "null"
   }
   const { updatedAt: _updatedAt, ...meaningfulState } = state
-  return JSON.stringify(meaningfulState)
+  return jsonStringify(meaningfulState)
 }
 
 function resolveAgentActivityPublishingStartupState(input: {

@@ -14,6 +14,12 @@ import type { MuseSettings } from "../settings.vibe"
 import { makeMuseEnvironment } from "./sdk.vibe"
 import * as MuseUsageHome from "./MuseUsageHome.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const Entry = Schema.Struct({
   schema_version: Schema.Literal(1),
   record_type: Schema.Literal("event"),
@@ -82,7 +88,7 @@ function parseRecord(parsed: unknown): readonly UsageRecord[] {
       speed: "standard",
       // Runtime envelopes can be copied into another session. The source record
       // identifies the inference even when the enclosing envelope has a new ID.
-      dedupeKey: JSON.stringify(["muse", entry.payload.source_run_record_id ?? entry.id]),
+      dedupeKey: jsonStringify(["muse", entry.payload.source_run_record_id ?? entry.id]),
     },
   ]
 }

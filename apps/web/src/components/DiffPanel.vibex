@@ -88,6 +88,12 @@ import { DiffFileLoadingBoundary } from "./diffs/DiffFileLoadingBoundary"
 import { DiffFileStatus } from "./diffs/DiffFileStatus"
 import { useThreadRouteRef } from "../hooks/useThreadRouteTarget"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function callConsoleWarn(...args: Parameters<typeof console.warn>) {
     return console.warn(...args)
@@ -560,7 +566,7 @@ export default function DiffPanel({
       externalRevealRef.current = null
       return
     }
-    const key = JSON.stringify([collapseScopeKey, selectedFilePath, selectedFileRevealRequestId])
+    const key = jsonStringify([collapseScopeKey, selectedFilePath, selectedFileRevealRequestId])
     if (externalRevealRef.current === key) return
     if (revealDiffFile(selectedFilePath)) {
       externalRevealRef.current = key

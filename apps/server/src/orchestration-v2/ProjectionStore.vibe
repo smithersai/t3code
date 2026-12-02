@@ -1,6 +1,7 @@
 import { pendingGuestMessageCount } from "@t3tools/contracts"
 import { applyThreadPullRequestLinkUpdate } from "../sourceControl/threadPullRequests.ts"
 import { projectTurnItemForWire } from "./WireProjection.ts"
+import { applyProjectionRows, applyThreadProjection } from "./projections.onto.vibe"
 import * as Stream from "effect/Stream"
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient"
 import { makeThreadFind, findProjectedThreadItems } from "./ThreadFind.vibe"
@@ -111,6 +112,22 @@ import {
   THREAD_HISTORY_PAGE_POLICY,
   THREAD_HISTORY_TURN_SNAPSHOT_ROW_LIMIT,
 } from "./threadHistoryPaging.ts"
+
+module throwing {
+  import * as DateTime from "effect/DateTime"
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync, jsonStringify, makeUnsafe } from throwing
 
 module platform {
   import * as Effect from "effect/Effect"
@@ -764,7 +781,7 @@ function needsRecovery(
   }
 }
 
-function upsertById<T extends { readonly id: string }>(items: ReadonlyArray<T>, next: T): Array<T> {
+export function upsertById<T extends { readonly id: string }>(items: ReadonlyArray<T>, next: T): Array<T> {
   const index = items.findIndex((item) => item.id === next.id)
   if (index === -1) {
     return [...items, next]
@@ -775,7 +792,7 @@ function upsertById<T extends { readonly id: string }>(items: ReadonlyArray<T>, 
   return updated
 }
 
-function upsertProviderTurn(
+export function upsertProviderTurn(
   turns: ReadonlyArray<OrchestrationV2ProviderTurn>,
   next: OrchestrationV2ProviderTurn,
 ): Array<OrchestrationV2ProviderTurn> {
@@ -788,7 +805,7 @@ function upsertProviderTurn(
   })
 }
 
-function preserveRunRecordedFields(
+export function preserveRunRecordedFields(
   current: OrchestrationV2Run | undefined,
   next: OrchestrationV2Run,
 ): OrchestrationV2Run {
@@ -805,7 +822,7 @@ function preserveRunRecordedFields(
   }
 }
 
-function preserveCompletionDelivery(
+export function preserveCompletionDelivery(
   current: OrchestrationV2Subagent | undefined,
   next: OrchestrationV2Subagent,
 ): OrchestrationV2Subagent {
@@ -840,7 +857,7 @@ export function emptyProjection(
   }
 }
 
-function isQueuedProviderThreadPlaceholder(providerThread: OrchestrationV2ProviderThread): boolean {
+export function isQueuedProviderThreadPlaceholder(providerThread: OrchestrationV2ProviderThread): boolean {
   return (
     providerThread.status === "not_loaded"
     && providerThread.firstRunOrdinal === null
@@ -849,181 +866,31 @@ function isQueuedProviderThreadPlaceholder(providerThread: OrchestrationV2Provid
   )
 }
 
+/** Folds one domain event into a thread's projection, as projections.onto declares. */
+type ProjectionEvent<T extends OrchestrationV2DomainEvent["type"]> = Extract<
+  OrchestrationV2DomainEvent,
+  { readonly type: T }
+>
+
+/**
+ * The projection writes projections.onto's ProjectionRows leaves to code; the
+ * declaration says which event runs which, and each says why it is kept.
+ */
+export interface KeptProjectionWrites {
+  readonly linkPullRequest: (event: ProjectionEvent<"thread.pull-request-link-updated">) => void!unknown
+  readonly upsertRun: (event: ProjectionEvent<"run.created" | "run.updated">) => void!unknown
+  readonly cancelBackgroundWork: (event: ProjectionEvent<"run.background-work-cancelled">) => void!unknown
+  readonly upsertSubagent: (event: ProjectionEvent<"subagent.updated">) => void!unknown
+  readonly upsertProviderThread: (event: ProjectionEvent<"provider-thread.updated">) => void!unknown
+  readonly upsertProviderTurn: (event: ProjectionEvent<"provider-turn.updated">) => void!unknown
+  readonly touchThread: (event: OrchestrationV2DomainEvent) => void!unknown
+}
+
 export function applyToProjection(
   projection: OrchestrationV2ThreadProjection,
   event: OrchestrationV2DomainEvent,
 ): OrchestrationV2ThreadProjection {
-  const base = {
-    ...projection,
-    thread: {
-      ...projection.thread,
-      updatedAt: event.occurredAt,
-    },
-    updatedAt: event.occurredAt,
-  }
-
-  switch (event.type) {
-    case "thread.pull-request-link-updated":
-      return {
-        ...projection,
-        thread: applyThreadPullRequestLinkUpdate(projection.thread, event.payload),
-      }
-    case "thread.created":
-    case "thread.archived":
-    case "thread.unarchived":
-    case "thread.deleted":
-    case "thread.settled":
-    case "thread.unsettled":
-    case "thread.snoozed":
-    case "thread.unsnoozed":
-    case "thread.auto-settle-set":
-    case "thread.pinned":
-    case "thread.unpinned":
-    case "thread.pin-reordered":
-    case "thread.metadata-updated":
-    case "thread.runtime-mode-updated":
-    case "thread.interaction-mode-updated":
-    case "thread.model-selection-updated":
-    case "thread.provider-switched":
-    case "thread.guest-share-updated":
-      return {
-        ...base,
-        thread: event.payload,
-      }
-    // Reordering and PR refreshes preserve the orchestrator's activity timestamp.
-    case "thread.active-reordered":
-    case "thread.pull-request-synced":
-      return {
-        ...base,
-        thread: event.payload,
-        updatedAt: event.payload.updatedAt,
-      }
-    case "thread.visited":
-    case "thread.marked-unread":
-      return {
-        ...projection,
-        thread: event.payload,
-      }
-    case "run.created":
-    case "run.updated":
-      return withLocalVisibleTurnItems({
-        ...base,
-        runs: upsertById(
-          base.runs,
-          preserveRunRecordedFields(
-            base.runs.find((run) => run.id === event.payload.id),
-            event.payload,
-          ),
-        ),
-      })
-    case "run.background-work-cancelled":
-      return {
-        ...base,
-        runs: base.runs.map((run) =>
-          run.id === event.payload.runId
-            ? {
-              ...run,
-              restartCancelledBackgroundWork: event.payload.restartCancelledBackgroundWork,
-            }
-            : run
-        ),
-      }
-    case "run-attempt.created":
-    case "run-attempt.updated":
-      return withLocalVisibleTurnItems({
-        ...base,
-        attempts: upsertById(base.attempts, event.payload),
-      })
-    case "node.updated":
-      return {
-        ...base,
-        nodes: upsertById(base.nodes, event.payload),
-      }
-    case "subagent.updated":
-      return {
-        ...base,
-        subagents: upsertById(
-          base.subagents,
-          preserveCompletionDelivery(
-            base.subagents.find((task) => task.id === event.payload.id),
-            event.payload,
-          ),
-        ),
-      }
-    case "provider-session.attached":
-    case "provider-session.updated":
-      return {
-        ...base,
-        providerSessions: upsertById(base.providerSessions, event.payload),
-      }
-    case "provider-session.detached":
-      return {
-        ...base,
-        providerSessions: base.providerSessions.filter(
-          (session) => session.id !== event.payload.providerSessionId,
-        ),
-      }
-    case "provider-thread.updated":
-      return {
-        ...base,
-        thread: event.payload.appThreadId === base.thread.id
-            && !isQueuedProviderThreadPlaceholder(event.payload)
-          ? {
-            ...base.thread,
-            activeProviderThreadId: event.payload.id,
-          }
-          : base.thread,
-        providerThreads: upsertById(base.providerThreads, event.payload),
-      }
-    case "provider-turn.updated":
-      return {
-        ...base,
-        providerTurns: upsertProviderTurn(base.providerTurns, event.payload),
-      }
-    case "runtime-request.updated":
-      return {
-        ...base,
-        runtimeRequests: upsertById(base.runtimeRequests, event.payload),
-      }
-    case "message.updated":
-      return {
-        ...base,
-        messages: upsertById(base.messages, event.payload),
-      }
-    case "turn-item.updated":
-      return withLocalVisibleTurnItems({
-        ...base,
-        turnItems: upsertById(base.turnItems, event.payload),
-      })
-    case "plan.updated":
-      return {
-        ...base,
-        plans: upsertById(base.plans, event.payload),
-      }
-    case "checkpoint-scope.created":
-      return {
-        ...base,
-        checkpointScopes: upsertById(base.checkpointScopes, event.payload),
-      }
-    case "checkpoint.captured":
-      return {
-        ...base,
-        checkpoints: upsertById(base.checkpoints, event.payload),
-      }
-    case "checkpoint.rollback-requested":
-      return base
-    case "context-handoff.updated":
-      return {
-        ...base,
-        contextHandoffs: upsertById(base.contextHandoffs, event.payload),
-      }
-    case "context-transfer.created":
-    case "context-transfer.updated":
-      return {
-        ...base,
-        contextTransfers: upsertById(base.contextTransfers, event.payload),
-      }
-  }
+  return applyThreadProjection(projection, event)
 }
 
 /** Sessions are shared across app threads, so session events update every binding. Provider-thread ownership is also global: latest wins. */
@@ -1204,7 +1071,7 @@ const encodeTimelineSources = Schema.encodeEffect(
     Schema.Array(Schema.Struct({ threadId: Schema.String, id: Schema.String })),
   ),
 )
-const encodeIdList = Schema.encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)))
+const encodeIdList = encodeSync(Schema.fromJsonString(Schema.Array(Schema.String)))
 
 // Empty filters still scan SQLite rows; short-circuit them, including turnItemTypes: [].
 const matchesNothing = (...filters: ReadonlyArray<ReadonlyArray<unknown> | undefined>) =>
@@ -1220,17 +1087,11 @@ const encodeRunPayload = Schema.encodeEffect(Schema.fromJsonString(Orchestration
 const encodeRestartCancelledBackgroundWork = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2RunJsonSchema.fields.restartCancelledBackgroundWork),
 )
-const encodeRunAttemptPayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2RunAttemptJsonSchema),
-)
 const encodeNodePayload = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2ExecutionNodeJsonSchema),
 )
 const encodeSubagentPayload = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2SubagentJsonSchema),
-)
-const encodeProviderSessionPayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2ProviderSessionJsonSchema),
 )
 export const encodeProviderThreadPayload = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2ProviderThreadJsonSchema),
@@ -1238,31 +1099,7 @@ export const encodeProviderThreadPayload = Schema.encodeEffect(
 const encodeProviderTurnPayload = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2ProviderTurnJsonSchema),
 )
-const encodeRuntimeRequestPayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2RuntimeRequestJsonSchema),
-)
-const encodeMessagePayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2ConversationMessageJsonSchema),
-)
-const encodePlanPayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2PlanArtifactSchema),
-)
 const decodePlanPayload = (json: string) => decodePlanJson(json)
-const encodeTurnItemPayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2TurnItemJsonSchema),
-)
-const encodeCheckpointScopePayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2CheckpointScopeJsonSchema),
-)
-const encodeCheckpointPayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2CheckpointJsonSchema),
-)
-const encodeContextHandoffPayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2ContextHandoffJsonSchema),
-)
-const encodeContextTransferPayload = Schema.encodeEffect(
-  Schema.fromJsonString(OrchestrationV2ContextTransferJsonSchema),
-)
 
 const decodeThreadPayload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(OrchestrationV2AppThreadJsonSchema),
@@ -1423,7 +1260,7 @@ function inheritedVisibleTurnItemsFromLocalItems(
   }))
 }
 
-function withLocalVisibleTurnItems(
+export function withLocalVisibleTurnItems(
   projection: OrchestrationV2ThreadProjection,
 ): OrchestrationV2ThreadProjection {
   return {
@@ -2032,97 +1869,21 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
       END
     `
 
-    const apply: ProjectionStoreV2Shape["apply"] =
-      /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
-      Effect.fnUntraced(
-        function*(event) {
-          switch (event.type) {
-            case "thread.pull-request-link-updated": {
-              const thread = yield* getThread(event.threadId)
-              yield* apply({
-                ...event,
-                type: "thread.pull-request-synced",
-                payload: applyThreadPullRequestLinkUpdate(thread, event.payload),
-              })
-              break
-            }
-            case "thread.created":
-            case "thread.archived":
-            case "thread.unarchived":
-            case "thread.deleted":
-            case "thread.settled":
-            case "thread.unsettled":
-            case "thread.snoozed":
-            case "thread.unsnoozed":
-            case "thread.auto-settle-set":
-            case "thread.pinned":
-            case "thread.unpinned":
-            case "thread.pin-reordered":
-            case "thread.active-reordered":
-            case "thread.visited":
-            case "thread.marked-unread":
-            case "thread.metadata-updated":
-            case "thread.pull-request-synced":
-            case "thread.runtime-mode-updated":
-            case "thread.interaction-mode-updated":
-            case "thread.model-selection-updated":
-            case "thread.provider-switched":
-            case "thread.guest-share-updated": {
-              const payloadJson = yield* encodeThreadPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
-              INSERT INTO orchestration_v2_projection_threads (
-                thread_id,
-                project_id,
-                title,
-                default_provider,
-                provider_instance_id,
-                runtime_mode,
-                interaction_mode,
-                active_provider_thread_id,
-                created_at,
-                updated_at,
-                archived_at,
-                deleted_at,
-                payload_json
-              )
-              VALUES (
-                ${event.payload.id},
-                ${event.payload.projectId},
-                ${event.payload.title},
-                ${event.payload.providerInstanceId},
-                ${event.payload.providerInstanceId},
-                ${event.payload.runtimeMode},
-                ${event.payload.interactionMode},
-                ${event.payload.activeProviderThreadId},
-                ${stringField(payload, "createdAt")},
-                ${stringField(payload, "updatedAt")},
-                ${nullableStringField(payload, "archivedAt")},
-                ${nullableStringField(payload, "deletedAt")},
-                ${payloadJson}
-              )
-              ON CONFLICT(thread_id)
-              DO UPDATE SET
-                project_id = excluded.project_id,
-                title = excluded.title,
-                default_provider = excluded.default_provider,
-                provider_instance_id = excluded.provider_instance_id,
-                runtime_mode = excluded.runtime_mode,
-                interaction_mode = excluded.interaction_mode,
-                active_provider_thread_id = excluded.active_provider_thread_id,
-                created_at = excluded.created_at,
-                updated_at = excluded.updated_at,
-                archived_at = excluded.archived_at,
-                deleted_at = excluded.deleted_at,
-                payload_json = excluded.payload_json
-            `
-              break
-            }
-            case "run.created":
-            case "run.updated": {
-              const payloadJson = yield* encodeRunPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
+    const kept: KeptProjectionWrites = {
+      // A link update is applied as the pull-request sync it amounts to.
+      linkPullRequest: Effect.fnUntraced(function*(event) {
+        const thread = yield* getThread(event.threadId)
+        yield* apply({
+          ...event,
+          type: "thread.pull-request-synced",
+          payload: applyThreadPullRequestLinkUpdate(thread, event.payload),
+        })
+      }),
+      // Keeps the delegated completion and cancelled background work a run update does not carry.
+      upsertRun: Effect.fnUntraced(function*(event) {
+        const payloadJson = yield* encodeRunPayload(event.payload)
+        const payload = yield* parseEncodedPayload(payloadJson)
+        yield* sql`
               INSERT INTO orchestration_v2_projection_runs (
                 run_id,
                 thread_id,
@@ -2164,14 +1925,14 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                   )
                 }
             `
-              break
-            }
-            case "run.background-work-cancelled": {
-              // Only this field changes, so a concurrent lifecycle write is never regressed.
-              const workJson = yield* encodeRestartCancelledBackgroundWork(
-                event.payload.restartCancelledBackgroundWork,
-              )
-              yield* sql`
+      }),
+      // Only this field changes, so a concurrent lifecycle write is never regressed.
+      cancelBackgroundWork: Effect.fnUntraced(function*(event) {
+        // Only this field changes, so a concurrent lifecycle write is never regressed.
+        const workJson = yield* encodeRestartCancelledBackgroundWork(
+          event.payload.restartCancelledBackgroundWork,
+        )
+        yield* sql`
               UPDATE orchestration_v2_projection_runs
               SET payload_json = json_set(
                 payload_json,
@@ -2180,111 +1941,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
               )
               WHERE run_id = ${event.payload.runId} AND thread_id = ${event.threadId}
             `
-              break
-            }
-            case "run-attempt.created":
-            case "run-attempt.updated": {
-              const payloadJson = yield* encodeRunAttemptPayload(event.payload)
-              yield* sql`
-              INSERT INTO orchestration_v2_projection_run_attempts (
-                attempt_id,
-                thread_id,
-                run_id,
-                attempt_ordinal,
-                root_node_id,
-                provider,
-                provider_instance_id,
-                provider_thread_id,
-                provider_turn_id,
-                status,
-                payload_json
-              )
-              VALUES (
-                ${event.payload.id},
-                ${event.threadId},
-                ${event.payload.runId},
-                ${event.payload.attemptOrdinal},
-                ${event.payload.rootNodeId},
-                ${event.payload.providerInstanceId},
-                ${event.payload.providerInstanceId},
-                ${event.payload.providerThreadId},
-                ${event.payload.providerTurnId},
-                ${event.payload.status},
-                ${payloadJson}
-              )
-              ON CONFLICT(attempt_id)
-              DO UPDATE SET
-                thread_id = excluded.thread_id,
-                run_id = excluded.run_id,
-                attempt_ordinal = excluded.attempt_ordinal,
-                root_node_id = excluded.root_node_id,
-                provider = excluded.provider,
-                provider_instance_id = excluded.provider_instance_id,
-                provider_thread_id = excluded.provider_thread_id,
-                provider_turn_id = excluded.provider_turn_id,
-                status = excluded.status,
-                payload_json = excluded.payload_json
-            `
-              break
-            }
-            case "node.updated": {
-              const payloadJson = yield* encodeNodePayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
-              INSERT INTO orchestration_v2_projection_nodes (
-                node_id,
-                thread_id,
-                run_id,
-                parent_node_id,
-                root_node_id,
-                kind,
-                status,
-                provider_thread_id,
-                provider_turn_id,
-                runtime_request_id,
-                checkpoint_scope_id,
-                started_at,
-                completed_at,
-                payload_json
-              )
-              VALUES (
-                ${event.payload.id},
-                ${event.payload.threadId},
-                ${event.payload.runId},
-                ${event.payload.parentNodeId},
-                ${event.payload.rootNodeId},
-                ${event.payload.kind},
-                ${event.payload.status},
-                ${event.payload.providerThreadId},
-                ${event.payload.providerTurnId},
-                ${event.payload.runtimeRequestId},
-                ${event.payload.checkpointScopeId},
-                ${nullableStringField(payload, "startedAt")},
-                ${nullableStringField(payload, "completedAt")},
-                ${payloadJson}
-              )
-              ON CONFLICT(node_id)
-              DO UPDATE SET
-                thread_id = excluded.thread_id,
-                run_id = excluded.run_id,
-                parent_node_id = excluded.parent_node_id,
-                root_node_id = excluded.root_node_id,
-                kind = excluded.kind,
-                status = excluded.status,
-                provider_thread_id = excluded.provider_thread_id,
-                provider_turn_id = excluded.provider_turn_id,
-                runtime_request_id = excluded.runtime_request_id,
-                checkpoint_scope_id = excluded.checkpoint_scope_id,
-                started_at = excluded.started_at,
-                completed_at = excluded.completed_at,
-                payload_json = excluded.payload_json
-            `
-              break
-            }
-            case "subagent.updated": {
-              const payloadJson = yield* encodeSubagentPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
+      }),
+      // Keeps a recorded completion delivery the update does not carry.
+      upsertSubagent: Effect.fnUntraced(function*(event) {
+        const payloadJson = yield* encodeSubagentPayload(event.payload)
+        const payload = yield* parseEncodedPayload(payloadJson)
+        yield* sql`
               INSERT INTO orchestration_v2_projection_subagents (
                 subagent_id,
                 thread_id,
@@ -2348,69 +2010,12 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                   ELSE excluded.payload_json
                 END
             `
-              break
-            }
-            case "provider-session.attached":
-            case "provider-session.updated": {
-              const payloadJson = yield* encodeProviderSessionPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
-              INSERT INTO orchestration_v2_projection_provider_sessions (
-                provider_session_id,
-                thread_id,
-                provider,
-                driver,
-                provider_instance_id,
-                status,
-                model,
-                updated_at,
-                payload_json
-              )
-              VALUES (
-                ${event.payload.id},
-                ${event.threadId},
-                ${event.payload.providerInstanceId},
-                ${event.payload.driver},
-                ${event.payload.providerInstanceId},
-                ${event.payload.status},
-                ${event.payload.model},
-                ${stringField(payload, "updatedAt")},
-                ${payloadJson}
-              )
-              ON CONFLICT(provider_session_id)
-              DO UPDATE SET
-                thread_id = excluded.thread_id,
-                provider = excluded.provider,
-                driver = excluded.driver,
-                provider_instance_id = excluded.provider_instance_id,
-                status = excluded.status,
-                model = excluded.model,
-                updated_at = excluded.updated_at,
-                payload_json = excluded.payload_json
-            `
-              if (event.type === "provider-session.attached") {
-                yield* sql`
-                INSERT OR IGNORE INTO orchestration_v2_projection_provider_session_bindings (
-                  provider_session_id,
-                  thread_id
-                )
-                VALUES (${event.payload.id}, ${event.threadId})
-              `
-              }
-              break
-            }
-            case "provider-session.detached": {
-              yield* sql`
-              DELETE FROM orchestration_v2_projection_provider_session_bindings
-              WHERE provider_session_id = ${event.payload.providerSessionId}
-                AND thread_id = ${event.threadId}
-            `
-              break
-            }
-            case "provider-thread.updated": {
-              const payloadJson = yield* encodeProviderThreadPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
+      }),
+      // Also points the app thread at its newest provider thread.
+      upsertProviderThread: Effect.fnUntraced(function*(event) {
+        const payloadJson = yield* encodeProviderThreadPayload(event.payload)
+        const payload = yield* parseEncodedPayload(payloadJson)
+        yield* sql`
               INSERT INTO orchestration_v2_projection_provider_threads (
                 provider_thread_id,
                 thread_id,
@@ -2453,26 +2058,26 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 updated_at = excluded.updated_at,
                 payload_json = excluded.payload_json
             `
-              if (
-                event.payload.appThreadId !== null
-                && !isQueuedProviderThreadPlaceholder(event.payload)
-              ) {
-                const threadRows = yield* sql<PayloadRow>`
+        if (
+          event.payload.appThreadId !== null
+          && !isQueuedProviderThreadPlaceholder(event.payload)
+        ) {
+          const threadRows = yield* sql<PayloadRow>`
                 SELECT payload_json
                 FROM orchestration_v2_projection_threads
                 WHERE thread_id = ${event.payload.appThreadId}
                 LIMIT 1
               `
-                const threadRow = threadRows[0]
-                if (threadRow !== undefined) {
-                  const thread = yield* decodeThreadPayload(threadRow.payload_json)
-                  const updatedThread = {
-                    ...thread,
-                    activeProviderThreadId: event.payload.id,
-                    updatedAt: event.payload.updatedAt,
-                  }
-                  const updatedThreadPayloadJson = yield* encodeThreadPayload(updatedThread)
-                  yield* sql`
+          const threadRow = threadRows[0]
+          if (threadRow !== undefined) {
+            const thread = yield* decodeThreadPayload(threadRow.payload_json)
+            const updatedThread = {
+              ...thread,
+              activeProviderThreadId: event.payload.id,
+              updatedAt: event.payload.updatedAt,
+            }
+            const updatedThreadPayloadJson = yield* encodeThreadPayload(updatedThread)
+            yield* sql`
                   UPDATE orchestration_v2_projection_threads
                   SET
                     active_provider_thread_id = ${event.payload.id},
@@ -2480,29 +2085,29 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                     payload_json = ${updatedThreadPayloadJson}
                   WHERE thread_id = ${event.payload.appThreadId}
                 `
-                }
-              }
-              break
-            }
-            case "provider-turn.updated": {
-              const existingRows = event.payload.tokenUsage === undefined
-                ? yield* sql<PayloadRow>`
+          }
+        }
+      }),
+      // Merges a turn without token usage into the stored one.
+      upsertProviderTurn: Effect.fnUntraced(function*(event) {
+        const existingRows = event.payload.tokenUsage === undefined
+          ? yield* sql<PayloadRow>`
                     SELECT payload_json
                     FROM orchestration_v2_projection_provider_turns
                     WHERE provider_turn_id = ${event.payload.id}
                     LIMIT 1
                   `
-                : []
-              const existing = existingRows[0]
-              const providerTurn = existing === undefined
-                ? event.payload
-                : upsertProviderTurn(
-                  [yield* decodeProviderTurnPayload(existing.payload_json)],
-                  event.payload,
-                )[0]!
-              const payloadJson = yield* encodeProviderTurnPayload(providerTurn)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
+          : []
+        const existing = existingRows[0]
+        const providerTurn = existing === undefined
+          ? event.payload
+          : upsertProviderTurn(
+            [yield* decodeProviderTurnPayload(existing.payload_json)],
+            event.payload,
+          )[0]!
+        const payloadJson = yield* encodeProviderTurnPayload(providerTurn)
+        const payload = yield* parseEncodedPayload(payloadJson)
+        yield* sql`
               INSERT INTO orchestration_v2_projection_provider_turns (
                 provider_turn_id,
                 thread_id,
@@ -2539,379 +2144,25 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                 completed_at = excluded.completed_at,
                 payload_json = excluded.payload_json
             `
-              break
-            }
-            case "runtime-request.updated": {
-              const payloadJson = yield* encodeRuntimeRequestPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
-              INSERT INTO orchestration_v2_projection_runtime_requests (
-                runtime_request_id,
-                thread_id,
-                node_id,
-                provider_turn_id,
-                kind,
-                status,
-                created_at,
-                resolved_at,
-                payload_json
-              )
-              VALUES (
-                ${event.payload.id},
-                ${event.threadId},
-                ${event.payload.nodeId},
-                ${event.payload.providerTurnId},
-                ${event.payload.kind},
-                ${event.payload.status},
-                ${stringField(payload, "createdAt")},
-                ${nullableStringField(payload, "resolvedAt")},
-                ${payloadJson}
-              )
-              ON CONFLICT(runtime_request_id)
-              DO UPDATE SET
-                thread_id = excluded.thread_id,
-                node_id = excluded.node_id,
-                provider_turn_id = excluded.provider_turn_id,
-                kind = excluded.kind,
-                status = excluded.status,
-                created_at = excluded.created_at,
-                resolved_at = excluded.resolved_at,
-                payload_json = excluded.payload_json
-            `
-              break
-            }
-            case "message.updated": {
-              const payloadJson = yield* encodeMessagePayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
-              INSERT INTO orchestration_v2_projection_messages (
-                message_id,
-                thread_id,
-                run_id,
-                node_id,
-                role,
-                streaming,
-                created_at,
-                updated_at,
-                payload_json
-              )
-              VALUES (
-                ${event.payload.id},
-                ${event.payload.threadId},
-                ${event.payload.runId},
-                ${event.payload.nodeId},
-                ${event.payload.role},
-                ${booleanInt(event.payload.streaming)},
-                ${stringField(payload, "createdAt")},
-                ${stringField(payload, "updatedAt")},
-                ${payloadJson}
-              )
-              ON CONFLICT(message_id)
-              DO UPDATE SET
-                thread_id = excluded.thread_id,
-                run_id = excluded.run_id,
-                node_id = excluded.node_id,
-                role = excluded.role,
-                streaming = excluded.streaming,
-                created_at = excluded.created_at,
-                updated_at = excluded.updated_at,
-                payload_json = excluded.payload_json
-            `
-              break
-            }
-            case "plan.updated": {
-              const payloadJson = yield* encodePlanPayload(event.payload)
-              yield* sql`
-              INSERT INTO orchestration_v2_projection_plans (
-                plan_id,
-                thread_id,
-                run_id,
-                node_id,
-                kind,
-                status,
-                payload_json
-              )
-              VALUES (
-                ${event.payload.id},
-                ${event.payload.threadId},
-                ${event.payload.runId},
-                ${event.payload.nodeId},
-                ${event.payload.kind},
-                ${event.payload.status},
-                ${payloadJson}
-              )
-              ON CONFLICT(plan_id)
-              DO UPDATE SET
-                thread_id = excluded.thread_id,
-                run_id = excluded.run_id,
-                node_id = excluded.node_id,
-                kind = excluded.kind,
-                status = excluded.status,
-                payload_json = excluded.payload_json
-            `
-              break
-            }
-            case "turn-item.updated": {
-              const payloadJson = yield* encodeTurnItemPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
-              INSERT INTO orchestration_v2_projection_turn_items (
-                turn_item_id,
-                thread_id,
-                run_id,
-                node_id,
-                provider_thread_id,
-                provider_turn_id,
-                parent_item_id,
-                ordinal,
-                type,
-                status,
-                updated_at,
-                payload_json
-              )
-              VALUES (
-                ${event.payload.id},
-                ${event.payload.threadId},
-                ${event.payload.runId},
-                ${event.payload.nodeId},
-                ${event.payload.providerThreadId},
-                ${event.payload.providerTurnId},
-                ${event.payload.parentItemId},
-                ${event.payload.ordinal},
-                ${event.payload.type},
-                ${event.payload.status},
-                ${stringField(payload, "updatedAt")},
-                ${payloadJson}
-              )
-              ON CONFLICT(turn_item_id)
-              DO UPDATE SET
-                thread_id = excluded.thread_id,
-                run_id = excluded.run_id,
-                node_id = excluded.node_id,
-                provider_thread_id = excluded.provider_thread_id,
-                provider_turn_id = excluded.provider_turn_id,
-                parent_item_id = excluded.parent_item_id,
-                ordinal = excluded.ordinal,
-                type = excluded.type,
-                status = excluded.status,
-                updated_at = excluded.updated_at,
-                payload_json = excluded.payload_json
-            `
-              break
-            }
-            case "checkpoint-scope.created": {
-              const payloadJson = yield* encodeCheckpointScopePayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
-              INSERT INTO orchestration_v2_projection_checkpoint_scopes (
-                scope_id,
-                thread_id,
-                run_id,
-                node_id,
-                parent_scope_id,
-                provider_thread_id,
-                kind,
-                ordinal_within_parent,
-                advances_app_run_count,
-                created_at,
-                payload_json
-              )
-              VALUES (
-                ${event.payload.id},
-                ${event.payload.threadId},
-                ${event.payload.runId},
-                ${event.payload.nodeId},
-                ${event.payload.parentScopeId},
-                ${event.payload.providerThreadId},
-                ${event.payload.kind},
-                ${event.payload.ordinalWithinParent},
-                ${booleanInt(event.payload.advancesAppRunCount)},
-                ${stringField(payload, "createdAt")},
-                ${payloadJson}
-              )
-              ON CONFLICT(scope_id)
-              DO UPDATE SET
-                thread_id = excluded.thread_id,
-                run_id = excluded.run_id,
-                node_id = excluded.node_id,
-                parent_scope_id = excluded.parent_scope_id,
-                provider_thread_id = excluded.provider_thread_id,
-                kind = excluded.kind,
-                ordinal_within_parent = excluded.ordinal_within_parent,
-                advances_app_run_count = excluded.advances_app_run_count,
-                created_at = excluded.created_at,
-                payload_json = excluded.payload_json
-            `
-              break
-            }
-            case "checkpoint.captured": {
-              const payloadJson = yield* encodeCheckpointPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
-              INSERT INTO orchestration_v2_projection_checkpoints (
-                checkpoint_id,
-                thread_id,
-                scope_id,
-                run_id,
-                node_id,
-                parent_checkpoint_id,
-                ordinal_within_scope,
-                app_run_ordinal,
-                status,
-                captured_at,
-                payload_json
-              )
-              VALUES (
-                ${event.payload.id},
-                ${event.payload.threadId},
-                ${event.payload.scopeId},
-                ${event.payload.runId},
-                ${event.payload.nodeId},
-                ${event.payload.parentCheckpointId},
-                ${event.payload.ordinalWithinScope},
-                ${event.payload.appRunOrdinal},
-                ${event.payload.status},
-                ${stringField(payload, "capturedAt")},
-                ${payloadJson}
-              )
-              ON CONFLICT(checkpoint_id)
-              DO UPDATE SET
-                thread_id = excluded.thread_id,
-                scope_id = excluded.scope_id,
-                run_id = excluded.run_id,
-                node_id = excluded.node_id,
-                parent_checkpoint_id = excluded.parent_checkpoint_id,
-                ordinal_within_scope = excluded.ordinal_within_scope,
-                app_run_ordinal = excluded.app_run_ordinal,
-                status = excluded.status,
-                captured_at = excluded.captured_at,
-                payload_json = excluded.payload_json
-            `
-              break
-            }
-            case "checkpoint.rollback-requested":
-              break
-            case "context-handoff.updated": {
-              const payloadJson = yield* encodeContextHandoffPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
-              INSERT INTO orchestration_v2_projection_context_handoffs (
-                context_handoff_id,
-                thread_id,
-                target_run_id,
-                to_provider_thread_id,
-                strategy,
-                status,
-                updated_at,
-                payload_json
-              )
-              VALUES (
-                ${event.payload.id},
-                ${event.payload.threadId},
-                ${event.payload.targetRunId},
-                ${event.payload.toProviderThreadId},
-                ${event.payload.strategy},
-                ${event.payload.status},
-                ${stringField(payload, "updatedAt")},
-                ${payloadJson}
-              )
-              ON CONFLICT(context_handoff_id)
-              DO UPDATE SET
-                thread_id = excluded.thread_id,
-                target_run_id = excluded.target_run_id,
-                to_provider_thread_id = excluded.to_provider_thread_id,
-                strategy = excluded.strategy,
-                status = excluded.status,
-                updated_at = excluded.updated_at,
-                payload_json = excluded.payload_json
-            `
-              break
-            }
-            case "context-transfer.created":
-            case "context-transfer.updated": {
-              const payloadJson = yield* encodeContextTransferPayload(event.payload)
-              const payload = yield* parseEncodedPayload(payloadJson)
-              yield* sql`
-              INSERT INTO orchestration_v2_projection_context_transfers (
-                context_transfer_id,
-                source_thread_id,
-                target_thread_id,
-                target_run_id,
-                type,
-                status,
-                source_provider,
-                target_provider,
-                source_provider_instance_id,
-                target_provider_instance_id,
-                updated_at,
-                payload_json
-              )
-              VALUES (
-                ${event.payload.id},
-                ${event.payload.sourceThreadId},
-                ${event.payload.targetThreadId},
-                ${event.payload.targetRunId},
-                ${event.payload.type},
-                ${event.payload.status},
-                ${event.payload.sourceProviderInstanceId},
-                ${event.payload.targetProviderInstanceId},
-                ${event.payload.sourceProviderInstanceId},
-                ${event.payload.targetProviderInstanceId},
-                ${stringField(payload, "updatedAt")},
-                ${payloadJson}
-              )
-              ON CONFLICT(context_transfer_id)
-              DO UPDATE SET
-                source_thread_id = excluded.source_thread_id,
-                target_thread_id = excluded.target_thread_id,
-                target_run_id = excluded.target_run_id,
-                type = excluded.type,
-                status = excluded.status,
-                source_provider = excluded.source_provider,
-                target_provider = excluded.target_provider,
-                source_provider_instance_id = excluded.source_provider_instance_id,
-                target_provider_instance_id = excluded.target_provider_instance_id,
-                updated_at = excluded.updated_at,
-                payload_json = excluded.payload_json
-            `
-              break
-            }
-          }
-
-          if (
-            event.type !== "thread.created"
-            && event.type !== "thread.archived"
-            && event.type !== "thread.unarchived"
-            && event.type !== "thread.deleted"
-            && event.type !== "thread.settled"
-            && event.type !== "thread.unsettled"
-            && event.type !== "thread.snoozed"
-            && event.type !== "thread.unsnoozed"
-            && event.type !== "thread.auto-settle-set"
-            && event.type !== "thread.pinned"
-            && event.type !== "thread.unpinned"
-            && event.type !== "thread.pin-reordered"
-            && event.type !== "thread.active-reordered"
-            && event.type !== "thread.visited"
-            && event.type !== "thread.marked-unread"
-            && event.type !== "thread.metadata-updated"
-            && event.type !== "thread.pull-request-synced"
-            && event.type !== "thread.pull-request-link-updated"
-            && event.type !== "thread.runtime-mode-updated"
-            && event.type !== "thread.interaction-mode-updated"
-            && event.type !== "thread.model-selection-updated"
-            && event.type !== "thread.provider-switched"
-            && event.type !== "thread.guest-share-updated"
-          ) {
-            const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt)
-            yield* sql`
+      }),
+      // Moves the thread's updatedAt, in its column and inside its JSON.
+      touchThread: Effect.fnUntraced(function*(event) {
+        const updatedAt = yield* encodeThreadUpdatedAt(event.occurredAt)
+        yield* sql`
             UPDATE orchestration_v2_projection_threads
             SET
               updated_at = ${updatedAt},
               payload_json = json_set(payload_json, '$.updatedAt', ${updatedAt})
             WHERE thread_id = ${event.threadId}
           `
-          }
+      }),
+    }
+
+    const apply: ProjectionStoreV2Shape["apply"] =
+      /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
+      Effect.fnUntraced(
+        function*(event) {
+          yield* applyProjectionRows(sql, kept, event)
         },
         (effect, event) =>
           effect.pipe(
@@ -3185,7 +2436,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         // Decode items once for cohort ids and projection; repeated parsing duplicates retained tool output.
         const turnItems = yield* decodeRows(decodeTurnItemPayload, threadId)(boundedTurnItemRows)
         const cohortJson = (field: string) =>
-          JSON.stringify(
+          jsonStringify(
             turnItems.flatMap((payload) => {
               const value = nullableStringField(payload, field)
               return value === null ? [] : [value]
@@ -4035,7 +3286,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             latestRunId: RunId.make(row.run_id),
             latestRunCompletedAt: row.completed_at === null
               ? null
-              : DateTime.makeUnsafe(row.completed_at),
+              : makeUnsafe(row.completed_at),
             updatedAt: thread.updatedAt,
             archivedAt: thread.archivedAt,
             settledOverride: thread.settledOverride,
@@ -6312,19 +5563,19 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
                   latestRunId,
                   latestRunRequestedAt: row.latest_run_requested_at === null
                     ? null
-                    : DateTime.makeUnsafe(row.latest_run_requested_at),
+                    : makeUnsafe(row.latest_run_requested_at),
                   latestRunStartedAt: row.latest_run_started_at === null
                     ? null
-                    : DateTime.makeUnsafe(row.latest_run_started_at),
+                    : makeUnsafe(row.latest_run_started_at),
                   latestRunCompletedAt: row.latest_run_completed_at === null
                     ? null
-                    : DateTime.makeUnsafe(row.latest_run_completed_at),
+                    : makeUnsafe(row.latest_run_completed_at),
                   latestUserMessageAt: row.latest_user_message_at === null
                     ? null
-                    : DateTime.makeUnsafe(row.latest_user_message_at),
+                    : makeUnsafe(row.latest_user_message_at),
                   latestUserAuthoredMessageAt: row.latest_user_authored_message_at === null
                     ? null
-                    : DateTime.makeUnsafe(row.latest_user_authored_message_at),
+                    : makeUnsafe(row.latest_user_authored_message_at),
                   activityRunStatus: null,
                   activityRunStartedAt: null,
                   pendingRuntimeRequest: null,
@@ -6476,13 +5727,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
         let latestRunStatus = shellStatusFromStoredRunStatus(row.latest_run_status)
         let latestRunRequestedAt = row.latest_run_requested_at === null
           ? null
-          : DateTime.makeUnsafe(row.latest_run_requested_at)
+          : makeUnsafe(row.latest_run_requested_at)
         let latestRunStartedAt = row.latest_run_started_at === null
           ? null
-          : DateTime.makeUnsafe(row.latest_run_started_at)
+          : makeUnsafe(row.latest_run_started_at)
         let latestRunCompletedAt = row.latest_run_completed_at === null
           ? null
-          : DateTime.makeUnsafe(row.latest_run_completed_at)
+          : makeUnsafe(row.latest_run_completed_at)
         let latestRunStopRequested = row.latest_run_stop_requested === 1
         if (row.blocking_run_id !== null && row.blocking_failure_payload_json !== null) {
           const blockingFailure = yield* decodeTurnItemPayload(
@@ -6499,13 +5750,13 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
             latestRunStatus = "failed"
             latestRunRequestedAt = row.blocking_run_requested_at === null
               ? null
-              : DateTime.makeUnsafe(row.blocking_run_requested_at)
+              : makeUnsafe(row.blocking_run_requested_at)
             latestRunStartedAt = row.blocking_run_started_at === null
               ? null
-              : DateTime.makeUnsafe(row.blocking_run_started_at)
+              : makeUnsafe(row.blocking_run_started_at)
             latestRunCompletedAt = row.blocking_run_completed_at === null
               ? null
-              : DateTime.makeUnsafe(row.blocking_run_completed_at)
+              : makeUnsafe(row.blocking_run_completed_at)
           }
         }
         const pendingBackgroundTasks = [
@@ -6541,7 +5792,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           }),
           activityRunStartedAt: row.activity_run_started_at === null
             ? null
-            : DateTime.makeUnsafe(row.activity_run_started_at),
+            : makeUnsafe(row.activity_run_started_at),
           activityRunStatus: row.activity_run_status === "preparing"
               || row.activity_run_status === "starting"
               || row.activity_run_status === "running"
@@ -6555,10 +5806,10 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, SqlClient.SqlClient> =
           pendingRuntimeRequest,
           latestUserMessageAt: row.latest_user_message_at === null
             ? null
-            : DateTime.makeUnsafe(row.latest_user_message_at),
+            : makeUnsafe(row.latest_user_message_at),
           latestUserAuthoredMessageAt: row.latest_user_authored_message_at === null
             ? null
-            : DateTime.makeUnsafe(row.latest_user_authored_message_at),
+            : makeUnsafe(row.latest_user_authored_message_at),
           hasActionableProposedPlan: row.has_actionable_proposed_plan === 1,
           pendingBackgroundTasks,
           providerInstanceHistory: providerInstanceHistoryForShell({

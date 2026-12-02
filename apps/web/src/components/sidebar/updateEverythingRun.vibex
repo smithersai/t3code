@@ -21,6 +21,12 @@ import {
   type UpdateRunMachine,
 } from "./updateEverything.logic"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function callClearTimeout(...args: Parameters<typeof clearTimeout>) {
     return clearTimeout(...args)
@@ -215,7 +221,7 @@ export function saveUpdateEverythingResult(result: UpdateEverythingResult): void
   try {
     Platform.readWindowLocalStorage().setItem(
       SAVED_RESULT_KEY,
-      JSON.stringify(
+      jsonStringify(
         {
           savedAt: Date.now(),
           localVersion: result.localVersion,

@@ -37,7 +37,7 @@ const runOnServer = (connection, input) => {
         const texts = new Map();
         // Subscribed first: the stream is volatile, and the reply arrives on it.
         const events = yield* connection.events;
-        (yield* events.pipe(Stream.runForEach((event) => {
+        yield* (Effect.forkScoped(Effect.flatMap(Effect.exit(Stream.runForEach(events, (event) => {
             var topic_1;
             // An execution end a newer server sent in a shape this build cannot
             // read still ends the generation, as it ends a turn in the adapter.
@@ -89,13 +89,13 @@ const runOnServer = (connection, input) => {
                 default:
                     return Effect.void;
             }
-        }), 
+        })
         // The reply only arrives on this stream, so a lost stream ends the wait.
-        Effect.exit, Effect.flatMap((exit) => Deferred.succeed(outcome, {
+        ), (exit) => Deferred.succeed(outcome, {
             _tag: "failed",
             detail: "The OpenCode event stream was lost.",
             cause: exit,
-        })), Effect.forkScoped));
+        }))));
         const session = yield* client.session.create({
             title: `T3 Code ${input.operation}`,
             location: Location.PublicRef.make({ directory: AbsolutePath.make(input.cwd) }),

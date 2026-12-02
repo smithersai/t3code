@@ -1,0 +1,65 @@
+import { assert, it } from "@effect/vitest"
+import { analyze, lower } from "../../compiler/Lower.vibe"
+
+const SOURCE = `use Project, Account(accountId) from "../ontology/t3code.onto"
+
+object Task {
+  key id: string
+  projectId: string
+  accountId: string
+}
+
+link TaskProject {
+  from Task many
+  to Project one
+  via projectId
+  forward project "belongs to"
+  reverse tasks "has"
+}
+
+link TaskAccount {
+  from Task many
+  to Account one
+  via accountId
+  forward account "is billed to"
+  reverse tasks "pays for"
+}
+`
+
+const check = (source: string) =>
+  analyze(source).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+
+it.effect("lowers a use to a type import of the other file's lowered module, on its line", effect () => {
+  const result = try lower(SOURCE, { runtime: "../../runtime/Onto.vibe" })
+  const lines = result.code.split("\n")
+  try Effect.try(() => {
+    assert.strictEqual(lines[0], "import type { Project, Account } from \"../ontology/t3code.onto.vibe\"")
+    assert.ok(
+      lines[8]?.includes(
+        "export function projectOfTask(from: Task, all: Iterable<Project>): Project | undefined { return Onto.findOne(all, (to) => to.id === from.projectId) }",
+      ),
+    )
+    assert.ok(lines[16]?.includes("(to) => to.accountId === from.accountId"))
+    assert.strictEqual(lines.length, SOURCE.split("\n").length + 2)
+  })
+})
+
+it("lets a link end at a used object, and still refuses an unknown one", () => {
+  assert.deepStrictEqual(check(SOURCE), [])
+  assert.deepStrictEqual(check(SOURCE.replace("to Project one", "to Projct one")), [
+    "11: link TaskProject points at `Projct`, which is not a declared object. Objects: Task, Project, Account.",
+  ])
+})
+
+it("refuses an object that is both used and declared", () => {
+  assert.deepStrictEqual(check(`${SOURCE}object Project {\n  key id: string\n}\n`), [
+    "1: Project is declared on line 24 and used from ../ontology/t3code.onto. Keep one: link to the used object, or drop the `use`.",
+  ])
+})
+
+it("reports a malformed use, and leaves a line that is not one alone", () => {
+  assert.deepStrictEqual(check(`use project from "./x.onto"\n`), [
+    "1: `project` is not an object to use. Write `Name` or `Name(keyProperty)`.",
+  ])
+  assert.deepStrictEqual(check(`use Project from "./x.ts"\n`), [])
+})

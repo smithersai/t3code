@@ -11,6 +11,12 @@ import {
   type PullRequestDiffPage,
 } from "./pullRequestDiffPages"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   import { useLayoutEffect, useState } from "react"
 
@@ -88,7 +94,7 @@ export function usePullRequestDiff(
     ...reference,
     input: { ...reference.input, ...(params.commit ? { commit: params.commit } : {}) },
   }
-  const key = JSON.stringify(target)
+  const key = jsonStringify(target)
   const firstPageAtom = composerPullRequests.diff(target)
   const refreshFirstPage = useAtomRefresh(firstPageAtom)
   const { refreshing, onRefresh } = usePullToRefresh(firstPageAtom)

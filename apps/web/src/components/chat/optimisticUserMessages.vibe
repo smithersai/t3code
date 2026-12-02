@@ -29,6 +29,12 @@ module platform {
 
 import * as Platform from platform
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 /**
  * Messages shown before the server echoes them. An acknowledged message leaves `messages` in the
  * render its ack arrives, so it never reappears even if the server later drops its row. Its blob
@@ -194,7 +200,7 @@ export const loadedHandoffMessageIdsAtom = Atom.family((key: string) => {
   const preloads = parseAtomFamilyKey(key) as Array<[MessageId, string[], string[]]>
   return Atom.make((get) =>
     preloads.flatMap(([messageId, serverUrls, blobUrls]) =>
-      AsyncResult.isSuccess(get(handoffPreloadAtom(JSON.stringify([serverUrls, blobUrls]))))
+      AsyncResult.isSuccess(get(handoffPreloadAtom(jsonStringify([serverUrls, blobUrls]))))
         ? [messageId]
         : []
     )

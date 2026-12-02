@@ -32,6 +32,18 @@ import { mcpToolSession, type McpToolSession } from "../mcp/AcpMcpStdioBridge.vi
 import { readPersistedServerRuntimeState } from "../serverRuntimeState.vibe"
 import { projectLocationFlags, resolveCliAuthConfig } from "./config.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync } from throwing
+
 /**
  * Short enough that a run which stops to ask the user something is noticed
  * soon, since `t3_thread_wait` only returns on a terminal run.
@@ -56,8 +68,7 @@ export class ThreadServerUnreachableError extends Schema.TaggedError<ThreadServe
 ) {
   override readonly [Runtime.errorReported] = false
   override get message(): string {
-    const reason = this.cause instanceof Error ? ` ${this.cause.message}` : ""
-    return `Could not reach the T3 Code server at ${this.origin}.${reason}`
+    return `Could not reach the T3 Code server at ${this.origin}.`
   }
 }
 
@@ -134,8 +145,9 @@ const reportThreadErrors = <A, E, R>(effect: A!E!R) =>
   |> Effect.tapError(%, (error) => isThreadCliError(error) ? Console.error(error.message) : Effect.void)
 
 const decodeFailureText = Schema.decodeUnknownOption(Schema.fromJsonString(OrchestratorMcpFailure))
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
-const printJson = (value: unknown) => Console.log(encodeJson(value))
+const encodeJson = encodeSync(Schema.fromJsonString(Schema.Unknown))
+const printJson = (value: unknown) =>
+  Effect.flatten(Effect.orDie(Effect.try({ try: () => Console.log(encodeJson(value)), catch: (e) => e })))
 
 const ToolResult = Schema.Struct({
   isError: Schema.optional(Schema.Boolean),
@@ -187,9 +199,9 @@ const makeThreadTools = (session: McpToolSession, origin: string) => {
       tool: string,
       args: Readonly<Record<string, unknown>>,
       schema: S,
-    ): S["Type"]!(ThreadServerUnreachableError | ThreadToolFailedError)! =>
+    ): S["Type"]!(ThreadServerUnreachableError | ThreadToolFailedError) =>
       try withSpan(
-        (effect (): S["Type"]!(ThreadServerUnreachableError | ThreadToolFailedError)! => {
+        (effect (): S["Type"]!(ThreadServerUnreachableError | ThreadToolFailedError) => {
           const raw = session
             .call(tool, args) catch effect (cause) => {
               throw new ThreadServerUnreachableError({ origin, cause })

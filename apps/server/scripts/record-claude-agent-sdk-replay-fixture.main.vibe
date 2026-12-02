@@ -82,6 +82,19 @@ import {
 } from "../src/orchestration-v2/testkit/fixtures/tool_call_denied_write/input.ts"
 import { validateClaudeReplayRecordingSelection, type ClaudeRecordingQueryMode } from "./claudeReplayRecordingConfig.ts"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync, jsonStringify } from throwing
+
 module host {
   import type { ClaudeRecordingQueryMode } from "./claudeReplayRecordingConfig.ts"
 
@@ -389,7 +402,7 @@ const CLAUDE_RECORDINGS = {
 
 const scenario = readArgValue("--scenario") ?? readEnv("T3_CLAUDE_REPLAY_SCENARIO") ?? "simple"
 const recording = CLAUDE_RECORDINGS[scenario as keyof typeof CLAUDE_RECORDINGS]
-const encodeUnknownJsonString = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeUnknownJsonString = encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 if (recording === undefined) {
   throwError(`Claude replay fixture '${scenario}' is not configured.`)
@@ -415,8 +428,8 @@ function encodeTranscriptNdjson(
 ): string {
   const { entries, ...metadata } = transcript
   return [
-    JSON.stringify({ type: "transcript_start", ...metadata }),
-    ...entries.map((entry) => JSON.stringify(entry)),
+    jsonStringify({ type: "transcript_start", ...metadata }),
+    ...entries.map((entry) => jsonStringify(entry)),
     "",
   ].join("\n")
 }

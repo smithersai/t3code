@@ -12,6 +12,12 @@ import { useMobileProjectGroupingSettings } from "../../state/project-grouping.v
 import { buildHomeProjectScopes, sortHomeProjectScopes } from "../home/homeThreadList.vibe"
 import { DEFAULT_PR_LIST_CONTROLS, type PullRequestListControls } from "./pullRequestList"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const STATES = { open: "Open", closed: "Closed", merged: "Merged", all: "All states" } as const
 const INVOLVEMENT = { all: "All PRs", reviewing: "Your review", authored: "By you" } as const
 const DRAFTS = { all: "All drafts", only: "Drafts only", hide: "Hide drafts" } as const
@@ -32,7 +38,7 @@ const SORTS = {
 const ROW_STYLE = Platform.OS === "android"
   ? { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 8, gap: 8 }
   : { paddingHorizontal: 16, paddingTop: 2, paddingBottom: 10, gap: 8 }
-const id = (field: string, value: string) => JSON.stringify([field, value])
+const id = (field: string, value: string) => jsonStringify([field, value])
 function choices(field: string, options: Readonly<Record<string, string>>, selected: string) {
   return Object.entries(options).map(([value, title]) => ({
     id: id(field, value),
@@ -150,7 +156,7 @@ export function usePullRequestListFilters(props: {
         break
       case "project": {
         const project = projects.find(
-          (project) => JSON.stringify([project.environmentId, project.id]) === next,
+          (project) => jsonStringify([project.environmentId, project.id]) === next,
         )
         props.onChange({
           ...value,
@@ -246,11 +252,11 @@ export function usePullRequestListFilters(props: {
         Object.fromEntries([
           ["", "All projects"],
           ...projects.map((project) => [
-            JSON.stringify([project.environmentId, project.id]),
+            jsonStringify([project.environmentId, project.id]),
             project.title,
           ]),
         ]),
-        value.projectId ? JSON.stringify([value.projectEnvironmentId, value.projectId]) : "",
+        value.projectId ? jsonStringify([value.projectEnvironmentId, value.projectId]) : "",
       ),
     },
     { id: "sort", title: SORTS[value.sort], subactions: choices("sort", SORTS, value.sort) },

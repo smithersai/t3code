@@ -8,6 +8,12 @@ import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import { discardResponseBody, responsePayloads } from "@t3tools/shared/mcpResponsePayloads"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   // @effect-diagnostics nodeBuiltinImport:off
   import * as NodeReadline from "node:readline"
@@ -176,7 +182,7 @@ export const mcpToolSession = (
     if (envelope === null || envelope.error !== undefined) {
       return yield* Effect.fail(
         new AcpMcpBridgeError(
-          `T3 Code MCP ${method} failed${envelope?.error === undefined ? "." : `: ${JSON.stringify(envelope.error)}`}`,
+          `T3 Code MCP ${method} failed${envelope?.error === undefined ? "." : `: ${jsonStringify(envelope.error)}`}`,
         ),
       )
     }
@@ -237,7 +243,7 @@ export function runAcpMcpStdioBridge(options: AcpMcpStdioBridgeOptions): void!! 
 
     const writeMessage = (message: unknown): void!! =>
       Effect.sync(() => {
-        options.output.write(`${JSON.stringify(message)}\n`)
+        options.output.write(`${jsonStringify(message)}\n`)
       })
 
     const handleServerPayload = Effect.fn("AcpMcpStdioBridge.handleServerPayload")(function*(

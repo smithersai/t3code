@@ -33,7 +33,7 @@ export function useReviewFilePatches({
   preview: RenderablePatch | null
 }) {
   const registry = useContext(RegistryContext)
-  const scope = JSON.stringify([
+  const scope = jsonStringify([
     environmentId,
     cwd,
     source?.kind,
@@ -53,7 +53,7 @@ export function useReviewFilePatches({
     requested,
   })
   const queriedPatchesAtom = reviewPatchesAtom(
-    JSON.stringify([theme, queries.map(({ index, target }) => [index, target])]),
+    jsonStringify([theme, queries.map(({ index, target }) => [index, target])]),
   )
   const patches = useAtomValue(queriedPatchesAtom)
   const retry = useStableCallback((path: string) => {
@@ -229,7 +229,7 @@ const reviewPatchesAtom = Atom.family((key: string) => {
     ReadonlyArray<readonly [number, ReviewPatchTarget]>,
   ]
   const parsed = entries.map(
-    ([index, target]) => [index, parsedPatchAtom(JSON.stringify([theme, target]))] as const,
+    ([index, target]) => [index, parsedPatchAtom(jsonStringify([theme, target]))] as const,
   )
   return Atom.make((get) => new Map(parsed.map(([index, atom]) => [index, get(atom)])))
 })
@@ -243,3 +243,9 @@ module $call$ts {
   }
 }
 import { invoke as $invoke } from $call$ts
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing

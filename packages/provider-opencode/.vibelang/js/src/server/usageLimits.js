@@ -57,8 +57,11 @@ export const readOpenCodeGoUsageLimits = (input) => {
                             const $match1 = error;
                             {
                                 {
-                                    runtime.$assertMatch((typeof $match1 === "function" || typeof $match1 === "object") && $match1
-                                        !== null && $matchCache2.propertyHas($match1, "_tag") && $matchCache2.get($match1, "_tag") === "PlatformError", $match1);
+                                    runtime.$assertMatch((typeof $match1 === "function" || typeof $match1 === "object") &&
+                                        $match1
+                                            !== null &&
+                                        $matchCache2.propertyHas($match1, "_tag") &&
+                                        $matchCache2.get($match1, "_tag") === "PlatformError", $match1);
                                     return yield* (error.reason._tag === "NotFound" ? Effect.succeed("{}") : Effect.fail(error));
                                 }
                             }

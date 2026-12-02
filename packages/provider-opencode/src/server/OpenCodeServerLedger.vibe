@@ -157,7 +157,7 @@ export const make = effect (input: {
           : { pid: ownerPid, startTime: ownerProcess.startTime }
 
         const track: OpenCodeServerLedger["Service"]["track"] = effect (server): (void!!)!! => {
-          const run = effect (): (void!!)!(PlatformError.PlatformError | Schema.SchemaError)! => {
+          const run = effect (): (void!!)!(PlatformError.PlatformError | Schema.SchemaError) => {
             if (!recordable) return Effect.void
             const pgid = server.pid
             const leader = try observe(pgid)

@@ -17,8 +17,8 @@ interface AuthFlow {
 
 export interface CursorAuth {
   readonly controller: ProviderAuthController
-  readonly readApiKey: (string | undefined)!ProviderSetupError!
-  readonly requireApiKey: string!ProviderSetupError!
+  readonly readApiKey: (string | undefined)!ProviderSetupError
+  readonly requireApiKey: string!ProviderSetupError
   readonly usesApiKey: boolean
   readonly withAccess: <A, E, R>(
     task: A!E!R,
@@ -32,7 +32,7 @@ export interface CursorAuthOptions {
   readonly apiKey?: string
   readonly store: SdkCredentialStore
   readonly credentialBinding?: NonNullable<ProviderAuthController["credentialBinding"]>
-  readonly onChanged: (signedIn: boolean) => void!ProviderSetupError!
+  readonly onChanged: (signedIn: boolean) => void!ProviderSetupError
   readonly login?: (options: SdkLoginOptions) => Promise<SdkLoginResult>
 }
 
@@ -315,9 +315,10 @@ export const makeCursorAuth = effect (options: CursorAuthOptions) =>
                   cause,
                 })
               }
-              const expiresAt = DateTime.formatIso(DateTime.makeUnsafe(
-                (try Clock.currentTimeMillis) + AUTH_TIMEOUT_MS,
-              ))
+              const expiresAtMillis = (try Clock.currentTimeMillis) + AUTH_TIMEOUT_MS
+              const expiresAt = DateTime.formatIso(
+                try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe(expiresAtMillis), catch: (e) => e })),
+              )
               const flow: AuthFlow = { id, owner }
               active = flow
               operation = "login"

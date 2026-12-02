@@ -12,7 +12,7 @@ import * as Layer from "effect/Layer"
 import * as Stream from "effect/Stream"
 
 import * as Settings from "../serverSettings.vibe"
-import { BUILT_IN_DRIVERS, type BuiltInDriversEnv } from "./builtInDrivers.ts"
+import { BUILT_IN_DRIVERS, type BuiltInDriversEnv } from "./builtInDrivers.vibe"
 import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.vibe"
 import * as ProviderInstanceRegistryMutator from "./ProviderInstanceRegistryMutator.vibe"
 import * as ProviderOrchestrationAdapterInfrastructure from "./ProviderOrchestrationAdapterInfrastructure.vibe"

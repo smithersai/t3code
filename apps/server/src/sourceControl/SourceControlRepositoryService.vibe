@@ -25,7 +25,7 @@ import {
 import * as ServerConfig from "../config.vibe"
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion"
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit"
-import { parseGitCloneProgressLine, type GitCloneProgressLine } from "../project/gitCloneProgress.ts"
+import { parseGitCloneProgressLine, type GitCloneProgressLine } from "../project/gitCloneProgress.vibe"
 import * as GitVcsDriver from "../vcs/GitVcsDriver.vibe"
 import * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider"
 import * as SourceControlProviderRegistry from "./SourceControlProviderRegistry.vibe"
@@ -518,11 +518,13 @@ export const make = Effect.gen(function*() {
 
   // Forwarders retain the underlying operation spans.
   return SourceControlRepositoryService.of({
+    // untraced: forwards to traced lookupRepository span.
     lookupRepository: Effect.fnUntraced(function*(input) {
       return yield* lookupRepository(input).pipe(
         mapRepositoryError("lookupRepository", input.provider),
       )
     }),
+    // untraced: forwards to traced prepareClone span.
     prepareClone: Effect.fnUntraced(function*(input) {
       return yield* prepareClone(input).pipe(
         mapRepositoryError(
@@ -531,6 +533,7 @@ export const make = Effect.gen(function*() {
         ),
       )
     }),
+    // untraced: forwards to traced cloneRepository span.
     cloneRepository: Effect.fnUntraced(function*(input, options) {
       return yield* cloneRepository(input, options).pipe(
         mapRepositoryError(
@@ -539,11 +542,13 @@ export const make = Effect.gen(function*() {
         ),
       )
     }),
+    // untraced: forwards to traced discardClone span.
     discardClone: Effect.fnUntraced(function*(destinationPath) {
       return yield* discardClone(destinationPath).pipe(
         mapRepositoryError("discardClone", SourceControlProviderKind.make("unknown")),
       )
     }),
+    // untraced: forwards to traced publishRepository span.
     publishRepository: Effect.fnUntraced(function*(input) {
       return yield* publishRepository(input).pipe(
         mapRepositoryError("publishRepository", input.provider),

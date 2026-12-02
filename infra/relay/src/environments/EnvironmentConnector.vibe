@@ -44,6 +44,14 @@ import * as ManagedEndpointAllocations from "./ManagedEndpointAllocations.vibe"
 import * as RelayConfiguration from "../Config.vibe"
 import { isManagedEndpointHostname } from "../deploymentConfig.vibe"
 
+module throwing {
+  import * as Redacted from "effect/Redacted"
+
+  export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
+}
+
+import { redactedValue } from throwing
+
 function environmentConnectNotAuthorizedReasonMessage(
   reason: RelayEnvironmentConnectNotAuthorizedReason,
 ): string {
@@ -467,7 +475,9 @@ const make = Effect.gen(function*() {
             scope: ["environment:status"],
           } satisfies RelayCloudEnvironmentHealthProofPayload
           const proof = signRelayJwt({
-            privateKey: Redacted.value(settings.cloudMintPrivateKey),
+            privateKey: try Effect.orDie(
+              Effect.try({ try: () => Redacted.value(settings.cloudMintPrivateKey), catch: (e) => e }),
+            ),
             typ: RELAY_HEALTH_REQUEST_TYP,
             payload,
           }) catch effect (cause) => {
@@ -631,7 +641,7 @@ const make = Effect.gen(function*() {
         scope: ["environment:connect"],
       } satisfies RelayCloudMintCredentialProofPayload
       const proof = yield* signRelayJwt({
-        privateKey: Redacted.value(settings.cloudMintPrivateKey),
+        privateKey: redactedValue(settings.cloudMintPrivateKey),
         typ: RELAY_MINT_REQUEST_TYP,
         payload,
       }).pipe(

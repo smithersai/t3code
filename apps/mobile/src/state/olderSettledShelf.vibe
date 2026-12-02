@@ -14,6 +14,12 @@ import { useEffect, useState } from "react"
 import { appAtomRegistry } from "./atom-registry.vibe"
 import { olderSettledThreads, threadFamilies } from "./threads.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const NO_PAGES: ReadonlyMap<EnvironmentId, number> = new Map()
 const NO_OLDER_SETTLED: Atom.Atom<OlderSettled | null> = Atom.make(null)
 
@@ -29,14 +35,14 @@ export function useOlderSettledShelf(input: {
   /** Rows the shelf shows; pages are read until it lists that many. */
   readonly visibleCount: number
 }) {
-  const scopeKey = JSON.stringify(input.scopes)
+  const scopeKey = jsonStringify(input.scopes)
   const [requested, setRequested] = useState({ scopeKey, pages: NO_PAGES })
   const pages = requested.scopeKey === scopeKey && input.expanded ? requested.pages : NO_PAGES
   const shelfScopes = input.scopes.map((scope) => ({
     scope,
     pages: pages.get(scope.environmentId) ?? 0,
   }))
-  const shelfKey = JSON.stringify(shelfScopes)
+  const shelfKey = jsonStringify(shelfScopes)
   const shelf = useAtomValue(olderSettledThreads.shelfAtom(shelfScopes))
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mounts older settled thread pages into the shared thread registry while the shelf shows them
   useEffect(() => {

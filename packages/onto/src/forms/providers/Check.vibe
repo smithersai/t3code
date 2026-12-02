@@ -1,0 +1,162 @@
+// The rules of the provider forms. An event must say what it does, every
+// event a provider sends must be mapped, every mapped event must be sent by
+// some provider, and every action the used ontology lets a provider run must
+// be caused by some event. Messages name the valid choices.
+
+import type { ActionDescription, Description, Diagnostic } from "../../compiler/Model.vibe"
+import type { EventMap, EventRule, ProviderDeclaration, ProviderForms } from "./Model.vibe"
+import { checkStoring } from "./Normalize.vibe"
+import { checkCapabilities } from "./Capabilities.vibe"
+
+/** Ontologies the provider forms read, by the import alias the `.onto` file gives their lowered module. */
+export type Uses = { readonly [alias: string]: Description }
+
+function list(values: ReadonlyArray<string>): string {
+  return values.length === 0 ? "(none)" : values.join(", ")
+}
+
+function providerActions(used: Description): ReadonlyArray<ActionDescription> {
+  return used.actions.filter((action) => action.actors.some((actor) => actor === "provider"))
+}
+
+/** The actions an event rule causes: its explicit `causes`, and for `moves` every provider action of the object's lifecycle. */
+export function causedBy(rule: EventRule, used: Description): ReadonlyArray<string> {
+  const moved = rule.verb !== "moves"
+    ? []
+    : providerActions(used).filter((action) => action.object === rule.object).map((action) => action.name)
+  return [...new Set([...moved, ...rule.causes])]
+}
+
+function checkRule(map: EventMap, rule: EventRule, used: Description, diagnostics: Array<Diagnostic>): void {
+  const objects = used.objects.map((object) => object.name)
+  if (rule.object !== undefined) {
+    const object = used.objects.find((candidate) => candidate.name === rule.object)
+    if (object === undefined) {
+      diagnostics.push({
+        line: rule.line,
+        message:
+          `translate ${map.name}: "${rule.event}" ${rule.verb} \`${rule.object}\`, which ${map.uses} does not declare. Objects: ${
+            list(objects)
+          }.`,
+      })
+    } else if (rule.verb === "moves" && object.lifecycle === null) {
+      diagnostics.push({
+        line: rule.line,
+        message:
+          `translate ${map.name}: "${rule.event}" moves ${object.name}, which has no lifecycle in ${map.uses}. Write \`records ${object.name}\`, or declare its lifecycle.`,
+      })
+    }
+  }
+  for (const name of rule.causes) {
+    const action = used.actions.find((candidate) => candidate.name === name)
+    if (action === undefined) {
+      diagnostics.push({
+        line: rule.line,
+        message:
+          `translate ${map.name}: "${rule.event}" causes \`${name}\`, which ${map.uses} does not declare. Provider actions: ${
+            list(providerActions(used).map((candidate) => candidate.name))
+          }.`,
+      })
+    } else if (!action.actors.some((actor) => actor === "provider")) {
+      diagnostics.push({
+        line: rule.line,
+        message: `translate ${map.name}: "${rule.event}" causes ${name}, which is run by ${
+          action.actors.join(", ")
+        }. A provider event can cause only an action \`by provider\`.`,
+      })
+    }
+  }
+}
+
+function checkCoverage(map: EventMap, used: Description, diagnostics: Array<Diagnostic>): void {
+  const caused = new Set(map.rules.flatMap((rule) => causedBy(rule, used)))
+  // A provider action with a command reaches the server as that command (an agent's tool call), not as an adapter event.
+  for (const action of providerActions(used).filter((candidate) => candidate.command === null)) {
+    if (!caused.has(action.name)) {
+      diagnostics.push({
+        line: map.line,
+        message:
+          `translate ${map.name}: ${action.name} is run by provider, and no provider event causes it. Add \`"event" causes ${action.name}\`, a \`moves ${action.object}\` line, or take provider out of its \`by\`.`,
+      })
+    }
+  }
+}
+
+function checkProvider(provider: ProviderDeclaration, forms: ProviderForms, diagnostics: Array<Diagnostic>): void {
+  if (provider.driver === undefined) {
+    diagnostics.push({
+      line: provider.line,
+      message: `provider ${provider.name} needs \`driver "kind"\`: the driver kind its adapter reports.`,
+    })
+  }
+  const map = forms.events.find((candidate) => candidate.name === provider.speaks)
+  if (map === undefined) {
+    diagnostics.push({
+      line: provider.line,
+      message: `provider ${provider.name} needs \`speaks <translate>\` naming a translate form. Translate forms: ${
+        list(forms.events.map((candidate) => candidate.name))
+      }.`,
+    })
+    return
+  }
+  for (const event of provider.sends) {
+    if (!map.rules.some((rule) => rule.event === event)) {
+      diagnostics.push({
+        line: provider.sendsLine,
+        message: `provider ${provider.name} sends "${event}", which translate ${map.name} does not map. Mapped: ${
+          list(map.rules.map((rule) => rule.event))
+        }.`,
+      })
+    }
+  }
+}
+
+function checkSent(map: EventMap, providers: ReadonlyArray<ProviderDeclaration>, diagnostics: Array<Diagnostic>): void {
+  const speakers = providers.filter((provider) => provider.speaks === map.name)
+  if (speakers.length === 0) return
+  for (const rule of map.rules) {
+    if (!speakers.some((provider) => provider.sends.includes(rule.event))) {
+      diagnostics.push({
+        line: rule.line,
+        message:
+          `translate ${map.name} maps "${rule.event}", which no provider sends. Add it to a provider's \`sends\` or remove this line.`,
+      })
+    }
+  }
+}
+
+/** Runs every provider-form rule. `uses` holds the ontologies the forms read. */
+export function checkProviderForms(forms: ProviderForms, uses: Uses, diagnostics: Array<Diagnostic>): void {
+  for (const map of forms.events) {
+    checkStoring(map, diagnostics)
+    const used = uses[map.uses]
+    if (used === undefined) {
+      diagnostics.push({
+        line: map.line,
+        message:
+          `translate ${map.name} reads \`${map.uses}\`, which is not a known ontology. Import its lowered module: \`import * as ${map.uses} from "./name.onto.vibe"\`. Known: ${
+            list(Object.keys(uses))
+          }.`,
+      })
+      continue
+    }
+    for (const rule of map.rules) checkRule(map, rule, used, diagnostics)
+    checkCoverage(map, used, diagnostics)
+    checkSent(map, forms.providers, diagnostics)
+  }
+  const drivers = new Map<string, number>()
+  for (const provider of forms.providers) {
+    checkProvider(provider, forms, diagnostics)
+    checkCapabilities(provider, forms.providers, diagnostics)
+    if (provider.driver === undefined) continue
+    const first = drivers.get(provider.driver)
+    if (first === undefined) drivers.set(provider.driver, provider.line)
+    else {
+      diagnostics.push({
+        line: provider.line,
+        message:
+          `provider ${provider.name} declares driver "${provider.driver}", already declared on line ${first}. One provider per driver.`,
+      })
+    }
+  }
+}

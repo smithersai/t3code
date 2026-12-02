@@ -1,0 +1,56 @@
+// A Cloudflare tunnel the relay created for a managed endpoint, and when the
+// reaper may delete it. ManagedEndpointReaper.vibe lists tunnels and deletes
+// only the ones ReapManagedTunnel allows.
+import type { ManagedEndpointTunnel } from "./ManagedEndpointProvider.vibe"
+
+/** Milliseconds since the epoch of an ISO timestamp, or null when it is absent or invalid. */
+export function epochMillisOf(iso: string | null | undefined): number | null {
+  if (typeof iso !== "string") return null
+  const timestamp = DateTime.make(iso)
+  return Option.isSome(timestamp) ? timestamp.value.epochMilliseconds : null
+}
+
+// Known by its Cloudflare id. Cloudflare moves its status; the relay only deletes it.
+object ManagedTunnel backed by ManagedEndpointTunnel {
+  key id?: string | null
+  name?: string | null
+  status?: string | null
+  createdAt?: string | null
+  connsInactiveAt?: string | null
+  deletedAt?: string | null
+}
+
+derive tunnelState on ManagedTunnel: "live" | "down" | "inactive" | "deleted" = it.deletedAt ? "deleted" : it.status === "down" ? "down" : it.status === "inactive" ? "inactive" : "live"
+
+// A tunnel that lost its connections is idle since then; one never connected, since it was created.
+derive idleSince on ManagedTunnel: string | null | undefined = it.status === "down" ? it.connsInactiveAt : it.createdAt
+
+lifecycle TunnelState of ManagedTunnel.tunnelState {
+  states live, down, inactive, deleted
+  initial inactive
+  terminal deleted
+  inactive -> live by ConnectTunnel when "a host connects for the first time"
+  down -> live by ConnectTunnel when "a host reconnects"
+  live -> down by LoseTunnelConnections
+  down -> deleted by ReapManagedTunnel when "it stayed down past the grace period"
+  inactive -> deleted by ReapManagedTunnel when "no host connected within the grace period"
+}
+
+action ConnectTunnel on ManagedTunnel {
+  by system
+}
+
+action LoseTunnelConnections on ManagedTunnel {
+  by system
+}
+
+action ReapManagedTunnel on ManagedTunnel {
+  by system
+  input status: "down" | "inactive"
+  input prefix: string
+  input cutoffMillis: number
+  invalid says `Tunnel ${it.id ?? "(no id)"} is ${tunnelState(it)}; only a down or inactive tunnel is reaped.`
+  refuse OtherStatus when it.status !== input.status says `Tunnel ${it.id ?? "(no id)"} is ${it.status ?? "unknown"}, not ${input.status}.`
+  refuse NotManaged when typeof it.id !== "string" || typeof it.name !== "string" || !it.name.startsWith(input.prefix) || !/^[a-f0-9]{16}$/u.test(it.name.slice(input.prefix.length)) says `Tunnel ${it.name ?? "(no name)"} is not one this relay manages.`
+  refuse NotIdleLongEnough when (epochMillisOf(idleSince(it)) ?? Number.POSITIVE_INFINITY) > input.cutoffMillis says `Tunnel ${it.name ?? "(no name)"} has not been idle long enough.`
+}

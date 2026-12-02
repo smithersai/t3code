@@ -144,6 +144,10 @@ it.effect(
           })
           .pipe(Effect.result);
         assert.isTrue(Result.isFailure(rejected));
+        assert.equal(
+          Result.isFailure(rejected) && "cause" in rejected.failure && rejected.failure.cause,
+          "Feedback requires a live approval that supports it and a decline decision.",
+        );
         assert.deepEqual(yield* outbox.listByCommandId(rejectedId), []);
       }
       yield* orchestrator.dispatch({
@@ -196,6 +200,291 @@ it.effect(
         ],
       );
     }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect("answers a runtime request once and rejects every other response with its cause", () =>
+  Effect.gen(function* () {
+    const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
+    const outbox = yield* EffectOutbox.EffectOutboxV2;
+    const threadId = ThreadId.make("thread:request-lifecycle");
+    const sessionId = ProviderSessionId.make("session:request-lifecycle");
+    const goneSessionId = ProviderSessionId.make("session:gone");
+    const now = yield* DateTime.now;
+    yield* orchestrator.dispatch({
+      type: "thread.create",
+      commandId: CommandId.make("create-request-lifecycle"),
+      threadId,
+      projectId: ProjectId.make("project:request-lifecycle"),
+      title: "Requests",
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+    });
+    yield* projections.apply({
+      id: EventId.make("session:request-lifecycle"),
+      type: "provider-session.attached",
+      threadId,
+      occurredAt: now,
+      payload: {
+        id: sessionId,
+        driver: adapter.driver,
+        providerInstanceId: instanceId,
+        status: "ready",
+        cwd: "/repo",
+        model: modelSelection.model,
+        capabilities: CodexProviderCapabilitiesV2,
+        createdAt: now,
+        updatedAt: now,
+        lastError: null,
+      },
+    });
+    const live = { type: "live" as const, providerSessionId: sessionId, supportsFeedback: true };
+    const message = { type: "message" as const };
+    const interrupted = { type: "not_resumable" as const, reason: "The run was interrupted." };
+    const feedbackCause =
+      "Feedback requires a live approval that supports it and a decline decision.";
+    const unanswerable = "This question needs an answer. Answer it or stop the turn.";
+    const answered = "This question has already been answered.";
+    type Request = Parameters<typeof projections.apply>[0] extends infer Event
+      ? Event extends { readonly type: "runtime-request.updated"; readonly payload: infer Payload }
+        ? Payload
+        : never
+      : never;
+    const rows: ReadonlyArray<{
+      readonly id: string;
+      readonly request?: Partial<Request>;
+      readonly command: "respond" | "dismiss";
+      readonly decision?: "accept" | "decline" | "cancel";
+      readonly feedback?: string;
+      readonly cause?: string;
+      readonly resolved?: {
+        readonly decision: "accept" | "decline" | "cancel";
+        readonly delivered: boolean;
+      };
+    }> = [
+      { id: "missing", command: "respond", cause: "Runtime request missing was not found." },
+      {
+        id: "resolved",
+        request: { status: "resolved", resolvedAt: now },
+        command: "respond",
+        decision: "accept",
+        cause: "Runtime request resolved is resolved.",
+      },
+      {
+        id: "expired",
+        request: { status: "expired", responseCapability: interrupted },
+        command: "respond",
+        decision: "accept",
+        cause: "Runtime request expired is expired.",
+      },
+      {
+        id: "cancelled",
+        request: { status: "cancelled" },
+        command: "respond",
+        decision: "accept",
+        cause: "Runtime request cancelled is cancelled.",
+      },
+      {
+        id: "interrupted",
+        request: { responseCapability: interrupted },
+        command: "respond",
+        decision: "accept",
+        cause: interrupted.reason,
+      },
+      {
+        id: "feedback-question",
+        request: { kind: "user_input" },
+        command: "respond",
+        decision: "decline",
+        feedback: "Safer.",
+        cause: feedbackCause,
+      },
+      {
+        id: "feedback-message",
+        request: { responseCapability: message },
+        command: "respond",
+        decision: "decline",
+        feedback: "Safer.",
+        cause: feedbackCause,
+      },
+      {
+        id: "session-gone",
+        request: { responseCapability: { ...live, providerSessionId: goneSessionId } },
+        command: "respond",
+        decision: "accept",
+        cause: `Provider session ${goneSessionId} was not found.`,
+      },
+      {
+        id: "question-gone",
+        request: { kind: "user_input", responseCapability: message },
+        command: "respond",
+        decision: "accept",
+        cause: "The question for this request was not found.",
+      },
+      // An approval the provider no longer holds live (only a question is ever kept as a message).
+      // The ontology does not refuse it: accepting fails later for want of a question, declining closes it.
+      {
+        id: "approval-message-accept",
+        request: { responseCapability: message },
+        command: "respond",
+        decision: "accept",
+        cause: "The question for this request was not found.",
+      },
+      {
+        id: "approval-message-decline",
+        request: { responseCapability: message },
+        command: "respond",
+        decision: "decline",
+        resolved: { decision: "decline", delivered: false },
+      },
+      { id: "dismiss-missing", command: "dismiss", cause: answered },
+      {
+        id: "dismiss-resolved",
+        request: { kind: "user_input", responseCapability: message, status: "resolved" },
+        command: "dismiss",
+        cause: answered,
+      },
+      { id: "dismiss-approval", command: "dismiss", cause: unanswerable },
+      {
+        id: "dismiss-live-question",
+        request: { kind: "user_input" },
+        command: "dismiss",
+        cause: unanswerable,
+      },
+      {
+        id: "accept",
+        command: "respond",
+        decision: "accept",
+        resolved: { decision: "accept", delivered: true },
+      },
+      {
+        id: "decline",
+        command: "respond",
+        decision: "decline",
+        resolved: { decision: "decline", delivered: true },
+      },
+      {
+        id: "cancel-message",
+        request: { kind: "user_input", responseCapability: message },
+        command: "respond",
+        decision: "cancel",
+        resolved: { decision: "cancel", delivered: false },
+      },
+      {
+        id: "dismiss",
+        request: { kind: "user_input", responseCapability: message },
+        command: "dismiss",
+        resolved: { decision: "cancel", delivered: false },
+      },
+    ];
+    for (const row of rows) {
+      const requestId = RuntimeRequestId.make(row.id);
+      const before: Request | undefined =
+        row.request === undefined && row.id.endsWith("missing")
+          ? undefined
+          : {
+              id: requestId,
+              nodeId: NodeId.make(`node:${row.id}`),
+              providerTurnId: null,
+              nativeRequestRef: null,
+              kind: "command",
+              status: "pending",
+              responseCapability: live,
+              createdAt: now,
+              resolvedAt: null,
+              ...row.request,
+            };
+      if (before !== undefined) {
+        yield* projections.apply({
+          id: EventId.make(`request:${row.id}`),
+          type: "runtime-request.updated",
+          threadId,
+          occurredAt: now,
+          payload: before,
+        });
+      }
+      const respond = (attempt: string) => {
+        const commandId = CommandId.make(`${row.command}:${row.id}:${attempt}`);
+        return orchestrator
+          .dispatch(
+            row.command === "dismiss"
+              ? { type: "thread.user-input.dismiss", commandId, threadId, requestId }
+              : {
+                  type: "runtime-request.respond",
+                  commandId,
+                  threadId,
+                  requestId,
+                  ...(row.decision === undefined ? {} : { decision: row.decision }),
+                  ...(row.feedback === undefined ? {} : { feedback: row.feedback }),
+                },
+          )
+          .pipe(
+            Effect.result,
+            Effect.flatMap((result) =>
+              Effect.map(outbox.listByCommandId(commandId), (effects) => ({
+                failure: Result.isFailure(result)
+                  ? {
+                      tag: result.failure._tag,
+                      cause: "cause" in result.failure ? result.failure.cause : undefined,
+                    }
+                  : null,
+                effects: effects.map((effect) => effect.request),
+              })),
+            ),
+          );
+      };
+      const first = yield* respond("first");
+      const after = (yield* projections.getThreadProjection(threadId)).runtimeRequests.find(
+        (request) => request.id === requestId,
+      );
+      if (row.resolved === undefined) {
+        assert.deepEqual(
+          first,
+          { failure: { tag: "OrchestratorDispatchError", cause: row.cause }, effects: [] },
+          row.id,
+        );
+        assert.deepEqual(after, before, row.id);
+        continue;
+      }
+      assert.deepEqual(
+        first,
+        {
+          failure: null,
+          effects: row.resolved.delivered
+            ? [
+                {
+                  type: "runtime-request.respond",
+                  providerSessionId: sessionId,
+                  requestId,
+                  decision: row.resolved.decision,
+                },
+              ]
+            : [],
+        },
+        row.id,
+      );
+      assert.equal(after?.status, "resolved", row.id);
+      assert.equal(after?.decision, row.resolved.decision, row.id);
+      assert.isNotNull(after?.resolvedAt, row.id);
+      // A second answer must not reach the provider: it would approve work the user never saw.
+      assert.deepEqual(
+        yield* respond("second"),
+        {
+          failure: {
+            tag: "OrchestratorDispatchError",
+            cause: row.command === "dismiss" ? answered : `Runtime request ${row.id} is resolved.`,
+          },
+          effects: [],
+        },
+        row.id,
+      );
+    }
+  }).pipe(Effect.provide(layerTest)),
 );
 
 it.effect("marks a never-visited thread's first completion unread", () =>

@@ -26,7 +26,7 @@ import {
 } from "./relayClientInstallDialog.vibe"
 
 import { CloudEnvironmentLinkError } from "./linkEnvironmentError.vibe"
-import { decodedRelayClientError } from "./linkEnvironmentErrors.ts"
+import { decodedRelayClientError } from "./linkEnvironmentErrors.vibe"
 
 export { CloudEnvironmentLinkError } from "./linkEnvironmentError.vibe"
 

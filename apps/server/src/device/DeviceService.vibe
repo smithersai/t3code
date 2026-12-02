@@ -55,6 +55,12 @@ import * as EasDeviceHost from "./EasDeviceHost.vibe"
 import { makeExpoApi, resolveExpoCredential } from "./ExpoApi.vibe"
 import * as LocalDeviceHost from "./LocalDeviceHost.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export const DEVICE_HUB_ROUTE_PREFIX = "/api/device-hub"
 
 const sshProbeFailureMessage = (error: DeviceHost.DeviceHostError): string => {
@@ -1051,7 +1057,7 @@ export const make = effect {
         && current.target === previous.target
         && current.port === previous.port
         && current.identityFile === previous.identityFile
-      : JSON.stringify(current) === JSON.stringify(previous)
+      : jsonStringify(current) === jsonStringify(previous)
   const reconcile = effect (
     configuredHosts: readonly DeviceHostConfig[],
   ) =>

@@ -1,7 +1,10 @@
 import vibelang from "vibelang/knip";
+// Lowers every .onto file when this configuration loads, then reads each as its lowered Vibe.
+import onto, { ontoEntries } from "./packages/onto/knip.mjs";
 
 // Knip reads .vibe files through VibeLang's compiler. The declaration
-// sidecars vibelang writes beside them, x.d.vibe.ts, are its output.
+// sidecars vibelang writes beside them (x.d.vibe.ts, and x.main.d.ts for an entry script) and
+// the JavaScript under .vibelang/js are its output.
 const config = {
   $schema: "https://unpkg.com/knip@6/schema.json",
   // Exported types are part of our contracts even before they have consumers.
@@ -136,6 +139,13 @@ const config = {
       // These workspace packages are private to this monorepo.
       includeEntryExports: true,
     },
+    "packages/onto": {
+      includeEntryExports: true,
+      // The example ontology is compiled on its own; the CLI is started by path.
+      entry: ["examples/*.onto", "src/cli/Main.vibe"],
+      // docs/evidence/bad holds .onto files that are wrong on purpose: text the explainer quotes, not sources.
+      project: ["**/*.{js,mjs,cjs,ts,mts,cts,vibe,vibex,onto}", "!docs/evidence/**"],
+    },
     "packages/effect-acp": {
       includeEntryExports: true,
       entry: ["test/fixtures/*.ts"],
@@ -155,10 +165,36 @@ const config = {
   },
 } as { ignore?: string | string[] };
 
+// vibelang/knip 0.0.15 copies an import from a module block (`import { x } from throwing`) into the
+// TypeScript it returns, which is not TypeScript, so knip reads none of that module's imports.
+// Fixed in vibelang 2830030941af; drop this wrapper with the release that has it.
+const BLOCK_IMPORT = /^import\s[^"';]*?\sfrom\s+[A-Za-z_$][\w$]*[ \t]*$/gm;
+const vibe = (text: string, path: string): string => vibelang(text, path).replace(BLOCK_IMPORT, "");
+
+type Workspace = { entry?: string[]; includeEntryExports?: boolean };
+const workspaces = config.workspaces as Record<string, Workspace>;
+
+// Other modules import an ontology as the Vibe it lowers to, ./x.onto.vibe, which is generated and
+// ignored by git: each .onto source is an entry of its workspace. packages/onto names its own above.
+for (const [workspace, sources] of Object.entries(
+  ontoEntries(import.meta.dirname, ["apps", "packages", "infra"]),
+)) {
+  if (workspace === "packages/onto") continue;
+  const own = workspaces[workspace] ?? { ...workspaces[`${workspace.split("/")[0]}/*`] };
+  workspaces[workspace] = { ...own, entry: [...(own.entry ?? []), ...sources] };
+}
+
 export default {
   ...config,
-  compilers: { vibe: vibelang, vibex: vibelang },
-  ignore: [...[config.ignore ?? []].flat(), "**/*.d.vibe.ts", "**/*.d.vibex.ts", ".vibelang/**"],
+  compilers: { vibe, vibex: vibe, onto },
+  ignore: [
+    ...[config.ignore ?? []].flat(),
+    "**/*.d.vibe.ts",
+    "**/*.d.vibex.ts",
+    ".vibelang/**",
+    "**/.vibelang/js/**",
+    "**/*.main.d.ts",
+  ],
   ignoreDependencies: [
     ...[config.ignoreDependencies ?? []].flat(),
     "vibelang",

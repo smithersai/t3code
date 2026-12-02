@@ -1,0 +1,71 @@
+// A variant: one background job whose state is a discriminated union. Each
+// member is a lifecycle state with its own fields. Compile with
+//   onto compile examples/job.onto --runtime ../src/runtime/Onto.vibe
+
+export type JobState =
+  | { readonly status: "idle" }
+  | { readonly status: "running"; readonly stage: "fetching" | "applying"; readonly target: string }
+  | {
+    readonly status: "failed"
+    readonly stage: "fetching" | "applying"
+    readonly target: string
+    readonly message: string
+  }
+
+variant Job backed by JobState on status {
+  singleton
+  case idle
+  case running
+    stage: "fetching" | "applying"
+    target: string
+  case failed
+    stage: "fetching" | "applying"
+    target: string
+    message: string
+}
+
+lifecycle JobStatus of Job.status {
+  states idle, running, failed
+  initial idle
+  idle -> running by StartJob
+  failed -> running by StartJob
+  stay running by AdvanceJob
+  running -> idle by FinishJob when "the work is done"
+  running -> idle by CancelJob when "the user stops it"
+  running -> failed by FailJob
+  failed -> idle by DismissJob
+}
+
+action StartJob on Job {
+  by user
+  input target: string
+  invalid says `A job is already ${it.status}.`
+}
+
+action AdvanceJob on Job {
+  by system
+}
+
+action FinishJob on Job {
+  by system
+}
+
+action CancelJob on Job {
+  by user
+}
+
+action FailJob on Job {
+  by system
+}
+
+action DismissJob on Job {
+  by user
+}
+
+// Code reads a member's fields only after the guard has narrowed to it.
+export function jobLine(job: Job): string {
+  return isJobFailed(job) ? job.message : isJobRunning(job) ? `${job.stage} ${job.target}` : "idle"
+}
+
+export const started: JobRunning = makeJobRunning({ stage: "fetching", target: "1.2.3" })
+export const idle: JobIdle = makeJobIdle()

@@ -38,6 +38,12 @@ import { vcsEnvironment } from "./vcs"
 import { composerPullRequests } from "./pull-requests.vibe"
 import { buildCheckpointDiffTargets, normalizeComposerPathSearchQuery, type CheckpointDiffTarget } from "./queryTargets"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const COMPOSER_PATH_SEARCH_DEBOUNCE_MS = 200
 const COMPOSER_PATH_SEARCH_LIMIT = 20
 const THREAD_SEARCH_DEBOUNCE_MS = 120
@@ -187,7 +193,7 @@ export function useThreadSearch(
   // A pasted wall of text searches by its start rather than failing the request.
   const normalizedQuery = query.trim().slice(0, THREAD_SEARCH_QUERY_MAX_LENGTH).trim()
   const debouncedQuery = useDebouncedValue(normalizedQuery, THREAD_SEARCH_DEBOUNCE_MS)
-  const anyOlderSettled = useAtomValue(anyOlderSettledAtom(JSON.stringify(environmentIds)))
+  const anyOlderSettled = useAtomValue(anyOlderSettledAtom(jsonStringify(environmentIds)))
   // Messages need a word of three or more letters; older settled titles match from two.
   const canSearch = environmentIds.length > 0
     && ((scope.titlesOnly !== true && messageSearchTokens(normalizedQuery).long.length > 0)
@@ -259,7 +265,7 @@ export function useBranches(input: {
 export function usePaginatedBranches(target: VcsRefTarget) {
   const query = target.query?.trim() ?? ""
   const targetKey = target.environmentId !== null && target.cwd !== null
-    ? JSON.stringify([target.environmentId, target.cwd, query])
+    ? jsonStringify([target.environmentId, target.cwd, query])
     : null
   const [pagination, setPagination] = useState<{
     readonly targetKey: string | null

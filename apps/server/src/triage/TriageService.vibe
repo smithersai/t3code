@@ -14,7 +14,7 @@ import * as Path from "effect/Path"
 import packageJson from "../../package.json" with { type: "json" }
 import * as ServerConfig from "../config.vibe"
 import * as GitVcsDriver from "../vcs/GitVcsDriver.vibe"
-import { buildTriageAppPrompt, type TriageSourceClone } from "./triagePrompt.ts"
+import { buildTriageAppPrompt, type TriageSourceClone } from "./triagePrompt.vibe"
 import { triageSourceCacheDir, writeTriageSession } from "./triageSession.vibe"
 
 module platform {

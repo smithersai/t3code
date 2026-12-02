@@ -50,6 +50,7 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import * as SecretRequests from "../secrets/SecretRequests.vibe"
 import * as Scheduler from "../scheduling/Scheduler.vibe"
 import { isMissedFixedTimeRun, isSameSchedule, nextScheduledRunAt } from "./Schedule.vibe"
+import * as TaskOntology from "./scheduledTasks.onto.vibe"
 import { redactHeaders, redactQuery, renderWebhookPrompt, type WebhookRequest } from "./webhookTemplate.ts"
 import {
   acceptWebhookDedupe,
@@ -59,8 +60,25 @@ import {
   decodePendingRequest,
   dedupeError,
 } from "./webhookDedupe.vibe"
-import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookFilter.ts"
+import { describeFailedWebhookFilter, findFailedWebhookFilter } from "./webhookFilter.vibe"
 import { constantTimeEquals, verifyWebhookSignature } from "./webhookVerification.ts"
+
+module throwing {
+  import * as DateTime from "effect/DateTime"
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync, encodeUriComponent, jsonStringify, makeUnsafe } from throwing
 
 module platform {
   /** @throws {never} */
@@ -187,8 +205,8 @@ const HeadersJson = Schema.fromJsonString(Schema.Record(Schema.String, Schema.St
 const MissingFieldsJson = Schema.fromJsonString(Schema.Array(Schema.String))
 const decodeHeadersJson = Schema.decodeUnknownOption(HeadersJson)
 const decodeMissingFieldsJson = Schema.decodeUnknownOption(MissingFieldsJson)
-const encodeHeadersJson = Schema.encodeSync(HeadersJson)
-const encodeMissingFieldsJson = Schema.encodeSync(MissingFieldsJson)
+const encodeHeadersJson = encodeSync(HeadersJson)
+const encodeMissingFieldsJson = encodeSync(MissingFieldsJson)
 
 interface ScheduledTaskRow {
   readonly task_id: string
@@ -304,7 +322,7 @@ function errorMessage(error: unknown): string {
 }
 
 function webhookPath(taskId: string, token: string): string {
-  return `${WEBHOOK_ROUTE_PREFIX}/${encodeURIComponent(taskId)}/${token}`
+  return `${WEBHOOK_ROUTE_PREFIX}/${encodeUriComponent(taskId)}/${token}`
 }
 
 function webhookEndpoint(
@@ -315,7 +333,7 @@ function webhookEndpoint(
   const base = origin?.relayHookBaseUrl ?? null
   return {
     path: webhookPath(row.task_id, row.webhook_token),
-    url: base === null ? null : `${base}/${encodeURIComponent(row.task_id)}/${row.webhook_token}`,
+    url: base === null ? null : `${base}/${encodeUriComponent(row.task_id)}/${row.webhook_token}`,
     hasSecret: row.webhook_secret !== null,
   }
 }
@@ -537,7 +555,9 @@ export const layer = Layer.effect(
         readonly secretChanged: boolean
       },
     ) =>
-      sql<{ task_id: string }>`
+      Effect.flatten(Effect.orDie(Effect.try({
+        try: () =>
+          sql<{ task_id: string }>`
         INSERT INTO scheduled_tasks (
           task_id,
           title,
@@ -567,11 +587,11 @@ export const layer = Layer.effect(
           ${task.title},
           ${task.prompt},
           ${task.enabled ? 1 : 0},
-          ${JSON.stringify(task.schedule)},
+          ${jsonStringify(task.schedule)},
           ${task.projectId},
           ${task.threadId},
-          ${JSON.stringify(task.workspaceStrategy)},
-          ${JSON.stringify(task.modelSelection)},
+          ${jsonStringify(task.workspaceStrategy)},
+          ${jsonStringify(task.modelSelection)},
           ${task.runtimeMode},
           ${task.interactionMode},
           ${task.createdBy},
@@ -614,13 +634,15 @@ export const layer = Layer.effect(
           END
         RETURNING task_id
       `.pipe(
-        Effect.mapError((cause) => taskError("Could not save schedule task.", { taskId: task.id, cause })),
-        Effect.flatMap((rows) =>
-          rows.length > 0
-            ? Effect.void
-            : taskError("Schedule task not found.", { taskId: task.id })
-        ),
-      )
+            Effect.mapError((cause) => taskError("Could not save schedule task.", { taskId: task.id, cause })),
+            Effect.flatMap((rows) =>
+              rows.length > 0
+                ? Effect.void
+                : taskError("Schedule task not found.", { taskId: task.id })
+            ),
+          ),
+        catch: (e) => e,
+      })))
 
     const deleteRow = (id: ScheduledTaskId) =>
       sql
@@ -752,25 +774,17 @@ export const layer = Layer.effect(
         ) {
           return { task: { ...active, lastRunStatus: "succeeded" as const }, threadId: null }
         }
-        const parsedNextRunAt = active.nextRunAt === null ? Option.none() : DateTime.make(active.nextRunAt)
         if (
           trigger === "scheduled"
-          && (!active.enabled
-            || Option.isNone(parsedNextRunAt)
-            || DateTime.toEpochMillis(parsedNextRunAt.value) > DateTime.toEpochMillis(startedAt))
+          && TaskOntology.decideRunDueScheduledTask(active, { now: DateTime.toEpochMillis(startedAt) })._tag
+            === "Refused"
         ) {
           return { task: active, threadId: null }
         }
         // Reject queued deliveries after pause, same-id recreation or trigger changes.
         if (webhook !== undefined) {
-          const reason = active.createdAt !== task.createdAt
-            ? "The task was replaced before this delivery ran."
-            : active.schedule.type !== "webhook"
-            ? "The task's trigger changed before this delivery ran."
-            : !active.enabled
-            ? "The task was paused before this delivery ran."
-            : null
-          if (reason !== null) return yield* new WebhookDeliverySkipped({ reason })
+          const delivery = TaskOntology.decideDeliverScheduledWebhook(active, { queuedCreatedAt: task.createdAt })
+          if (delivery._tag === "Refused") return yield* new WebhookDeliverySkipped({ reason: delivery.message })
         }
 
         if (webhook === undefined) yield* markRunning(active.id, startedAtIso)
@@ -935,9 +949,7 @@ export const layer = Layer.effect(
       const tasks = yield* listDueTasks(now).pipe(
         Effect.mapError((cause) => taskError("Could not list schedule tasks.", { cause })),
       )
-      const due = tasks.flatMap((task) =>
-        task.nextRunAt === null ? [] : [{ task, dueAt: DateTime.makeUnsafe(task.nextRunAt) }]
-      )
+      const due = tasks.flatMap((task) => task.nextRunAt === null ? [] : [{ task, dueAt: makeUnsafe(task.nextRunAt) }])
       yield* Effect.forEach(
         due,
         ({ task, dueAt }) =>
@@ -1145,7 +1157,11 @@ export const layer = Layer.effect(
       "ScheduledTaskService.setEnabled",
     )(function*(input) {
       const existing = yield* loadTask(input.id)
-      if (existing.enabled === input.enabled) return { task: existing }
+      const change = input.enabled
+        ? TaskOntology.decideResumeScheduledTask(existing, {})
+        : TaskOntology.decidePauseScheduledTask(existing, {})
+      // Pausing a paused task or resuming an active one is a no-op, not an error.
+      if (change._tag === "Refused") return { task: existing }
       const now = yield* localNow
       const next = nextRunAt({ enabled: input.enabled, schedule: existing.schedule }, now)
       // RETURNING so a task deleted between the load and this UPDATE is a
@@ -1350,12 +1366,17 @@ export const layer = Layer.effect(
       }
     }
     const replaceDeliveryRequest = (deliveryId: string, request: WebhookTriggerRequest) => {
-      const logged = deliveryRequestBody(request)
-      return sql`UPDATE scheduled_task_webhook_deliveries SET
+      return Effect.flatten(Effect.orDie(Effect.try({
+        try: () => {
+          const logged = deliveryRequestBody(request)
+          return sql`UPDATE scheduled_task_webhook_deliveries SET
         method = ${request.method}, query = ${redactQuery(request.query)},
         headers_json = ${encodeHeadersJson(redactHeaders(request.headers))}, body = ${logged.body},
         body_bytes = ${request.body.byteLength}, body_truncated = ${logged.truncated ? 1 : 0}
         WHERE delivery_id = ${deliveryId}`.pipe(Effect.asVoid, Effect.mapError(dedupeError))
+        },
+        catch: (e) => e,
+      })))
     }
 
     const recordDelivery = (input: {

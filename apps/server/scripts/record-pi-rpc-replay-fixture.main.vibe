@@ -26,6 +26,21 @@ import { materializeFixtureInput } from "../src/orchestration-v2/testkit/fixture
 import { runOrchestratorV2ProviderReplayScenario } from "../src/orchestration-v2/testkit/ProviderReplayHarness.ts"
 import { checkpointWorkspace, makeCheckpointWorkspace } from "@t3tools/provider-testing/replayWorkspace"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+  import * as DateTime from "effect/DateTime"
+
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { encodeSync, makeUnsafe } from throwing
+
 module host {
   /** @throws {never} */
   export function readArgValue(name: string): string | undefined {
@@ -68,7 +83,7 @@ const home = readEnv("HOME") ?? ""
 
 const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/giu
 const ISO_TIMESTAMP_PATTERN = /\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z\b/gu
-const NORMALIZED_EPOCH_MS = DateTime.toEpochMillis(DateTime.makeUnsafe("2026-01-01T00:00:00.000Z"))
+const NORMALIZED_EPOCH_MS = DateTime.toEpochMillis(makeUnsafe("2026-01-01T00:00:00.000Z"))
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")
@@ -110,7 +125,7 @@ function normalizeEntries(input: {
       .replaceAll(home.length > 1 ? home : "\0", "~")
       .replace(ISO_TIMESTAMP_PATTERN, (iso) =>
         DateTime.formatIso(
-          DateTime.makeUnsafe(shiftTime(DateTime.toEpochMillis(DateTime.makeUnsafe(iso)))),
+          makeUnsafe(shiftTime(DateTime.toEpochMillis(makeUnsafe(iso)))),
         ))
       .replace(UUID_PATTERN, (uuid) => {
         const existing = uuids.get(uuid.toLowerCase())
@@ -171,7 +186,7 @@ function normalizeEntries(input: {
   )
 }
 
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeJson = encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 function encodeTranscriptNdjson(transcript: ProviderReplayTranscript): string {
   const { entries, ...metadata } = transcript

@@ -22,6 +22,12 @@ import { constVoid } from "effect/Function"
 import type { CDPSession, ConsoleMessage, Frame, Locator, Page } from "playwright-core"
 import { BrowserControlInterrupted } from "./SessionControl.ts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module locators {
   import type { Locator, Page } from "playwright-core"
 
@@ -886,7 +892,7 @@ export const waitFor = async (page: Page, input: PreviewAutomationWaitForInput) 
     // A navigation can destroy the context mid-check; that counts as not yet.
     checks.push(() =>
       page
-        .evaluate(`(document.body?.innerText ?? "").includes(${JSON.stringify(text)})`)
+        .evaluate(`(document.body?.innerText ?? "").includes(${jsonStringify(text)})`)
         .then((found) => found === true)
         .catch(() => false)
     )

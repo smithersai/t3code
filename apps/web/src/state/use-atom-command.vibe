@@ -7,6 +7,8 @@ import {
 } from "@t3tools/client-runtime/state/runtime"
 import { useContext } from "react"
 
+import { gated } from "../ontology/gate.vibe"
+
 export function useAtomCommand<A, E, W>(
   command: AtomCommand<W, A, E>,
   options?: string | AtomCommandOptions,
@@ -16,5 +18,6 @@ export function useAtomCommand<A, E, W>(
   const reportFailure = typeof options === "string" ? true : (options?.reportFailure ?? true)
   const reportDefect = typeof options === "string" ? true : (options?.reportDefect ?? true)
 
-  return (value: W) => runAtomCommand(registry, command, value, { label, reportFailure, reportDefect })
+  // A command the shared ontology refuses on the object this client holds is not sent.
+  return (value: W) => runAtomCommand(registry, gated(command), value, { label, reportFailure, reportDefect })
 }

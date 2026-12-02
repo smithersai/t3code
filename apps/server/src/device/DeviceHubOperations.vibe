@@ -6,6 +6,12 @@ import { HttpClient, HttpClientRequest, HttpClientResponse } from "effect/http"
 
 import type { DeviceHostReady, DeviceOperations, HostDevice } from "./DeviceHost.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 const BOOT_TIMEOUT = Duration.minutes(3)
 const SCREENSHOT_TIMEOUT = Duration.seconds(20)
 
@@ -223,28 +229,32 @@ export const makeDeviceHubOperations = (options: {
     )
 
   const screenshot: DeviceOperations["screenshot"] = (device) =>
-    httpClient
-      .execute(
-        HttpClientRequest.post(
-          `${origin}${vendorPrefix(device.platform)}/api/screenshot?device=${encodeURIComponent(device.id)}`,
-        ),
-      )
-      .pipe(
-        Effect.flatMap(HttpClientResponse.filterStatusOk),
-        Effect.flatMap((response) => response.arrayBuffer),
-        Effect.map((buffer) => new Uint8Array(buffer)),
-        Effect.scoped,
-        Effect.timeout(SCREENSHOT_TIMEOUT),
-        Effect.mapError(
-          (cause) =>
-            new DeviceOperationError({
-              operation: "screenshot",
-              reason: "request_failed",
-              cause,
-            }),
-        ),
-        Effect.withSpan("DeviceHubOperations.screenshot"),
-      )
+    Effect.flatten(Effect.orDie(Effect.try({
+      try: () =>
+        httpClient
+          .execute(
+            HttpClientRequest.post(
+              `${origin}${vendorPrefix(device.platform)}/api/screenshot?device=${encodeUriComponent(device.id)}`,
+            ),
+          )
+          .pipe(
+            Effect.flatMap(HttpClientResponse.filterStatusOk),
+            Effect.flatMap((response) => response.arrayBuffer),
+            Effect.map((buffer) => new Uint8Array(buffer)),
+            Effect.scoped,
+            Effect.timeout(SCREENSHOT_TIMEOUT),
+            Effect.mapError(
+              (cause) =>
+                new DeviceOperationError({
+                  operation: "screenshot",
+                  reason: "request_failed",
+                  cause,
+                }),
+            ),
+            Effect.withSpan("DeviceHubOperations.screenshot"),
+          ),
+      catch: (e) => e,
+    })))
 
   return { list, boot, attach, shutdown, screenshot }
 }

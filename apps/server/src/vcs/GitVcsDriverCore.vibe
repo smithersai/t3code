@@ -46,9 +46,15 @@ import { explicitBareRepositoryEnv, gitConfigEnv } from "./VcsProcess.vibe"
 import { readProcessEnv, readProcessId } from platform
 import { removeLinkedWorktree } from "./worktreeRemoval.vibe"
 import { resolveWorktreesDirectory } from "../worktreesDirectory.vibe"
-import { parseRemoteNames, parseRemoteNamesInGitOrder, parseRemoteRefWithRemoteNames } from "../git/remoteRefs.ts"
+import { parseRemoteNames, parseRemoteNamesInGitOrder, parseRemoteRefWithRemoteNames } from "../git/remoteRefs.vibe"
 import * as ServerConfig from "../config.vibe"
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts"
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
 
 module platform {
   import * as Effect from "effect/Effect"
@@ -1625,7 +1631,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*(
   const resolveDefaultBranchName = (
     cwd: string,
     remoteName: string,
-  ): (string | null)!GitCommandError! =>
+  ): (string | null)!GitCommandError =>
     executeGit(
       "GitVcsDriver.resolveDefaultBranchName",
       cwd,
@@ -3186,17 +3192,25 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function*(
     const dirtyDiff = dirtyTrackedResult.stdout
     const baseDiff = baseResult.stdout
     const hashDiff = (diff: string, files: ReadonlyArray<ReviewDiffFileStat>) =>
-      crypto.digest("SHA-256", new TextEncoder().encode(JSON.stringify([diff, files]))).pipe(
-        Effect.map(Hex.encode),
-        Effect.mapError(
-          (cause) =>
-            new GitCommandError({
-              operation: "GitVcsDriver.getReviewDiffPreview.hash",
-              command: "crypto.digest SHA-256",
-              cwd,
-              detail: "Failed to hash review diff.",
-              cause,
-            }),
+      Effect.flatten(
+        Effect.orDie(
+          Effect.try({
+            try: () =>
+              crypto.digest("SHA-256", new TextEncoder().encode(jsonStringify([diff, files]))).pipe(
+                Effect.map(Hex.encode),
+                Effect.mapError(
+                  (cause) =>
+                    new GitCommandError({
+                      operation: "GitVcsDriver.getReviewDiffPreview.hash",
+                      command: "crypto.digest SHA-256",
+                      cwd,
+                      detail: "Failed to hash review diff.",
+                      cause,
+                    }),
+                ),
+              ),
+            catch: (e) => e,
+          }),
         ),
       )
     const [dirtyDiffHash, baseDiffHash] = yield* Effect.all([

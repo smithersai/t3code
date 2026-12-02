@@ -172,6 +172,14 @@ module platform {
 
 import * as Platform from platform
 
+module throwing {
+  export const jsonParse = (text: string): unknown => JSON.parse(text)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeUriComponent = (value: string | number | boolean): string => encodeURIComponent(value)
+}
+
+import { encodeUriComponent, jsonParse, jsonStringify } from throwing
+
 interface GuestEntry {
   /** Unspent invite from the URL hash, if this load came from a link. */
   readonly credential: string | null
@@ -186,7 +194,7 @@ const AWAITING_ROWS_LIMIT = 50
 
 function readAwaitingRowIds(): ReadonlySet<GuestMessageId> {
   try {
-    const stored: unknown = JSON.parse(Platform.callSessionStorageGetItem(AWAITING_ROWS_KEY) ?? "[]")
+    const stored: unknown = jsonParse(Platform.callSessionStorageGetItem(AWAITING_ROWS_KEY) ?? "[]")
     return new Set(
       Array.isArray(stored)
         ? stored.filter((id) => typeof id === "string").map((id) => GuestMessageId.make(id))
@@ -201,7 +209,7 @@ function writeAwaitingRowIds(ids: ReadonlySet<GuestMessageId>) {
   try {
     Platform.callSessionStorageSetItem(
       AWAITING_ROWS_KEY,
-      JSON.stringify([...ids].slice(-AWAITING_ROWS_LIMIT)),
+      jsonStringify([...ids].slice(-AWAITING_ROWS_LIMIT)),
     )
   } catch {}
 }
@@ -227,7 +235,7 @@ function takeGuestEntry(): GuestEntry {
       "",
       shareId === null
         ? Platform.readWindowLocationPathname()
-        : `${Platform.readWindowLocationPathname()}?${GUEST_SHARE_PARAM}=${encodeURIComponent(shareId)}`,
+        : `${Platform.readWindowLocationPathname()}?${GUEST_SHARE_PARAM}=${encodeUriComponent(shareId)}`,
     )
     capturedEntry = { credential: credential === "" ? null : credential, shareId }
   }
@@ -249,7 +257,7 @@ async function postGuest(
         : {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify(body),
+          body: jsonStringify(body),
         },
     )
     if (response.ok) return null
@@ -284,7 +292,7 @@ export function GuestPage() {
     if (shareId === null) return
     let live = true
     void Platform.callFetch(
-      `${GUEST_ROUTE_PREFIX}/session?${GUEST_SHARE_PARAM}=${encodeURIComponent(shareId)}`,
+      `${GUEST_ROUTE_PREFIX}/session?${GUEST_SHARE_PARAM}=${encodeUriComponent(shareId)}`,
     )
       .then(
         (response): GuestAccess => response.ok ? "session" : credential !== null ? "name" : "none",
@@ -354,7 +362,7 @@ function GuestSession({ shareId }: { readonly shareId: string }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the guest EventSource stream and closes it on cleanup
   useEffect(() => {
     const source = Platform.createEventSource(
-      `${GUEST_ROUTE_PREFIX}/stream?${GUEST_SHARE_PARAM}=${encodeURIComponent(shareId)}`,
+      `${GUEST_ROUTE_PREFIX}/stream?${GUEST_SHARE_PARAM}=${encodeUriComponent(shareId)}`,
     )
     source.addEventListener("message", (message) => {
       const event = parseGuestStreamEvent(message.data)

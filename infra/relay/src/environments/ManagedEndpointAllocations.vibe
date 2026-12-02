@@ -210,10 +210,10 @@ export const make = Effect.gen(function*() {
               db
                 .select(allocationSelection)
                 .from(relayManagedEndpointAllocations)
-                .where(whereAllocation(input)),
+                .where(whereAllocation(input))
+                .limit(1),
             catch: (e) => e,
           })))
-            .limit(1)
             |> Effect.map(%, (rows) => rows[0] ?? null)) catch effect (cause) => {
               throw new ManagedEndpointAllocationPersistenceError({
                 operation: "get",
@@ -235,10 +235,10 @@ export const make = Effect.gen(function*() {
               db
                 .select(allocationSelection)
                 .from(relayManagedEndpointAllocations)
-                .where(eq(relayManagedEndpointAllocations.tunnelName, tunnelName)),
+                .where(eq(relayManagedEndpointAllocations.tunnelName, tunnelName))
+                .limit(1),
             catch: (e) => e,
           })))
-            .limit(1)
             |> Effect.map(%, (rows) => rows[0] ?? null)) catch effect (cause) => {
               throw new ManagedEndpointAllocationPersistenceError({
                 operation: "get-by-tunnel-name",
@@ -267,17 +267,17 @@ export const make = Effect.gen(function*() {
                   createdAt: now,
                   updatedAt: now,
                 })
-                .onConflictDoNothing(),
+                .onConflictDoNothing()
+                .returning(allocationSelection),
             catch: (e) => e,
-          })))
-            .returning(allocationSelection) catch effect (cause) => {
-              throw new ManagedEndpointAllocationPersistenceError({
-                operation: "reserve",
-                stage: "database-request",
-                ...input,
-                cause,
-              })
-            }
+          }))) catch effect (cause) => {
+            throw new ManagedEndpointAllocationPersistenceError({
+              operation: "reserve",
+              stage: "database-request",
+              ...input,
+              cause,
+            })
+          }
 
           const allocation = inserted[0]
             ?? (((try Effect.orDie(Effect.try({
@@ -285,10 +285,10 @@ export const make = Effect.gen(function*() {
                 db
                   .select(allocationSelection)
                   .from(relayManagedEndpointAllocations)
-                  .where(whereAllocation(input)),
+                  .where(whereAllocation(input))
+                  .limit(1),
               catch: (e) => e,
             })))
-              .limit(1)
               |> Effect.map(%, (rows) => rows[0])) catch effect (cause) => {
                 throw new ManagedEndpointAllocationPersistenceError({
                   operation: "reserve",
@@ -401,10 +401,10 @@ export const make = Effect.gen(function*() {
                     eq(relayManagedEndpointAllocations.tunnelId, input.tunnelId),
                     eq(relayManagedEndpointAllocations.generation, input.generation),
                   ),
-                ),
+                )
+                .returning({ environmentId: relayManagedEndpointAllocations.environmentId }),
             catch: (e) => e,
           })))
-            .returning({ environmentId: relayManagedEndpointAllocations.environmentId })
             |> Effect.map(%, (rows) => rows.length > 0)) catch effect (cause) => {
               throw new ManagedEndpointAllocationPersistenceError({
                 operation: "mark-ready",
@@ -453,10 +453,10 @@ export const make = Effect.gen(function*() {
                         .for("update"),
                     ),
                   ),
-                ),
+                )
+                .returning({ environmentId: relayManagedEndpointAllocations.environmentId }),
             catch: (e) => e,
           })))
-            .returning({ environmentId: relayManagedEndpointAllocations.environmentId })
             |> Effect.map(%, (rows) => rows.length > 0)) catch effect (cause) => {
               throw new ManagedEndpointAllocationPersistenceError({
                 operation: "enable-recovery",
@@ -565,10 +565,10 @@ export const make = Effect.gen(function*() {
                     eq(relayManagedEndpointAllocations.tunnelId, input.tunnelId),
                     eq(relayManagedEndpointAllocations.generation, input.generation),
                   ),
-                ),
+                )
+                .returning({ generation: relayManagedEndpointAllocations.generation }),
             catch: (e) => e,
           })))
-            .returning({ generation: relayManagedEndpointAllocations.generation })
             |> Effect.map(%, (rows) => rows[0]?.generation ?? null)) catch effect (cause) => {
               throw new ManagedEndpointAllocationPersistenceError({
                 operation: "claim-release",
@@ -612,10 +612,10 @@ export const make = Effect.gen(function*() {
                         eq(relayManagedEndpointAllocations.generation, input.generation),
                       ),
                     )
-                    .limit(1),
+                    .limit(1)
+                    .for("update"),
                 catch: (e) => e,
               })))
-                .for("update")
                 |> Effect.mapError(%, lockError)
                 |> Effect.flatMap(%, (rows) => rows.length === 0 ? Effect.succeedNone : Effect.asSome(effect)),
             ) catch effect (cause) => {
@@ -662,17 +662,17 @@ export const make = Effect.gen(function*() {
           ;(try Effect.orDie(Effect.try({
             try: () =>
               db
-                .delete(relayManagedEndpointAllocations),
+                .delete(relayManagedEndpointAllocations)
+                .where(whereAllocation(input)),
             catch: (e) => e,
-          })))
-            .where(whereAllocation(input)) catch effect (cause) => {
-              throw new ManagedEndpointAllocationPersistenceError({
-                operation: "remove",
-                stage: "database-request",
-                ...input,
-                cause,
-              })
-            }
+          }))) catch effect (cause) => {
+            throw new ManagedEndpointAllocationPersistenceError({
+              operation: "remove",
+              stage: "database-request",
+              ...input,
+              cause,
+            })
+          }
         })(),
         "relay.managed_endpoint_allocations.remove",
       ),
@@ -690,10 +690,10 @@ export const make = Effect.gen(function*() {
                     whereAllocation(input),
                     eq(relayManagedEndpointAllocations.generation, input.generation),
                   ),
-                ),
+                )
+                .returning({ userId: relayManagedEndpointAllocations.userId }),
             catch: (e) => e,
           })))
-            .returning({ userId: relayManagedEndpointAllocations.userId })
             |> Effect.map(%, (rows) => rows.length > 0)) catch effect (cause) => {
               throw new ManagedEndpointAllocationPersistenceError({
                 operation: "remove-claimed",

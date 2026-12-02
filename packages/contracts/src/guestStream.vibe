@@ -34,7 +34,16 @@ export type GuestShareView = typeof GuestShareView.Type
  * owner's thread subscription sends, starting with a snapshot on every (re)connect. `view` is the
  * share itself, sent first and again when it changes.
  */
-export const GuestStreamEvent = Schema.Union([
+export const GuestStreamEvent: Schema.Union<
+  readonly [
+    Schema.Struct<{ readonly type: Schema.Literal<"view">; readonly view: typeof GuestShareView }>,
+    Schema.Struct<{
+      readonly type: Schema.Literal<"thread">
+      readonly item: typeof OrchestrationV2ThreadStreamItem
+    }>,
+    Schema.Struct<{ readonly type: Schema.Literal<"ended"> }>,
+  ]
+> = Schema.Union([
   Schema.Struct({ type: Schema.Literal("view"), view: GuestShareView }),
   Schema.Struct({ type: Schema.Literal("thread"), item: OrchestrationV2ThreadStreamItem }),
   Schema.Struct({ type: Schema.Literal("ended") }),

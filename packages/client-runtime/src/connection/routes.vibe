@@ -9,6 +9,12 @@ import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts"
 import { BearerConnectionProfile, type ConnectionCatalogEntry, type ConnectionRoute } from "./catalog.vibe"
 import { BearerConnectionTarget, type ConnectionTarget } from "./model.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export type ConnectionRouteKind =
   | "relay"
   | "loopback"
@@ -418,7 +424,7 @@ export function removedWithRelay(entry: ConnectionCatalogEntry): boolean {
 }
 
 export function sshTargetKey(target: DesktopSshEnvironmentTarget): string {
-  return JSON.stringify([target.alias, target.hostname, target.username, target.port])
+  return jsonStringify([target.alias, target.hostname, target.username, target.port])
 }
 
 module $throw$ts {

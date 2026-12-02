@@ -10,6 +10,13 @@ import {
   PullRequestListState,
 } from "@t3tools/contracts"
 
+module throwing {
+  export const jsonParse = (text: string): unknown => JSON.parse(text)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonParse, jsonStringify } from throwing
+
 module platform {
   /** @throws {never} */
   export function readTypeOfWindow() {
@@ -111,7 +118,7 @@ export function readPullRequestListPreferences(
       PULL_REQUEST_LIST_PREFERENCES_STORAGE_KEY,
     )
     if (!raw) return DEFAULT_PULL_REQUEST_LIST_PREFERENCES
-    const decoded = decodePullRequestListPreferences(JSON.parse(raw))
+    const decoded = decodePullRequestListPreferences(jsonParse(raw))
     return decoded._tag === "Some"
       ? pullRequestListPreferences(decoded.value)
       : DEFAULT_PULL_REQUEST_LIST_PREFERENCES
@@ -127,7 +134,7 @@ export function writePullRequestListPreferences(
   try {
     resolvePreferenceStorage(storage)?.setItem(
       PULL_REQUEST_LIST_PREFERENCES_STORAGE_KEY,
-      JSON.stringify(preferences),
+      jsonStringify(preferences),
     )
   } catch {}
 }

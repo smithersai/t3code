@@ -1,0 +1,95 @@
+// Guest shares: who may open a thread to a guest, and what the guest may do
+// with the link while it lives. Written in onto (packages/onto); the lowered
+// module is guest.onto.vibe. GuestShareService calls the deciders; it keeps
+// only the doing: signing tokens, reading the thread, dispatching commands.
+import type { GuestShareId, ThreadGuestShare } from "@t3tools/contracts"
+
+role guest "someone a thread's owner invited through a share link to watch the thread and propose messages"
+
+// The share lives on its thread (`thread.guestShare`); opening a new one replaces it.
+object GuestShare backed by ThreadGuestShare {
+  key id: GuestShareId
+  host: string
+  expiresAt: string
+  guestName: string | null
+}
+
+derive stage on GuestShare: "invited" | "joined" = it.guestName === null ? "invited" : "joined"
+
+lifecycle GuestShareStage of GuestShare.stage {
+  states invited, joined
+  initial invited
+  allow one-way joined "a joined guest share stays active until replaced or expired"
+  new -> invited by OpenGuestShare
+  invited -> joined by RedeemGuestInvite
+  stay joined by RedeemGuestInvite
+  stay joined by UseGuestSession
+  stay joined by SubmitGuestMessage
+}
+
+action OpenGuestShare on GuestShare {
+  by user
+  rpc "guestShare.create"
+  requires "access:write"
+  input sharingEnabled: boolean
+  input host: string | null
+  refuse Disabled when !input.sharingEnabled says "Guest links are off."
+  refuse ConnectUnavailable when input.host === null says "Guest links need a running T3 Connect tunnel."
+}
+
+// An invite opens the share only while the link is current: sharing is on, the
+// token names this share, the thread is open, the link has not expired and
+// T3 Connect still serves the host the link points at.
+action RedeemGuestInvite on GuestShare {
+  by guest
+  input shareId: GuestShareId
+  input sharingEnabled: boolean
+  input threadOpen: boolean
+  input now: number
+  input host: string | null
+  missing says "The thread has no guest link."
+  refuse SharingOff when !input.sharingEnabled says "Guest links are off."
+  refuse Replaced when it.id !== input.shareId says "The guest link was replaced."
+  refuse ThreadClosed when !input.threadOpen says "The shared thread was archived or deleted."
+  refuse Expired when input.now >= Date.parse(it.expiresAt) says "The guest link expired."
+  refuse HostMoved when input.host !== it.host says "T3 Connect no longer serves the guest link."
+  sets guestName
+}
+
+// A guest session (after redeeming) opens the share on the same terms, and only once the guest joined.
+action UseGuestSession on GuestShare {
+  by guest
+  input shareId: GuestShareId
+  input sharingEnabled: boolean
+  input threadOpen: boolean
+  input now: number
+  input host: string | null
+  missing says "The thread has no guest link."
+  invalid says "The guest has not joined."
+  refuse SharingOff when !input.sharingEnabled says "Guest links are off."
+  refuse Replaced when it.id !== input.shareId says "The guest link was replaced."
+  refuse ThreadClosed when !input.threadOpen says "The shared thread was archived or deleted."
+  refuse Expired when input.now >= Date.parse(it.expiresAt) says "The guest link expired."
+  refuse HostMoved when input.host !== it.host says "T3 Connect no longer serves the guest link."
+}
+
+action SubmitGuestMessage on GuestShare {
+  by guest
+  input shareId: GuestShareId
+  input sharingEnabled: boolean
+  input threadOpen: boolean
+  input now: number
+  input host: string | null
+  input pageShareId: GuestShareId
+  input text: string
+  input uploads: number
+  missing says "The thread has no guest link."
+  invalid says "The guest has not joined."
+  refuse SharingOff when !input.sharingEnabled says "Guest links are off."
+  refuse Replaced when it.id !== input.shareId says "The guest link was replaced."
+  refuse ThreadClosed when !input.threadOpen says "The shared thread was archived or deleted."
+  refuse Expired when input.now >= Date.parse(it.expiresAt) says "The guest link expired."
+  refuse HostMoved when input.host !== it.host says "T3 Connect no longer serves the guest link."
+  refuse StalePage when input.pageShareId !== it.id says "The page is for an older guest link."
+  refuse Empty when input.text === "" && input.uploads === 0 says "A message needs text or a file."
+}

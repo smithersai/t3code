@@ -36,7 +36,20 @@ import * as CursorSdk from "./CursorSdk.vibe"
 import * as CursorKeychain from "#vibelang/emitted/src/server/CursorKeychain"
 import * as CursorUsageAccounts from "#vibelang/emitted/src/server/CursorUsageAccounts"
 
-const decodeCursorSettings = Schema.decodeSync(CursorSettings)
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+  export const decodeSync =
+    <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { decodeSync, encodeUriComponent } from throwing
+
+const decodeCursorSettings = decodeSync(CursorSettings)
 const isSdkRunnerError = Schema.is(CursorAgentSdk.CursorAgentSdkRunnerError)
 
 const DRIVER_KIND = ProviderDriverKind.make("cursor")
@@ -114,7 +127,7 @@ export const CursorDriver: ProviderDriver<
       path.join(
         host.paths.stateDir,
         "provider-auth",
-        encodeURIComponent(instanceId),
+        encodeUriComponent(instanceId),
         "cursor.json",
       ),
     ).pipe(

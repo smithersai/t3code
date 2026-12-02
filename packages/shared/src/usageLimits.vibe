@@ -11,6 +11,15 @@ import {
   type UsageLimitsReport,
 } from "@t3tools/contracts"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
+
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
@@ -761,5 +770,5 @@ export function collectProviderUsageLimits(
       notices.push(`${source.label}: ${source.error}`)
     }
   }
-  return { createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)), accounts, notices }
+  return { createdAt: DateTime.formatIso(makeUnsafe(now)), accounts, notices }
 }

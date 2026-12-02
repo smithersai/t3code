@@ -1,0 +1,78 @@
+// A small ontology with nothing behind it: objects declared here lower to
+// Vibe schemas with branded ids. Compile with
+//   onto compile examples/board.onto --runtime ../src/runtime/Onto.vibe
+
+shape Titled {
+  title: string
+}
+
+object Board is Titled {
+  key id: string
+  title: string
+}
+
+object Ticket is Titled {
+  key id: string
+  boardId: BoardId
+  title: string
+  status: "open" | "doing" | "done"
+  assignee?: string
+}
+
+link TicketBoard {
+  from Ticket many
+  to Board one
+  via boardId
+  forward board "is on"
+  reverse tickets "holds"
+}
+
+lifecycle TicketStatus of Ticket.status {
+  states open, doing, done
+  initial open
+  terminal done
+  new -> open by OpenTicket
+  open -> doing by StartTicket
+  doing -> done by FinishTicket
+  doing -> open by ReturnTicket
+  stay open, doing by AssignTicket
+}
+
+action OpenTicket on Ticket {
+  by user
+}
+
+action StartTicket on Ticket {
+  by user
+  refuse Unassigned when it.assignee === undefined says "Assign the ticket before starting it."
+  sets status
+  emits "ticket.started"
+}
+
+action FinishTicket on Ticket {
+  by user, system
+  sets status
+  emits "ticket.finished"
+}
+
+action ReturnTicket on Ticket {
+  by user
+  sets status
+}
+
+action AssignTicket on Ticket {
+  by user
+  input assignee: string
+  sets assignee
+}
+
+derive isActive on Ticket: boolean = it.status !== "done"
+
+export function describeTicket(ticket: Ticket, boards: ReadonlyArray<Board>): string {
+  const decision = decideStartTicket(ticket, {})
+  const where = boardOfTicket(ticket, boards)?.title ?? "no board"
+  return match (decision) {
+    when { _tag: "Allowed" }: `${ticket.title} on ${where} can start`;
+    when { _tag: "Refused", let cause }: `${ticket.title} on ${where} cannot start: ${cause}`;
+  }
+}

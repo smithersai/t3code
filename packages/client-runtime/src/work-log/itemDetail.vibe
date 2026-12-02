@@ -1,6 +1,12 @@
 import type { AssetResource, OrchestrationV2TurnItem } from "@t3tools/contracts"
 import { toolOutputImageBlocks, toolOutputImages } from "@t3tools/shared/toolOutput"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const MAX_TEXT_BLOCK_DEPTH = 4
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -56,11 +62,11 @@ function prettyJsonText(text: string): string {
   const trimmed = text.trim()
   if (!/^[[{]/.test(trimmed)) return text
   const whole = parseJson(trimmed)
-  if (whole !== undefined) return JSON.stringify(whole, null, 2)
+  if (whole !== undefined) return jsonStringify(whole, null, 2)
   const lines = trimmed.split("\n").filter((line) => line.trim())
   const documents = lines.map((line) => parseJson(line.trim()))
   if (documents.some((document) => document === undefined)) return text
-  return documents.map((document) => JSON.stringify(document, null, 2)).join("\n\n")
+  return documents.map((document) => jsonStringify(document, null, 2)).join("\n\n")
 }
 
 function formatToolValue(value: unknown, hasImagePreview = false): string | null {
@@ -101,7 +107,7 @@ export function toolCallLines(input: {
             key,
             typeof value === "string" && value !== ""
               ? value
-              : (JSON.stringify(value) ?? String(value)),
+              : (jsonStringify(value) ?? String(value)),
           ],
         ]
       },

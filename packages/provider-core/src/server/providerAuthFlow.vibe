@@ -248,7 +248,9 @@ export const make = effect (options: {
                 methods: snapshot.value.state.methods ?? [],
                 phase: "starting",
                 flowId: id,
-                expiresAt: DateTime.formatIso(DateTime.makeUnsafe(flow.expiresAt)),
+                expiresAt: DateTime.formatIso(
+                  try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe(flow.expiresAt), catch: (e) => e })),
+                ),
                 message: "Starting sign-in.",
               }
               try SubscriptionRef.set(snapshot, { owner, state })

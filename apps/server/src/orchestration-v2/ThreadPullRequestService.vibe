@@ -26,6 +26,12 @@ import { forkParked } from "../serverActivation.vibe"
 import { sourceControlDefinitions } from "../sourceControl/sourceControlDefinitions.ts"
 import * as Orchestrator from "./Orchestrator.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 service ThreadPullRequestServiceV2 {
   static readonly key = "t3/orchestration-v2/ThreadPullRequestService/ThreadPullRequestServiceV2"
   readonly start: () => void!!Scope.Scope
@@ -171,7 +177,7 @@ export const make = effect {
         )
         const groups = Map.groupBy(
           threads,
-          (thread) => JSON.stringify([thread.projectId, thread.worktreePath, thread.branch]),
+          (thread) => jsonStringify([thread.projectId, thread.worktreePath, thread.branch]),
         )
 
         try Effect.forEach(

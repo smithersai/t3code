@@ -8,16 +8,23 @@ const decodeLegacyLink = Schema.decodeEffect(Schema.fromJsonString(ThreadLinkedP
 const encodeLinks = Schema.encodeSync(Schema.fromJsonString(Schema.Array(ThreadPullRequestLink)))
 const linksJson = effect (linkedPullRequestJson: string, linkedAt: string) => {
   const linked = try decodeLegacyLink(linkedPullRequestJson)
-  return encodeLinks([
-    {
-      ...try Effect.orDie(Effect.try({ try: () => legacyThreadPullRequestKey(linked), catch: (e) => e })),
-      url: linked.url,
-      source: "manual",
-      linkedAt,
-      snapshot: null,
-      stack: null,
-    },
-  ])
+  const key = try Effect.orDie(Effect.try({ try: () => legacyThreadPullRequestKey(linked), catch: (e) => e }))
+  return try Effect.orDie(
+    Effect.try({
+      try: () =>
+        encodeLinks([
+          {
+            ...key,
+            url: linked.url,
+            source: "manual",
+            linkedAt,
+            snapshot: null,
+            stack: null,
+          },
+        ]),
+      catch: (e) => e,
+    }),
+  )
 }
 
 export default effect {

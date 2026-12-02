@@ -14,6 +14,12 @@ import * as DesktopEnvironment from "./DesktopEnvironment.vibe"
 import * as DesktopObservability from "./DesktopObservability.vibe"
 import * as DesktopState from "./DesktopState.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 const RELEASES_URL = "https://github.com/pingdotgg/t3code/releases"
 const LAST_STARTED_VERSION_FILE = "desktop-last-started-version"
 // Buttons are plain links to this host; will-navigate cancels them and runs the action.
@@ -177,7 +183,7 @@ export const listen: void!never!(| DesktopState.DesktopState
       logDir: environment.logDir,
     })
     if ((yield* Ref.getAndSet(renderedHtmlRef, html)) === html) return
-    void window.value.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    void window.value.loadURL(`data:text/html;charset=utf-8,${encodeUriComponent(html)}`)
   })
 
   const runAction = effect (

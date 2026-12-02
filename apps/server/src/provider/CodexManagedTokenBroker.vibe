@@ -11,6 +11,18 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.vibe"
 import { makeCodexChatGptAuth } from "./CodexChatGptAuth.vibe"
 import * as Protocol from "./CodexManagedTokenProtocol.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync } from throwing
+
 module platform {
   // @effect-diagnostics nodeBuiltinImport:off - Server-owned private pipe/Unix socket, never a public listener.
   import * as NodeFSP from "node:fs/promises"
@@ -118,7 +130,7 @@ import {
 
 const MAX_CONNECTIONS = 32
 const MAX_JOBS = 16
-const encodeResponse = Schema.encodeSync(Schema.fromJsonString(Protocol.Response))
+const encodeResponse = encodeSync(Schema.fromJsonString(Protocol.Response))
 class BrokerStartError extends Schema.TaggedError<BrokerStartError>()(
   "ManagedTokenBrokerStartError",
   {

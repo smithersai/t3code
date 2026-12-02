@@ -1,0 +1,72 @@
+import { assert, it } from "@effect/vitest"
+import fc from "fast-check"
+import { lower } from "../compiler/Lower.vibe"
+import { refused, refusing } from "./Onto.vibe"
+
+const SOURCE = `object Ticket {
+  key id: string
+  status: "open" | "closed"
+  note: string
+}
+lifecycle TicketStatus of Ticket.status {
+  states open, closed
+  initial open
+  terminal closed
+  new -> open by OpenTicket
+  open -> closed by CloseTicket
+}
+action OpenTicket on Ticket {
+  by user
+  refuse Blank when false says "blank"
+}
+action CloseTicket on Ticket {
+  by user
+  refuse Locked when it.note === "locked" says "The ticket is locked."
+}
+`
+
+it("a refusal carries the object it refused only when one is given", () => {
+  assert.deepStrictEqual(refused("CloseTicket", "Locked", "locked", { id: "t-1" }), {
+    _tag: "Refused",
+    action: "CloseTicket",
+    cause: "Locked",
+    message: "locked",
+    object: { id: "t-1" },
+  })
+  assert.strictEqual("object" in refused("CloseTicket", "Missing", "gone"), false)
+  assert.strictEqual(refusing(undefined, { id: "t-1" }), undefined)
+})
+
+it("refusing keeps the action, cause and message and adds any object", () => {
+  fc.assert(
+    fc.property(
+      fc.string(),
+      fc.string(),
+      fc.string(),
+      fc.option(fc.anything(), { nil: undefined }),
+      (action, cause, message, object) => {
+        const refusal = refusing(refused(action, cause, message), object)
+        assert.strictEqual(refusal?.action, action)
+        assert.strictEqual(refusal?.cause, cause)
+        assert.strictEqual(refusal?.message, message)
+        assert.strictEqual(refusal !== undefined && "object" in refusal, object !== undefined)
+        if (object !== undefined) assert.strictEqual(refusal?.object, object)
+      },
+    ),
+    { seed: 20261201, numRuns: 200 },
+  )
+})
+
+it.effect("a lowered decider passes the object to InvalidState and to declared refusals", effect () => {
+  const { code } = try lower(SOURCE)
+  try Effect.try(() => {
+    const decide = code.split("\n").find((line) => line.includes("export function decideCloseTicket(")) ?? ""
+    assert.ok(
+      decide.includes("\"InvalidState\", `CloseTicket is not valid while Ticket is ${from}. Valid in: open.`, it)"),
+    )
+    assert.ok(decide.includes("Onto.refusing(CloseTicket_refuse_Locked(it, input), it) ?? "))
+    assert.ok(decide.includes("\"Missing\", \"Ticket was not found.\")"))
+    const create = code.split("\n").find((line) => line.includes("export function decideOpenTicket(")) ?? ""
+    assert.ok(create.includes("\"AlreadyExists\", \"Ticket already exists.\")"))
+  })
+})

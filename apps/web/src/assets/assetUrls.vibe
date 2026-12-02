@@ -48,8 +48,8 @@ export function makeRevisionedAssetUrlFamily(
   // It holds one short entry per file shown, and goes with the registry.
   const mintedUnder = new WeakMap<AtomRegistry.AtomRegistry, Map<string, string | null>>()
   const family = Atom.family((key: string) => {
-    const [environmentId, resource, revision] = decodeRevisionedAssetUrlKey($invoke(JSON, () => key))
-    const resourceKey = JSON.stringify([environmentId, resource])
+    const [environmentId, resource, revision] = decodeKey(decodeRevisionedAssetUrlKey, $invoke(JSON, () => key))
+    const resourceKey = jsonStringify([environmentId, resource])
     const query = createUrl({ environmentId, input: { resource } })
     return Atom.transform(
       query,
@@ -82,7 +82,7 @@ export function makeRevisionedAssetUrlFamily(
     ).pipe(Atom.setIdleTTL(0))
   })
   return (target: AssetUrlTarget & { readonly revision: string | null }) =>
-    family(JSON.stringify([target.environmentId, target.input.resource, target.revision]))
+    family(jsonStringify([target.environmentId, target.input.resource, target.revision]))
 }
 
 export const revisionedAssetUrl = makeRevisionedAssetUrlFamily(assetEnvironment.createUrl)
@@ -184,3 +184,10 @@ module $call$ts {
   }
 }
 import { invoke as $invoke } from $call$ts
+
+module throwing {
+  export const decodeKey = <Key>(decode: (input: unknown) => Key, input: unknown): Key => decode(input)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { decodeKey, jsonStringify } from throwing

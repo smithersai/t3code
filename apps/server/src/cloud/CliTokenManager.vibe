@@ -26,7 +26,7 @@ import { buildConnectAuthorizeRequestUrl } from "@t3tools/shared/connectAuth"
 import * as ServerSecretStore from "../auth/ServerSecretStore.vibe"
 import * as ExternalLauncher from "../process/externalLauncher.vibe"
 import { cloudCliOAuthConfig, hostedAppUrlConfig, type CloudCliOAuthConfig } from "./publicConfig.vibe"
-import { renderLoopbackAuthorizationCompleteHtml } from "./cliAuthHtml.ts"
+import { renderLoopbackAuthorizationCompleteHtml } from "./cliAuthHtml.vibe"
 
 module platform {
   // The platform code of CliTokenManager.vibe, which a .vibe file does not import as a value (EK4402).

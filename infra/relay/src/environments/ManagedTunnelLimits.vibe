@@ -54,16 +54,16 @@ export const make = effect {
               db
                 .select({ maxTunnels: relayManagedTunnelLimits.maxTunnels })
                 .from(relayManagedTunnelLimits)
-                .where(eq(relayManagedTunnelLimits.userId, input.userId)),
+                .where(eq(relayManagedTunnelLimits.userId, input.userId))
+                .limit(1),
             catch: (e) => e,
-          })))
-            .limit(1) catch effect (cause) => {
-              throw new ManagedTunnelLimitPersistenceError({
-                operation: "load-limit",
-                userId: input.userId,
-                cause,
-              })
-            }
+          }))) catch effect (cause) => {
+            throw new ManagedTunnelLimitPersistenceError({
+              operation: "load-limit",
+              userId: input.userId,
+              cause,
+            })
+          }
           const maxTunnels = overrides[0]?.maxTunnels ?? DEFAULT_MANAGED_TUNNEL_LIMIT
 
           // Exclude this environment so relinking remains idempotent at the account limit.
@@ -78,27 +78,23 @@ export const make = effect {
                     eq(relayEnvironmentLinks.userId, relayManagedEndpointAllocations.userId),
                     eq(relayEnvironmentLinks.environmentId, relayManagedEndpointAllocations.environmentId),
                   ),
-                ),
-            catch: (e) => e,
-          })))
-            .where(
-              try Effect.orDie(Effect.try({
-                try: () =>
+                )
+                .where(
                   and(
                     eq(relayManagedEndpointAllocations.userId, input.userId),
                     ne(relayManagedEndpointAllocations.environmentId, input.environmentId),
                     isNull(relayEnvironmentLinks.revokedAt),
                     eq(relayEnvironmentLinks.managedTunnelsEnabled, true),
                   ),
-                catch: (e) => e,
-              })),
-            ) catch effect (cause) => {
-              throw new ManagedTunnelLimitPersistenceError({
-                operation: "count-tunnels",
-                userId: input.userId,
-                cause,
-              })
-            }
+                ),
+            catch: (e) => e,
+          }))) catch effect (cause) => {
+            throw new ManagedTunnelLimitPersistenceError({
+              operation: "count-tunnels",
+              userId: input.userId,
+              cause,
+            })
+          }
           const activeTunnels = counted[0]?.activeTunnels ?? 0
 
           if (activeTunnels >= maxTunnels) {

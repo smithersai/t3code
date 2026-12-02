@@ -8,6 +8,12 @@ import {
   createEnvironmentRpcSubscriptionAtomFamily,
 } from "./runtime.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export function createPreviewEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ): infer _ {
@@ -16,7 +22,7 @@ export function createPreviewEnvironmentAtoms<R, E>(
   const lifecycleConcurrency = {
     mode: "serial" as const,
     key: ({ environmentId, input }: { environmentId: string; input: { threadId: string } }): infer _ =>
-      JSON.stringify([environmentId, input.threadId]),
+      jsonStringify([environmentId, input.threadId]),
   }
   return {
     list: createEnvironmentRpcQueryAtomFamily(runtime, {
@@ -92,7 +98,7 @@ export function createPreviewEnvironmentAtoms<R, E>(
       scheduler: statusScheduler,
       concurrency: {
         mode: "latest",
-        key: ({ environmentId, input }): infer _ => JSON.stringify([environmentId, input.threadId, input.tabId]),
+        key: ({ environmentId, input }): infer _ => jsonStringify([environmentId, input.threadId, input.tabId]),
       },
     }),
   }

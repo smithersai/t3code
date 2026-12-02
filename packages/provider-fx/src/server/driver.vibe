@@ -32,7 +32,19 @@ import {
 import type { ProviderTextGeneration } from "@t3tools/provider-core/server/textGeneration"
 import { FX_DRIVER_KIND } from "#vibelang/emitted/src/server/acpSupport"
 
-const decodeFxSettings = Schema.decodeSync(FxSettings)
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeSync =
+    <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync } from throwing
+
+const decodeFxSettings = decodeSync(FxSettings)
 // fx installs from its own setup script and updates with `fx upgrade`; there
 // is no npm package to read a latest version from.
 const MAINTENANCE = makeManualOnlyProviderMaintenanceCapabilities({

@@ -19,6 +19,7 @@ import * as CheckpointService from "./CheckpointService.vibe"
 import * as EventSink from "./EventSink.vibe"
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator"
 import * as ProjectionStore from "./ProjectionStore.vibe"
+import { checkpointedRun } from "../ontology/decided.vibe"
 
 export class CheckpointCaptureExecutionError extends Schema.TaggedError<CheckpointCaptureExecutionError>()(
   "CheckpointCaptureExecutionError",
@@ -189,23 +190,20 @@ export const layer: Layer.Layer<
                   completedAt: capturedAt,
                 }),
               },
-              {
-                id: try ids.allocate.event({ threadId: input.threadId, commandId }),
-                type: "run.updated",
-                threadId: input.threadId,
-                runId: run.id,
-                nodeId: rootNode.id,
-                providerInstanceId: run.providerInstanceId,
-                occurredAt: capturedAt,
-                payload: stopped
-                  ? { ...runWithoutDelegatedCompletion, checkpointId: checkpoint.id }
-                  : {
-                    ...runWithoutDelegatedCompletion,
-                    status: "completed",
-                    completedAt: capturedAt,
-                    checkpointId: checkpoint.id,
-                  },
-              },
+              try checkpointedRun({
+                run: runWithoutDelegatedCompletion,
+                stopped,
+                checkpointId: checkpoint.id,
+                capturedAt,
+                envelope: {
+                  id: try ids.allocate.event({ threadId: input.threadId, commandId }),
+                  threadId: input.threadId,
+                  runId: run.id,
+                  nodeId: rootNode.id,
+                  providerInstanceId: run.providerInstanceId,
+                  occurredAt: capturedAt,
+                },
+              }),
               ...(stopped
                 ? []
                 : [

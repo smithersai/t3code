@@ -4,6 +4,12 @@ import type { DesktopSshEnvironmentTarget } from "@t3tools/contracts"
 
 import { connectionAtomRuntime } from "./runtime.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const onboardingScheduler = createAtomCommandScheduler()
 
 export const connectPairing = createRuntimeCommand(connectionAtomRuntime, {
@@ -11,7 +17,7 @@ export const connectPairing = createRuntimeCommand(connectionAtomRuntime, {
   scheduler: onboardingScheduler,
   concurrency: {
     mode: "singleFlight",
-    key: (input: ConnectionOnboarding.PairingConnectionInput) => JSON.stringify(input),
+    key: (input: ConnectionOnboarding.PairingConnectionInput) => jsonStringify(input),
   },
   execute: (input: ConnectionOnboarding.PairingConnectionInput) =>
     ConnectionOnboarding.ConnectionOnboarding
@@ -23,7 +29,7 @@ export const connectSshEnvironment = createRuntimeCommand(connectionAtomRuntime,
   scheduler: onboardingScheduler,
   concurrency: {
     mode: "serial",
-    key: (input: { readonly target: DesktopSshEnvironmentTarget }) => JSON.stringify(input.target),
+    key: (input: { readonly target: DesktopSshEnvironmentTarget }) => jsonStringify(input.target),
   },
   execute: (input: ConnectionOnboarding.SshConnectionInput) =>
     ConnectionOnboarding.ConnectionOnboarding

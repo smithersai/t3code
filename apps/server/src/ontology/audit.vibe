@@ -1,0 +1,161 @@
+// Checks every stored event against the lifecycles of the ontology. The event
+// store calls `observe` on each append, so a move no lifecycle declares is
+// seen wherever in the server it was made, including moves a provider reports.
+
+import type { OrchestrationV2DomainEvent } from "@t3tools/contracts"
+import * as Ontology from "./t3code.onto.vibe"
+
+/** A state change that reached the event store and that no lifecycle declares. */
+export interface UndeclaredMove {
+  readonly object: "Run" | "ProviderSession" | "RuntimeRequest" | "Checkpoint" | "Thread" | "Subagent"
+  readonly id: string
+  readonly eventType: string
+  readonly from: string
+  readonly to: string
+  readonly message: string
+}
+
+export interface Audit {
+  /** Records what the events did and returns the moves no lifecycle declares. */
+  readonly observe: (events: ReadonlyArray<OrchestrationV2DomainEvent>) => ReadonlyArray<UndeclaredMove>
+}
+
+type Found = { readonly _tag: "Declared" } | {
+  readonly _tag: "Undeclared"
+  readonly from: string
+  readonly to: string
+  readonly message: string
+}
+
+function report(
+  out: Array<UndeclaredMove>,
+  object: UndeclaredMove["object"],
+  id: string,
+  eventType: string,
+  found: Found,
+): void {
+  if (found._tag === "Undeclared") {
+    out.push({ object, id, eventType, from: found.from, to: found.to, message: found.message })
+  }
+}
+
+/** How many objects of each kind an audit remembers. The oldest is forgotten first, and a forgotten object is not judged. */
+export const AUDIT_LIMIT = 2000
+
+function remember<Value>(seen: Map<string, Value>, id: string, value: Value, limit: number): void {
+  seen.delete(id)
+  seen.set(id, value)
+  if (seen.size <= limit) return
+  const oldest = seen.keys().next()
+  if (oldest.done !== true) seen.delete(oldest.value)
+}
+
+/** One audit per event store: it remembers the last state it saw of each object. An object it has not seen is not judged. */
+export function makeAudit(limit: number = AUDIT_LIMIT): Audit {
+  const runs = new Map<string, Ontology.Run>()
+  const sessions = new Map<string, Ontology.ProviderSession>()
+  const requests = new Map<string, Ontology.RuntimeRequest>()
+  const checkpoints = new Map<string, Ontology.Checkpoint>()
+  const threads = new Map<string, Ontology.Thread>()
+  const subagents = new Map<string, Ontology.Subagent>()
+
+  function observeOne(event: OrchestrationV2DomainEvent, out: Array<UndeclaredMove>): void {
+    switch (event.type) {
+      case "run.created":
+      case "run.updated": {
+        const before = runs.get(event.payload.id)
+        if (event.type === "run.created" || (before !== undefined && before.status !== event.payload.status)) {
+          report(
+            out,
+            "Run",
+            event.payload.id,
+            event.type,
+            Ontology.RunStatusStep(event.type === "run.created" ? undefined : before, event.payload.status),
+          )
+        }
+        remember(runs, event.payload.id, event.payload, limit)
+        return
+      }
+      case "provider-session.attached":
+      case "provider-session.updated": {
+        const before = sessions.get(event.payload.id)
+        if (before !== undefined && before.status !== event.payload.status) {
+          report(
+            out,
+            "ProviderSession",
+            event.payload.id,
+            event.type,
+            Ontology.ProviderSessionStatusStep(before, event.payload.status),
+          )
+        }
+        remember(sessions, event.payload.id, event.payload, limit)
+        return
+      }
+      case "runtime-request.updated": {
+        const before = requests.get(event.payload.id)
+        if (before !== undefined && before.status !== event.payload.status) {
+          report(
+            out,
+            "RuntimeRequest",
+            event.payload.id,
+            event.type,
+            Ontology.RuntimeRequestStatusStep(before, event.payload.status),
+          )
+        }
+        remember(requests, event.payload.id, event.payload, limit)
+        return
+      }
+      case "checkpoint.captured": {
+        const before = checkpoints.get(event.payload.id)
+        if (before !== undefined && before.status !== event.payload.status) {
+          report(
+            out,
+            "Checkpoint",
+            event.payload.id,
+            event.type,
+            Ontology.CheckpointStatusStep(before, event.payload.status),
+          )
+        }
+        remember(checkpoints, event.payload.id, event.payload, limit)
+        return
+      }
+      case "subagent.updated": {
+        const before = subagents.get(event.payload.id)
+        if (before !== undefined && before.status !== event.payload.status) {
+          report(
+            out,
+            "Subagent",
+            event.payload.id,
+            event.type,
+            Ontology.SubagentStatusStep(before, event.payload.status),
+          )
+        }
+        remember(subagents, event.payload.id, event.payload, limit)
+        return
+      }
+      case "thread.created":
+      case "thread.archived":
+      case "thread.unarchived":
+      case "thread.deleted":
+      case "thread.metadata-updated": {
+        const before = threads.get(event.payload.id)
+        const to = Ontology.presence(event.payload)
+        if (before !== undefined && Ontology.presence(before) !== to) {
+          report(out, "Thread", event.payload.id, event.type, Ontology.ThreadPresenceStep(before, to))
+        }
+        remember(threads, event.payload.id, event.payload, limit)
+        return
+      }
+      default:
+        return
+    }
+  }
+
+  return {
+    observe: (events) => {
+      const out: Array<UndeclaredMove> = []
+      for (const event of events) observeOne(event, out)
+      return out
+    },
+  }
+}

@@ -1,6 +1,7 @@
 import "vite-plus/test/config";
 import { defineConfig } from "vite-plus";
 import vibelang from "vibelang-vite";
+import onto from "./packages/onto/vite.mjs";
 import * as NodeURL from "node:url";
 import { remoteCacheUrl } from "./infra/task-cache/src/remoteCache.ts";
 import { cachedTestTasks } from "./scripts/lib/cached-tests.ts";
@@ -89,7 +90,7 @@ const taskCacheConfig = {
 };
 
 export default defineConfig({
-  plugins: [vibelang({ register: true })],
+  plugins: [onto({ cwd: import.meta.dirname }), vibelang({ register: true })],
   run: {
     cache: taskCacheConfig,
     tasks: cachedTestTasks(process.env.T3_CACHED_TESTS),
@@ -154,10 +155,14 @@ export default defineConfig({
   },
   staged: {
     "*": "vp fmt --no-error-on-unmatched-pattern",
+    // Declaration forms are onto's to format; the Vibe lines of a .onto file are left alone.
+    "*.onto": "node packages/onto/bin/onto.mjs fmt",
   },
   fmt: {
     ignorePatterns: [
       "**/.vibelang/**",
+      // Built by packages/onto/docs/build-explainer.py; its code blocks must keep their spacing.
+      "packages/onto/docs/explainer.html",
       "**/*.d.vibe.ts",
       "**/*.d.vibex.ts",
       "**/*.vibe.*.d.ts",
@@ -183,6 +188,9 @@ export default defineConfig({
       "apps/mobile/modules/t3-highlights/Vendor/**",
       "apps/mobile/modules/t3-highlights/cpp/generated/**",
       "*.icon/**",
+      // Written by `onto describe --out` and by packages/onto/docs/build-explainer.py.
+      "packages/onto/docs/t3code-ontology.json",
+      "packages/onto/docs/explainer.html",
     ],
     sortPackageJson: {},
     overrides: [
@@ -218,7 +226,7 @@ export default defineConfig({
       "apps/mobile/uniwind-types.d.ts",
     ],
     plugins: ["eslint", "oxc", "react", "unicorn", "typescript"],
-    jsPlugins: ["./oxlint-plugin-t3code/index.ts", "@shadcn/lint"],
+    jsPlugins: ["./oxlint-plugin-t3code/loader.ts", "@shadcn/lint"],
     settings: {
       shadcn: { ui: "~/components/ui" },
     },
@@ -487,7 +495,7 @@ export default defineConfig({
         // Raw ResizeObserver state commits miss the paint; observeResize flushes derived layout together.
         files: ["apps/web/src/**"],
         excludeFiles: [
-          "apps/web/src/lib/observeResize.ts",
+          "apps/web/src/lib/observeResize.vibe",
           "**/*.{test,spec}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
         ],
         rules: { "t3code/no-raw-resize-observer": "error" },

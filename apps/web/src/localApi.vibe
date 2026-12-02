@@ -1,0 +1,16 @@
+// ensureLocalApi throws on purpose when no local API exists, so it is a module block (VIP-40).
+module throwing {
+  import type { LocalApi } from "@t3tools/contracts"
+  import { readLocalApi } from "./browserLocalApi.vibe"
+
+  export function ensureLocalApi(): LocalApi {
+    const api = readLocalApi()
+    if (!api) {
+      throw new Error("Local API not found")
+    }
+    return api
+  }
+}
+
+export { createLocalApi, readLocalApi } from "./browserLocalApi.vibe"
+export { ensureLocalApi } from throwing

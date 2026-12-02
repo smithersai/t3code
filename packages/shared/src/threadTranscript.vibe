@@ -1,11 +1,17 @@
 import type { EnvironmentId, OrchestrationV2ThreadTranscript } from "@t3tools/contracts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export function threadTranscriptHeader(
   environmentId: EnvironmentId,
   transcript: Pick<OrchestrationV2ThreadTranscript, "title" | "threadId" | "updatedAt">,
 ): string {
   return `${
-    JSON.stringify({
+    jsonStringify({
       title: transcript.title,
       environmentId,
       threadId: transcript.threadId,

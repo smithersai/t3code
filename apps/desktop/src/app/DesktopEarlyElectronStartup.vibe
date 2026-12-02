@@ -6,7 +6,7 @@ import {
   resolveLinuxPasswordStoreSwitch,
   type LinuxPasswordStoreSwitch,
   type LinuxPasswordStorePreference,
-} from "../linuxSecretStorage.ts"
+} from "../linuxPasswordStore.vibe"
 import { resolveDesktopBaseDir, resolveDesktopStateDir, type JoinPath } from "./DesktopStatePaths.vibe"
 
 interface EarlyDesktopSettingsInput {

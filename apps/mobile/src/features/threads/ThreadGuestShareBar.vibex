@@ -25,6 +25,12 @@ import { useAtomCommand } from "../../state/use-atom-command.vibe"
 import { GUEST_PENDING_BUBBLE_CLASS_NAME, GuestMessageName } from "./guestMessageStyle"
 import { callClearTimeout, callSetTimeout } from "./ThreadGuestShareBar.platform"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const NO_GUEST_SHARE_ATOM = Atom.make<ThreadGuestShare | null>(null)
 
 function guestShareAtom(ref: ScopedThreadRef) {
@@ -32,7 +38,7 @@ function guestShareAtom(ref: ScopedThreadRef) {
   return Atom.make((get) => {
     const next = get(environmentThreadDetails.threadAtom(ref))?.projection.thread.guestShare ?? null
     // The thread record is replaced on unrelated updates; only share changes matter here.
-    if (JSON.stringify(next) !== JSON.stringify(previous)) previous = next
+    if (jsonStringify(next) !== jsonStringify(previous)) previous = next
     return previous
   })
 }

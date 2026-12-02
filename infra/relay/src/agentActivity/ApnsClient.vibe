@@ -9,6 +9,12 @@ import type { ApnsLiveActivityAlert, ApnsNotificationPayload } from "./apnsDeliv
 import type { ApnsJwtEncodingError, ApnsJwtSigningError } from "./apnsJwt.vibe"
 import * as ApnsProviderTokens from "./ApnsProviderTokens.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export { ApnsJwtEncodingError, ApnsJwtSigningError } from "./apnsJwt.vibe"
 
 const LIVE_ACTIVITY_NAME = "AgentActivity"
@@ -75,7 +81,7 @@ const decodeApnsErrorResponseJson = Schema.decodeUnknownOption(
 function contentState(state: RelayAgentActivityAggregateState) {
   return {
     name: LIVE_ACTIVITY_NAME,
-    props: JSON.stringify(state),
+    props: jsonStringify(state),
   }
 }
 

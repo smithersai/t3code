@@ -15,6 +15,12 @@ import type { EnvironmentId, ReviewDiffFileStat, ReviewDiffPreviewSource } from 
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import { reviewEnvironment } from "../../state/review.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function isReviewDiffDebugLoggingEnabled(): boolean {
     return typeof __DEV__ !== "undefined" ? __DEV__ : false
@@ -136,7 +142,7 @@ export function useReviewDiffData(input: {
   )
   const registry = useContext(RegistryContext)
   const { environmentId, cwd } = input
-  const scope = JSON.stringify([
+  const scope = jsonStringify([
     environmentId,
     cwd,
     source?.kind,

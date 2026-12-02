@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Option from "effect/Option"
-import { type WslDistro } from "./wslPathParsing.ts"
+import { type WslDistro } from "./wslPaths.vibe"
 
 module platform {
   import * as Context from "effect/Context"
@@ -17,7 +17,7 @@ module platform {
   import { buildRemoteNodeEnvScript } from "@t3tools/ssh/tunnel"
   import { satisfiesSemverRange } from "@t3tools/shared/semver"
   import * as DesktopEnvironment from "../app/DesktopEnvironment.vibe"
-  import { parseWslDistroList, type WslDistro } from "./wslPathParsing.ts"
+  import { parseWslDistroList, type WslDistro } from "./wslPaths.vibe"
 
   const PROCESS_TERMINATE_GRACE = Duration.seconds(1)
   const LIST_TIMEOUT = Duration.seconds(8)

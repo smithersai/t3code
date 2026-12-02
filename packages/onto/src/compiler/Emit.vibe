@@ -1,0 +1,429 @@
+// What each form lowers to. Every fragment is written on the `.onto` line it
+// came from, so a Vibe diagnostic on line N of the lowered file is about line
+// N of the `.onto` file: a wrong property type, a condition that does not
+// type-check, a state the contract does not have.
+
+import { emitContracts } from "../forms/contracts/Contracts.vibe"
+import { derivedSubject } from "../forms/clients/Derive.vibe"
+import { defaultInvalidSubject, readsType, withoutStrings } from "../forms/clients/Partial.vibe"
+import type {
+  ActionType,
+  Derived,
+  EventType,
+  Lifecycle,
+  LinkType,
+  ObjectType,
+  Ontology,
+  Property,
+  Shape,
+} from "./Model.vibe"
+import { builtEvent, NEW } from "./Model.vibe"
+import { quote } from "./Text.vibe"
+import { emitRole } from "../forms/roles/Role.vibe"
+import { emitAccess } from "../forms/scopes/Requires.vibe"
+import { emitUse, usedObjects } from "../forms/use/Use.vibe"
+import { emitStorages } from "../forms/persistence/Storage.vibe"
+import { emitProjections } from "../forms/persistence/Projection.vibe"
+
+/** Lowered code by 1-based source line. */
+export type Lines = Map<number, string>
+
+function put(lines: Lines, line: number, code: string): void {
+  const before = lines.get(line)
+  lines.set(line, before === undefined || before === "" ? code : `${before}; ${code}`)
+}
+
+function union(values: ReadonlyArray<string>): string {
+  return values.length === 0 ? "never" : values.map(quote).join(" | ")
+}
+
+function field(property: Property, type: string = property.type): string {
+  return `readonly ${property.name}${property.optional ? "?" : ""}: ${type}`
+}
+
+function emitObject(object: ObjectType, lines: Lines): void {
+  const name = object.name
+  if (object.backing !== undefined) {
+    put(lines, object.line, `export type ${name} = ${object.backing}`)
+    for (const shape of object.shapes) {
+      put(lines, object.line, `type ${name}_is_${shape} = Onto.Implements<${name}, ${shape}>`)
+    }
+    for (const property of object.properties) {
+      const check = property.optional ? "OptionalProperty" : "Property"
+      put(
+        lines,
+        property.line,
+        `type ${name}_${property.name} = Onto.${check}<${name}, ${quote(property.name)}, ${property.type}>`,
+      )
+    }
+    return
+  }
+  const keys = object.properties.filter((property) => property.key)
+  const key = keys.length === 1 ? keys[0] : undefined
+  const brand = key !== undefined && key.type === "string" ? `${name}Id` : undefined
+  if (brand !== undefined) {
+    put(
+      lines,
+      object.line,
+      `export const ${brand} = Schema.String.pipe(Schema.brand(${
+        quote(brand)
+      })); export type ${brand} = typeof ${brand}.Type`,
+    )
+  }
+  put(lines, object.line, `export schema ${name} {`)
+  for (const property of object.properties) {
+    put(lines, property.line, `  ${field(property, property.key && brand !== undefined ? brand : property.type)}`)
+  }
+  const last = Math.max(object.line, ...object.properties.map((property) => property.line)) + 1
+  put(lines, last, "}")
+  for (const shape of object.shapes) put(lines, last, `type ${name}_is_${shape} = Onto.Implements<${name}, ${shape}>`)
+}
+
+/**
+ * `decide<Object>Command`: one decider for every action on the object that a
+ * command runs, chosen by the command's `type`. The `switch` has no default,
+ * so a command the server accepts and no action declares does not compile.
+ */
+function emitCommands(object: ObjectType, ontology: Ontology, lines: Lines): void {
+  const actions = ontology.actions.filter((action) =>
+    action.object === object.name && action.command !== undefined
+    && ontology.lifecycles.some((lifecycle) => lifecycle.transitions.some((move) => move.action === action.name))
+  )
+  if (actions.length === 0) return
+  const name = object.name
+  const line = Math.max(object.line, ...object.properties.map((property) => property.line)) + 1
+  put(
+    lines,
+    line,
+    `export type ${name}Command = ${
+      actions.map((action) => `({ readonly type: ${quote(action.command ?? "")} } & ${action.name}Input)`).join(" | ")
+    }`,
+  )
+  put(
+    lines,
+    line,
+    `export function decide${name}Command(it: ${name} | undefined, input: ${name}Command): ${
+      actions.map((action) => `ReturnType<typeof decide${action.name}>`).join(" | ")
+    } { switch (input.type) { ${
+      actions.map((action) => `case ${quote(action.command ?? "")}: return decide${action.name}(it, input);`).join(" ")
+    } } }`,
+  )
+}
+
+function emitShape(shape: Shape, lines: Lines): void {
+  put(lines, shape.line, `export interface ${shape.name} {`)
+  for (const property of shape.properties) put(lines, property.line, `  ${field(property)}`)
+  put(lines, Math.max(shape.line, ...shape.properties.map((property) => property.line)) + 1, "}")
+}
+
+function emitLink(link: LinkType, ontology: Ontology, lines: Lines): void {
+  const { from, to, via, forward, reverse } = link
+  if (from === undefined || to === undefined || via === undefined || forward === undefined || reverse === undefined) {
+    return
+  }
+  const key =
+    ontology.objects.find((object) => object.name === to.object)?.properties.find((property) => property.key)?.name
+      ?? usedObjects(ontology).find((object) => object.name === to.object)?.key
+      ?? "id"
+  put(
+    lines,
+    link.line,
+    `export function ${forward.helper}Of${from.object}(from: ${from.object}, all: Iterable<${to.object}>): ${to.object} | undefined { return Onto.findOne(all, (to) => to.${key} === from.${via}) }`,
+  )
+  put(
+    lines,
+    link.line,
+    from.cardinality === "many"
+      ? `export function ${reverse.helper}Of${to.object}(to: ${to.object}, all: Iterable<${from.object}>): ReadonlyArray<${from.object}> { return Onto.findMany(all, (from) => from.${via} === to.${key}) }`
+      : `export function ${reverse.helper}Of${to.object}(to: ${to.object}, all: Iterable<${from.object}>): ${from.object} | undefined { return Onto.findOne(all, (from) => from.${via} === to.${key}) }`,
+  )
+}
+
+/** How lowered code reads the state a lifecycle tracks: a stored property, or a value derived on the object. */
+function stateOf(lifecycle: Lifecycle, ontology: Ontology, subject: string): string {
+  const derived = ontology.derived.some((candidate) =>
+    candidate.object === lifecycle.object && candidate.name === lifecycle.property
+  )
+  return derived ? `${lifecycle.property}(${subject})` : `${subject}.${lifecycle.property}`
+}
+
+function usesInputOrGiven(expression: string): boolean {
+  return /(?<![\w$.])(?:input|given)\b/.test(withoutStrings(expression))
+}
+
+function emitLifecycle(lifecycle: Lifecycle, ontology: Ontology, lines: Lines): void {
+  const name = lifecycle.name
+  const actions = [...new Set(lifecycle.transitions.map((move) => move.action))]
+  const arm = (state: string) => {
+    const entries = actions.flatMap((action) => {
+      const targets = [
+        ...new Set(
+          lifecycle.transitions.filter((move) => move.from === state && move.action === action).map((move) => move.to),
+        ),
+      ]
+      return targets.length === 0 ? [] : [`${action}: [${targets.map(quote).join(", ")}]`]
+    })
+    return `when ${quote(state)}: Onto.moves<${name}Action, ${name}>({ ${entries.join(", ")} });`
+  }
+  const terminal = (state: string) => `when ${quote(state)}: ${lifecycle.terminal.includes(state) ? "true" : "false"};`
+  const derived = ontology.derived.some((candidate) =>
+    candidate.object === lifecycle.object && candidate.name === lifecycle.property
+  )
+  const tracked = derived
+    ? `ReturnType<typeof ${lifecycle.property}>`
+    : `${lifecycle.object}[${quote(lifecycle.property)}]`
+  put(lines, lifecycle.line, `export const ${name}States = [${lifecycle.states.map(quote).join(", ")}] as const`)
+  const standalone = ontology.objects.find((object) => object.name === lifecycle.object)?.backing === undefined
+  // An object declared in this file is a schema, so its state must be one too.
+  put(
+    lines,
+    lifecycle.line,
+    standalone
+      ? `export schema ${name} = ${union(lifecycle.states)}`
+      : `export type ${name} = (typeof ${name}States)[number]`,
+  )
+  put(lines, lifecycle.line, `type ${name}_matches_${lifecycle.object} = Onto.Exact<${tracked}, ${name}>`)
+  put(lines, lifecycle.line, `export type ${name}Action = ${union(actions)}`)
+  put(
+    lines,
+    lifecycle.line,
+    `export function ${name}Moves(state: ${name} | "new"): Onto.Moves<${name}Action, ${name}> { return match (state) { ${
+      [NEW, ...lifecycle.states].map(arm).join(" ")
+    } } }`,
+  )
+  const subject = `it === undefined ? "new" : ${stateOf(lifecycle, ontology, "it")}`
+  put(
+    lines,
+    lifecycle.line,
+    `export function ${name}Step(it: ${lifecycle.object} | undefined, to: ${name}): Onto.Step<${name}Action, ${name} | "new", ${name}> { const from = ${subject}; return Onto.step(${
+      quote(lifecycle.object)
+    }, from, to, ${name}Moves(from)) }`,
+  )
+  put(
+    lines,
+    lifecycle.line,
+    `export function ${name}IsTerminal(state: ${name}): boolean { return match (state) { ${
+      lifecycle.states.map(terminal).join(" ")
+    } } }`,
+  )
+  if (lifecycle.defaultInvalid !== undefined && !usesInputOrGiven(lifecycle.defaultInvalid.expression)) {
+    put(
+      lines,
+      lifecycle.defaultInvalid.line,
+      `function ${name}_defaultInvalid(it: ${
+        defaultInvalidSubject(lifecycle)
+      }): string { return ${lifecycle.defaultInvalid.expression} }`,
+    )
+  }
+}
+
+function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void {
+  const name = action.name
+  const object = action.object
+  const lifecycle = ontology.lifecycles.find((candidate) => candidate.transitions.some((move) => move.action === name))
+  if (lifecycle === undefined) return
+  const moves = lifecycle.transitions.filter((move) => move.action === name)
+  const creates = moves.every((move) => move.from === NEW)
+  const subject = creates ? "undefined" : `${name}Reads`
+  const causes = [
+    creates ? "AlreadyExists" : "Missing",
+    ...(creates ? [] : ["InvalidState"]),
+    ...action.refusals.map((refusal) => refusal.cause),
+  ]
+  const validIn = [...new Set(moves.map((move) => move.from))]
+  put(lines, action.line, `export type ${name}Cause = ${union(causes)}`)
+  if (!creates) put(lines, action.line, `export type ${name}Reads = ${readsType(action, lifecycle, ontology)}`)
+  for (const input of action.inputs) put(lines, input.line, `type ${name}_input_${input.name} = { ${field(input)} }`)
+  const givens = action.givens ?? []
+  for (const given of givens) put(lines, given.line, `type ${name}_given_${given.name} = { ${field(given)} }`)
+  // A rule that reads `given.<fact>` reads it from the input, which carries the supplied facts.
+  const bind = (...texts: ReadonlyArray<string>) =>
+    texts.some((text) => /\bgiven\./.test(text)) ? `const given: ${name}Given = input; ` : ""
+  if (action.sets.length > 0) {
+    put(
+      lines,
+      action.sets[0]?.line ?? action.line,
+      `export type ${name}Changes = Pick<${object}, ${union(action.sets.map((change) => change.property))}>`,
+    )
+  }
+  if (action.missing !== undefined) {
+    put(
+      lines,
+      action.missing.line,
+      `function ${name}_missing(input: ${name}Input): string { ${
+        bind(action.missing.expression)
+      }return ${action.missing.expression} }`,
+    )
+  }
+  const inheritedDefaultInvalid = !creates && action.invalid === undefined ? lifecycle.defaultInvalid : undefined
+  const inheritedPerAction = inheritedDefaultInvalid !== undefined
+    && usesInputOrGiven(inheritedDefaultInvalid.expression)
+  if (action.invalid !== undefined) {
+    put(
+      lines,
+      action.invalid.line,
+      `function ${name}_invalid(it: ${name}Reads, input: ${name}Input): string { ${
+        bind(action.invalid.expression)
+      }return ${action.invalid.expression} }`,
+    )
+  } else if (inheritedPerAction && inheritedDefaultInvalid !== undefined) {
+    put(
+      lines,
+      action.line,
+      `function ${name}_invalid(it: ${name}Reads, input: ${name}Input): string { ${
+        bind(inheritedDefaultInvalid.expression)
+      }return ${inheritedDefaultInvalid.expression} }`,
+    )
+  }
+  for (const refusal of action.refusals) {
+    put(
+      lines,
+      refusal.line,
+      `function ${name}_refuse_${refusal.cause}(it: ${subject}, input: ${name}Input): Onto.Refused<${quote(name)}, ${
+        quote(refusal.cause)
+      }> | undefined { ${bind(refusal.when, refusal.says)}return (${refusal.when}) ? Onto.refused(${quote(name)}, ${
+        quote(refusal.cause)
+      }, ${refusal.says}) : undefined }`,
+    )
+  }
+  const parts = [
+    ...action.inputs.map((input) => `${name}_input_${input.name}`),
+    ...givens.map((given) => `${name}_given_${given.name}`),
+  ]
+  const inputType = parts.length === 0 ? "{}" : parts.join(" & ")
+  const missing = action.missing === undefined ? quote(`${object} was not found.`) : `${name}_missing(input)`
+  const invalid = action.invalid !== undefined || inheritedPerAction
+    ? `${name}_invalid(it, input)`
+    : inheritedDefaultInvalid !== undefined
+    ? `${lifecycle.name}_defaultInvalid(it)`
+    : `\`${name} is not valid while ${object} is \${from}. Valid in: ${validIn.join(", ")}.\``
+  const guard = creates
+    ? `if (it !== undefined) return Onto.refused(${quote(name)}, "AlreadyExists", ${
+      quote(`${object} already exists.`)
+    }); const from = "new" as const; const targets = ${lifecycle.name}Moves(from).${name} ?? []`
+    : `if (it === undefined) return Onto.refused(${quote(name)}, "Missing", ${missing}); const from = ${
+      stateOf(lifecycle, ontology, "it")
+    }; const targets = ${lifecycle.name}Moves(from).${name} ?? []; if (targets.length === 0) return Onto.refused(${
+      quote(name)
+    }, "InvalidState", ${invalid}, it)`
+  const refusals = action.refusals.map((refusal) => `Onto.refusing(${name}_refuse_${refusal.cause}(it, input), it) ?? `)
+    .join("")
+  const built = builtEvent(action, ontology)
+  const builds = built === undefined ? "" : `, builds: ${quote(built.type)}`
+  const event = built === undefined ? "" : `, ${quote(built.type)}`
+  const allowed = `Onto.allowed({ action: ${quote(name)}, object: it, from, targets, sets: [${
+    action.sets.map((change) => quote(change.property)).join(", ")
+  }], emits: [${action.emits.map(quote).join(", ")}]${builds} })`
+  if (givens.length > 0) {
+    put(
+      lines,
+      action.endLine,
+      `export type ${name}Given = ${givens.map((given) => `${name}_given_${given.name}`).join(" & ")}`,
+    )
+  }
+  put(lines, action.endLine, `export type ${name}Input = ${inputType}`)
+  if (built !== undefined) put(lines, action.endLine, emitBuilder(action, built, lifecycle, ontology, creates))
+  put(
+    lines,
+    action.endLine,
+    `export function decide${name}(it: ${object} | undefined, input: ${name}Input): Onto.Decision<${quote(name)}, ${
+      creates ? "undefined" : object
+    }, ${
+      creates ? "\"new\"" : lifecycle.name
+    }, ${lifecycle.name}, ${name}Cause${event}> { ${guard}; return ${refusals}${allowed} }`,
+  )
+  if (creates) return
+  // The same rules over the properties they read, for a client that holds part of the object.
+  const partial = `Onto.allowed({ action: ${quote(name)}, object: it, from, targets, sets: [${
+    action.sets.map((change) => quote(change.property)).join(", ")
+  }], emits: [${action.emits.map(quote).join(", ")}] })`
+  put(
+    lines,
+    action.endLine,
+    `export function decide${name}Partial(it: ${name}Reads | undefined, input: ${name}Input): Onto.Decision<${
+      quote(name)
+    }, ${name}Reads, ${lifecycle.name}, ${lifecycle.name}, ${name}Cause> { ${guard}; return ${refusals}${partial} }`,
+  )
+}
+
+/**
+ * `emit<Action>`: the one place the action's event is built. It takes the
+ * `Allowed` decision, so the event cannot exist without the decider having
+ * run; the state it moves to, typed to the action's own targets; and the
+ * other properties the action `sets`, and nothing else.
+ */
+function emitBuilder(
+  action: ActionType,
+  event: EventType,
+  lifecycle: Lifecycle,
+  ontology: Ontology,
+  creates: boolean,
+): string {
+  const name = action.name
+  const object = action.object
+  const moves = lifecycle.transitions.filter((move) => move.action === name)
+  const targets = union([...new Set(moves.map((move) => move.to))])
+  const stored =
+    ontology.objects.find((candidate) => candidate.name === object)?.properties.some((property) =>
+      property.name === lifecycle.property
+    ) ?? false
+  const result = `Env & { readonly type: ${quote(event.type)}; readonly payload: ${object} }`
+  const decision = `Onto.Allowed<${quote(name)}, ${creates ? "undefined" : object}, ${
+    creates ? "\"new\"" : lifecycle.name
+  }, ${lifecycle.name}, ${quote(event.type)}>`
+  if (creates) {
+    const made = stored ? `${object} & { readonly ${lifecycle.property}: ${targets} }` : object
+    return `export function emit${name}<Env extends object>(allowed: ${decision}, made: ${made}, envelope: Env): ${result} { return Onto.event(envelope, ${
+      quote(event.type)
+    }, made) }`
+  }
+  const others = action.sets.map((change) => change.property).filter((property) =>
+    !(stored && property === lifecycle.property)
+  )
+  // A move sets the tracked property whether or not `sets` repeats it.
+  const moving = stored && moves.some((move) => move.from !== move.to)
+  const state = moving ? `{ readonly ${lifecycle.property}: ${targets} }` : "{}"
+  const rest = others.length === 0 ? "{}" : `Partial<Pick<${object}, ${union(others)}>>`
+  return `export function emit${name}<Env extends object>(allowed: ${decision}, change: ${state} & ${rest}, envelope: Env): ${result} { return Onto.event(envelope, ${
+    quote(event.type)
+  }, { ...allowed.object, ...change }) }`
+}
+
+function emitEvent(event: EventType, lines: Lines): void {
+  put(lines, event.line, `export type ${event.name} = Onto.EventOf<${event.union}, ${quote(event.type)}>`)
+  if (event.carries !== undefined) {
+    put(
+      lines,
+      event.line,
+      `type ${event.name}_carries_${event.carries} = Onto.Carries<${event.name}, ${event.carries}>`,
+    )
+  }
+}
+
+function emitDerived(derived: Derived, lines: Lines): void {
+  put(
+    lines,
+    derived.line,
+    `export function ${derived.name}(it: ${derivedSubject(derived)}): ${derived.type} { return ${derived.expression} }`,
+  )
+}
+
+/** Lowers every form of a checked ontology to Vibe, keyed by the source line each fragment belongs on. */
+export function emit(ontology: Ontology): Lines {
+  const lines: Lines = new Map()
+  for (const object of ontology.objects) emitObject(object, lines)
+  for (const object of ontology.objects) emitCommands(object, ontology, lines)
+  for (const shape of ontology.shapes) emitShape(shape, lines)
+  for (const link of ontology.links) emitLink(link, ontology, lines)
+  for (const lifecycle of ontology.lifecycles) emitLifecycle(lifecycle, ontology, lines)
+  for (const action of ontology.actions) emitAction(action, ontology, lines)
+  for (const derived of ontology.derived) emitDerived(derived, lines)
+  for (const role of ontology.roles ?? []) put(lines, role.line, emitRole(role, ontology))
+  for (const use of ontology.uses ?? []) put(lines, use.line, emitUse(use))
+  for (const event of ontology.events) emitEvent(event, lines)
+  emitContracts(ontology, lines)
+  emitStorages(ontology, (line, code) => put(lines, line, code))
+  emitProjections(ontology, (line, code) => put(lines, line, code))
+  emitAccess(ontology, (line, code) => put(lines, line, code))
+  return lines
+}

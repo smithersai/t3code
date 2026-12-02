@@ -16,6 +16,12 @@ import * as SourceControlHost from "@t3tools/source-control-core/server/SourceCo
 import { decodeGitLabMergeRequestJson, decodeGitLabMergeRequestListJson } from "./gitLabMergeRequests.vibe"
 import type * as SourceControlProvider from "@t3tools/source-control-core/server/SourceControlProvider"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 const DEFAULT_TIMEOUT_MS = 30_000
 
 const gitLabCliExecutionErrorContext = {
@@ -158,7 +164,6 @@ export class GitLabMergeRequestListDecodeError extends Schema.TaggedError<GitLab
   "GitLabMergeRequestListDecodeError",
   {
     ...gitLabCliDecodeErrorContext,
-    operation: Schema.Literal("listMergeRequests"),
   },
 ) {
   get detail(): string {
@@ -166,7 +171,7 @@ export class GitLabMergeRequestListDecodeError extends Schema.TaggedError<GitLab
   }
 
   override get message(): string {
-    return `GitLab CLI failed in ${this.operation}: ${this.detail}`
+    return `GitLab CLI failed in listMergeRequests: ${this.detail}`
   }
 }
 
@@ -174,7 +179,6 @@ export class GitLabMergeRequestDecodeError extends Schema.TaggedError<GitLabMerg
   "GitLabMergeRequestDecodeError",
   {
     ...gitLabCliDecodeErrorContext,
-    operation: Schema.Literal("getMergeRequest"),
     reference: Schema.String,
   },
 ) {
@@ -183,7 +187,7 @@ export class GitLabMergeRequestDecodeError extends Schema.TaggedError<GitLabMerg
   }
 
   override get message(): string {
-    return `GitLab CLI failed in ${this.operation}: ${this.detail}`
+    return `GitLab CLI failed in getMergeRequest: ${this.detail}`
   }
 }
 
@@ -208,7 +212,6 @@ export class GitLabNamespaceDecodeError extends Schema.TaggedError<GitLabNamespa
   "GitLabNamespaceDecodeError",
   {
     ...gitLabCliDecodeErrorContext,
-    operation: Schema.Literal("createRepository"),
     namespacePath: Schema.String,
   },
 ) {
@@ -217,7 +220,7 @@ export class GitLabNamespaceDecodeError extends Schema.TaggedError<GitLabNamespa
   }
 
   override get message(): string {
-    return `GitLab CLI failed in ${this.operation}: ${this.detail}`
+    return `GitLab CLI failed in createRepository: ${this.detail}`
   }
 }
 
@@ -482,7 +485,6 @@ export const make = effect {
                 if (!Result.isSuccess(decoded)) {
                   return Effect.fail(
                     new GitLabMergeRequestListDecodeError({
-                      operation: "listMergeRequests",
                       command: "glab",
                       cwd: input.cwd,
                       cause: decoded.failure,
@@ -508,7 +510,6 @@ export const make = effect {
             if (!Result.isSuccess(decoded)) {
               return Effect.fail(
                 new GitLabMergeRequestDecodeError({
-                  operation: "getMergeRequest",
                   command: "glab",
                   cwd: input.cwd,
                   reference: input.reference,
@@ -521,85 +522,94 @@ export const make = effect {
           }))
     }),
     getRepositoryCloneUrls: Effect.fn("GitLabCli.getRepositoryCloneUrls")(function(input) {
-      return execute({
-        cwd: input.cwd,
-        args: ["api", `projects/${encodeURIComponent(input.repository)}`],
-      })
-        |> Effect.map(%, (result) => result.stdout.trim())
-        |> Effect.flatMap(%, (raw) =>
-          decodeGitLabRepositoryCloneUrls(raw)
-          |> Effect.mapError(
-            %,
-            (cause) =>
-              new GitLabRepositoryDecodeError({
-                operation: "getRepositoryCloneUrls",
-                command: "glab",
-                cwd: input.cwd,
-                repository: input.repository,
-                cause,
-              }),
-          ))
-        |> Effect.map(%, normalizeRepositoryCloneUrls)
+      return Effect.flatten(Effect.orDie(Effect.try({
+        try: () => {
+          return execute({
+            cwd: input.cwd,
+            args: ["api", `projects/${encodeUriComponent(input.repository)}`],
+          })
+            |> Effect.map(%, (result) => result.stdout.trim())
+            |> Effect.flatMap(%, (raw) =>
+              decodeGitLabRepositoryCloneUrls(raw)
+              |> Effect.mapError(
+                %,
+                (cause) =>
+                  new GitLabRepositoryDecodeError({
+                    operation: "getRepositoryCloneUrls",
+                    command: "glab",
+                    cwd: input.cwd,
+                    repository: input.repository,
+                    cause,
+                  }),
+              ))
+            |> Effect.map(%, normalizeRepositoryCloneUrls)
+        },
+        catch: (e) => e,
+      })))
     }),
     createRepository: Effect.fn("GitLabCli.createRepository")(function(input) {
-      const { namespacePath, projectPath } = parseRepositoryPath(input.repository)
-      const namespaceId: (number | null)!GitLabCliError = namespacePath
-        ? (execute({
-          cwd: input.cwd,
-          args: ["api", `namespaces/${encodeURIComponent(namespacePath)}`],
-        })
-          |> Effect.map(%, (result) => result.stdout.trim())
-          |> Effect.flatMap(%, (raw) =>
-            decodeGitLabNamespace(raw)
-            |> Effect.mapError(
-              %,
-              (cause) =>
-                new GitLabNamespaceDecodeError({
-                  operation: "createRepository",
-                  command: "glab",
-                  cwd: input.cwd,
-                  namespacePath,
-                  cause,
-                }),
-            ))
-          |> Effect.map(%, (namespace) => namespace.id))
-        : Effect.succeed(null)
+      return Effect.flatten(Effect.orDie(Effect.try({
+        try: () => {
+          const { namespacePath, projectPath } = parseRepositoryPath(input.repository)
+          const namespaceId: (number | null)!GitLabCliError = namespacePath
+            ? (execute({
+              cwd: input.cwd,
+              args: ["api", `namespaces/${encodeUriComponent(namespacePath)}`],
+            })
+              |> Effect.map(%, (result) => result.stdout.trim())
+              |> Effect.flatMap(%, (raw) =>
+                decodeGitLabNamespace(raw)
+                |> Effect.mapError(
+                  %,
+                  (cause) =>
+                    new GitLabNamespaceDecodeError({
+                      command: "glab",
+                      cwd: input.cwd,
+                      namespacePath,
+                      cause,
+                    }),
+                ))
+              |> Effect.map(%, (namespace) => namespace.id))
+            : Effect.succeed(null)
 
-      return namespaceId
-        |> Effect.flatMap(%, (resolvedNamespaceId) =>
-          execute({
-            cwd: input.cwd,
-            args: [
-              "api",
-              "--method",
-              "POST",
-              "projects",
-              "--raw-field",
-              `path=${projectPath}`,
-              "--raw-field",
-              `name=${projectPath}`,
-              "--raw-field",
-              `visibility=${input.visibility}`,
-              ...(resolvedNamespaceId === null
-                ? []
-                : ["--raw-field", `namespace_id=${resolvedNamespaceId}`]),
-            ],
-          }))
-        |> Effect.map(%, (result) => result.stdout.trim())
-        |> Effect.flatMap(%, (raw) =>
-          decodeGitLabRepositoryCloneUrls(raw)
-          |> Effect.mapError(
-            %,
-            (cause) =>
-              new GitLabRepositoryDecodeError({
-                operation: "createRepository",
-                command: "glab",
+          return namespaceId
+            |> Effect.flatMap(%, (resolvedNamespaceId) =>
+              execute({
                 cwd: input.cwd,
-                repository: input.repository,
-                cause,
-              }),
-          ))
-        |> Effect.map(%, normalizeRepositoryCloneUrls)
+                args: [
+                  "api",
+                  "--method",
+                  "POST",
+                  "projects",
+                  "--raw-field",
+                  `path=${projectPath}`,
+                  "--raw-field",
+                  `name=${projectPath}`,
+                  "--raw-field",
+                  `visibility=${input.visibility}`,
+                  ...(resolvedNamespaceId === null
+                    ? []
+                    : ["--raw-field", `namespace_id=${resolvedNamespaceId}`]),
+                ],
+              }))
+            |> Effect.map(%, (result) => result.stdout.trim())
+            |> Effect.flatMap(%, (raw) =>
+              decodeGitLabRepositoryCloneUrls(raw)
+              |> Effect.mapError(
+                %,
+                (cause) =>
+                  new GitLabRepositoryDecodeError({
+                    operation: "createRepository",
+                    command: "glab",
+                    cwd: input.cwd,
+                    repository: input.repository,
+                    cause,
+                  }),
+              ))
+            |> Effect.map(%, normalizeRepositoryCloneUrls)
+        },
+        catch: (e) => e,
+      })))
     }),
     createMergeRequest: Effect.fn("GitLabCli.createMergeRequest")(function(input) {
       const sourceProject = sourceProjectIdentifier(input.source)

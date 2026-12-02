@@ -1,0 +1,86 @@
+// The runtime the lowered provider forms stand on: the decision for one
+// provider event against a lifecycle, and the shapes of the event table and
+// of a provider declaration.
+
+import type { Moves } from "../../runtime/Onto.vibe"
+
+/** The event leaves the object in the state it was in. */
+export interface Unchanged<State extends string> {
+  readonly _tag: "Unchanged"
+  readonly event: string
+  readonly state: State
+}
+
+/** The event moves the object by `action`, an action a provider may run. */
+export interface Moved<Action extends string, State extends string> {
+  readonly _tag: "Moved"
+  readonly event: string
+  readonly action: Action
+  readonly from: State | "new"
+  readonly to: State
+}
+
+/** No provider action moves the object from `from` to `to`. */
+export interface NoMove<State extends string> {
+  readonly _tag: "Refused"
+  readonly event: string
+  readonly cause: "NoMove"
+  readonly from: State | "new"
+  readonly to: State
+  readonly message: string
+}
+
+export type EventMove<Action extends string, State extends string> =
+  | Unchanged<State>
+  | Moved<Action, State>
+  | NoMove<State>
+
+/**
+ * Decides what a provider's snapshot of an object does: which of `actions`
+ * (the lifecycle's actions a provider may run) moves it from `from` to `to`.
+ */
+export function eventMove<Action extends string, State extends string>(
+  event: string,
+  object: string,
+  moves: (state: State | "new") => Moves<Action, State>,
+  actions: ReadonlyArray<Action>,
+  from: State | "new",
+  to: State,
+): EventMove<Action, State> {
+  if (from === to) return { _tag: "Unchanged", event, state: to }
+  const table = moves(from)
+  const targets = (action: Action): ReadonlyArray<State> => table[action] ?? []
+  const action = actions.find((candidate) => targets(candidate).includes(to))
+  if (action !== undefined) return { _tag: "Moved", event, action, from, to }
+  const open = actions.filter((candidate) => targets(candidate).length > 0)
+  const choices = open.length === 0
+    ? `No provider action leaves ${from}.`
+    : `From ${from} a provider may: ${
+      open.map((candidate) => `${candidate} (to ${targets(candidate).join(" or ")})`).join(", ")
+    }.`
+  return {
+    _tag: "Refused",
+    event,
+    cause: "NoMove",
+    from,
+    to,
+    message: `"${event}" cannot move ${object} from ${from} to ${to}. ${choices}`,
+  }
+}
+
+/** What one provider event does, as the lowered `translate` table says it. */
+export interface EventRule {
+  readonly does: "moves" | "records" | "causes" | "ignores"
+  readonly object: string | null
+  readonly field: string | null
+  readonly causes: ReadonlyArray<string>
+  readonly reason: string | null
+}
+
+/** A lowered `provider` declaration. */
+export interface ProviderDeclaration<Event extends string> {
+  readonly name: string
+  readonly driver: string
+  readonly speaks: string
+  readonly sends: ReadonlyArray<Event>
+}

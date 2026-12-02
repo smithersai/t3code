@@ -15,7 +15,7 @@ import { openAiUserId } from "../telemetry/Identify.vibe"
 import * as Crypto from "@t3tools/shared/Crypto"
 import * as Hex from "effect/encoding/Hex"
 import * as Exit from "effect/Exit"
-import { codexAuthCallbackPage, codexAuthReturnUrl } from "./CodexAuthCallbackPage.ts"
+import { codexAuthCallbackPage, codexAuthReturnUrl } from "./CodexAuthCallbackPage.vibe"
 import * as Effect from "effect/Effect"
 import * as Option from "effect/Option"
 import * as Schema from "effect/Schema"
@@ -28,6 +28,12 @@ import { withChatGptSessionLock } from "./CodexChatGptSessionLock.vibe"
 import * as ServerSecretStore from "../auth/ServerSecretStore.vibe"
 import * as ServerSettings from "../serverSettings.vibe"
 import * as ServerEnvironment from "../environment/ServerEnvironment.vibe"
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
 
 module platform {
   // @effect-diagnostics nodeBuiltinImport:off - OAuth loopback listener and PKCE use Node APIs.
@@ -744,14 +750,18 @@ export const makeCodexChatGptAuth = Effect.fn("makeCodexChatGptAuth")(function*(
   // ID tokens survive renewal but change on sign-in. Bind active children to the
   // launch profile without putting an identity token or subject in their argv.
   const profileKey = (record: CodexChatGptCredentials) =>
-    crypto
-      .digest(
-        "SHA-256",
-        new TextEncoder().encode(
-          JSON.stringify([record.clientId, record.subject, record.idToken ?? null]),
-        ),
-      )
-      .pipe(Effect.map(Hex.encode), Effect.orDie)
+    Effect.flatten(Effect.orDie(Effect.try({
+      try: () =>
+        crypto
+          .digest(
+            "SHA-256",
+            new TextEncoder().encode(
+              jsonStringify([record.clientId, record.subject, record.idToken ?? null]),
+            ),
+          )
+          .pipe(Effect.map(Hex.encode), Effect.orDie),
+      catch: (e) => e,
+    })))
   const access = lock.withPermit(
     withSessionLock(
       Effect.uninterruptible(

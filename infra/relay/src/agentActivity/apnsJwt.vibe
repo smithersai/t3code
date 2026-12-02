@@ -8,6 +8,14 @@ import * as Schema from "effect/Schema"
 import type { ApnsCredentials } from "../Config.vibe"
 import { apnsSigningScalar } from platform
 
+module throwing {
+  import * as Redacted from "effect/Redacted"
+
+  export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
+}
+
+import { redactedValue } from throwing
+
 module platform {
   // @effect-diagnostics-next-line nodeBuiltinImport:off -- Effect's Crypto has no createPrivateKey.
   import * as NodeCrypto from "node:crypto"
@@ -136,7 +144,7 @@ export const makeApnsJwt = Effect.fn("relay.apns.make_jwt")(function*(input: Apn
     ),
   )
 
-  const privateKey = Redacted.value(input.privateKey)
+  const privateKey = redactedValue(input.privateKey)
   const header = Base64Url.encode(headerJson)
   const payload = Base64Url.encode(payloadJson)
   const signingInput = `${header}.${payload}`

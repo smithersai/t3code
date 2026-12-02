@@ -1,0 +1,131 @@
+import { assert, it } from "@effect/vitest"
+import { lower } from "../../compiler/Lower.vibe"
+import type { ActionType, Lifecycle, Ontology } from "../../compiler/Model.vibe"
+import { derivedSubject } from "./Derive.vibe"
+import { readsType } from "./Partial.vibe"
+
+const SOURCE = `object Ticket {
+  key id: string
+  title: string
+  owner: string | null
+  archivedAt: string | null
+  closedAt: string | null
+}
+
+derive presence on Ticket: "open" | "archived" = it.archivedAt !== null ? "archived" : "open"
+
+lifecycle TicketPresence of Ticket.presence {
+  states open, archived
+  initial open
+  terminal archived
+  new -> open by OpenTicket
+  open -> archived by ArchiveTicket
+  stay open by AssignTicket
+}
+
+action OpenTicket on Ticket {
+  by user
+}
+
+action ArchiveTicket on Ticket {
+  by user
+  input id: string
+  invalid says \`Ticket \${input.id} is already archived.\`
+  sets archivedAt
+}
+
+action AssignTicket on Ticket {
+  by user
+  input owner: string
+  refuse Taken when it.owner !== null says "Someone owns it already; ask them to hand it over."
+  refuse Same when it.owner === input.owner says \`It is \${it.title}'s owner already.\`
+}
+`
+
+it.effect("lowers each action to a Pick of the properties its rules read and a decider over it", effect () => {
+  const code = (try lower(SOURCE)).code
+  try Effect.try(() => {
+    // The derived state reads archivedAt; the message reads only the input.
+    assert.ok(code.includes("export type ArchiveTicketReads = Pick<Ticket, \"archivedAt\">"))
+    // Each refusal adds what it reads. The word "it" inside a quoted message is not a read.
+    assert.ok(code.includes("export type AssignTicketReads = Pick<Ticket, \"archivedAt\" | \"owner\" | \"title\">"))
+    assert.ok(
+      code.includes(
+        "export function decideArchiveTicketPartial(it: ArchiveTicketReads | undefined, input: ArchiveTicketInput): Onto.Decision<\"ArchiveTicket\", ArchiveTicketReads, TicketPresence, TicketPresence, ArchiveTicketCause>",
+      ),
+    )
+    // The refusal helpers take the Pick, so the whole object and a shell both fit.
+    assert.ok(code.includes("function AssignTicket_refuse_Taken(it: AssignTicketReads, input: AssignTicketInput)"))
+    // A partial decider builds no event: a client holding part of an object cannot build its payload.
+    const partial = code.split("export function decideAssignTicketPartial")[1]?.split("; export ")[0] ?? ""
+    assert.ok(partial.length > 0)
+    assert.ok(!partial.includes("builds:"))
+    // An action that creates its object has nothing to read and no partial decider.
+    assert.ok(!code.includes("OpenTicketReads"))
+    assert.ok(!code.includes("decideOpenTicketPartial"))
+  })
+})
+
+it.effect("puts every partial decider on the action's closing line, beside the full one", effect () => {
+  const lines = (try lower(SOURCE)).code.split("\n")
+  try Effect.try(() => {
+    for (const name of ["ArchiveTicket", "AssignTicket"]) {
+      const at = lines.findIndex((line) => line.includes(`export function decide${name}Partial(`))
+      assert.ok(at > 0)
+      assert.ok(lines[at]?.includes(`export function decide${name}(`))
+      assert.strictEqual(SOURCE.split("\n")[at], "}")
+    }
+  })
+})
+
+const PROPERTIES = ["archivedAt", "closedAt", "owner", "title"] as const
+
+// The class of input that broke the merged server (auth.onto): a lifecycle over a derived
+// value that reads some properties, uses `it` whole or reads nothing (`= "held"`), and an
+// action whose refusals read some. The partial decider passes `Reads` to the derived
+// function, so `Reads` must carry everything that function's parameter asks for.
+it.prop(
+  "an action's Reads always fits the derived value its lifecycle tracks",
+  {
+    derivedReads: Schema.Array(Schema.Literals(PROPERTIES)),
+    derivedWhole: Schema.Boolean,
+    refusalReads: Schema.Array(Schema.Literals(PROPERTIES)),
+  },
+  ({ derivedReads, derivedWhole, refusalReads }) => {
+    const expression = derivedWhole
+      ? "check(it) ? \"open\" : \"open\""
+      : derivedReads.length === 0
+      ? "\"open\""
+      : `${derivedReads.map((name) => `it.${name} !== null`).join(" && ")} ? "open" : "open"`
+    const derived = { name: "presence", line: 1, object: "Ticket", type: "\"open\"", expression }
+    const lifecycle = {
+      name: "TicketPresence",
+      line: 2,
+      object: "Ticket",
+      property: "presence",
+      states: ["open"],
+      initial: ["open"],
+      terminal: [],
+      transitions: [{ from: "open", to: "open", action: "Assign", line: 3 }],
+    } as unknown as Lifecycle
+    const action = {
+      name: "Assign",
+      line: 4,
+      endLine: 6,
+      object: "Ticket",
+      actors: [],
+      inputs: [],
+      refusals: refusalReads.length === 0
+        ? []
+        : [{ cause: "Taken", when: refusalReads.map((name) => `it.${name} !== null`).join(" || "), says: "\"no\"" }],
+      sets: [],
+      emits: [],
+    } as unknown as ActionType
+    const ontology = { derived: [derived] } as unknown as Ontology
+    const subject = derivedSubject(derived)
+    const reads = readsType(action, lifecycle, ontology)
+    if (subject === "Ticket") assert.strictEqual(reads, "Ticket")
+    else for (const name of new Set(derivedReads)) assert.ok(reads === "Ticket" || reads.includes(`"${name}"`), reads)
+  },
+  { arbitrary: { seed: 20261201, runs: 300 } },
+)

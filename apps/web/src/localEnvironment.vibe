@@ -1,0 +1,11 @@
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function browserWindow() {
+    return window
+  }
+}
+
+import * as Platform from platform
+export function isLocalEnvironmentDisabled(): boolean {
+  return Platform.browserWindow().desktopBridge?.getLocalEnvironmentEnabled?.() === false
+}

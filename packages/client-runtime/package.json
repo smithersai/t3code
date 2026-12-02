@@ -560,6 +560,14 @@
         "default": "./.vibelang/js/src/webhookAddress.js"
       }
     },
+    "./ontology/actions": {
+      "types": "./src/ontology/actions.vibe",
+      "default": "./src/ontology/actions.vibe"
+    },
+    "./ontology/gate": {
+      "types": "./src/ontology/gate.vibe",
+      "default": "./src/ontology/gate.vibe"
+    },
     "./queued-run-edit": {
       "types": "./src/queuedRunEdit.vibe",
       "default": "./src/queuedRunEdit.vibe"
@@ -1118,15 +1126,24 @@
         "vibelang-source": "./src/providerClients.ts",
         "default": "./.vibelang/js/src/providerClients.js"
       }
+    },
+    "./ontology/desktop": {
+      "types": "./src/ontology/desktop.onto.vibe",
+      "default": "./src/ontology/desktop.onto.vibe"
+    },
+    "./ontology/serverUpdate": {
+      "types": "./src/ontology/serverUpdate.onto.vibe",
+      "default": "./src/ontology/serverUpdate.onto.vibe"
     }
   },
   "scripts": {
-    "typecheck": "vibelang --noEmit",
-    "test": "vp test run"
+    "typecheck": "onto run -- vibelang --noEmit",
+    "test": "onto run -- vp test run"
   },
   "dependencies": {
     "@pierre/diffs": "catalog:",
     "@t3tools/contracts": "workspace:*",
+    "@t3tools/onto": "workspace:*",
     "@t3tools/provider-acp-registry": "workspace:*",
     "@t3tools/provider-core": "workspace:*",
     "@t3tools/provider-cursor": "workspace:*",
@@ -1141,13 +1158,15 @@
     "effect": "catalog:",
     "jszip": "3.10.1",
     "three": "0.180.0",
-    "vibelang-runtime": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-runtime-0.0.14-pre.6279f9f9fbfc.tgz"
+    "vibelang-runtime": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-runtime-0.0.15.tgz"
   },
   "devDependencies": {
+    "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/three": "0.180.0",
-    "vibelang": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-0.0.14-pre.6279f9f9fbfc.tgz",
-    "vibelang-vite": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-vite-0.0.14-pre.6279f9f9fbfc.tgz",
+    "fast-check": "4.10.2",
+    "vibelang": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-0.0.15.tgz",
+    "vibelang-vite": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-vite-0.0.15.tgz",
     "vite-plus": "catalog:"
   }
 }

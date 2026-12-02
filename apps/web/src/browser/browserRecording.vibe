@@ -93,7 +93,7 @@ module recording {
   ) {
     override get message(): string {
       if (isPreviewCaptureFailure(this.cause)) {
-        return this.cause.message
+        return `Browser recording preview capture failed (${this.cause.reason}) during ${this.cause.stage} for tab ${this.tabId}.`
       }
       // Stream acquisition stores its primary failure on the aggregate when cleanup also fails.
       const captureCause = this.cause instanceof AggregateError ? this.cause.cause : this.cause
@@ -104,8 +104,7 @@ module recording {
       ) {
         return (
           "Unable to start the preview video source. Make sure the capture host is unlocked "
-          + "and its display is on, then retry. "
-          + `${captureCause.name}: ${captureCause.message}`
+          + "and its display is on, then retry."
         )
       }
       return `Browser recording operation ${this.operation} failed for tab ${this.tabId}.`

@@ -14,7 +14,20 @@ import {
 } from "@t3tools/provider-core/server/adapterDriver"
 import * as CursorAgentSdk from "./CursorAgentSdk.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeSync =
+    <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync } from throwing
+
 module platform {
+  import * as Providers from "@t3tools/provider-core/server/providers.onto"
   import type {
     AgentMessage,
     AgentOptions,
@@ -35,7 +48,6 @@ module platform {
     type OrchestrationV2ExecutionNode,
     type OrchestrationV2PlanArtifact,
     type OrchestrationV2PlanStep,
-    type OrchestrationV2ProviderCapabilities,
     type OrchestrationV2ProviderFailure,
     type OrchestrationV2ProviderSession,
     type OrchestrationV2ProviderThread,
@@ -82,99 +94,7 @@ module platform {
   import * as CursorAgentSdk from "./CursorAgentSdk.vibe"
   import { ConfigurationError } from "./sdk.ts"
 
-  export const CursorProviderCapabilitiesV2 = {
-    sessions: {
-      supportsMultipleProviderThreadsPerSession: false,
-      supportsModelSwitchInSession: true,
-      supportsProviderSwitchingViaHandoff: true,
-      supportsRuntimeModeSwitchInSession: false,
-      pendingRequestsSurviveRestart: false,
-    },
-    threads: {
-      canCreateEmptyThread: true,
-      canReadThreadSnapshot: true,
-      canRollbackThread: false,
-      canForkThread: false,
-      canForkFromTurn: false,
-      canForkFromSubagentThread: false,
-      exposesNativeThreadId: true,
-    },
-    turns: {
-      exposesNativeTurnId: true,
-      emitsTurnStarted: true,
-      emitsTurnCompleted: true,
-      supportsInterrupt: true,
-      supportsActiveSteering: false,
-      supportsSteeringByInterruptRestart: true,
-      supportsQueuedMessages: true,
-      terminalStatusQuality: "strong",
-    },
-    streaming: {
-      streamsAssistantText: true,
-      streamsReasoning: true,
-      streamsToolOutput: true,
-      streamsPlanText: true,
-      emitsMessageCompleted: true,
-    },
-    tools: {
-      exposesToolItemIds: true,
-      emitsToolStarted: true,
-      emitsToolCompleted: true,
-      emitsToolOutput: true,
-      supportsMcpTools: true,
-      supportsDynamicToolCallbacks: false,
-    },
-    approvals: {
-      supportsCommandApproval: false,
-      supportsFileReadApproval: false,
-      supportsFileChangeApproval: false,
-      supportsApplyPatchApproval: false,
-      approvalsHaveNativeRequestIds: false,
-      approvalCallbacksAreLiveOnly: false,
-      approvalsCanOriginateFromSubagents: false,
-    },
-    planning: {
-      emitsPlanUpdated: true,
-      emitsTodoList: true,
-      emitsProposedPlan: true,
-      supportsStructuredQuestions: false,
-      planDeltasHaveItemIds: true,
-    },
-    subagents: {
-      supportsSubagents: true,
-      exposesSubagentThreadIds: false,
-      emitsSubagentLifecycle: true,
-      canWaitForSubagents: true,
-      canCloseSubagents: false,
-      canForkSubagentThread: false,
-    },
-    context: {
-      acceptsSystemContext: false,
-      acceptsDeveloperContext: false,
-      acceptsSyntheticUserContext: true,
-      canGenerateSummaries: true,
-      canConsumeHandoffSummaries: true,
-      supportsDeltaHandoff: true,
-      supportsFullThreadHandoff: true,
-      maxRecommendedHandoffChars: null,
-    },
-    checkpointing: {
-      appCanCheckpointFilesystem: true,
-      supportsNestedCheckpointScopes: true,
-      providerCanRollbackConversation: false,
-      providerRollbackReturnsSnapshot: false,
-      providerCanReadConversationSnapshot: true,
-    },
-    identity: {
-      nativeThreadIds: "strong",
-      nativeTurnIds: "strong",
-      nativeItemIds: "weak",
-      nativeRequestIds: "none",
-    },
-    runtimePolicy: {
-      enforcement: "native",
-    },
-  } satisfies OrchestrationV2ProviderCapabilities
+  export const CursorProviderCapabilitiesV2 = Providers.CursorCapabilities
   export interface CursorRuntimeAgentPolicy {
     readonly autoReview: boolean
     readonly sandboxEnabled: boolean
@@ -2671,7 +2591,7 @@ export type { CursorAdapterV2Options, CursorRuntimeAgentPolicy } from platform
 export { cursorSdkModelSelection } from "./sdkModel.ts"
 export const CURSOR_DRIVER_KIND = CursorAgentSdk.CURSOR_PROVIDER
 export const CURSOR_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(CURSOR_DRIVER_KIND)
-const DEFAULT_CURSOR_SETTINGS = Schema.decodeSync(CursorSettings)({})
+const DEFAULT_CURSOR_SETTINGS = decodeSync(CursorSettings)({})
 export type CursorAdapterV2DriverEnv =
   | CursorAgentSdk.CursorAgentSdkRunner
   | FileSystem.FileSystem

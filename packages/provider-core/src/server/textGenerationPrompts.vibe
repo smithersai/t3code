@@ -6,6 +6,12 @@ import { limitSection } from "./textGenerationUtils.vibe"
 import type { ReviewGuideStackLayer } from "./textGeneration.vibe"
 import type { TextGenerationPolicy } from "@t3tools/provider-core/server/textGenerationPolicy"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const EARLIER_CONTENT_TRUNCATION_MARKER = "[Earlier content truncated]\n\n"
 
 function policyInstruction(instruction: string | undefined): ReadonlyArray<string> {
@@ -388,7 +394,7 @@ Editorial rules:
 
 function regenerateThreadTitlePrompt(previousTitle: string): string {
   return `Regenerate the title for an existing T3 Code thread so the user can recognize it weeks later.
-The previous title was ${JSON.stringify(previousTitle)}.
+The previous title was ${jsonStringify(previousTitle)}.
 Return JSON with keys title and needsRefinement. Set needsRefinement to false.
 
 Determine the title in this order:
@@ -436,7 +442,7 @@ function preserveMessageEnd(message: string): string {
 function forkSourceSection(forkSource: ThreadTitleForkSource | undefined): string {
   if (forkSource === undefined) return ""
   return `\n\nThis thread is a fork of the thread ${
-    JSON.stringify(forkSource.title)
+    jsonStringify(forkSource.title)
   }. The user branched from that conversation to take it in a new direction.
 Title what this fork is about: keep the inherited subject, and add the direction of the messages after the fork, so the user can tell the fork apart from its source. Do not return the source title unchanged or add the word "fork".
 

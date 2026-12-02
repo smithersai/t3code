@@ -1,0 +1,304 @@
+// The `onto` command: compile a `.onto` file to Vibe, check it, draw it,
+// explain one declaration in sentences, or ask whether an action is valid.
+
+import * as NodeRuntime from "@effect/platform-node/NodeRuntime"
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { describe } from "../compiler/Describe.vibe"
+import type { Description } from "../compiler/Model.vibe"
+import { analyze, formatDiagnostics, lower } from "../compiler/Lower.vibe"
+import { toJson, type Json } from "../compiler/Text.vibe"
+import { explain, markdown } from "../runtime/Explain.vibe"
+import { mermaid, svg } from "../runtime/Graph.vibe"
+import { can } from "../runtime/Onto.vibe"
+import { countLines, lineCountIn, linePairsIn, mapText, type Texts } from "../tooling/Map.vibe"
+import { ontoChanges, runMapped } from "../tooling/Run.vibe"
+import * as Project from "../tooling/Project.vibe"
+import { formatT3Diagnostic } from "../forms/t3code/Check.vibe"
+import { formatSource } from "vibelang/format"
+import { argv, cwd, exitCode } from "./Host.ts"
+
+export error UsageError {
+  message: string
+}
+
+export const USAGE = `onto: a Vibe superset for a domain's ontology
+
+  onto compile <file.onto> [--out <file.vibe>] [--runtime <module>]
+      Lower the file to Vibe, line for line. Default output: <file.onto>.vibe
+  onto compile|check <file.onto> --uses <Alias>=<used.onto> [--uses …]
+      Name the ontology behind an alias the file imports from a package
+      (import * as Alias from "@scope/pkg/ontology"). An import of a lowered
+      file beside the source (./x.onto.vibe) is found without it.
+  onto compile --all [--watch]
+      Lower every .onto file of the project in place (onto.config.json names
+      the directories). --watch keeps lowering as the files change.
+  onto check <file.onto> | --all
+      Report every ontology error with its line. Exit code 1 when there are any.
+  onto check --t3 [file|dir|glob...]
+      Run T3 Code Layer 2 static checks (boundaries, schema errors, named spans).
+  onto fmt [--check] <file.onto>... | --all
+      Format the declaration forms. --check writes nothing and exits 1 when a
+      file would change. Vibe lines are left to vibelang-format.
+  onto run [--watch] -- <command> [arguments]
+      Lower every .onto file, then run the command with its reports about a
+      lowered file rewritten to name the .onto file and line.
+  onto describe <file.onto> [--out <file.json>]
+      Write the machine-readable description (JSON).
+  onto graph <file.onto> [--out <file.svg>] [--mermaid]
+      Write the diagram: objects as boxes, links as lines, actions as verbs.
+  onto doc <file.onto> [--out <file.md>]
+      Write every object, link, lifecycle and action as Markdown tables.
+  onto explain <file.onto> <Name>
+      Say one object, action, lifecycle, link, event or derived value in sentences.
+  onto can <file.onto> <Action> <state>
+      Say whether the action is valid in that state. Exit code 2 when it is not.`
+
+function flag(args: ReadonlyArray<string>, name: string): string | undefined {
+  const index = args.indexOf(`--${name}`)
+  return index === -1 ? undefined : args[index + 1]
+}
+
+function positionals(args: ReadonlyArray<string>): ReadonlyArray<string> {
+  return args.filter((arg, index) =>
+    !arg.startsWith("--") && !(args[index - 1] ?? "").startsWith("--out")
+    && !(args[index - 1] ?? "").startsWith("--runtime") && !(args[index - 1] ?? "").startsWith("--uses")
+  )
+}
+
+effect function read(file: string | undefined) {
+  if (file === undefined) throw new UsageError({ message: "Name a .onto file." })
+  const fs = try FileSystem.FileSystem
+  return { file, source: try fs.readFileString(file) }
+}
+
+/** Reads a used ontology, which must itself be sound, as the description other files see. */
+effect function used(file: string) {
+  const input = try read(file)
+  const analysis = analyze(input.source)
+  if (analysis.diagnostics.length > 0) {
+    throw new UsageError({ message: formatDiagnostics(input.file, analysis.diagnostics) })
+  }
+  return describe(analysis.ontology)
+}
+
+/** The ontologies named on the command line: each `--uses Alias=file.onto`. */
+effect function namedUses(args: ReadonlyArray<string>) {
+  const found: { [alias: string]: Description } = {}
+  for (const [index, arg] of args.entries()) {
+    if (arg !== "--uses") continue
+    const [alias, file] = (args[index + 1] ?? "").split("=")
+    if (alias === undefined || alias === "" || file === undefined || file === "") {
+      throw new UsageError({ message: "Write --uses <Alias>=<file.onto>." })
+    }
+    found[alias] = try used(file)
+  }
+  return found
+}
+
+/** The ontologies a file reads: each `import * as Alias from "./name.onto.vibe"` names the `.onto` beside that module. */
+effect function uses(file: string, source: string) {
+  const directory = file.slice(0, file.lastIndexOf("/") + 1)
+  const found: { [alias: string]: Description } = {}
+  for (
+    const match of source.matchAll(
+      /^import[ \t]+\*[ \t]+as[ \t]+([A-Za-z_$][\w$]*)[ \t]+from[ \t]+"([^"]+\.onto)\.vibe"/gm,
+    )
+  ) {
+    found[match[1] ?? ""] = try used(`${directory}${match[2] ?? ""}`)
+  }
+  return found
+}
+
+/** Reads and checks a file. Prints its diagnostics and fails when it is not sound. */
+effect function sound(file: string | undefined, named: { readonly [alias: string]: Description } = {}) {
+  const input = try read(file)
+  const reads = { ...(try uses(input.file, input.source)), ...named }
+  const analysis = analyze(input.source, reads)
+  if (analysis.diagnostics.length > 0) {
+    throw new UsageError({ message: formatDiagnostics(input.file, analysis.diagnostics) })
+  }
+  return { ...input, uses: reads, description: describe(analysis.ontology), screens: analysis.screens }
+}
+
+effect function write(out: string | undefined, text: string) {
+  if (out === undefined) return try Console.log(text)
+  const fs = try FileSystem.FileSystem
+  try fs.writeFileString(out, text)
+  try Console.log(`wrote ${out}`)
+}
+
+function fail(errors: ReadonlyArray<string>) {
+  return new UsageError({ message: errors.join("\n") })
+}
+
+/** Lowers every source of the project and says what changed. Fails with the diagnostics when a source is not sound. */
+effect function compileAll(quiet: boolean) {
+  const project = try Project.open(cwd())
+  const report = try Project.compile(project, project.sources, true)
+  // Before another tool runs, the notes go to the error stream: its output may be read by a program.
+  const note = quiet ? Console.error : Console.log
+  for (const file of report.written) try note(`lowered ${file}`)
+  for (const file of report.removed) try note(`removed ${file}`)
+  if (!quiet && report.errors.length === 0) {
+    try Console.log(
+      `onto: ${project.sources.length} sources, ${report.written.length} lowered, ${report.unchanged.length} up to date.`,
+    )
+  }
+  if (report.errors.length > 0) throw fail(report.errors)
+  return project
+}
+
+/** Lowers again each time a source changes. A source that is not sound is reported and waited on. */
+effect function watch() {
+  const path = try Path.Path
+  const project = try Project.open(cwd())
+  const directories = project.config.include.map((entry) => path.resolve(project.root, entry))
+  for try (const _change of try ontoChanges(directories)) {
+    compileAll(true) catch effect (error) => {
+      try Console.error(error.message)
+    }
+  }
+}
+
+effect function runAll(args: ReadonlyArray<string>) {
+  if (args.includes("--watch")) {
+    compileAll(false) catch effect (error) => {
+      try Console.error(error.message)
+    }
+    try watch()
+  } else {
+    try compileAll(false)
+  }
+}
+
+/** Every source's text and its lowered file's, split into lines, by absolute path. */
+effect function sourceTexts(project: Project.Project) {
+  const fs = try FileSystem.FileSystem
+  const texts = new Map<string, Texts>()
+  for (const file of project.sources) {
+    const source = try fs.readFileString(file)
+    const lowered = fs.readFileString(file + Project.LOWERED_SUFFIX) catch () => source
+    texts.set(file, { source: source.split("\n"), lowered: lowered.split("\n") })
+  }
+  return texts
+}
+
+effect function runCommand(args: ReadonlyArray<string>) {
+  const separator = args.indexOf("--")
+  const [command, ...rest] = separator === -1 ? [] : args.slice(separator + 1)
+  if (command === undefined) throw new UsageError({ message: "run needs a command: onto run -- <command> [arguments]" })
+  const project = try compileAll(true)
+  const texts = try sourceTexts(project)
+  const counts = new Map([...texts].map(([file, text]) => [file, countLines(text.source.join("\n"))]))
+  const report = (line: string) => mapText(line, lineCountIn(counts), linePairsIn(texts))
+  if (args.slice(0, separator).includes("--watch")) fork watch()
+  const code = try runMapped(command, rest, report)
+  if (code !== 0) try sync(() => exitCode(code))
+}
+
+/** Formats a source's Vibe lines as `vibelang-format` does. A failure names the `.onto` file, whose lines are the same. */
+const formatVibe: Project.FormatVibe = (text, path) =>
+  Effect.try({
+    try: () => formatSource(text, path),
+    catch: (cause) =>
+      new Project.FormatError({
+        message: (cause instanceof Error ? cause.message : String(cause)).split(path).join(
+          path.slice(0, -Project.LOWERED_SUFFIX.length),
+        ),
+      }),
+  })
+
+effect function formatCommand(args: ReadonlyArray<string>, files: ReadonlyArray<string>) {
+  const project = try Project.open(cwd())
+  const checkOnly = args.includes("--check")
+  const changed = try Project.formatFiles(
+    project,
+    try Project.select(project, args.includes("--all") ? [] : files),
+    !checkOnly,
+    formatVibe,
+  )
+  if (checkOnly && changed.length > 0) {
+    throw fail([
+      ...changed.map((file) => `${file}: not formatted`),
+      "Run `onto fmt --all` to format the declaration forms and the Vibe lines.",
+    ])
+  }
+  for (const file of changed) try Console.log(`formatted ${file}`)
+}
+
+export effect function run(args: ReadonlyArray<string>) {
+  const [command, file, first, second] = positionals(args)
+  if (command === "run") {
+    try runCommand(args)
+  } else if (command === "fmt") {
+    try formatCommand(args, positionals(args).slice(1))
+  } else if (command === "compile" && args.includes("--all")) {
+    try runAll(args)
+  } else if (command === "check" && args.includes("--t3")) {
+    const project = try Project.open(cwd())
+    const report = try Project.checkT3(project, positionals(args).slice(1))
+    for (const diagnostic of report.diagnostics) {
+      try Console.error(formatT3Diagnostic(diagnostic))
+    }
+    const counts = new Map<string, number>()
+    for (const diagnostic of report.diagnostics) {
+      counts.set(diagnostic.rule, (counts.get(diagnostic.rule) ?? 0) + 1)
+    }
+    const summary = [...counts.entries()].map(([rule, count]) => `${rule}: ${count}`).join(", ")
+    if (report.diagnostics.length > 0) {
+      throw fail([
+        `t3codelang: ${report.filesChecked} files checked, ${report.diagnostics.length} findings (${summary}).`,
+      ])
+    }
+    try Console.log(`t3codelang: ${report.filesChecked} files checked, 0 findings.`)
+  } else if (command === "check" && args.includes("--all")) {
+    const project = try Project.open(cwd())
+    const errors = try Project.check(project, project.sources)
+    if (errors.length > 0) throw fail(errors)
+    try Console.log(`onto: ${project.sources.length} sources, all sound.`)
+  } else if (command === "compile") {
+    const input = try sound(file, try namedUses(args))
+    const runtime = flag(args, "runtime")
+    const lowered = try lower(input.source, { ...(runtime === undefined ? {} : { runtime }), uses: input.uses })
+    try write(flag(args, "out") ?? `${input.file}.vibe`, lowered.code)
+  } else if (command === "check") {
+    const input = try sound(file, try namedUses(args))
+    const d = input.description
+    const screens = input.screens.length === 0
+      ? ""
+      : ` ${input.screens.length} screens offering ${
+        new Set(input.screens.flatMap((screen) => screen.offers.map((offer) => offer.name))).size
+      } actions.`
+    try Console.log(
+      `${input.file}: sound. ${d.objects.length} objects, ${d.links.length} links, ${d.lifecycles.length} lifecycles, ${d.actions.length} actions, ${d.derived.length} derived, ${d.shapes.length} shapes, ${d.events.length} events.${screens}`,
+    )
+  } else if (command === "describe") {
+    try write(flag(args, "out"), toJson((try sound(file)).description as unknown as Json, "  ") + "\n")
+  } else if (command === "graph") {
+    const description = (try sound(file)).description
+    try write(flag(args, "out"), args.includes("--mermaid") ? mermaid(description) : svg(description))
+  } else if (command === "doc") {
+    try write(flag(args, "out"), markdown((try sound(file)).description))
+  } else if (command === "explain") {
+    if (first === undefined) throw new UsageError({ message: "explain needs a name: onto explain <file.onto> <Name>" })
+    try Console.log(explain((try sound(file)).description, first))
+  } else if (command === "can") {
+    if (first === undefined || second === undefined) {
+      throw new UsageError({ message: "can needs an action and a state: onto can <file.onto> <Action> <state>" })
+    }
+    const answer = can((try sound(file)).description, first, second)
+    try Console.log(answer.reason)
+    if (!answer.valid) try sync(() => exitCode(2))
+  } else {
+    try Console.log(USAGE)
+  }
+}
+
+export effect function main() {
+  run(argv()) catch effect (error) => {
+    try Console.error(error.message)
+    try sync(() => exitCode(1))
+  }
+}
+
+NodeRuntime.runMain(Effect.provide(main(), NodeServices.layer))

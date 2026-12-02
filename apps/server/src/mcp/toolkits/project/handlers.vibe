@@ -20,6 +20,12 @@ import * as McpToolAccess from "../../McpToolAccess.vibe"
 import { newCommandId, readCaller, resolveProjectId, unavailable } from "../../threadAccess.vibe"
 import { ProjectToolkit } from "./tools.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 function projectFailure(error: Project.ProjectServiceError) {
   if (error._tag === "ProjectOperationError") return unavailable()
   const message = error._tag === "ProjectNotFoundError"
@@ -57,7 +63,7 @@ const launchCommandId = Effect.fn("mcp.launchCommandId")(function*(
 ) {
   const crypto = yield* Crypto.Crypto
   // @effect-diagnostics-next-line preferSchemaOverJson:off - a JSON pair keeps the caller apart from the key.
-  const bytes = new TextEncoder().encode(JSON.stringify([namespace, key]))
+  const bytes = new TextEncoder().encode(jsonStringify([namespace, key]))
   const digest = yield* crypto.digest("SHA-256", bytes).pipe(Effect.mapError(unavailable))
   return CommandId.make(`mcp:launch:${Hex.encode(digest)}`)
 })

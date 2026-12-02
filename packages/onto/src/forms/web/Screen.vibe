@@ -1,0 +1,382 @@
+// The `screen` form: which objects one screen of an app shows and which
+// actions it offers. A screen that offers an action nobody declared does not
+// compile, and neither does a user action that no screen offers.
+
+import type { Description, Diagnostic, Ontology } from "../../compiler/Model.vibe"
+import type { Block } from "../../compiler/Scan.vibe"
+import { quote } from "../../compiler/Text.vibe"
+import { hasPartial } from "../clients/Partial.vibe"
+
+/** A name written in a screen, with the line it was written on. */
+export interface Named {
+  readonly name: string
+  readonly line: number
+}
+
+/** A user action a screen leaves out on purpose, with the reason. */
+export interface Omission extends Named {
+  readonly reason: string
+}
+
+export interface Screen {
+  readonly name: string
+  readonly line: number
+  readonly endLine: number
+  readonly route?: string
+  readonly shows: ReadonlyArray<Named>
+  readonly offers: ReadonlyArray<Named>
+  readonly omits: ReadonlyArray<Omission>
+}
+
+/**
+ * The ontologies this file's screens may refer to, by the alias the file imports
+ * each lowered module as (`import * as T3 from "@t3tools/contracts/ontology"`).
+ */
+export type Uses = { readonly [alias: string]: Description }
+
+export interface ScreenDescription {
+  readonly name: string
+  readonly route: string | null
+  readonly shows: ReadonlyArray<string>
+  readonly offers: ReadonlyArray<string>
+  readonly omits: ReadonlyArray<{ readonly action: string; readonly reason: string }>
+}
+
+const STRING = /^"((?:[^"\\]|\\.)*)"$/
+const OMITS = /^([A-Za-z_$][\w$]*)[ \t]+"((?:[^"\\]|\\.)*)"$/
+
+function named(text: string, line: number): ReadonlyArray<Named> {
+  return text.split(",").map((part) => part.trim()).filter((part) => part !== "").map((name) => ({ name, line }))
+}
+
+function list(values: ReadonlyArray<string>): string {
+  return values.length === 0 ? "(none declared)" : values.join(", ")
+}
+
+export function parseScreen(block: Block, diagnostics: Array<Diagnostic>): Screen {
+  if (block.header !== "") diagnostics.push({ line: block.line, message: `Write \`screen ${block.name} {\`.` })
+  let route: string | undefined
+  const shows: Array<Named> = []
+  const offers: Array<Named> = []
+  const omits: Array<Omission> = []
+  for (const statement of block.statements) {
+    const [word = ""] = statement.text.split(/[ \t]+/, 1)
+    const rest = statement.text.slice(word.length).trim()
+    if (word === "route") {
+      const found = rest.match(STRING)
+      if (found === null) {
+        diagnostics.push({
+          line: statement.line,
+          message: `Write the route as a string: \`route "/threads/$threadId"\`.`,
+        })
+      } else if (route !== undefined) {
+        diagnostics.push({ line: statement.line, message: `screen ${block.name} has two routes. A screen has one.` })
+      } else route = found[1] ?? ""
+    } else if (word === "shows" && rest !== "") {
+      shows.push(...named(rest, statement.line))
+    } else if (word === "offers" && rest !== "") {
+      offers.push(...named(rest, statement.line))
+    } else if (word === "omits") {
+      const found = rest.match(OMITS)
+      if (found === null) {
+        diagnostics.push({ line: statement.line, message: `Write \`omits Action "why this app does not offer it"\`.` })
+      } else omits.push({ name: found[1] ?? "", reason: found[2] ?? "", line: statement.line })
+    } else {
+      diagnostics.push({
+        line: statement.line,
+        message: `A screen has no \`${word}\`. Use route, shows, offers or omits.`,
+      })
+    }
+  }
+  return {
+    name: block.name,
+    line: block.line,
+    endLine: block.endLine,
+    shows,
+    offers,
+    omits,
+    ...(route === undefined ? {} : { route }),
+  }
+}
+
+/** Every `screen` among the scanned declarations. */
+export function parseScreens(blocks: ReadonlyArray<Block>, diagnostics: Array<Diagnostic>): ReadonlyArray<Screen> {
+  return blocks.filter((block) => block.kind === "screen").map((block) => parseScreen(block, diagnostics))
+}
+
+/** An object a screen can show: declared in this file (`alias` null) or in a used ontology. */
+interface SeenObject {
+  readonly name: string
+  readonly alias: string | null
+}
+
+/** An action a screen can offer, with where it is declared. `line` is set for this file's own. */
+interface SeenAction extends SeenObject {
+  readonly object: string
+  readonly actors: ReadonlyArray<string>
+  readonly line: number | null
+  /** Whether the action lowers to `decide<Action>Partial` (see forms/clients/Partial.vibe). */
+  readonly partial: boolean
+}
+
+interface Visible {
+  readonly objects: ReadonlyArray<SeenObject>
+  readonly actions: ReadonlyArray<SeenAction>
+  readonly userActions: ReadonlyArray<SeenAction>
+  readonly names: ReadonlyArray<string>
+}
+
+/** This file's declarations first, then each used ontology's in the order the aliases are given. */
+function visible(ontology: Ontology, uses: Uses): Visible {
+  const used = Object.entries(uses)
+  const objects: ReadonlyArray<SeenObject> = [
+    ...ontology.objects.map((object) => ({ name: object.name, alias: null })),
+    ...used.flatMap(([alias, each]) => each.objects.map((object) => ({ name: object.name, alias }))),
+  ]
+  const actions: ReadonlyArray<SeenAction> = [
+    ...ontology.actions.map((action) => ({
+      name: action.name,
+      alias: null,
+      object: action.object,
+      actors: action.actors,
+      line: action.line,
+      partial: hasPartial(action.name, ontology),
+    })),
+    ...used.flatMap(([alias, each]) =>
+      each.actions.map((action) => ({
+        name: action.name,
+        alias,
+        object: action.object,
+        actors: action.actors,
+        line: null,
+        partial: !action.creates && action.validIn.length > 0,
+      }))
+    ),
+  ]
+  const local = [
+    ...ontology.objects,
+    ...ontology.shapes,
+    ...ontology.links,
+    ...ontology.lifecycles,
+    ...ontology.actions,
+    ...ontology.derived,
+  ]
+  const foreign = used.flatMap((
+    [, each],
+  ) => [...each.objects, ...each.shapes, ...each.links, ...each.lifecycles, ...each.actions, ...each.derived])
+  return {
+    objects,
+    actions,
+    userActions: actions.filter((action) => action.actors.includes("user")),
+    names: [...local, ...foreign].map((declaration) => declaration.name),
+  }
+}
+
+/** A name two used ontologies both declare cannot be referred to: the screen would not say which it means. */
+function checkAmbiguity(
+  screen: Screen,
+  entry: Named,
+  among: ReadonlyArray<SeenObject>,
+  diagnostics: Array<Diagnostic>,
+): void {
+  const aliases = among.filter((candidate) => candidate.name === entry.name).map((candidate) =>
+    candidate.alias ?? "this file"
+  )
+  if (aliases.length > 1) {
+    diagnostics.push({
+      line: entry.line,
+      message: `screen ${screen.name} names \`${entry.name}\`, which ${
+        aliases.join(" and ")
+      } both declare. A screen refers to names that one ontology declares.`,
+    })
+  }
+}
+
+function checkOffer(screen: Screen, offer: Named, seen: Visible, diagnostics: Array<Diagnostic>): void {
+  const action = seen.actions.find((candidate) => candidate.name === offer.name)
+  if (action === undefined) {
+    diagnostics.push({
+      line: offer.line,
+      message:
+        `screen ${screen.name} offers \`${offer.name}\`, which is not a declared action. Actions a user may run: ${
+          list(seen.userActions.map((candidate) => candidate.name))
+        }.`,
+    })
+    return
+  }
+  if (!action.actors.includes("user")) {
+    diagnostics.push({
+      line: offer.line,
+      message: `screen ${screen.name} offers \`${offer.name}\`, which only ${
+        action.actors.join(" and ")
+      } may run. A screen offers what a user may do.`,
+    })
+  }
+  if (!screen.shows.some((shown) => shown.name === action.object)) {
+    diagnostics.push({
+      line: offer.line,
+      message:
+        `screen ${screen.name} offers ${offer.name}, which acts on ${action.object}, and does not show ${action.object}. Add \`shows ${action.object}\`.`,
+    })
+  }
+}
+
+function checkScreen(screen: Screen, seen: Visible, diagnostics: Array<Diagnostic>): void {
+  if (screen.shows.length === 0) {
+    diagnostics.push({
+      line: screen.line,
+      message: `screen ${screen.name} shows nothing. Add \`shows <Object>\`. Objects: ${
+        list(seen.objects.map((object) => object.name))
+      }.`,
+    })
+  }
+  const listed = new Set<string>()
+  for (const entry of [...screen.shows, ...screen.offers, ...screen.omits]) {
+    if (listed.has(entry.name)) {
+      diagnostics.push({ line: entry.line, message: `screen ${screen.name} lists \`${entry.name}\` twice.` })
+    }
+    listed.add(entry.name)
+  }
+  for (const shown of screen.shows) checkAmbiguity(screen, shown, seen.objects, diagnostics)
+  for (const offer of screen.offers) checkAmbiguity(screen, offer, seen.actions, diagnostics)
+  for (const shown of screen.shows) {
+    if (!seen.objects.some((object) => object.name === shown.name)) {
+      diagnostics.push({
+        line: shown.line,
+        message: `screen ${screen.name} shows \`${shown.name}\`, which is not a declared object. Objects: ${
+          list(seen.objects.map((object) => object.name))
+        }.`,
+      })
+    }
+  }
+  for (const offer of screen.offers) checkOffer(screen, offer, seen, diagnostics)
+  for (const omitted of screen.omits) {
+    if (!seen.userActions.some((action) => action.name === omitted.name)) {
+      diagnostics.push({
+        line: omitted.line,
+        message:
+          `screen ${screen.name} omits \`${omitted.name}\`, which is not an action a user may run. Actions a user may run: ${
+            list(seen.userActions.map((action) => action.name))
+          }.`,
+      })
+    }
+    if (omitted.reason.trim() === "") {
+      diagnostics.push({
+        line: omitted.line,
+        message: `screen ${screen.name} omits ${omitted.name} without saying why. Give the reason in the string.`,
+      })
+    }
+  }
+}
+
+/** Every user action must be offered by a screen, or left out by name with a reason, and never both. */
+function checkCoverage(screens: ReadonlyArray<Screen>, seen: Visible, diagnostics: Array<Diagnostic>): void {
+  const offered = new Set(screens.flatMap((screen) => screen.offers.map((offer) => offer.name)))
+  for (const omitted of screens.flatMap((screen) => screen.omits)) {
+    if (offered.has(omitted.name)) {
+      diagnostics.push({
+        line: omitted.line,
+        message: `${omitted.name} is omitted here and offered by another screen. Remove one of the two.`,
+      })
+    }
+    offered.add(omitted.name)
+  }
+  const first = screens[0]?.line ?? 1
+  for (const action of seen.userActions) {
+    if (offered.has(action.name)) continue
+    diagnostics.push({
+      line: action.line ?? first,
+      message:
+        `action ${action.name} may be run by a user, and no screen offers it. Add \`offers ${action.name}\` to a screen that shows ${action.object}, or \`omits ${action.name} "why"\`.`,
+    })
+  }
+}
+
+/** Runs the screen rules against this file's declarations and those of the ontologies it uses. */
+export function checkScreens(
+  screens: ReadonlyArray<Screen>,
+  ontology: Ontology,
+  uses: Uses,
+  diagnostics: Array<Diagnostic>,
+): void {
+  if (screens.length === 0) return
+  const seen = visible(ontology, uses)
+  const names = new Set(seen.names)
+  for (const screen of screens) {
+    if (names.has(screen.name)) {
+      diagnostics.push({
+        line: screen.line,
+        message: `${screen.name} is already declared. Names are unique across the ontology and its screens.`,
+      })
+    }
+    names.add(screen.name)
+    checkScreen(screen, seen, diagnostics)
+  }
+  checkCoverage(screens, seen, diagnostics)
+}
+
+function union(values: ReadonlyArray<string>): string {
+  return values.length === 0 ? "never" : values.map(quote).join(" | ")
+}
+
+function put(lines: Map<number, string>, line: number, code: string): void {
+  const before = lines.get(line)
+  lines.set(line, before === undefined || before === "" ? code : `${before}; ${code}`)
+}
+
+/**
+ * Lowers each screen on the lines it occupied: the names it shows and offers
+ * as types, a compile-time check per line that the object and the decider
+ * exist, and on the closing line the screen itself with a decider per offer.
+ * A name from a used ontology is written through the alias the file imports it as.
+ */
+export function emitScreens(
+  screens: ReadonlyArray<Screen>,
+  ontology: Ontology,
+  uses: Uses,
+  lines: Map<number, string>,
+): void {
+  const seen = visible(ontology, uses)
+  const scope = (
+    name: string,
+    alias: string | null | undefined,
+  ) => (alias === null || alias === undefined ? name : `${alias}.${name}`)
+  const object = (name: string) => scope(name, seen.objects.find((candidate) => candidate.name === name)?.alias)
+  const decider = (name: string) =>
+    scope(`decide${name}`, seen.actions.find((candidate) => candidate.name === name)?.alias)
+  for (const screen of screens) {
+    const name = screen.name
+    put(lines, screen.line, `export type ${name}Object = ${union(screen.shows.map((shown) => shown.name))}`)
+    put(lines, screen.line, `export type ${name}Action = ${union(screen.offers.map((offer) => offer.name))}`)
+    for (const shown of screen.shows) put(lines, shown.line, `type ${name}_shows_${shown.name} = ${object(shown.name)}`)
+    for (const offer of screen.offers) {
+      put(lines, offer.line, `type ${name}_offers_${offer.name} = typeof ${decider(offer.name)}`)
+    }
+    const decide = screen.offers.map((offer) => `${offer.name}: ${decider(offer.name)}`).join(", ")
+    // A client holding part of an object (the web's thread shells) asks these.
+    const partial = screen.offers.filter((offer) =>
+      seen.actions.find((candidate) => candidate.name === offer.name)?.partial === true
+    )
+      .map((offer) => `${offer.name}: ${decider(offer.name)}Partial`).join(", ")
+    put(
+      lines,
+      screen.endLine,
+      `export const ${name} = { name: ${quote(name)}, route: ${
+        screen.route === undefined ? "null" : quote(screen.route)
+      }, shows: [${screen.shows.map((shown) => quote(shown.name)).join(", ")}], offers: [${
+        screen.offers.map((offer) => quote(offer.name)).join(", ")
+      }], decide: { ${decide} }, partial: { ${partial} } } as const`,
+    )
+  }
+}
+
+/** The screens as plain JSON, for the lowered module's `screens` export and for tools. */
+export function describeScreens(screens: ReadonlyArray<Screen>): ReadonlyArray<ScreenDescription> {
+  return screens.map((screen) => ({
+    name: screen.name,
+    route: screen.route ?? null,
+    shows: screen.shows.map((shown) => shown.name),
+    offers: screen.offers.map((offer) => offer.name),
+    omits: screen.omits.map((omitted) => ({ action: omitted.name, reason: omitted.reason })),
+  }))
+}

@@ -8,7 +8,7 @@ const STARTUP_LAZY_ENTRIES = [
   "src/routes/_chat.tsx",
   "src/routes/_chat.index.tsx",
   "src/routes/_chat.$environmentId.$threadId.tsx",
-  "src/lib/lucideIconByName.ts",
+  "src/lib/lucideIconByName.vibe",
 ];
 
 const WARMUP_CLIENT_ID = "t3code-startup-warmup";

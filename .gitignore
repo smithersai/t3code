@@ -62,3 +62,30 @@ node_modules/
 
 # Loader records are built after declaration generation.
 **/.vibelang/js/.loader/
+
+# The compiler writes a declaration beside each lowered ontology.
+*.onto.d.ts
+
+# onto sources (x.onto) are lowered in place by `onto compile --all`; the lowered Vibe is generated.
+*.onto.vibe
+# The one hand-written file with that suffix: the re-export left where the shared ontology used to be.
+!apps/server/src/ontology/t3code.onto.vibe
+.onto-lowering-*
+
+# The declarations build writes X.d.ts beside every X.vibe; it is generated, never committed.
+/apps/**/*.d.ts
+/packages/**/*.d.ts
+/infra/**/*.d.ts
+/evals/**/*.d.ts
+/scripts/**/*.d.ts
+/oxlint-plugin-t3code/**/*.d.ts
+# Hand-written declarations (no Vibe module beside them) stay tracked.
+!/apps/marketing/src/env.d.ts
+!/apps/mobile/assets.d.ts
+!/apps/mobile/src/components/ui/AppSymbol.tabler.d.ts
+!/apps/mobile/src/types/mobile-device-stream.d.ts
+!/apps/mobile/src/types/mobile-preview-stream.d.ts
+!/apps/mobile/src/types/mobile-third-party-licenses.d.ts
+!/apps/mobile/uniwind-types.d.ts
+!/apps/web/src/vite-env.d.ts
+!/infra/task-cache/types/upstream.d.ts

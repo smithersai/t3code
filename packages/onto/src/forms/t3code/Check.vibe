@@ -1,0 +1,554 @@
+// Layer 2 (`t3codelang`) static checks for T3 Code:
+// 1) Transport capability boundaries (imports and raw registrations)
+// 2) `schema error` / `Schema.TaggedError` hygiene (no cause.message leaks, no redundant single-literal fields)
+// 3) Named-span enforcement in service modules (`Effect.fn("Service.op")` / `// untraced: <reason>`)
+
+import { stripComment } from "../../compiler/Scan.vibe"
+import type { BoundaryRule, NamedSpanRule, SchemaErrorRule, T3CodeConfig } from "./Config.vibe"
+import { matchGlob, normalizePath, ruleMatches } from "./Config.vibe"
+
+export type T3RuleId =
+  | "t3/transport-boundary"
+  | "t3/schema-error-cause-message"
+  | "t3/schema-error-single-literal"
+  | "t3/named-span"
+
+export interface T3Diagnostic {
+  readonly file: string
+  readonly line: number
+  readonly rule: T3RuleId
+  readonly message: string
+}
+
+/** Strips block comments (`/* ... *\/`) and line comments (`// ...`) while preserving line numbers. */
+function stripCommentsByLine(source: string): ReadonlyArray<string> {
+  const rawLines = source.split("\n")
+  const out: Array<string> = []
+  let inBlock = false
+  for (const raw of rawLines) {
+    let cleaned = ""
+    let quote = ""
+    for (let index = 0; index < raw.length; index += 1) {
+      const ch = raw[index] ?? ""
+      const next = raw[index + 1] ?? ""
+      if (inBlock) {
+        if (ch === "*" && next === "/") {
+          inBlock = false
+          index += 1
+        }
+        continue
+      }
+      if (quote !== "") {
+        cleaned += ch
+        if (ch === "\\") {
+          cleaned += next
+          index += 1
+        } else if (ch === quote) {
+          quote = ""
+        }
+      } else if (ch === "\"" || ch === "'" || ch === "`") {
+        quote = ch
+        cleaned += ch
+      } else if (ch === "/" && next === "/") {
+        break
+      } else if (ch === "/" && next === "*") {
+        inBlock = true
+        index += 1
+      } else {
+        cleaned += ch
+      }
+    }
+    out.push(cleaned)
+  }
+  return out
+}
+
+/** Replaces quoted string contents with empty quotes so regex pattern checks ignore log/error text. */
+function blankStrings(text: string): string {
+  return text.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`/g, "\"\"")
+}
+
+function braceDelta(code: string): number {
+  const withoutStr = blankStrings(code)
+  let delta = 0
+  for (const ch of withoutStr) {
+    if (ch === "{") delta += 1
+    else if (ch === "}") delta -= 1
+  }
+  return delta
+}
+
+interface ParsedImport {
+  readonly line: number
+  readonly specifier: string
+  readonly isTypeOnly: boolean
+  readonly clause: string
+}
+
+/** Collects static `import`/`export ... from` and dynamic `import(...)` statements with their 1-based lines. */
+function collectImports(codeLines: ReadonlyArray<string>): ReadonlyArray<ParsedImport> {
+  const found: Array<ParsedImport> = []
+  let pendingStart = -1
+  let pendingText = ""
+  let pendingTypeOnly = false
+
+  for (let index = 0; index < codeLines.length; index += 1) {
+    const line = codeLines[index] ?? ""
+    const trimmed = line.trim()
+    const lineNumber = index + 1
+
+    for (const dyn of trimmed.matchAll(/\bimport\s*\(\s*["']([^"']+)["']\s*\)/g)) {
+      found.push({ line: lineNumber, specifier: dyn[1] ?? "", isTypeOnly: false, clause: "" })
+    }
+
+    if (pendingStart !== -1) {
+      pendingText += ` ${trimmed}`
+      const fromMatch = trimmed.match(/\bfrom\s+["']([^"']+)["']/)
+      if (fromMatch !== null) {
+        found.push({
+          line: pendingStart,
+          specifier: fromMatch[1] ?? "",
+          isTypeOnly: pendingTypeOnly,
+          clause: pendingText,
+        })
+        pendingStart = -1
+        pendingText = ""
+        pendingTypeOnly = false
+      } else if (trimmed.endsWith(";")) {
+        pendingStart = -1
+        pendingText = ""
+        pendingTypeOnly = false
+      }
+      continue
+    }
+
+    const startsImport = /^(?:import|export)\b/.test(trimmed)
+    if (!startsImport) continue
+    if (
+      /^export\s+(?:default|const|let|var|function|effect|class|interface|type|schema|error|enum|abstract)\b/.test(
+        trimmed,
+      )
+    ) {
+      continue
+    }
+    const isTypeOnly = /^(?:import|export)\s+type\b/.test(trimmed)
+    const fromMatch = trimmed.match(/\bfrom\s+["']([^"']+)["']/)
+    if (fromMatch !== null) {
+      found.push({ line: lineNumber, specifier: fromMatch[1] ?? "", isTypeOnly, clause: trimmed })
+      continue
+    }
+    const sideEffect = trimmed.match(/^import\s+["']([^"']+)["']/)
+    if (sideEffect !== null) {
+      found.push({ line: lineNumber, specifier: sideEffect[1] ?? "", isTypeOnly: false, clause: trimmed })
+      continue
+    }
+    if (
+      /^(?:import|export)\s*[{*]/.test(trimmed) || /^(?:import|export)\s+type\s*[{*]/.test(trimmed)
+      || /^import\s+[A-Za-z_$]/.test(trimmed)
+    ) {
+      pendingStart = lineNumber
+      pendingText = trimmed
+      pendingTypeOnly = isTypeOnly
+    }
+  }
+  return found
+}
+
+function importsValueBinding(clause: string, name: string): boolean {
+  const braced = clause.match(/\{([^}]*)\}/)
+  if (braced === null) return false
+  for (const part of (braced[1] ?? "").split(",")) {
+    const item = part.trim()
+    if (item === "" || item.startsWith("type ")) continue
+    const imported = item.split(/\s+as\s+/)[0]?.trim() ?? ""
+    if (imported === name) return true
+  }
+  return false
+}
+
+function matchesForbiddenImport(parsed: ParsedImport, forbidden: string): boolean {
+  if (parsed.isTypeOnly) return false
+  if (parsed.specifier === forbidden || matchGlob(parsed.specifier, forbidden)) return true
+  // Catch barrel imports when a submodule is forbidden (e.g. `import { McpServer } from "effect/ai"`).
+  if (
+    forbidden === "effect/ai/McpServer" && (parsed.specifier === "effect/ai" || parsed.specifier === "effect/ai/index")
+  ) {
+    return importsValueBinding(parsed.clause, "McpServer")
+  }
+  if (
+    forbidden === "effect/rpc/RpcClient"
+    && (parsed.specifier === "effect/rpc" || parsed.specifier === "effect/rpc/index")
+  ) {
+    return importsValueBinding(parsed.clause, "RpcClient")
+  }
+  return false
+}
+
+function hasInlineBoundaryOptOut(rawLines: ReadonlyArray<string>, lineNumber: number): boolean {
+  const current = rawLines[lineNumber - 1] ?? ""
+  const prev = rawLines[lineNumber - 2] ?? ""
+  return /\/\/\s*t3-boundary-ok:\s*\S/.test(current) || /\/\/\s*t3-boundary-ok:\s*\S/.test(prev)
+}
+
+/** Check (a): Transport capability boundary enforcement driven by declarative boundary rules. */
+export function checkBoundaries(
+  filePath: string,
+  source: string,
+  rules: ReadonlyArray<BoundaryRule>,
+): ReadonlyArray<T3Diagnostic> {
+  const normalized = normalizePath(filePath)
+  const active = rules.filter((rule) => ruleMatches(normalized, rule.files, rule.exclude))
+  if (active.length === 0) return []
+
+  const rawLines = source.split("\n")
+  const codeLines = stripCommentsByLine(source)
+  const imports = collectImports(codeLines)
+  const diagnostics: Array<T3Diagnostic> = []
+
+  for (const rule of active) {
+    for (const parsed of imports) {
+      if (hasInlineBoundaryOptOut(rawLines, parsed.line)) continue
+      for (const forbidden of rule.forbidImports) {
+        if (matchesForbiddenImport(parsed, forbidden)) {
+          diagnostics.push({
+            file: normalized,
+            line: parsed.line,
+            rule: "t3/transport-boundary",
+            message: `[${rule.name}] Forbidden import "${parsed.specifier}" (matches "${forbidden}"). ${rule.reason}`,
+          })
+          break
+        }
+      }
+    }
+    for (const forbidden of rule.forbidPatterns) {
+      const regex = new RegExp(forbidden.pattern)
+      for (let index = 0; index < codeLines.length; index += 1) {
+        const lineNumber = index + 1
+        if (hasInlineBoundaryOptOut(rawLines, lineNumber)) continue
+        const code = blankStrings(codeLines[index] ?? "")
+        if (regex.test(code)) {
+          diagnostics.push({
+            file: normalized,
+            line: lineNumber,
+            rule: "t3/transport-boundary",
+            message: `[${rule.name}] Forbidden ${forbidden.label}. ${rule.reason}`,
+          })
+        }
+      }
+    }
+  }
+  return diagnostics
+}
+
+interface BraceSpan {
+  readonly openLine: number
+  readonly closeLine: number
+  readonly closeCol: number
+}
+
+/** Finds the matching `}` for the first `{` at or after `(startLine, startCol)`. */
+function findMatchingBrace(
+  codeLines: ReadonlyArray<string>,
+  startLine: number,
+  startCol: number = 0,
+): BraceSpan | undefined {
+  let depth = 0
+  let openLine = -1
+  for (let index = startLine; index < codeLines.length; index += 1) {
+    const code = blankStrings(codeLines[index] ?? "")
+    const from = index === startLine ? startCol : 0
+    for (let col = from; col < code.length; col += 1) {
+      const ch = code[col] ?? ""
+      if (ch === "{") {
+        if (openLine === -1) openLine = index
+        depth += 1
+      } else if (ch === "}") {
+        depth -= 1
+        if (openLine !== -1 && depth === 0) {
+          return { openLine, closeLine: index, closeCol: col }
+        }
+      }
+    }
+  }
+  return undefined
+}
+
+function nextNonEmptyTrimmed(codeLines: ReadonlyArray<string>, fromIndex: number): string {
+  for (let index = fromIndex; index < codeLines.length; index += 1) {
+    const trimmed = (codeLines[index] ?? "").trim()
+    if (trimmed !== "") return trimmed
+  }
+  return ""
+}
+
+function checkMessageGettersInRange(
+  normalized: string,
+  errorName: string,
+  codeLines: ReadonlyArray<string>,
+  startLine: number,
+  endLine: number,
+  diagnostics: Array<T3Diagnostic>,
+): void {
+  for (let index = startLine; index <= endLine; index += 1) {
+    const line = codeLines[index] ?? ""
+    if (!/\b(?:override\s+)?get\s+message\s*\(\s*\)/.test(line)) continue
+    const getterSpan = findMatchingBrace(codeLines, index)
+    if (getterSpan === undefined) continue
+    const stop = Math.min(getterSpan.closeLine, endLine)
+    for (let cursor = getterSpan.openLine; cursor <= stop; cursor += 1) {
+      const code = codeLines[cursor] ?? ""
+      const leak = code.match(/\b(?:this\.)?cause\??\.message\b|\bString\s*\(\s*this\.cause\s*\)/)
+      if (leak !== null) {
+        diagnostics.push({
+          file: normalized,
+          line: cursor + 1,
+          rule: "t3/schema-error-cause-message",
+          message: `Error ${errorName}.message leaks raw cause via \`${
+            leak[0]
+          }\`. Keep domain messages self-contained and preserve the underlying error on \`this.cause\`.`,
+        })
+        break
+      }
+    }
+    index = stop
+  }
+}
+
+function checkSingleLiteralFieldsInRange(
+  normalized: string,
+  errorName: string,
+  codeLines: ReadonlyArray<string>,
+  openLine: number,
+  closeLine: number,
+  fieldNames: ReadonlyArray<string>,
+  diagnostics: Array<T3Diagnostic>,
+): void {
+  if (fieldNames.length === 0) return
+  const fieldsPattern = fieldNames.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")
+  const vibeLiteral = new RegExp(
+    `^(?:readonly\\s+)?(${fieldsPattern})\\??\\s*:\\s*("[^"\\n]*"|'[^'\\n]*')\\s*[,;]?\\s*$`,
+  )
+  const schemaLiteral = new RegExp(
+    `^(?:readonly\\s+)?(${fieldsPattern})\\??\\s*:\\s*Schema\\.Literal\\(\\s*("[^"\\n]*"|'[^'\\n]*')\\s*\\)\\s*[,;]?\\s*$`,
+  )
+  let depth = 0
+  for (let index = openLine; index <= closeLine; index += 1) {
+    const rawCode = codeLines[index] ?? ""
+    const beforeDelta = depth
+    const trimmed = rawCode.trim()
+    if (beforeDelta === 1 && index > openLine && index < closeLine) {
+      const next = nextNonEmptyTrimmed(codeLines, index + 1)
+      if (!next.startsWith("|")) {
+        const matched = trimmed.match(vibeLiteral) ?? trimmed.match(schemaLiteral)
+        if (matched !== null) {
+          diagnostics.push({
+            file: normalized,
+            line: index + 1,
+            rule: "t3/schema-error-single-literal",
+            message: `Error ${errorName} declares redundant single-literal discriminator \`${matched[1]}: ${
+              matched[2]
+            }\`. The error tag already distinguishes this case; remove it or widen to a real union.`,
+          })
+        }
+      }
+    }
+    depth += braceDelta(rawCode)
+  }
+}
+
+/** Check (b): `schema error` and `Schema.TaggedError` hygiene checks. */
+export function checkSchemaErrors(
+  filePath: string,
+  source: string,
+  rule: SchemaErrorRule,
+): ReadonlyArray<T3Diagnostic> {
+  const normalized = normalizePath(filePath)
+  if (!rule.enabled || !ruleMatches(normalized, rule.files, rule.exclude)) return []
+
+  const codeLines = stripCommentsByLine(source)
+  const diagnostics: Array<T3Diagnostic> = []
+
+  for (let index = 0; index < codeLines.length; index += 1) {
+    const line = codeLines[index] ?? ""
+
+    // Case 1: Vibe `schema error Foo { ... }`
+    const vibeMatch = line.match(/^\s*(?:export\s+)?schema\s+error\s+([A-Za-z_$][\w$]*)\b/)
+    if (vibeMatch !== null) {
+      const errorName = vibeMatch[1] ?? "UnknownError"
+      const span = findMatchingBrace(codeLines, index)
+      if (span === undefined) continue
+      checkSingleLiteralFieldsInRange(
+        normalized,
+        errorName,
+        codeLines,
+        span.openLine,
+        span.closeLine,
+        rule.singleLiteralFields,
+        diagnostics,
+      )
+      if (rule.forbidCauseMessageInGetter) {
+        checkMessageGettersInRange(normalized, errorName, codeLines, span.openLine, span.closeLine, diagnostics)
+      }
+      index = span.closeLine
+      continue
+    }
+
+    // Case 2: Effect `class Foo extends Schema.TaggedError<Foo>()("Foo", { ... }) { ... }`
+    if (/\bextends\s+Schema\.TaggedError\b/.test(line)) {
+      const sameLineClass = line.match(/\bclass\s+([A-Za-z_$][\w$]*)\b/)
+      const prevLineClass = (codeLines[index - 1] ?? "").match(/\bclass\s+([A-Za-z_$][\w$]*)\b/)
+      const errorName = sameLineClass?.[1] ?? prevLineClass?.[1] ?? "UnknownError"
+      // Walk forward to find the fields `{ ... }` inside `TaggedError(...)` and the class body `{ ... }`.
+      const fieldsSpan = findMatchingBrace(codeLines, index)
+      if (fieldsSpan === undefined) continue
+      checkSingleLiteralFieldsInRange(
+        normalized,
+        errorName,
+        codeLines,
+        fieldsSpan.openLine,
+        fieldsSpan.closeLine,
+        rule.singleLiteralFields,
+        diagnostics,
+      )
+      // Look for the class body `{ ... }` starting right after the closing `}` of the fields object.
+      const bodyStart = findMatchingBrace(codeLines, fieldsSpan.closeLine, fieldsSpan.closeCol + 1)
+      if (bodyStart !== undefined && bodyStart.openLine <= fieldsSpan.closeLine + 3) {
+        if (rule.forbidCauseMessageInGetter) {
+          checkMessageGettersInRange(
+            normalized,
+            errorName,
+            codeLines,
+            bodyStart.openLine,
+            bodyStart.closeLine,
+            diagnostics,
+          )
+        }
+        index = bodyStart.closeLine
+        continue
+      }
+      index = fieldsSpan.closeLine
+    }
+  }
+  return diagnostics
+}
+
+function hasUntracedAnnotation(
+  rawLines: ReadonlyArray<string>,
+  lineIndex: number,
+  marker: string,
+): boolean {
+  const escaped = marker.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+  const pattern = new RegExp(`(?://|/\\*)\\s*${escaped}\\s*\\S`, "i")
+  const current = rawLines[lineIndex] ?? ""
+  if (pattern.test(current)) return true
+  for (let offset = 1; offset <= 3; offset += 1) {
+    const idx = lineIndex - offset
+    if (idx < 0) break
+    const text = (rawLines[idx] ?? "").trim()
+    if (text === "") continue
+    if (pattern.test(text)) return true
+    if (!text.startsWith("//") && !text.startsWith("/*") && !text.startsWith("*")) break
+  }
+  return false
+}
+
+function hasNearbyReasonComment(rawLines: ReadonlyArray<string>, lineIndex: number): boolean {
+  const current = rawLines[lineIndex] ?? ""
+  const currentCode = stripComment(current)
+  if (current.slice(currentCode.length).trim().length > 2) return true
+  for (let offset = 1; offset <= 3; offset += 1) {
+    const idx = lineIndex - offset
+    if (idx < 0) break
+    const trimmed = (rawLines[idx] ?? "").trim()
+    if (trimmed === "") continue
+    if (/^\/\/\s*\S/.test(trimmed) || /^\/\*\s*\S/.test(trimmed) || /^\*\s*\S/.test(trimmed)) {
+      return true
+    }
+    // Stop once we cross a full statement boundary above.
+    if (trimmed.endsWith(";") || trimmed.endsWith("}") || trimmed.endsWith("{")) break
+  }
+  return false
+}
+
+/** Check (c): Named-span enforcement in service modules. */
+export function checkNamedSpans(
+  filePath: string,
+  source: string,
+  rule: NamedSpanRule,
+): ReadonlyArray<T3Diagnostic> {
+  const normalized = normalizePath(filePath)
+  if (!rule.enabled || !ruleMatches(normalized, rule.files, rule.exclude)) return []
+
+  const rawLines = source.split("\n")
+  const codeLines = stripCommentsByLine(source)
+  const diagnostics: Array<T3Diagnostic> = []
+
+  for (let index = 0; index < codeLines.length; index += 1) {
+    const code = codeLines[index] ?? ""
+    const lineNumber = index + 1
+
+    const exportedEffectFn = code.match(/^\s*export\s+effect\s+function\s+([A-Za-z_$][\w$]*)\b/)
+    if (exportedEffectFn !== null) {
+      if (hasUntracedAnnotation(rawLines, index, rule.untracedAnnotation)) continue
+      const span = findMatchingBrace(codeLines, index)
+      const bodyText = span === undefined ? "" : codeLines.slice(span.openLine, span.closeLine + 1).join("\n")
+      if (/\bEffect\.withSpan\s*\(\s*["'`]/.test(bodyText)) continue
+      const fnName = exportedEffectFn[1] ?? "operation"
+      diagnostics.push({
+        file: normalized,
+        line: lineNumber,
+        rule: "t3/named-span",
+        message:
+          `Exported \`effect function ${fnName}\` is missing a named span. Use \`Effect.fn("Service.${fnName}")\` or annotate \`// ${rule.untracedAnnotation} <reason>\`.`,
+      })
+      continue
+    }
+
+    const stripped = blankStrings(code)
+    if (/\bEffect\.fn\s*\(\s*(?:function\b|\()/.test(stripped)) {
+      if (!hasUntracedAnnotation(rawLines, index, rule.untracedAnnotation)) {
+        diagnostics.push({
+          file: normalized,
+          line: lineNumber,
+          rule: "t3/named-span",
+          message:
+            `\`Effect.fn\` is missing a named span string (e.g. \`Effect.fn("Service.op")(...)\`). Add a span name or use \`Effect.fnUntraced\` with a reason comment.`,
+        })
+      }
+      continue
+    }
+
+    if (/\bEffect\.fnUntraced\s*\(/.test(stripped)) {
+      if (
+        !hasUntracedAnnotation(rawLines, index, rule.untracedAnnotation) && !hasNearbyReasonComment(rawLines, index)
+      ) {
+        diagnostics.push({
+          file: normalized,
+          line: lineNumber,
+          rule: "t3/named-span",
+          message:
+            `\`Effect.fnUntraced\` has no nearby reason comment. Prefer \`Effect.fn("Service.op")\` or explain why it is untraced (e.g. \`// ${rule.untracedAnnotation} <reason>\`).`,
+        })
+      }
+    }
+  }
+  return diagnostics
+}
+
+/** Runs all configured `t3codelang` static checks on one source file. */
+export function checkT3File(
+  filePath: string,
+  source: string,
+  config: T3CodeConfig,
+): ReadonlyArray<T3Diagnostic> {
+  return [
+    ...checkBoundaries(filePath, source, config.boundaries),
+    ...checkSchemaErrors(filePath, source, config.schemaErrors),
+    ...checkNamedSpans(filePath, source, config.namedSpans),
+  ].sort((a, b) => a.line - b.line)
+}
+
+/** Formats a single `t3codelang` diagnostic in compiler `file:line: [rule] message` form. */
+export function formatT3Diagnostic(diagnostic: T3Diagnostic): string {
+  return `${diagnostic.file}:${diagnostic.line}: [${diagnostic.rule}] ${diagnostic.message}`
+}

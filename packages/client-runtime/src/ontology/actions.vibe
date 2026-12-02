@@ -1,0 +1,87 @@
+/**
+ * What a client may do to an object now, read from the description lowered from the same
+ * `.onto` file the server's deciders read, so a client keeps no copy of a lifecycle's moves.
+ * It answers who and when; a refusal that reads other properties or the command's input
+ * (`refuse … when …`) is the server's, and `refusals` lists the causes a client may show.
+ */
+import * as Onto from "@t3tools/onto/runtime"
+
+export type Ontology = Onto.Description
+export type Actor = Onto.Actor
+
+/** The state name for an object that does not exist yet. */
+export const NEW = "new"
+
+export interface AvailableAction {
+  readonly action: string
+  /** The wire command that runs it, or null when no client command does. */
+  readonly command: string | null
+  readonly inputs: ReadonlyArray<{ readonly name: string; readonly type: string; readonly optional: boolean }>
+  /** The states the action can leave the object in. */
+  readonly targets: ReadonlyArray<string>
+  /** Causes the server may still refuse with, beyond a missing object or a wrong state. */
+  readonly refusals: ReadonlyArray<string>
+}
+
+function targets(ontology: Ontology, action: string, state: string): ReadonlyArray<string> {
+  const moves = ontology.lifecycles.flatMap((lifecycle) => lifecycle.transitions)
+  return [...new Set(moves.filter((move) => move.action === action && move.from === state).map((move) => move.to))]
+}
+
+/** Every action `actor` may run on `object` while it is in `state`. */
+export function availableActions(
+  ontology: Ontology,
+  object: string,
+  state: string,
+  actor: Actor = "user",
+): ReadonlyArray<AvailableAction> {
+  return Onto.validActions(ontology, object, state, actor).map((action) => ({
+    action: action.name,
+    command: action.command,
+    inputs: action.inputs.map((input) => ({ name: input.name, type: input.type, optional: input.optional })),
+    targets: targets(ontology, action.name, state),
+    refusals: action.refusals.map((refusal) => refusal.cause),
+  }))
+}
+
+/** The wire commands `actor` may send for `object` while it is in `state`. */
+export function availableCommands(
+  ontology: Ontology,
+  object: string,
+  state: string,
+  actor: Actor = "user",
+): ReadonlyArray<string> {
+  return availableActions(ontology, object, state, actor).flatMap((action) =>
+    action.command === null ? [] : [action.command]
+  )
+}
+
+export interface Availability {
+  readonly available: boolean
+  /** A sentence for people: why not, and what is valid instead. Empty when available. */
+  readonly reason: string
+}
+
+/** Whether `actor` may run `action` on its object in `state`, with the server's own wording when not. */
+export function isAvailable(ontology: Ontology, action: string, state: string, actor: Actor = "user"): Availability {
+  const declared = ontology.actions.find((candidate) => candidate.name === action)
+  const answer = Onto.can(ontology, action, state)
+  if (!answer.valid || declared === undefined) return { available: false, reason: answer.reason }
+  if (!declared.actors.some((candidate) => candidate === actor)) {
+    return { available: false, reason: `${action} is run by ${declared.actors.join(", ")}, not by ${actor}.` }
+  }
+  return { available: true, reason: "" }
+}
+
+/** Whether the wire command `command` may be sent for an object in `state`. A command no action declares is not available. */
+export function isCommandAvailable(
+  ontology: Ontology,
+  command: string,
+  state: string,
+  actor: Actor = "user",
+): Availability {
+  const declared = ontology.actions.filter((candidate) => candidate.command === command)
+  if (declared.length === 0) return { available: false, reason: `No action declares the command ${command}.` }
+  const answers = declared.map((action) => isAvailable(ontology, action.name, state, actor))
+  return answers.find((answer) => answer.available) ?? answers[0] ?? { available: false, reason: "" }
+}

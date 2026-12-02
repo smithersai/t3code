@@ -1,0 +1,43 @@
+// One SSH password prompt: the desktop asks for a password and waits for one
+// answer. DesktopSshPasswordPrompts.vibe asks these deciders whether an answer
+// may still settle a prompt.
+import type { PendingSshPasswordPrompt } from "./DesktopSshPasswordPrompts.vibe"
+
+// A prompt waiting for its answer, known by its request id. It is held only while pending.
+object SshPasswordPrompt backed by PendingSshPasswordPrompt {
+  key requestId: string
+  destination: string
+}
+
+// Only a pending prompt is held; settling it is what removes it.
+derive promptState on SshPasswordPrompt: "pending" | "answered" | "declined" | "abandoned" = "pending"
+
+lifecycle SshPromptState of SshPasswordPrompt.promptState {
+  states pending, answered, declined, abandoned
+  initial pending
+  terminal answered, declined, abandoned
+  new -> pending by RequestSshPassword
+  pending -> answered by SubmitSshPassword
+  pending -> declined by DeclineSshPrompt
+  pending -> abandoned by AbandonSshPrompt when "the window closed, the prompt timed out or the service stopped"
+}
+
+action RequestSshPassword on SshPasswordPrompt {
+  by system
+}
+
+action SubmitSshPassword on SshPasswordPrompt {
+  by user
+  input requestId: string
+  missing says "SSH password prompt expired. Try connecting again."
+}
+
+action DeclineSshPrompt on SshPasswordPrompt {
+  by user
+  input requestId: string
+  missing says "SSH password prompt expired. Try connecting again."
+}
+
+action AbandonSshPrompt on SshPasswordPrompt {
+  by system
+}

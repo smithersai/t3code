@@ -29,6 +29,18 @@ import { replayAndBufferProjectedLiveEvents } from "../orchestration-v2/LiveStre
 
 import { toPersistenceDecodeError, toPersistenceSqlError, type OrchestrationEventStoreError } from "./Errors.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync } from throwing
+
 export type UnsequencedProjectEvent = ApplicationProjectEvent extends infer Event
   ? Event extends ApplicationProjectEvent ? Omit<Event, "sequence">
   : never
@@ -99,7 +111,7 @@ export class OrchestrationEventStore extends Context.Service<
   }
 >()("t3/persistence/OrchestrationEventStore") {}
 
-const encodeProjectIcon = Schema.encodeSync(StoredProjectIcon)
+const encodeProjectIcon = encodeSync(StoredProjectIcon)
 const decodeProjectEvent = Schema.decodeUnknownEffect(ApplicationProjectEvent)
 const UnknownFromJsonString = Schema.fromJsonString(Schema.Unknown)
 const EventMetadataFromJsonString = Schema.fromJsonString(ApplicationEventMetadata)
@@ -351,28 +363,32 @@ const makeEventStore = Effect.gen(function*() {
   })
 
   const appendProjectEvent: OrchestrationEventStore["Service"]["appendProjectEvent"] = (event) =>
-    appendProjectEventRow({
-      eventId: event.eventId,
-      streamId: event.aggregateId,
-      type: event.type,
-      causationEventId: event.causationEventId,
-      correlationId: event.correlationId,
-      actorKind: inferActorKind(event),
-      occurredAt: event.occurredAt,
-      commandId: event.commandId,
-      payloadJson: event.type === "project.deleted" || !event.payload.projectIcon
-        ? event.payload
-        : { ...event.payload, projectIcon: encodeProjectIcon(event.payload.projectIcon) },
-      metadataJson: event.metadata,
-    }).pipe(
-      Effect.flatMap((row) => decodeProjectEvent(row)),
-      Effect.mapError(
-        toPersistenceSqlOrDecodeError(
-          "OrchestrationEventStore.appendProjectEvent:insert",
-          "OrchestrationEventStore.appendProjectEvent:decode",
+    Effect.flatten(Effect.orDie(Effect.try({
+      try: () =>
+        appendProjectEventRow({
+          eventId: event.eventId,
+          streamId: event.aggregateId,
+          type: event.type,
+          causationEventId: event.causationEventId,
+          correlationId: event.correlationId,
+          actorKind: inferActorKind(event),
+          occurredAt: event.occurredAt,
+          commandId: event.commandId,
+          payloadJson: event.type === "project.deleted" || !event.payload.projectIcon
+            ? event.payload
+            : { ...event.payload, projectIcon: encodeProjectIcon(event.payload.projectIcon) },
+          metadataJson: event.metadata,
+        }).pipe(
+          Effect.flatMap((row) => decodeProjectEvent(row)),
+          Effect.mapError(
+            toPersistenceSqlOrDecodeError(
+              "OrchestrationEventStore.appendProjectEvent:insert",
+              "OrchestrationEventStore.appendProjectEvent:decode",
+            ),
+          ),
         ),
-      ),
-    )
+      catch: (e) => e,
+    })))
 
   const readApplicationRows = (input: {
     readonly afterSequence: number

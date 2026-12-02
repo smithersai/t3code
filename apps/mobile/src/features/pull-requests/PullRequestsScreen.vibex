@@ -35,6 +35,12 @@ import { useDebouncedValue } from "../../state/queries.vibe"
 import { useWorkspaceTabs } from "../workspace/WorkspaceTabsContext"
 import { useSelectWorkspaceDetail } from "../workspace/useSelectWorkspaceDetail"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 function PullRequestScrollView(props: ScrollViewProps) {
   return (
     <ScrollViewMarker style={{ flex: 1 }}>
@@ -324,7 +330,7 @@ export function PullRequestsScreen(
             {result.data?.errors.length
               ? (
                 <PullRequestListErrors
-                  key={JSON.stringify(targets)}
+                  key={jsonStringify(targets)}
                   messages={result.data.errors.map(
                     (error) =>
                       `${

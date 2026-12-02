@@ -109,6 +109,12 @@ import {
   type PendingReviewComment,
 } from "./pullRequestReviewStore"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function readHTMLAnchorElement() {
     return HTMLAnchorElement
@@ -321,7 +327,7 @@ function PullRequestCodeTab({
   const commit = selectedCommitOid !== null && detail.commits.some((entry) => entry.oid === selectedCommitOid)
     ? selectedCommitOid
     : null
-  const scopeKey = JSON.stringify([environmentId, referenceKey, commit])
+  const scopeKey = jsonStringify([environmentId, referenceKey, commit])
   // The panel keeps this mounted across pull requests, so an open composer would otherwise
   // survive the switch and attach its comment to whichever one is on screen when it is sent.
   const [stateScopeKey, setStateScopeKey] = useState(scopeKey)

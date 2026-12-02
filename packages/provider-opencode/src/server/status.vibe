@@ -21,6 +21,12 @@ import type { ProbedOpenCode } from "./versionProbe.vibe"
 import type { Agent, ProviderListResponse } from "@opencode-ai/sdk/v2"
 import * as OpenCodeServerOwner from "./OpenCodeServerOwner.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const OPENCODE_PRESENTATION = {
   displayName: "OpenCode",
   showInteractionModeToggle: false,
@@ -500,7 +506,7 @@ function subProviderLabelFor(input: {
 const catalogFingerprint = (models: ReadonlyArray<OpenCode2Model>) =>
   models
     .map((model) =>
-      JSON.stringify([
+      jsonStringify([
         model.providerID,
         model.id,
         model.name,

@@ -13,6 +13,12 @@ import {
 import { randomUuidV4 } from "@t3tools/provider-core/server/randomUuid"
 import { makeCheckpointWorkspace } from "@t3tools/provider-testing/replayWorkspace"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module host {
   /** @throws {never} */
   export function readArgValue(name: string): string | undefined {
@@ -203,7 +209,7 @@ function encodeTranscript(input: {
   readonly metadata: Record<string, unknown>
 }): string {
   return [
-    JSON.stringify({
+    jsonStringify({
       type: "transcript_start",
       provider: CLAUDE_PROVIDER,
       protocol: PROTOCOL,
@@ -211,7 +217,7 @@ function encodeTranscript(input: {
       scenario: SCENARIO,
       metadata: input.metadata,
     }),
-    ...input.entries.map((entry) => JSON.stringify(entry)),
+    ...input.entries.map((entry) => jsonStringify(entry)),
     "",
   ].join("\n")
 }

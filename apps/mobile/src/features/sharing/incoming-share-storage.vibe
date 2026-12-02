@@ -1,5 +1,11 @@
 import { type IncomingShareDraft } from "./incoming-share-model.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 module platform {
   import * as Schema from "effect/Schema"
   import { decodeIncomingShareDraft, type IncomingShareDraft } from "./incoming-share-model.vibe"
@@ -57,7 +63,7 @@ import { IncomingShareStorageError, getDirectory } from platform
 export { IncomingShareStorageError, loadIncomingShareDrafts } from platform
 
 function fileName(shareId: string): string {
-  return `${encodeURIComponent(shareId)}.json`
+  return `${encodeUriComponent(shareId)}.json`
 }
 async function getFile(shareId: string) {
   const { File } = await import("expo-file-system")

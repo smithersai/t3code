@@ -26,6 +26,7 @@ import * as Scope from "effect/Scope"
 import * as Stream from "effect/Stream"
 import * as SynchronizedRef from "effect/SynchronizedRef"
 import { PreviewControlRequiredError } from "@t3tools/contracts"
+import * as PreviewOntology from "./preview.onto.vibe"
 
 export class PreviewManager extends Context.Service<
   PreviewManager,
@@ -228,7 +229,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
         input.threadId,
         input.tabId,
         Effect.fn("PreviewManager.navigateSession")(function*(session) {
-          if (session.snapshot.runtime === "server") {
+          if (PreviewOntology.decideNavigatePreview(session.snapshot, {})._tag === "Refused") {
             return yield* new PreviewControlRequiredError({ tabId: input.tabId })
           }
           const updatedAt = yield* currentIsoTimestamp
@@ -265,7 +266,10 @@ export const make = Effect.gen(function* PreviewManagerMake() {
       input.threadId,
       input.tabId,
       Effect.fn("PreviewManager.reportSessionStatus")(function*(session) {
-        if (session.snapshot.runtime === "server" && !input.serverControlled) {
+        const reporting = PreviewOntology.decideReportPreviewStatus(session.snapshot, {
+          serverControlled: input.serverControlled === true,
+        })
+        if (reporting._tag === "Refused") {
           return yield* new PreviewControlRequiredError({ tabId: input.tabId })
         }
         const updatedAt = yield* currentIsoTimestamp

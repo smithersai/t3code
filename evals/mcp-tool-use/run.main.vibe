@@ -25,6 +25,13 @@ import {
 import { proxyConfig } from "../shared/proxy.vibe"
 import { changeRequestsCreatedBy } from "../../apps/server/src/orchestration-v2/PullRequestSyncReactor.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const toFixed = (value: number, digits?: number): string => value.toFixed(digits)
+}
+
+import { jsonStringify, toFixed } from throwing
+
 module harness {
   // @effect-diagnostics nodeBuiltinImport:off
   import * as NodePath from "node:path"
@@ -40,7 +47,7 @@ module harness {
   import * as McpSchema from "effect/ai/McpSchema"
   import * as McpInvocationContext from "../../apps/server/src/mcp/McpInvocationContext.vibe"
   import { advertisedJsonSchema } from "../../apps/server/src/mcp/advertisedJsonSchema.vibe"
-  import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.ts"
+  import { buildCodexAdditionalContext } from "../../apps/server/src/provider/CodexDeveloperInstructions.vibe"
   import { AttachmentToolkit } from "../../apps/server/src/mcp/toolkits/attachment/tools.vibe"
   import { DeviceToolkit } from "../../apps/server/src/mcp/toolkits/device/tools.vibe"
   import { EnvironmentToolkit } from "../../apps/server/src/mcp/toolkits/environment/tools.vibe"
@@ -666,24 +673,24 @@ const moduleDirname = dirnameOfUrl(import.meta.url)
 const codexCall = (name: string, input: unknown) => {
   const args = isRecord(input) ? input : {}
   if (name === "Bash") {
-    return `text(await tools.exec_command(${JSON.stringify({ ...args, cmd: args.command })}));`
+    return `text(await tools.exec_command(${jsonStringify({ ...args, cmd: args.command })}));`
   }
   if (["Read", "Write", "Edit"].includes(name)) {
     const file = valueText(args.file_path)
     const command = name === "Read"
-      ? `cat ${JSON.stringify(file)}`
+      ? `cat ${jsonStringify(file)}`
       : name === "Write"
-      ? `cat > ${JSON.stringify(file)} <<'EVAL_EOF'\n${valueText(args.content)}\nEVAL_EOF`
+      ? `cat > ${jsonStringify(file)} <<'EVAL_EOF'\n${valueText(args.content)}\nEVAL_EOF`
       : `python3 -c ${
-        JSON.stringify(
-          `from pathlib import Path; p=Path(${JSON.stringify(file)}); p.write_text(p.read_text().replace(${
-            JSON.stringify(args.old_string)
-          }, ${JSON.stringify(args.new_string)}))`,
+        jsonStringify(
+          `from pathlib import Path; p=Path(${jsonStringify(file)}); p.write_text(p.read_text().replace(${
+            jsonStringify(args.old_string)
+          }, ${jsonStringify(args.new_string)}))`,
         )
       }`
-    return `text(await tools.exec_command(${JSON.stringify({ cmd: command })}));`
+    return `text(await tools.exec_command(${jsonStringify({ cmd: command })}));`
   }
-  return `text(await tools.${name.replace("mcp__t3-code__", "mcp__t3_code__")}(${JSON.stringify(input)}));`
+  return `text(await tools.${name.replace("mcp__t3-code__", "mcp__t3_code__")}(${jsonStringify(input)}));`
 }
 const codexMessages = (messages: ReadonlyArray<ApiMessage>): Array<Block> =>
   messages.flatMap((message) =>
@@ -1372,7 +1379,7 @@ const codexRequest = (base: Base, input: ReadonlyArray<Block>) => ({
 const codexCatalog = (base: Base) => [
   ...base.t3.map((tool) => ({
     name: tool.name.replace("mcp__t3-code__", "mcp__t3_code__"),
-    description: `${valueText(tool.description)}\nInput JSON schema: ${JSON.stringify(tool.input_schema)}`,
+    description: `${valueText(tool.description)}\nInput JSON schema: ${jsonStringify(tool.input_schema)}`,
   })),
   ...[
     ...valueText(base.nativeTools.find((tool) => tool.name === "exec")?.description).matchAll(
@@ -1673,9 +1680,11 @@ const summarize = (
     `- Pass: ${percent(passRate(rows))} of ${rows.length} samples. Samples that failed to run count as failures.`,
     codex
       ? "- Cost: not applicable (subscription through proxy)."
-      : `- Estimated cost $${cost.toFixed(2)}, $${(cost / rows.length).toFixed(3)} per sample.`,
-    `- Agent tokens: ${agent.tokens}${codex ? "." : ` ($${agent.cost.toFixed(2)}).`}`,
-    `- Shell simulator (${options.shellModel}) tokens: ${shell.tokens} (API-price estimate $${shell.cost.toFixed(2)}).`,
+      : `- Estimated cost $${toFixed(cost, 2)}, $${toFixed(cost / rows.length, 3)} per sample.`,
+    `- Agent tokens: ${agent.tokens}${codex ? "." : ` ($${toFixed(agent.cost, 2)}).`}`,
+    `- Shell simulator (${options.shellModel}) tokens: ${shell.tokens} (API-price estimate $${
+      toFixed(shell.cost, 2)
+    }).`,
     ...(codex
       ? [
         "- Code-mode tools use case mocks and a simulated machine. Native subagent prompts and asynchronous notifications are approximate.",

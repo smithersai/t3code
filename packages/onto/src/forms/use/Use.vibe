@@ -1,0 +1,74 @@
+// The `use` form (`use Project, Thread from "./x.onto"`) names objects declared in another
+// file and lowers to a type import of its `.onto.vibe`. A used object may end a link; its
+// key is `id` unless the line names it (`use Account(accountId) from …`), and the Vibe
+// compiler checks the link's comparison, so a wrong key or name fails on the `.onto` line.
+
+import type { Block } from "../../compiler/Scan.vibe"
+import type { Diagnostic, Ontology } from "../../compiler/Model.vibe"
+import { quote } from "../../compiler/Text.vibe"
+
+export interface UsedObject {
+  readonly name: string
+  readonly key: string
+}
+
+export interface Use {
+  readonly line: number
+  readonly objects: ReadonlyArray<UsedObject>
+  readonly from: string
+}
+
+const ITEM = /^([A-Z][\w$]*)(?:\(([A-Za-z_$][\w$]*)\))?$/
+
+/** `use A, B(key) from "./file.onto"`: the scanner hands over the first name and the rest of the line. */
+export function parseUse(block: Block, diagnostics: Array<Diagnostic>): Use {
+  const found = `${block.name} ${block.header}`.match(/^(.+?)[ \t]+from[ \t]+"([^"\\]+\.onto)"$/)
+  if (found === null) {
+    diagnostics.push({
+      line: block.line,
+      message: `Write \`use ${block.name} from "./other.onto"\`, naming objects declared in that file.`,
+    })
+    return { line: block.line, objects: [], from: "" }
+  }
+  const objects: Array<UsedObject> = []
+  for (const item of (found[1] ?? "").split(",").map((part) => part.trim())) {
+    const parsed = item.replace(/[ \t]+\(/, "(").match(ITEM)
+    if (parsed === null) {
+      diagnostics.push({
+        line: block.line,
+        message: `\`${item}\` is not an object to use. Write \`Name\` or \`Name(keyProperty)\`.`,
+      })
+    } else {
+      objects.push({ name: parsed[1] ?? "", key: parsed[2] ?? "id" })
+    }
+  }
+  return { line: block.line, objects, from: found[2] ?? "" }
+}
+
+/** Every object the file uses from other files. */
+export function usedObjects(ontology: Ontology): ReadonlyArray<UsedObject> {
+  return (ontology.uses ?? []).flatMap((use) => use.objects)
+}
+
+/** A used object may not also be declared here: one name, one declaration. */
+export function checkUses(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  for (const use of ontology.uses ?? []) {
+    for (const used of use.objects) {
+      const local = ontology.objects.find((object) => object.name === used.name)
+      if (local !== undefined) {
+        diagnostics.push({
+          line: use.line,
+          message:
+            `${used.name} is declared on line ${local.line} and used from ${use.from}. Keep one: link to the used object, or drop the \`use\`.`,
+        })
+      }
+    }
+  }
+}
+
+/** The type import the line lowers to. The lowered module of `x.onto` is `x.onto.vibe`. */
+export function emitUse(use: Use): string {
+  return use.objects.length === 0
+    ? ""
+    : `import type { ${use.objects.map((object) => object.name).join(", ")} } from ${quote(`${use.from}.vibe`)}`
+}

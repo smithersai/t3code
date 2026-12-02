@@ -107,7 +107,7 @@ const BROWSER_SEARCH_URL_TEMPLATES = {
 } satisfies Record<Exclude<BrowserSearchEngine, "custom">, string>
 
 function fillSearchUrlTemplate(template: string, query: string): string {
-  return template.replaceAll("%s", encodeURIComponent(query))
+  return template.replaceAll("%s", encodeUriComponent(query))
 }
 
 /**
@@ -225,3 +225,9 @@ module $throw$ts {
   }
 }
 import { raise as $raise } from $throw$ts
+
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing

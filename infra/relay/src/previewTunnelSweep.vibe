@@ -12,6 +12,14 @@ import { isPreviewStage, previewSweepTargets } from "./previewStages.ts"
 // runtime, so Alchemy never tracks them and `alchemy destroy` leaves them behind.
 // This resource exists only so its delete runs during a preview stage's destroy.
 
+module throwing {
+  import * as Redacted from "effect/Redacted"
+
+  export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
+}
+
+import { redactedValue } from throwing
+
 export interface PreviewTunnelSweepProps {
   readonly stage: string
   readonly tunnelZoneName: string
@@ -82,26 +90,34 @@ export const sweepPreviewStage = effect (
     effect {
       const client = try HttpClient.HttpClient
       const send = (request: HttpClientRequest.HttpClientRequest) =>
-        request.pipe(
-          HttpClientRequest.bearerToken(Redacted.value(input.token)),
-          client.execute,
-          Effect.flatMap(HttpClientResponse.filterStatusOk),
-        )
+        Effect.flatten(Effect.orDie(Effect.try({
+          try: () =>
+            request.pipe(
+              HttpClientRequest.bearerToken(redactedValue(input.token)),
+              client.execute,
+              Effect.flatMap(HttpClientResponse.filterStatusOk),
+            ),
+          catch: (e) => e,
+        })))
       const getJson = <A, I>(url: string, params: Record<string, string>, schema: Schema.Codec<A, I>) =>
         send(HttpClientRequest.get(url, { urlParams: params }))
         |> Effect.flatMap(%, HttpClientResponse.schemaBodyJson(schema))
       // A 404 means the object is already gone, which is the outcome teardown wants.
       // Any other failure, including 429, fails the step so the next run retries it.
       const remove = (url: string) =>
-        HttpClientRequest.make("DELETE")(url).pipe(
-          HttpClientRequest.bearerToken(Redacted.value(input.token)),
-          client.execute,
-          Effect.flatMap((response) =>
-            response.status === 404
-              ? Effect.void
-              : (HttpClientResponse.filterStatusOk(response) |> Effect.asVoid(%))
-          ),
-        )
+        Effect.flatten(Effect.orDie(Effect.try({
+          try: () =>
+            HttpClientRequest.make("DELETE")(url).pipe(
+              HttpClientRequest.bearerToken(redactedValue(input.token)),
+              client.execute,
+              Effect.flatMap((response) =>
+                response.status === 404
+                  ? Effect.void
+                  : (HttpClientResponse.filterStatusOk(response) |> Effect.asVoid(%))
+              ),
+            ),
+          catch: (e) => e,
+        })))
 
       const listedTunnels = try collectPages((page) =>
         getJson(

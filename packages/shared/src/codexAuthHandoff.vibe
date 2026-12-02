@@ -18,9 +18,9 @@ const Delivery = Schema.Struct({
   returnHash: Schema.String.check(Schema.isMaxLength(128)),
 })
 
-const encodeHandoff = Schema.encodeSync(Schema.fromJsonString(CodexAuthHandoff))
+const encodeHandoff = encodeSync(Schema.fromJsonString(CodexAuthHandoff))
 const decodeHandoff = Schema.decodeUnknownSync(Schema.fromJsonString(CodexAuthHandoff))
-const encodeDelivery = Schema.encodeSync(Schema.fromJsonString(Delivery))
+const encodeDelivery = encodeSync(Schema.fromJsonString(Delivery))
 const decodeDelivery = Schema.decodeUnknownSync(Schema.fromJsonString(Delivery))
 
 export function codexAuthorizationRequest(value: string) {
@@ -133,7 +133,7 @@ export function codexAuthDeliveryUrl(input: CodexAuthHandoff, callbackUrl: strin
     callbackUrl,
     returnHash: url.hash,
   }
-  url.hash = `codex-auth=${encodeURIComponent(encodeDelivery(delivery))}`
+  url.hash = `codex-auth=${encodeUriComponent(encodeDelivery(delivery))}`
   return url.toString()
 }
 
@@ -160,3 +160,14 @@ module $throw$ts {
   }
 }
 import { raise as $raise } from $throw$ts
+
+module throwing {
+  import * as Schema from "effect/Schema"
+
+  export const encodeSync = <S extends Schema.Encoder<unknown>>(schema: S) => (input: S["Type"]): S["Encoded"] =>
+    Schema.encodeSync(schema)(input)
+
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeSync, encodeUriComponent } from throwing

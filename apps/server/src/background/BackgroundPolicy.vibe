@@ -26,6 +26,12 @@ import * as ServerSettings from "../serverSettings.vibe"
 import { subscribeBeforeSnapshot } from "../utils/subscribeBeforeSnapshot.vibe"
 import * as HostPowerMonitor from "./HostPowerMonitor.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export service BackgroundPolicy: {
   readonly reportClientActivity: (
     sessionId: AuthSessionId,
@@ -74,7 +80,7 @@ function isLeaseActive(lease: ClientActivityLease, now: DateTime.Utc): boolean {
 }
 
 function leaseKey(lease: Pick<ClientActivityLease, "sessionId" | "rpcClientId" | "clientId">) {
-  return JSON.stringify([lease.sessionId, lease.rpcClientId, lease.clientId])
+  return jsonStringify([lease.sessionId, lease.rpcClientId, lease.clientId])
 }
 
 function upsertClientActivityLease(

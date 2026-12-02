@@ -14,6 +14,14 @@ import {
 } from "@t3tools/provider-core/server/adapterDriver"
 
 module throwing {
+  import * as Providers from "@t3tools/provider-core/server/providers.onto"
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+  export const decodeSync =
+    <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+
   import type {
     Event as OpenCodeEvent,
     Message as OpenCodeMessage,
@@ -33,7 +41,6 @@ module throwing {
     type OrchestrationV2ConversationMessage,
     type OrchestrationV2ExecutionNode,
     type OrchestrationV2PlanStep,
-    type OrchestrationV2ProviderCapabilities,
     type OrchestrationV2ProviderFailure,
     type OrchestrationV2ProviderRef,
     type OrchestrationV2ProviderSession,
@@ -105,100 +112,7 @@ module throwing {
     return `msg_${encodedTime}${random}`
   })
   // OpenCode has no turn object; correlate by initiating user message and settle on session idle.
-  const OpenCodeProviderCapabilitiesV2 = {
-    sessions: {
-      // The directory-bound client/server is not safe for cross-thread pooling.
-      supportsMultipleProviderThreadsPerSession: false,
-      supportsModelSwitchInSession: true,
-      supportsProviderSwitchingViaHandoff: true,
-      supportsRuntimeModeSwitchInSession: false,
-      pendingRequestsSurviveRestart: false,
-    },
-    threads: {
-      canCreateEmptyThread: true,
-      canReadThreadSnapshot: true,
-      canRollbackThread: true,
-      canForkThread: true,
-      canForkFromTurn: true,
-      canForkFromSubagentThread: true,
-      exposesNativeThreadId: true,
-    },
-    turns: {
-      exposesNativeTurnId: false,
-      emitsTurnStarted: true,
-      emitsTurnCompleted: true,
-      supportsInterrupt: true,
-      supportsActiveSteering: true,
-      supportsSteeringByInterruptRestart: true,
-      supportsQueuedMessages: true,
-      terminalStatusQuality: "strong",
-    },
-    streaming: {
-      streamsAssistantText: true,
-      streamsReasoning: true,
-      streamsToolOutput: true,
-      streamsPlanText: false,
-      emitsMessageCompleted: true,
-    },
-    tools: {
-      exposesToolItemIds: true,
-      emitsToolStarted: true,
-      emitsToolCompleted: true,
-      emitsToolOutput: true,
-      supportsMcpTools: true,
-      supportsDynamicToolCallbacks: false,
-    },
-    approvals: {
-      supportsCommandApproval: true,
-      supportsFileReadApproval: true,
-      supportsFileChangeApproval: true,
-      supportsApplyPatchApproval: true,
-      approvalsHaveNativeRequestIds: true,
-      approvalCallbacksAreLiveOnly: true,
-      approvalsCanOriginateFromSubagents: true,
-    },
-    planning: {
-      emitsPlanUpdated: true,
-      emitsTodoList: true,
-      emitsProposedPlan: false,
-      supportsStructuredQuestions: true,
-      planDeltasHaveItemIds: false,
-    },
-    subagents: {
-      supportsSubagents: true,
-      exposesSubagentThreadIds: true,
-      emitsSubagentLifecycle: true,
-      canWaitForSubagents: true,
-      canCloseSubagents: false,
-      canForkSubagentThread: true,
-    },
-    context: {
-      acceptsSystemContext: false,
-      acceptsDeveloperContext: false,
-      acceptsSyntheticUserContext: true,
-      canGenerateSummaries: true,
-      canConsumeHandoffSummaries: true,
-      supportsDeltaHandoff: true,
-      supportsFullThreadHandoff: true,
-      maxRecommendedHandoffChars: null,
-    },
-    checkpointing: {
-      appCanCheckpointFilesystem: true,
-      supportsNestedCheckpointScopes: true,
-      providerCanRollbackConversation: true,
-      providerRollbackReturnsSnapshot: true,
-      providerCanReadConversationSnapshot: true,
-    },
-    identity: {
-      nativeThreadIds: "strong",
-      nativeTurnIds: "weak",
-      nativeItemIds: "strong",
-      nativeRequestIds: "strong",
-    },
-    runtimePolicy: {
-      enforcement: "native",
-    },
-  } satisfies OrchestrationV2ProviderCapabilities
+  const OpenCodeProviderCapabilitiesV2 = Providers.OpenCodeCapabilities
   export type TerminalTurnStatus = Extract<
     OrchestrationV2ProviderTurn["status"],
     "completed" | "interrupted" | "failed" | "cancelled"
@@ -3634,7 +3548,7 @@ module throwing {
   })
 }
 
-import { OPENCODE_PROVIDER, makeOpenCodeAdapterV2 } from throwing
+import { OPENCODE_PROVIDER, decodeSync, makeOpenCodeAdapterV2 } from throwing
 export {
   OPENCODE_PROVIDER,
   OPENCODE_SDK_PROTOCOL,
@@ -3651,7 +3565,7 @@ export {
 export type { OpenCodeAdapterV2Options, OpenCodeProtocolLogEvent } from throwing
 
 export const OPENCODE_DEFAULT_INSTANCE_ID = defaultInstanceIdForDriver(OPENCODE_PROVIDER)
-const DEFAULT_OPENCODE_SETTINGS = Schema.decodeSync(OpenCodeSettings)({})
+const DEFAULT_OPENCODE_SETTINGS = decodeSync(OpenCodeSettings)({})
 export type OpenCodeAdapterV2DriverEnv =
   | OpenCodeRuntime.OpenCodeRuntime
   | IdAllocator.IdAllocatorV2

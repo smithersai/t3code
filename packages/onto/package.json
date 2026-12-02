@@ -1,0 +1,54 @@
+{
+  "name": "@t3tools/onto",
+  "private": true,
+  "description": "onto: a Vibe superset for writing a domain's ontology. Objects, links, lifecycles and actions in a .onto file, lowered to typed Vibe.",
+  "bin": {
+    "onto": "./bin/onto.mjs"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./src/index.vibe",
+      "import": "./src/index.vibe"
+    },
+    "./web": {
+      "types": "./src/forms/web/Offer.vibe",
+      "import": "./src/forms/web/Offer.vibe"
+    },
+    "./runtime": {
+      "types": "./src/runtime/Onto.vibe",
+      "import": "./src/runtime/Onto.vibe"
+    },
+    "./vite": {
+      "types": "./vite.d.mts",
+      "default": "./vite.mjs"
+    },
+    "./knip": {
+      "types": "./knip.d.mts",
+      "default": "./knip.mjs"
+    },
+    "./sync": {
+      "types": "./sync.d.mts",
+      "default": "./sync.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "node bin/onto.mjs run -- vibelang --noEmit",
+    "test": "node bin/onto.mjs run -- vp test run",
+    "onto": "node --import vibelang/register src/cli/Main.vibe"
+  },
+  "dependencies": {
+    "@effect/platform-node": "catalog:",
+    "effect": "catalog:",
+    "vibelang-runtime": "catalog:"
+  },
+  "devDependencies": {
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "fast-check": "4.10.2",
+    "typescript": "catalog:",
+    "vibelang": "catalog:",
+    "vibelang-vite": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

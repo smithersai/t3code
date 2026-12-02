@@ -1,0 +1,80 @@
+// The `role` form (`role guest "…"`): a named actor beyond user, provider and system.
+// An action names the roles that may run it with `by`. Each role lowers to one constant,
+// `<name>Role`, listing the actions it may run, and the description lists the roles,
+// so "what may a guest do" has one answer in code and in the docs.
+
+import type { Block } from "../../compiler/Scan.vibe"
+import type { ActionType, Diagnostic, Ontology } from "../../compiler/Model.vibe"
+import { ACTORS } from "../../compiler/Model.vibe"
+import { quote } from "../../compiler/Text.vibe"
+
+export interface Role {
+  readonly name: string
+  readonly line: number
+  readonly says: string
+}
+
+export interface RoleDescription {
+  readonly name: string
+  readonly says: string
+  readonly may: ReadonlyArray<string>
+}
+
+const NAME = /^[a-z][\w$]*$/
+
+/** `role name "sentence"`: the header after the name is one double-quoted string. */
+export function parseRole(block: Block, diagnostics: Array<Diagnostic>): Role {
+  const says = block.header.match(/^"([^"\\]*)"$/)
+  if (says === null) {
+    diagnostics.push({
+      line: block.line,
+      message: `Write \`role ${block.name} "who this is, in one sentence"\` on one line.`,
+    })
+  }
+  if (!NAME.test(block.name)) {
+    diagnostics.push({
+      line: block.line,
+      message: `role ${block.name} must start with a lowercase letter, like the built-in actors ${ACTORS.join(", ")}.`,
+    })
+  }
+  return { name: block.name, line: block.line, says: says?.[1] ?? "" }
+}
+
+/** No role shadows a built-in actor, and every role runs something. Parse refuses a `by` that names neither. */
+export function checkRoles(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  for (const role of ontology.roles ?? []) {
+    if (ACTORS.some((actor) => actor === role.name)) {
+      diagnostics.push({
+        line: role.line,
+        message: `role ${role.name} is a built-in actor. Built-in actors: ${
+          ACTORS.join(", ")
+        }; give the role its own name.`,
+      })
+    } else if (!ontology.actions.some((action) => action.actors.includes(role.name))) {
+      diagnostics.push({
+        line: role.line,
+        message: `role ${role.name} runs no action. Add \`by ${role.name}\` to the actions it may run, or remove it.`,
+      })
+    }
+  }
+}
+
+function may(role: Role, actions: ReadonlyArray<ActionType>): ReadonlyArray<string> {
+  return actions.filter((action) => action.actors.includes(role.name)).map((action) => action.name)
+}
+
+/** One exported constant per role, on the role's line. */
+export function emitRole(role: Role, ontology: Ontology): string {
+  const actions = may(role, ontology.actions).map(quote).join(", ")
+  return `export const ${role.name}Role = { name: ${quote(role.name)}, says: ${
+    quote(role.says)
+  }, may: [${actions}] } as const`
+}
+
+/** The roles, for the description. Absent when the ontology declares none, so existing descriptions do not change. */
+export function describeRoles(ontology: Ontology): { readonly roles?: ReadonlyArray<RoleDescription> } {
+  const roles = ontology.roles ?? []
+  return roles.length === 0
+    ? {}
+    : { roles: roles.map((role) => ({ name: role.name, says: role.says, may: may(role, ontology.actions) })) }
+}

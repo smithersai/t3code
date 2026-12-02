@@ -961,7 +961,7 @@
     "remark-parse": "catalog:",
     "remark-rehype": "catalog:",
     "unified": "catalog:",
-    "vibelang-runtime": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-runtime-0.0.14-pre.6279f9f9fbfc.tgz",
+    "vibelang-runtime": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-runtime-0.0.15.tgz",
     "yaml": "catalog:"
   },
   "devDependencies": {
@@ -970,8 +970,8 @@
     "@types/mdast": "^4.0.4",
     "@types/node": "catalog:",
     "micromark-util-types": "catalog:",
-    "vibelang": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-0.0.14-pre.6279f9f9fbfc.tgz",
-    "vibelang-vite": "file:../../.vibelang-toolchain/0.0.14-pre.6279f9f9fbfc/tarballs/vibelang-vite-0.0.14-pre.6279f9f9fbfc.tgz",
+    "vibelang": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-0.0.15.tgz",
+    "vibelang-vite": "file:../../.vibelang-toolchain/0.0.15-21ea99419129/tarballs/vibelang-vite-0.0.15.tgz",
     "vite-plus": "catalog:"
   }
 }

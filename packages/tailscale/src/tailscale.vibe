@@ -313,7 +313,7 @@ export interface TailscaleExitNode {
  */
 export const parseTailscaleExitNode = (
   rawStatusJson: string,
-): (TailscaleExitNode | null)!TailscaleStatusParseError! =>
+): (TailscaleExitNode | null)!TailscaleStatusParseError =>
   decodeTailscaleExitNodeJson(rawStatusJson)
   |> Effect.mapError(%, (cause) => new TailscaleStatusParseError({ cause }))
   |> Effect.map(%, (parsed) => {
@@ -381,7 +381,9 @@ const runTailscaleCommand = effect (
         subcommand: "serve" as const,
         argumentCount: args.length,
       }
-      const timeout = Duration.fromInputUnsafe(timeoutInput)
+      const timeout = try Effect.orDie(
+        Effect.try({ try: () => Duration.fromInputUnsafe(timeoutInput), catch: (e) => e }),
+      )
       return (effect {
         const child = try (spawner.spawn(ChildProcess.make(executable, args))
           |> Effect.mapError(%, (cause) => new TailscaleCommandSpawnError({ ...commandContext, cause }))

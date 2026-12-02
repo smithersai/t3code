@@ -86,6 +86,12 @@ import { createTerminalPasteSession } from "./terminalPaste"
 import { cacheTerminalGridSize, getCachedTerminalGridSize } from "./terminalUiState"
 import { callConsoleError, expoPublicShowcase } from "./ThreadTerminalRouteScreen.platform"
 
+module throwing {
+  export const toFixed = (value: number, fractionDigits?: number): string => value.toFixed(fractionDigits)
+}
+
+import { toFixed } from throwing
+
 function TerminalHeader(props: {
   readonly subtitle: string
   readonly isEnvironmentReady: boolean
@@ -126,7 +132,7 @@ function TerminalHeader(props: {
                   {
                     id: "font-decrease",
                     title: `A- ${
-                      Math.max(MIN_TERMINAL_FONT_SIZE, props.fontSize - TERMINAL_FONT_SIZE_STEP).toFixed(1)
+                      toFixed(Math.max(MIN_TERMINAL_FONT_SIZE, props.fontSize - TERMINAL_FONT_SIZE_STEP), 1)
                     } pt`,
                     disabled: props.fontSize <= MIN_TERMINAL_FONT_SIZE,
                     onPress: props.onDecreaseFontSize,
@@ -134,7 +140,7 @@ function TerminalHeader(props: {
                   {
                     id: "font-increase",
                     title: `A+ ${
-                      Math.min(MAX_TERMINAL_FONT_SIZE, props.fontSize + TERMINAL_FONT_SIZE_STEP).toFixed(1)
+                      toFixed(Math.min(MAX_TERMINAL_FONT_SIZE, props.fontSize + TERMINAL_FONT_SIZE_STEP), 1)
                     } pt`,
                     disabled: props.fontSize >= MAX_TERMINAL_FONT_SIZE,
                     onPress: props.onIncreaseFontSize,

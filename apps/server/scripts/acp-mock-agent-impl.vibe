@@ -1,4 +1,16 @@
 #!/usr/bin/env -S node --import=vibelang/register
+
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync } from throwing
 import * as Effect from "effect/Effect"
 import * as Schema from "effect/Schema"
 import * as Deferred from "effect/Deferred"
@@ -186,7 +198,7 @@ const floodStderr = readEnv("T3_ACP_FLOOD_STDERR") === "1"
 const hangPromptForever = readEnv("T3_ACP_HANG_PROMPT_FOREVER") === "1"
 const clientFsProbePath = readEnv("T3_ACP_CLIENT_FS_PROBE_PATH")
 const clientFsProbeLogPath = readEnv("T3_ACP_CLIENT_FS_PROBE_LOG_PATH")
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeJson = encodeSync(Schema.fromJsonString(Schema.Unknown))
 const hangAfterPermission = readEnv("T3_ACP_HANG_AFTER_PERMISSION") === "1"
 const hangFirstPromptForever = readEnv("T3_ACP_HANG_FIRST_PROMPT_FOREVER") === "1"
 const emitLateUpdateAfterCancel = readEnv("T3_ACP_EMIT_LATE_UPDATE_AFTER_CANCEL") === "1"

@@ -6,8 +6,9 @@ import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
 import { withSpan } from "effect/Effect";
+import { $catchExpression } from "vibelang-runtime/internal";
 import * as Effect_1 from "effect/Effect";
-import * as runtime from "vibelang-runtime";
+import * as runtime from "vibelang-runtime/internal";
 import * as Effect from "effect/Effect";
 import * as Scope from "effect/Scope";
 import * as Stdio from "effect/Stdio";
@@ -62,7 +63,8 @@ const toProtocolMessage = (requestId, fields) => ({
 });
 export const makeCodexAppServerPatchedProtocol = (options) => {
     return Effect_1.gen(function* makeCodexAppServerPatchedProtocol() { return yield* withSpan((() => {
-        return Effect_1.gen(runtime.$joinedFrame(function* () {
+        return Effect_1.gen(function* () {
+            var topic_1;
             const protocolScope = yield* Scope.Scope;
             const requestHandlerScope = yield* Scope.fork(protocolScope, "parallel");
             const outgoing = yield* Queue.unbounded();
@@ -78,7 +80,7 @@ export const makeCodexAppServerPatchedProtocol = (options) => {
             const terminationSignal = yield* Deferred.make();
             const activeRequestHandlers = yield* Ref.make(0);
             const logProtocol = (event) => {
-                var topic_1;
+                var topic_2;
                 if (event.direction === "incoming" && !options.logIncoming) {
                     return Effect.void;
                 }
@@ -86,7 +88,7 @@ export const makeCodexAppServerPatchedProtocol = (options) => {
                     return Effect.void;
                 }
                 return (options.logger?.(event)
-                    ?? ((topic_1 = Effect.logDebug("Codex App Server protocol event"), Effect.annotateLogs({ event })(topic_1))));
+                    ?? ((topic_2 = Effect.logDebug("Codex App Server protocol event"), Effect.annotateLogs({ event })(topic_2))));
             };
             const failAllPending = (error) => Effect.andThen(Effect.flatMap(Ref.get(pending), (current) => Effect.forEach([...current.values()], ({ deferred }) => Deferred.fail(deferred, error), {
                 discard: true,
@@ -113,7 +115,7 @@ export const makeCodexAppServerPatchedProtocol = (options) => {
             const offerOutgoing = 
             /* Every protocol write reaches this helper; request spans cover the operation. */
             (message) => {
-                return Effect_1.gen(runtime.$joinedFrame(function* offerOutgoing() {
+                return Effect_1.gen(function* offerOutgoing() {
                     const failure = yield* Ref.get(terminationFailure);
                     if (Option.isSome(failure))
                         return yield* Effect_1.fail(failure.value);
@@ -133,7 +135,7 @@ export const makeCodexAppServerPatchedProtocol = (options) => {
                         const closed = yield* Ref.get(terminationFailure);
                         return yield* Effect_1.fail(Option.getOrElse(closed, () => new CodexError.CodexAppServerInputStreamEndedError({})));
                     }
-                }));
+                });
             };
             const removePending = (requestId) => Ref.update(pending, (current) => {
                 if (!current.has(requestId)) {
@@ -170,10 +172,21 @@ export const makeCodexAppServerPatchedProtocol = (options) => {
                     if (!accepted) {
                         return respondError(request.id, CodexError.CodexAppServerRequestError.overloaded("Too many Codex requests are already active."));
                     }
-                    return Effect.asVoid(Effect.forkIn(Effect.catch(Effect.ensuring(Effect.matchEffect(handler(request), {
-                        onFailure: (error) => respondError(request.id, CodexError.CodexAppServerRequestError.fromAppServerError(error, request.method)),
-                        onSuccess: (result) => respond(request.id, result),
-                    }), Ref.update(activeRequestHandlers, (count) => Math.max(0, count - 1))), (error) => Effect.asVoid(Effect.forkIn(handleTermination(() => Effect.succeed(error)), protocolScope))), requestHandlerScope, { startImmediately: true }));
+                    let $do1;
+                    {
+                        const catchProgram = Effect.ensuring(Effect.matchEffect(handler(request), {
+                            onFailure: (error) => respondError(request.id, CodexError.CodexAppServerRequestError.fromAppServerError(error, request.method)),
+                            onSuccess: (result) => respond(request.id, result),
+                        }), Ref.update(activeRequestHandlers, (count) => Math.max(0, count - 1)));
+                        $do1
+                            =
+                                Effect_1.gen(function* () {
+                                    return yield* runtime.$catch(yield* (() => { return Effect_1.sync(() => { return catchProgram; }); })(), (error) => {
+                                        return Effect_1.gen(function* () { return yield* (Effect.asVoid(Effect.forkIn(handleTermination(() => Effect.succeed(error)), protocolScope))); });
+                                    });
+                                });
+                    }
+                    return Effect.asVoid(Effect.forkIn(($do1), requestHandlerScope, { startImmediately: true }));
                 });
             }));
             const handleNotification = (notification) => Effect.asVoid(Effect.andThen(Queue.offer(incomingNotifications, notification), options.onNotification ? options.onNotification(notification) : Effect.void));
@@ -217,8 +230,8 @@ export const makeCodexAppServerPatchedProtocol = (options) => {
                     },
                 })), routeMessage);
             };
-            (yield* options.stdio.stdin.pipe(Stream.interruptWhen(Deferred.await(terminationSignal)), Stream.decodeText(), Stream.runForEach((chunk) => {
-                return Effect_1.gen(runtime.$joinedFrame(function* () {
+            yield* (Effect.forkScoped(Effect.matchEffect(Stream.runForEach((topic_1 = Stream.interruptWhen(options.stdio.stdin, Deferred.await(terminationSignal)), Stream.decodeText()(topic_1)), (chunk) => {
+                return Effect_1.gen(function* () {
                     let start = 0;
                     while (start < chunk.length) {
                         const newline = chunk.indexOf("\n", start);
@@ -241,14 +254,14 @@ export const makeCodexAppServerPatchedProtocol = (options) => {
                         yield* handleLine(line);
                         start = newline + 1;
                     }
-                }));
-            }), Effect.matchEffect({
+                });
+            }), {
                 onFailure: (error) => handleTermination(() => Effect.succeed(normalizeIncomingError(error, "read-input-stream"))),
-                onSuccess: () => Effect.sync(() => {
+                onSuccess: () => Effect.matchEffect(Effect.flatMap(Effect.sync(() => {
                     const line = remainder.join("");
                     remainder.length = 0;
                     return line;
-                }).pipe(Effect.flatMap(handleLine), Effect.matchEffect({
+                }), handleLine), {
                     onFailure: (error) => handleTermination(() => Effect.succeed(error)),
                     onSuccess: () => handleTermination(() => {
                         const ended = new CodexError.CodexAppServerInputStreamEndedError({});
@@ -257,13 +270,13 @@ export const makeCodexAppServerPatchedProtocol = (options) => {
                         // process keeps running, so the wait must not hang pending requests.
                         return options.terminationError === undefined
                             ? Effect.succeed(ended)
-                            : options.terminationError.pipe(Effect.timeoutOrElse({
+                            : (Effect.timeoutOrElse(options.terminationError, {
                                 duration: EXIT_STATUS_GRACE,
                                 orElse: () => Effect.succeed(ended),
                             }));
                     }),
-                })),
-            }), Effect.forkScoped));
+                }),
+            })));
             (yield* (() => {
                 const pipe$program = Stream.fromQueue(outgoing);
                 const pipe$stage0 = Stream.run(options.stdio.stdout());
@@ -295,6 +308,6 @@ export const makeCodexAppServerPatchedProtocol = (options) => {
                 respond,
                 respondError,
             };
-        }));
+        });
     })(), "makeCodexAppServerPatchedProtocol"); });
 };

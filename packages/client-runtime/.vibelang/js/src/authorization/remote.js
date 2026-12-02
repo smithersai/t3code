@@ -134,9 +134,17 @@ export const issueRemoteWebSocketTicket = (input) => {
     return Effect_1.gen(function* issueRemoteWebSocketTicket() { return yield* withSpan(Effect_1.gen(function* () {
         const client = yield* makeEnvironmentHttpApiGroupClient(input.httpBaseUrl, "auth");
         const headers = { authorization: `Bearer ${input.bearerToken}` };
-        return yield* issueWebSocketTicketWithFallback(input.use, (use) => executeEnvironmentHttpRequest(environmentEndpointUrl(input.httpBaseUrl, webSocketTicketPath(use)), input.timeoutMs ?? DEFAULT_REMOTE_REQUEST_TIMEOUT_MS, use === undefined
-            ? client.webSocketTicket({ headers })
-            : client.webSocketTicketFor({ headers, params: { use } })));
+        return yield* issueWebSocketTicketWithFallback(input.use, (use) => {
+            return Effect_1.gen(function* () {
+                const program = yield* Effect.orDie(Effect.try({
+                    try: () => (executeEnvironmentHttpRequest(environmentEndpointUrl(input.httpBaseUrl, webSocketTicketPath(use)), input.timeoutMs ?? DEFAULT_REMOTE_REQUEST_TIMEOUT_MS, use === undefined
+                        ? client.webSocketTicket({ headers })
+                        : client.webSocketTicketFor({ headers, params: { use } }))),
+                    catch: (cause) => cause,
+                }));
+                return yield* program;
+            });
+        });
     }), "clientRuntime.authorization.issueRemoteWebSocketTicket"); });
 };
 export const issueRemoteDpopWebSocketTicket = Effect.fn("clientRuntime.authorization.issueRemoteDpopWebSocketTicket")(function* (input) {
@@ -197,11 +205,19 @@ export const resolveRemoteDpopWebSocketConnectionUrl = (input) => {
             accessToken: input.accessToken,
             dpopProof: ticketProof,
             use: "rpc",
-            fallbackProof: Effect.suspend(() => input.createProof({
-                method: "POST",
-                url: environmentEndpointUrl(input.httpBaseUrl, webSocketTicketPath(undefined)),
-                accessToken: input.accessToken,
-            })),
+            fallbackProof: Effect.suspend(() => {
+                return Effect_1.gen(function* () {
+                    const program = yield* Effect.orDie(Effect.try({
+                        try: () => input.createProof({
+                            method: "POST",
+                            url: environmentEndpointUrl(input.httpBaseUrl, webSocketTicketPath(undefined)),
+                            accessToken: input.accessToken,
+                        }),
+                        catch: (cause) => cause,
+                    }));
+                    return yield* program;
+                });
+            }),
             ...(input.timeoutMs ? { timeoutMs: input.timeoutMs } : {}),
         });
         const url = rpcSocketUrl(input.wsBaseUrl);

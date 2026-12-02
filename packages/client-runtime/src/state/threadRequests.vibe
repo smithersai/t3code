@@ -15,6 +15,9 @@ import type { AtomCommandResult } from "./runtime.vibe"
 import type { ThreadStructure, ThreadStructureVisibleTurnItem } from "./models.vibe"
 
 module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+
   import type { EnvironmentId, ThreadId, RuntimeRequestId } from "@t3tools/contracts"
 
   export interface ThreadRequestsResolved {
@@ -38,7 +41,12 @@ module throwing {
   }
 }
 
-import { notifyThreadRequestsResolved, threadRequestsResolvedListeners } from throwing
+import {
+  encodeUriComponent,
+  jsonStringify,
+  notifyThreadRequestsResolved,
+  threadRequestsResolvedListeners,
+} from throwing
 import type { ThreadRequestsResolved } from throwing
 export type { ThreadRequestsResolved } from throwing
 
@@ -136,7 +144,7 @@ export function userInputDraftKey(
   threadId: string | null,
   requestId: string | undefined,
 ): string {
-  return JSON.stringify([environmentId, threadId, requestId])
+  return jsonStringify([environmentId, threadId, requestId])
 }
 /**
  * Drops the thread's drafts for requests outside `pendingRequestIds`, leaving
@@ -148,7 +156,7 @@ export function pruneResolvedUserInputDrafts<T>(
   threadId: string,
   pendingRequestIds: ReadonlyArray<string>,
 ): Record<string, T> {
-  const threadPrefix = JSON.stringify([environmentId, threadId]).slice(0, -1)
+  const threadPrefix = jsonStringify([environmentId, threadId]).slice(0, -1)
   const pendingKeys = new Set(
     pendingRequestIds.map((requestId) => userInputDraftKey(environmentId, threadId, requestId)),
   )
@@ -170,7 +178,7 @@ export function resolvedQuestionDraftKeys(
 ): string[] {
   // encodeURIComponent is per character, so an encoded JSON prefix prefixes the encoded key.
   const pendingPrefixes = pendingRequestIds.map(
-    (requestId) => `${threadPrefix}${encodeURIComponent(`${JSON.stringify([requestId]).slice(0, -1)},`)}`,
+    (requestId) => `${threadPrefix}${encodeUriComponent(`${jsonStringify([requestId]).slice(0, -1)},`)}`,
   )
   const resolved: string[] = []
   for (const key of keys) {

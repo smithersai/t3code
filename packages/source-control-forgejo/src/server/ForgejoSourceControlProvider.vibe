@@ -14,6 +14,12 @@ import {
 } from "@t3tools/source-control-core/server/discovery"
 import { ForgejoPullRequestSchema, toForgejoChangeRequest } from "./forgejoPullRequests.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 const isForgejoCliError = Schema.is(ForgejoCli.ForgejoCliError)
 
 export const discovery = {
@@ -280,7 +286,7 @@ const cloneUrls = (raw: typeof RepositorySchema.Type) => ({
   url: raw.clone_url,
   sshUrl: raw.ssh_url,
 })
-const repositoryPath = (repository: string) => `repos/${repository.split("/").map(encodeURIComponent).join("/")}`
+const repositoryPath = (repository: string) => `repos/${repository.split("/").map(encodeUriComponent).join("/")}`
 
 export const make = effect {
   const cli = try ForgejoCli.ForgejoCli
@@ -360,7 +366,9 @@ export const make = effect {
                 ...input,
                 path: `${repositoryPath(repo.repository)}/pulls?state=${
                   input.state === "merged" ? "closed" : input.state
-                }&head=${encodeURIComponent(branch)}&sort=recentupdate&limit=50&page=${page}`,
+                }&head=${try Effect.orDie(
+                  Effect.try({ try: () => encodeURIComponent(branch), catch: (e) => e }),
+                )}&sort=recentupdate&limit=50&page=${page}`,
               },
               Schema.Array(ForgejoPullRequestSchema),
             )
@@ -433,7 +441,9 @@ export const make = effect {
                 ...input,
                 path: owner === user.login
                   ? "user/repos"
-                  : `orgs/${encodeURIComponent(owner ?? "")}/repos`,
+                  : `orgs/${try Effect.orDie(
+                    Effect.try({ try: () => encodeURIComponent(owner ?? ""), catch: (e) => e }),
+                  )}/repos`,
                 method: "POST",
                 body: { name, private: input.visibility === "private", auto_init: false },
               },

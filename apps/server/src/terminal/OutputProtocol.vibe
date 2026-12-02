@@ -6,6 +6,12 @@ import * as Latch from "effect/Latch"
 import * as Stream from "effect/Stream"
 import type { RpcServer } from "effect/rpc"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const MAX_PENDING_CHUNKS = 8
 const MAX_PENDING_BYTES = 64 * 1024
 const isFull = (sizes: number[]) =>
@@ -45,26 +51,31 @@ export function withTerminalOutputWindow(
     },
     send: (clientId, response, transferables) =>
       Effect.suspend(() => {
-        const send = protocol.send(clientId, response, transferables)
-        if (response._tag === "Exit") {
-          windows.delete(`${clientId}:${response.requestId}`)
-        } else if (response._tag === "Chunk") {
-          const window = windows.get(`${clientId}:${response.requestId}`)
-          if (window) {
-            // @effect-diagnostics-next-line preferSchemaOverJson:off
-            const size = new TextEncoder().encode(JSON.stringify(response)).length
-            window.push(size)
-            if (!isFull(window)) {
-              return send
-                |> Effect.andThen(%, () =>
-                  receive(clientId, {
-                    _tag: "Ack",
-                    requestId: response.requestId,
-                  }))
+        return Effect.flatten(Effect.orDie(Effect.try({
+          try: () => {
+            const send = protocol.send(clientId, response, transferables)
+            if (response._tag === "Exit") {
+              windows.delete(`${clientId}:${response.requestId}`)
+            } else if (response._tag === "Chunk") {
+              const window = windows.get(`${clientId}:${response.requestId}`)
+              if (window) {
+                // @effect-diagnostics-next-line preferSchemaOverJson:off
+                const size = new TextEncoder().encode(jsonStringify(response)).length
+                window.push(size)
+                if (!isFull(window)) {
+                  return send
+                    |> Effect.andThen(%, () =>
+                      receive(clientId, {
+                        _tag: "Ack",
+                        requestId: response.requestId,
+                      }))
+                }
+              }
             }
-          }
-        }
-        return send
+            return send
+          },
+          catch: (e) => e,
+        })))
       }),
   }
 }

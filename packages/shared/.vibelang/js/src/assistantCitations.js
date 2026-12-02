@@ -2,6 +2,7 @@
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { ASSISTANT_CITATION_MAX_COMMENT_LENGTH, ASSISTANT_CITATION_MAX_TEXT_LENGTH, AssistantCitation, } from "@t3tools/contracts";
+import { encodeUriComponent, jsonStringify } from "./assistantCitations.vibe.throwing.js";
 const CITATION_PROTOCOL = "t3-citation:";
 const CITATION_HREF_PREFIX = `${CITATION_PROTOCOL}//v1/`;
 // Percent encoding needs up to nine characters per UTF-16 code unit; 16k covers selectors.
@@ -10,7 +11,7 @@ const MAX_CITATION_HREF_LENGTH = 9 * (ASSISTANT_CITATION_MAX_TEXT_LENGTH + ASSIS
 const CITATION_LINK = new RegExp(String.raw `\[Assistant quote\]\((${CITATION_HREF_PREFIX}[^\s)]{1,${MAX_CITATION_HREF_LENGTH - CITATION_HREF_PREFIX.length}})\)`, "g");
 const decodeCitation = Schema.decodeUnknownOption(AssistantCitation);
 function encodePathPart(value) {
-    return encodeURIComponent(value).replace(/[!'()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
+    return encodeUriComponent(value).replace(/[!'()*]/g, (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
 }
 export function withAssistantCitationComment(citation, comment) {
     const { comment: _previousComment, ...source } = citation;
@@ -126,7 +127,7 @@ export function expandAssistantCitationsForProvider(prompt) {
         cursor = match.end;
     }
     text += prompt.slice(cursor);
-    const data = JSON.stringify(citations, null, 2)
+    const data = jsonStringify(citations, null, 2)
         .replace(/</g, "\\u003c")
         .replace(/>/g, "\\u003e")
         .replace(/&/g, "\\u0026");

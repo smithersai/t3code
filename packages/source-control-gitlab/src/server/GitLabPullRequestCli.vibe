@@ -51,6 +51,9 @@ import {
 import type { ProviderListCursor } from "@t3tools/source-control-core/server/PullRequestProvider"
 
 module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+
   import type { PullRequestAction, PullRequestMergeMethod } from "@t3tools/contracts"
 
   export function actionArgs(
@@ -93,7 +96,7 @@ module throwing {
   }
 }
 
-import { actionArgs } from throwing
+import { actionArgs, encodeUriComponent, jsonStringify } from throwing
 
 const GitLabMergeRequestReadErrorCauseField: Schema.Defect = Schema.Defect()
 export schema error GitLabMergeRequestReadError {
@@ -382,7 +385,7 @@ export service GitLabPullRequestCli: {
   static readonly key = "@t3tools/source-control-gitlab/server/GitLabPullRequestCli"
 }
 function projectPath(repository: string): string {
-  return encodeURIComponent(repository.trim())
+  return encodeUriComponent(repository.trim())
 }
 function gitLabReviewPositionLines(
   position: PullRequestReviewPosition,
@@ -461,7 +464,7 @@ function searchParams(search: string | undefined): ReadonlyArray<readonly [strin
   return trimmed.length === 0 ? [] : [["search", trimmed]]
 }
 function query(params: ReadonlyArray<readonly [string, string]>): string {
-  return params.map(([key, value]) => `${key}=${encodeURIComponent(value)}`).join("&")
+  return params.map(([key, value]) => `${key}=${encodeUriComponent(value)}`).join("&")
 }
 /** @public */
 export const make = effect {
@@ -891,7 +894,7 @@ export const make = effect {
     const mergeRequest = `projects/${projectPath(input.repository)}/merge_requests/${input.number}`
     return input.noteId === undefined
       ? `${mergeRequest}/award_emoji`
-      : `${mergeRequest}/notes/${encodeURIComponent(input.noteId)}/award_emoji`
+      : `${mergeRequest}/notes/${encodeUriComponent(input.noteId)}/award_emoji`
   }
 
   const awardsPage = (input: {
@@ -908,47 +911,51 @@ export const make = effect {
       readonly reactions: ReadonlyArray<PullRequestReaction>;
       readonly reactionsByNoteId: ReadonlyMap<string, ReadonlyArray<PullRequestReaction>>;
     }!GitLabPullRequestCliError =>
-    api({
-      cwd: input.cwd,
-      path: "graphql",
-      method: "POST",
-      stdin: JSON.stringify({
-        query: AWARD_EMOJI_GRAPHQL_QUERY,
-        variables: {
-          fullPath: input.repository,
-          iid: String(input.number),
-          cursor: input.cursor,
-        },
-      }),
-    })
-    |> Effect.flatMap(%, (result) => {
-      const decoded = decodeAwardEmojiJson(result.stdout.trim())
-      if (!Result.isSuccess(decoded)) {
-        return Effect.fail(
-          new GitLabMergeRequestReadError({
-            command: "glab",
-            cwd: input.cwd,
-            operation: "listReactions",
-            cause: decoded.failure,
+    Effect.flatten(Effect.orDie(Effect.try({
+      try: () =>
+        api({
+          cwd: input.cwd,
+          path: "graphql",
+          method: "POST",
+          stdin: jsonStringify({
+            query: AWARD_EMOJI_GRAPHQL_QUERY,
+            variables: {
+              fullPath: input.repository,
+              iid: String(input.number),
+              cursor: input.cursor,
+            },
           }),
-        )
-      }
-      const collected = input.collected ?? {
-        reactions: decoded.success.reactions,
-        reactionsByNoteId: new Map<string, ReadonlyArray<PullRequestReaction>>(),
-      }
-      for (const [id, reactions] of decoded.success.reactionsByNoteId) {
-        collected.reactionsByNoteId.set(id, reactions)
-      }
-      return decoded.success.nextCursor === null || input.page >= CONVERSATION_PAGES
-        ? Effect.succeed(collected)
-        : awardsPage({
-          ...input,
-          cursor: decoded.success.nextCursor,
-          page: input.page + 1,
-          collected,
         })
-    })
+        |> Effect.flatMap(%, (result) => {
+          const decoded = decodeAwardEmojiJson(result.stdout.trim())
+          if (!Result.isSuccess(decoded)) {
+            return Effect.fail(
+              new GitLabMergeRequestReadError({
+                command: "glab",
+                cwd: input.cwd,
+                operation: "listReactions",
+                cause: decoded.failure,
+              }),
+            )
+          }
+          const collected = input.collected ?? {
+            reactions: decoded.success.reactions,
+            reactionsByNoteId: new Map<string, ReadonlyArray<PullRequestReaction>>(),
+          }
+          for (const [id, reactions] of decoded.success.reactionsByNoteId) {
+            collected.reactionsByNoteId.set(id, reactions)
+          }
+          return decoded.success.nextCursor === null || input.page >= CONVERSATION_PAGES
+            ? Effect.succeed(collected)
+            : awardsPage({
+              ...input,
+              cursor: decoded.success.nextCursor,
+              page: input.page + 1,
+              collected,
+            })
+        }),
+      catch: (e) => e,
+    })))
 
   // GitLab charges by path count and returns one connection page; respect both limits.
   const BLOB_PATHS_PER_REQUEST = 100
@@ -958,32 +965,36 @@ export const make = effect {
     readonly repository: string
     readonly ref: string
     readonly paths: ReadonlyArray<string>
-  }): (ReadonlyMap<string, string> | null)!GitLabPullRequestCliError! =>
-    api({
-      cwd: input.cwd,
-      path: "graphql",
-      method: "POST",
-      stdin: JSON.stringify({
-        query: REPOSITORY_BLOBS_GRAPHQL_QUERY,
-        variables: { fullPath: input.repository, ref: input.ref, paths: input.paths },
-      }),
-    })
-    |> Effect.flatMap(
-      %,
-      (result): (ReadonlyMap<string, string> | null)!GitLabPullRequestCliError! => {
-        const decoded = decodeRepositoryBlobsJson(result.stdout.trim())
-        return Result.isSuccess(decoded)
-          ? Effect.succeed(decoded.success)
-          : Effect.fail(
-            new GitLabMergeRequestReadError({
-              command: "glab",
-              cwd: input.cwd,
-              operation: "getFileRevisions",
-              cause: decoded.failure,
-            }),
-          )
-      },
-    )
+  }): (ReadonlyMap<string, string> | null)!GitLabPullRequestCliError =>
+    Effect.flatten(Effect.orDie(Effect.try({
+      try: () =>
+        api({
+          cwd: input.cwd,
+          path: "graphql",
+          method: "POST",
+          stdin: jsonStringify({
+            query: REPOSITORY_BLOBS_GRAPHQL_QUERY,
+            variables: { fullPath: input.repository, ref: input.ref, paths: input.paths },
+          }),
+        })
+        |> Effect.flatMap(
+          %,
+          (result): (ReadonlyMap<string, string> | null)!GitLabPullRequestCliError => {
+            const decoded = decodeRepositoryBlobsJson(result.stdout.trim())
+            return Result.isSuccess(decoded)
+              ? Effect.succeed(decoded.success)
+              : Effect.fail(
+                new GitLabMergeRequestReadError({
+                  command: "glab",
+                  cwd: input.cwd,
+                  operation: "getFileRevisions",
+                  cause: decoded.failure,
+                }),
+              )
+          },
+        ),
+      catch: (e) => e,
+    })))
 
   const fileRevisions = (input: {
     readonly cwd: string
@@ -1167,29 +1178,33 @@ export const make = effect {
             }))
 
           const readFile = (revision: string, filePath: string) =>
-            api({
-              cwd: input.cwd,
-              path: `projects/${projectPath(input.repository)}/repository/files/${
-                encodeURIComponent(
-                  filePath,
-                )
-              }/raw?ref=${encodeURIComponent(revision)}`,
-              maxOutputBytes: DIFF_FILE_MAX_OUTPUT_BYTES,
-              timeoutMs: DIFF_TIMEOUT_MS,
-            })
-            |> Effect.flatMap(%, (result) =>
-              result.stdoutTruncated
-                || result.stdout.includes("\0")
-                || result.stdoutInvalidUtf8 === true
-                ? Effect.fail(
-                  new GitLabDiffFileContentsUnavailableError({
-                    command: "glab",
-                    cwd: input.cwd,
-                    path: filePath,
-                    reason: result.stdoutTruncated ? "oversized" : "binary",
-                  }),
-                )
-                : Effect.succeed(result.stdout))
+            Effect.flatten(Effect.orDie(Effect.try({
+              try: () =>
+                api({
+                  cwd: input.cwd,
+                  path: `projects/${projectPath(input.repository)}/repository/files/${
+                    encodeUriComponent(
+                      filePath,
+                    )
+                  }/raw?ref=${encodeUriComponent(revision)}`,
+                  maxOutputBytes: DIFF_FILE_MAX_OUTPUT_BYTES,
+                  timeoutMs: DIFF_TIMEOUT_MS,
+                })
+                |> Effect.flatMap(%, (result) =>
+                  result.stdoutTruncated
+                    || result.stdout.includes("\0")
+                    || result.stdoutInvalidUtf8 === true
+                    ? Effect.fail(
+                      new GitLabDiffFileContentsUnavailableError({
+                        command: "glab",
+                        cwd: input.cwd,
+                        path: filePath,
+                        reason: result.stdoutTruncated ? "oversized" : "binary",
+                      }),
+                    )
+                    : Effect.succeed(result.stdout)),
+              catch: (e) => e,
+            })))
 
           const [oldContents, newContents] = try Effect.all(
             [
@@ -1287,20 +1302,25 @@ export const make = effect {
     setReviewerRequest: Effect.fn("GitLabPullRequestCli.setReviewerRequest")(function(input) {
       return mergeRequestDetail(input)
         |> Effect.flatMap(%, (mergeRequest) => {
-          // GitLab replaces reviewer_ids wholesale.
-          const ids = new Set(mergeRequest.reviewerIds)
-          for (const reviewer of input.reviewers) {
-            const id = Number(reviewer.id)
-            if (!Number.isSafeInteger(id) || id <= 0) continue
-            if (input.requested) ids.add(id)
-            else ids.delete(id)
-          }
-          return api({
-            cwd: input.cwd,
-            path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}`,
-            method: "PUT",
-            stdin: JSON.stringify({ reviewer_ids: [...ids] }),
-          })
+          return Effect.flatten(Effect.orDie(Effect.try({
+            try: () => {
+              // GitLab replaces reviewer_ids wholesale.
+              const ids = new Set(mergeRequest.reviewerIds)
+              for (const reviewer of input.reviewers) {
+                const id = Number(reviewer.id)
+                if (!Number.isSafeInteger(id) || id <= 0) continue
+                if (input.requested) ids.add(id)
+                else ids.delete(id)
+              }
+              return api({
+                cwd: input.cwd,
+                path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}`,
+                method: "PUT",
+                stdin: jsonStringify({ reviewer_ids: [...ids] }),
+              })
+            },
+            catch: (e) => e,
+          })))
         })
         |> Effect.asVoid(%)
     }),
@@ -1342,41 +1362,56 @@ export const make = effect {
       ),
 
     updateMergeRequest: Effect.fn("GitLabPullRequestCli.updateMergeRequest")(function(input) {
-      return api({
-        cwd: input.cwd,
-        path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}`,
-        method: "PUT",
-        // Omitted fields remain unchanged; empty values clear them.
-        stdin: JSON.stringify({
-          ...(input.title === undefined ? {} : { title: input.title }),
-          ...(input.description === undefined ? {} : { description: input.description }),
-        }),
-      }) |> Effect.asVoid(%)
+      return Effect.flatten(Effect.orDie(Effect.try({
+        try: () => {
+          return api({
+            cwd: input.cwd,
+            path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}`,
+            method: "PUT",
+            // Omitted fields remain unchanged; empty values clear them.
+            stdin: jsonStringify({
+              ...(input.title === undefined ? {} : { title: input.title }),
+              ...(input.description === undefined ? {} : { description: input.description }),
+            }),
+          }) |> Effect.asVoid(%)
+        },
+        catch: (e) => e,
+      })))
     }),
 
     commentOnMergeRequest: Effect.fn("GitLabPullRequestCli.commentOnMergeRequest")(
       function(input) {
-        return api({
-          cwd: input.cwd,
-          path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/notes`,
-          method: "POST",
-          // JSON avoids glab's coercion of numeric/boolean comment bodies.
-          stdin: JSON.stringify({ body: input.body }),
-        }) |> Effect.asVoid(%)
+        return Effect.flatten(Effect.orDie(Effect.try({
+          try: () => {
+            return api({
+              cwd: input.cwd,
+              path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/notes`,
+              method: "POST",
+              // JSON avoids glab's coercion of numeric/boolean comment bodies.
+              stdin: jsonStringify({ body: input.body }),
+            }) |> Effect.asVoid(%)
+          },
+          catch: (e) => e,
+        })))
       },
     ),
 
     updateNote: Effect.fn("GitLabPullRequestCli.updateNote")(function(input) {
-      return api({
-        cwd: input.cwd,
-        path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/notes/${
-          encodeURIComponent(
-            input.noteId,
-          )
-        }`,
-        method: "PUT",
-        stdin: JSON.stringify({ body: input.body }),
-      }) |> Effect.asVoid(%)
+      return Effect.flatten(Effect.orDie(Effect.try({
+        try: () => {
+          return api({
+            cwd: input.cwd,
+            path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/notes/${
+              encodeUriComponent(
+                input.noteId,
+              )
+            }`,
+            method: "PUT",
+            stdin: jsonStringify({ body: input.body }),
+          }) |> Effect.asVoid(%)
+        },
+        catch: (e) => e,
+      })))
     }),
 
     listDiscussions: Effect.fn("GitLabPullRequestCli.listDiscussions")(function(input) {
@@ -1397,26 +1432,29 @@ export const make = effect {
             try Effect.forEach(
               input.comments,
               (comment) =>
-                api({
-                  cwd: input.cwd,
-                  path: `${mergeRequest}/discussions`,
-                  method: "POST",
-                  stdin: JSON.stringify({
-                    body: comment.body,
-                    position: {
-                      base_sha: refs.baseSha,
-                      head_sha: refs.headSha,
-                      start_sha: refs.startSha,
-                      position_type: "text",
-                      // Both paths are sent because GitLab resolves a position against both
-                      // sides of the diff. They differ only for a renamed file, which is why the
-                      // draft carries the name the file had before the change.
-                      old_path: comment.oldPath ?? comment.path,
-                      new_path: comment.path,
-                      ...gitLabReviewPositionLines(comment.position),
-                    },
+                Effect.flatten(Effect.orDie(Effect.try({
+                  try: () => api({
+                    cwd: input.cwd,
+                    path: `${mergeRequest}/discussions`,
+                    method: "POST",
+                    stdin: jsonStringify({
+                      body: comment.body,
+                      position: {
+                        base_sha: refs.baseSha,
+                        head_sha: refs.headSha,
+                        start_sha: refs.startSha,
+                        position_type: "text",
+                        // Both paths are sent because GitLab resolves a position against both
+                        // sides of the diff. They differ only for a renamed file, which is why the
+                        // draft carries the name the file had before the change.
+                        old_path: comment.oldPath ?? comment.path,
+                        new_path: comment.path,
+                        ...gitLabReviewPositionLines(comment.position),
+                      },
+                    }),
                   }),
-                }),
+                  catch: (e) => e,
+                }))),
               { discard: true },
             )
           }
@@ -1425,7 +1463,9 @@ export const make = effect {
               cwd: input.cwd,
               path: `${mergeRequest}/notes`,
               method: "POST",
-              stdin: JSON.stringify({ body: input.body }),
+              stdin: try Effect.orDie(
+                Effect.try({ try: () => JSON.stringify({ body: input.body }), catch: (e) => e }),
+              ),
             })
           }
           if (input.verdict === "approve") {
@@ -1436,30 +1476,40 @@ export const make = effect {
       ),
 
     replyToDiscussion: Effect.fn("GitLabPullRequestCli.replyToDiscussion")(function(input) {
-      return api({
-        cwd: input.cwd,
-        path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/discussions/${
-          encodeURIComponent(
-            input.discussionId,
-          )
-        }/notes`,
-        method: "POST",
-        stdin: JSON.stringify({ body: input.body }),
-      }) |> Effect.asVoid(%)
+      return Effect.flatten(Effect.orDie(Effect.try({
+        try: () => {
+          return api({
+            cwd: input.cwd,
+            path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/discussions/${
+              encodeUriComponent(
+                input.discussionId,
+              )
+            }/notes`,
+            method: "POST",
+            stdin: jsonStringify({ body: input.body }),
+          }) |> Effect.asVoid(%)
+        },
+        catch: (e) => e,
+      })))
     }),
 
     setDiscussionResolution: Effect.fn("GitLabPullRequestCli.setDiscussionResolution")(
       function(input) {
-        return api({
-          cwd: input.cwd,
-          path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/discussions/${
-            encodeURIComponent(
-              input.discussionId,
-            )
-          }`,
-          method: "PUT",
-          stdin: JSON.stringify({ resolved: input.resolved }),
-        }) |> Effect.asVoid(%)
+        return Effect.flatten(Effect.orDie(Effect.try({
+          try: () => {
+            return api({
+              cwd: input.cwd,
+              path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/discussions/${
+                encodeUriComponent(
+                  input.discussionId,
+                )
+              }`,
+              method: "PUT",
+              stdin: jsonStringify({ resolved: input.resolved }),
+            }) |> Effect.asVoid(%)
+          },
+          catch: (e) => e,
+        })))
       },
     ),
   })

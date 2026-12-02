@@ -1,0 +1,27 @@
+// A `derive` that reads its object only through `it.<property>` takes a `Pick`
+// of those properties, so any projection carrying them can ask it. One that
+// uses `it` whole takes the whole object.
+
+import type { Derived } from "../../compiler/Model.vibe"
+import { quote } from "../../compiler/Text.vibe"
+
+const IT = /(?<![\w$.])it\b(?:\??\.([A-Za-z_$][\w$]*))?/g
+
+/** The properties the expression reads from `it`, in order, or `undefined` when it uses `it` whole. */
+export function readsOnly(expression: string): ReadonlyArray<string> | undefined {
+  const read: Array<string> = []
+  for (const found of expression.matchAll(IT)) {
+    const property = found[1]
+    if (property === undefined) return undefined
+    if (!read.includes(property)) read.push(property)
+  }
+  return read
+}
+
+/** The parameter type of a derived value's function. */
+export function derivedSubject(derived: Derived): string {
+  const read = readsOnly(derived.expression)
+  return read === undefined || read.length === 0
+    ? derived.object
+    : `Pick<${derived.object}, ${read.map(quote).join(" | ")}>`
+}

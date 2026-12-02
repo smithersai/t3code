@@ -131,8 +131,12 @@ export const make = effect {
           ;(effect {
             const id = try crypto.randomUUIDv4()
             const createdAt = DateTime.formatIso(try DateTime.now)
-            try (try Effect.orDie(Effect.try({ try: () => db.insert(relayDeliveryAttempts), catch: (e) => e })))
-              .values(insertValues(input, id, createdAt))
+            try (try Effect.orDie(Effect.try({
+              try: () =>
+                db.insert(relayDeliveryAttempts)
+                  .values(insertValues(input, id, createdAt)),
+              catch: (e) => e,
+            })))
           }) catch effect (cause) => {
             throw new DeliveryAttemptRecordPersistenceError({
               operation: "record",
@@ -167,10 +171,10 @@ export const make = effect {
                 db
                   .insert(relayDeliveryAttempts)
                   .values(insertValues(input, id, createdAt))
-                  .onConflictDoNothing({ target: relayDeliveryAttempts.sourceJobId }),
+                  .onConflictDoNothing({ target: relayDeliveryAttempts.sourceJobId })
+                  .returning({ id: relayDeliveryAttempts.id }),
               catch: (e) => e,
             })))
-              .returning({ id: relayDeliveryAttempts.id })
             if (inserted.length > 0) {
               return "claimed"
             }
@@ -186,10 +190,10 @@ export const make = effect {
                     transportError: relayDeliveryAttempts.transportError,
                   })
                   .from(relayDeliveryAttempts)
-                  .where(eq(relayDeliveryAttempts.sourceJobId, input.sourceJobId)),
+                  .where(eq(relayDeliveryAttempts.sourceJobId, input.sourceJobId))
+                  .limit(1),
               catch: (e) => e,
             })))
-              .limit(1)
             const row = existing[0]
             if (!row) {
               return "in_flight"
@@ -222,10 +226,10 @@ export const make = effect {
                       isNull(relayDeliveryAttempts.apnsId),
                       isNull(relayDeliveryAttempts.transportError),
                     ),
-                  ),
+                  )
+                  .returning({ id: relayDeliveryAttempts.id }),
               catch: (e) => e,
             })))
-              .returning({ id: relayDeliveryAttempts.id })
             return reclaimed.length > 0 ? "claimed" : "in_flight"
           }) catch effect (cause) => {
             throw new DeliveryAttemptRecordPersistenceError({
@@ -257,25 +261,23 @@ export const make = effect {
                   apnsReason: input.apnsReason ?? null,
                   apnsId: input.apnsId ?? null,
                   transportError: input.transportError ?? null,
-                }),
+                })
+                .where(
+                  eq(relayDeliveryAttempts.sourceJobId, input.sourceJobId),
+                ),
             catch: (e) => e,
-          })))
-            .where(
-              try Effect.orDie(
-                Effect.try({ try: () => eq(relayDeliveryAttempts.sourceJobId, input.sourceJobId), catch: (e) => e }),
-              ),
-            ) catch effect (cause) => {
-              throw new DeliveryAttemptRecordPersistenceError({
-                operation: "complete-source-job",
-                sourceJobId: input.sourceJobId,
-                userId: null,
-                environmentId: null,
-                threadId: null,
-                deviceId: null,
-                kind: null,
-                cause,
-              })
-            }
+          }))) catch effect (cause) => {
+            throw new DeliveryAttemptRecordPersistenceError({
+              operation: "complete-source-job",
+              sourceJobId: input.sourceJobId,
+              userId: null,
+              environmentId: null,
+              threadId: null,
+              deviceId: null,
+              kind: null,
+              cause,
+            })
+          }
         })(),
         "relay.delivery_attempts.complete_source_job",
       ),

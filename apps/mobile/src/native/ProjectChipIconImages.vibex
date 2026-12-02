@@ -10,6 +10,12 @@ import { countGlyphs, projectIconColorClassNames, type ProjectIconGlyph } from "
 import { callQueueMicrotask, callRequestAnimationFrame } from "./ProjectChipIconImages.platform"
 import { decodeGlyphKey } from "./decodeGlyphKey"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const TILE_SIZE = 48
 
 interface PendingTile {
@@ -25,7 +31,7 @@ let pendingTiles: ReadonlyArray<PendingTile> = []
 const listeners = new Set<() => void>()
 
 export function projectGlyphKey(glyph: ProjectIconGlyph): string {
-  return JSON.stringify(
+  return jsonStringify(
     glyph.kind === "emoji" ? ["emoji", glyph.emoji] : ["monogram", glyph.text, glyph.color],
   )
 }

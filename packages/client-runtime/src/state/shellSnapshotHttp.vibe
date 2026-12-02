@@ -67,7 +67,7 @@ const decodeEnvironmentHttpCommonError = Schema.decodeUnknownEffect(
 
 const decodeShellSnapshotResponse = (
   response: HttpClientResponse.HttpClientResponse,
-): DeferredShellSnapshot!(HttpClientError.HttpClientError | Schema.SchemaError | EnvironmentHttpCommonError)! => {
+): DeferredShellSnapshot!(HttpClientError.HttpClientError | Schema.SchemaError | EnvironmentHttpCommonError) => {
   if (response.status === 200) {
     return response.json |> Effect.flatMap(%, decodeShellSnapshotDeferringPullRequests)
   }

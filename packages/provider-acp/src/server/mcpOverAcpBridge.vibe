@@ -98,7 +98,7 @@ export const makeAcpMcpOverAcpBridge = effect (
       ): ReadonlyArray<unknown>!AcpMcpOverAcpError =>
         connection.mutex.withPermits(1)(
           effect {
-            const body = JSON.stringify(message)
+            const body = try Effect.orDie(Effect.try({ try: () => JSON.stringify(message), catch: (e) => e }))
             if (new TextEncoder().encode(body).length > MAX_MESSAGE_BYTES) {
               throw new AcpMcpOverAcpError("MCP-over-ACP message exceeds 8 MiB.")
             }

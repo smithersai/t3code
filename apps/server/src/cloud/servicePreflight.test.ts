@@ -1,6 +1,6 @@
 import { expect, it } from "@effect/vitest";
 
-import { runServicePreflight } from "./servicePreflight.ts";
+import { runServicePreflight } from "./servicePreflight.vibe";
 import { SERVICE_LAUNCHER_PROTOCOL } from "./serviceProtocol.ts";
 
 // regression: #13239 a stale CLI shadowing the updated one kept "updating" to itself

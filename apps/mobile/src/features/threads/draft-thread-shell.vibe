@@ -8,6 +8,15 @@ import type {
   ProviderInteractionMode,
 } from "@t3tools/contracts"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeDateTimeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeDateTimeUnsafe } from throwing
+
 export function draftThreadShell(input: {
   readonly environmentId: EnvironmentId
   readonly threadId: ThreadId
@@ -19,7 +28,7 @@ export function draftThreadShell(input: {
   readonly worktreePath: string | null
   readonly createdAt: string
 }) {
-  const timestamp = DateTime.makeUnsafe(input.createdAt)
+  const timestamp = makeDateTimeUnsafe(input.createdAt)
   return presentThreadShell(input.environmentId, {
     id: input.threadId,
     projectId: input.projectId,

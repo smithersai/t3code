@@ -5,6 +5,12 @@ import { toKindScopedComposerContextId } from "@t3tools/shared/composerContextRe
 import { threadTranscriptHeader } from "@t3tools/shared/threadTranscript"
 import * as DateTime from "effect/DateTime"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function createFile(...args: ConstructorParameters<typeof File>) {
     return new File(...args)
@@ -24,7 +30,7 @@ export function threadContextAttachment(
   return Platform.createFile(
     [
       threadTranscriptHeader(environmentId, transcript),
-      ...transcript.items.map((row) => `${JSON.stringify(row)}\n`),
+      ...transcript.items.map((row) => `${jsonStringify(row)}\n`),
     ],
     `${title}-${name.slice(-16)}.jsonl`,
     { type: "application/x-ndjson" },

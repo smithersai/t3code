@@ -43,6 +43,18 @@ import {
   shouldSeedCursorReplayWorkspace,
 } from "./cursorReplayRecordingWorkspace.ts"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync } from throwing
+
 const RECORDINGS = {
   simple: {
     prompts: [SIMPLE_PROMPT],
@@ -103,7 +115,7 @@ const RECORDINGS = {
 type RecordingName = keyof typeof RECORDINGS
 const RECORDING_NAMES = Struct.keys(RECORDINGS)
 
-const encodeUnknownJsonString = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeUnknownJsonString = encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 function encodeTranscriptNdjson(transcript: CursorAgentSdkReplayTranscript): string {
   const { entries, ...metadata } = transcript
@@ -121,21 +133,27 @@ const writeFixtureFiles = effect (cwd: string) =>
       const path = try Path.Path
       try fs.writeFileString(
         path.join(cwd, "package.json"),
-        encodeUnknownJsonString({
-          name: "cursor-read-only-fixture",
-          private: true,
-          scripts: { typecheck: "tsc --noEmit" },
-        }),
+        try Effect.orDie(Effect.try({
+          try: () => encodeUnknownJsonString({
+            name: "cursor-read-only-fixture",
+            private: true,
+            scripts: { typecheck: "tsc --noEmit" },
+          }),
+          catch: (e) => e,
+        })),
       )
       try fs.writeFileString(
         path.join(cwd, "tsconfig.json"),
-        encodeUnknownJsonString({
-          compilerOptions: {
-            module: "ESNext",
-            strict: true,
-            target: "ES2022",
-          },
-        }),
+        try Effect.orDie(Effect.try({
+          try: () => encodeUnknownJsonString({
+            compilerOptions: {
+              module: "ESNext",
+              strict: true,
+              target: "ES2022",
+            },
+          }),
+          catch: (e) => e,
+        })),
       )
     },
     "writeFixtureFiles",
@@ -201,7 +219,7 @@ const recordScenario = effect (
         modelSelection: { ...CURSOR_MODEL_SELECTION, model },
         cwd,
         ...(transcriptCwd === undefined ? {} : { transcriptCwd }),
-        apiKey: Redacted.value(apiKey),
+        apiKey: try Effect.orDie(Effect.try({ try: () => Redacted.value(apiKey), catch: (e) => e })),
         ...("interactionMode" in recording ? { interactionMode: recording.interactionMode } : {}),
         ...("runtimePolicyOverride" in recording
           ? { runtimePolicyOverride: recording.runtimePolicyOverride }

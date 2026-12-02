@@ -18,6 +18,22 @@ import * as GitHubPullRequestProvider from "../src/server/GitHubPullRequestProvi
 import * as GitHubRest from "#vibelang/emitted/src/server/GitHubRest"
 import * as Crypto from "@t3tools/shared/Crypto"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+  export const decodeUnknownSync =
+    <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: unknown, parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeUnknownSync(schema, options)(input, parseOptions)
+}
+
+import { decodeUnknownSync, encodeSync } from throwing
+
 module host {
   /** @throws {never} */
   export function readScriptArgs(): Array<string> {
@@ -51,7 +67,7 @@ type Read = { graphqlRequests: number; restRequests: number; cost: number }
 const reads: Read[] = []
 
 let graphqlUsed: { used: number; reset: string } | null = null
-const decodeRateLimit = Schema.decodeUnknownSync(
+const decodeRateLimit = decodeUnknownSync(
   Schema.fromJsonString(
     Schema.Struct({
       resources: Schema.Struct({
@@ -127,7 +143,7 @@ const services = GitHubPullRequestApi.layer.pipe(
   Layer.provideMerge(sourceControlHost),
 )
 
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeJson = encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 for (const mode of ["detail", "preview"] as const) {
   const rows = await Effect.runPromise(

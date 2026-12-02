@@ -87,6 +87,16 @@ import type { EnvironmentRegistry } from "../connection/registry.vibe"
 import * as EnvironmentSupervisor from "../connection/supervisor.vibe"
 import * as ThreadHistoryController from "./threadHistoryController.vibe"
 
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify, makeUnsafe } from throwing
+
 export type LoadEarlierThreadHistoryInput = {
   readonly threadId: ThreadId
   readonly throughEntryId?: string
@@ -138,7 +148,7 @@ export function createThreadEnvironmentAtoms<R, E>(
   const concurrency = {
     mode: "serial" as const,
     key: ({ environmentId, input }: { environmentId: string; input: { threadId: string } }) =>
-      JSON.stringify([environmentId, input.threadId]),
+      jsonStringify([environmentId, input.threadId]),
   }
   const loadEarlierHistory = effect (
     input: LoadEarlierThreadHistoryInput,
@@ -400,7 +410,7 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency: {
         mode: "serial",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.sourceThreadId]),
+        key: ({ environmentId, input }) => jsonStringify([environmentId, input.sourceThreadId]),
       },
     }),
     mergeBack: createEnvironmentCommand(runtime, {
@@ -409,7 +419,7 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency: {
         mode: "serial",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.sourceThreadId, input.targetThreadId]),
+        key: ({ environmentId, input }) => jsonStringify([environmentId, input.sourceThreadId, input.targetThreadId]),
       },
     }),
     resumeThreadQueue: createEnvironmentCommand(runtime, {
@@ -448,7 +458,7 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency: {
         mode: "serial",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.threadId]),
+        key: ({ environmentId, input }) => jsonStringify([environmentId, input.threadId]),
       },
     }),
     uploadFeedback: createEnvironmentRpcCommand(runtime, {
@@ -494,7 +504,7 @@ export function createThreadEnvironmentAtoms<R, E>(
         : {
           ...thread,
           pendingRuntimeRequest: null,
-          snoozedUntil: DateTime.makeUnsafe(input.snoozedUntil),
+          snoozedUntil: makeUnsafe(input.snoozedUntil),
           snoozedAt: now,
         }),
     unsnooze: optimistic.wrap(commands.unsnooze, (thread) => ({

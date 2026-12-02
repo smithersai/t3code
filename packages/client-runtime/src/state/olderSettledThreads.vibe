@@ -23,6 +23,16 @@ import { threadFamilyRead } from "./threadFamilies.vibe"
 import { parseAtomFamilyKey } from "./atomFamilyKey.ts"
 
 // Rows per page of older settled threads: one "Show more" step of the Settled shelf.
+
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { jsonStringify, makeUnsafe } from throwing
 const OLDER_SETTLED_PAGE_SIZE = 25
 // A burst of changes (a PR sync touching many old threads) costs one count read.
 const COUNT_REREAD_DELAY = "500 millis"
@@ -274,7 +284,7 @@ export function createOlderSettledThreadAtoms<R, ER, E>(
       if (fromSnapshot?.before !== cut.before || state.generation !== generation) {
         fromSnapshot = {
           before: cut.before,
-          beforeMs: DateTime.toEpochMillis(DateTime.makeUnsafe(cut.before)),
+          beforeMs: DateTime.toEpochMillis(makeUnsafe(cut.before)),
           counts: countsOf(cut),
         }
       }
@@ -307,7 +317,7 @@ export function createOlderSettledThreadAtoms<R, ER, E>(
   })
 
   const pagesKey = (scope: OlderSettledScope, pages: number) =>
-    JSON.stringify([
+    jsonStringify([
       scope.environmentId,
       scope.projectIds === null ? null : [...scope.projectIds].sort(),
       pages,
@@ -453,7 +463,7 @@ export function createOlderSettledThreadAtoms<R, ER, E>(
       scopes: ReadonlyArray<{ readonly scope: OlderSettledScope; readonly pages: number }>,
     ) =>
       shelfAtom(
-        JSON.stringify(
+        jsonStringify(
           scopes.map(({ scope, pages }) => [scope.environmentId, pagesKey(scope, pages)] as const),
         ),
       ),
@@ -465,6 +475,6 @@ export function createOlderSettledThreadAtoms<R, ER, E>(
     rowsKey: (scope: OlderSettledScope, pages: number) => `older-settled:${pagesKey(scope, pages)}`,
     /** `orchestration.searchThreads` for a search that asks for older settled rows. */
     searchAtom: (environmentId: EnvironmentId, search: OrchestrationV2SearchThreadsInput) =>
-      searchAtom(JSON.stringify([environmentId, search])),
+      searchAtom(jsonStringify([environmentId, search])),
   }
 }

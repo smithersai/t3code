@@ -8,6 +8,12 @@ import {
   type QueuedThreadMessage,
 } from "./thread-outbox-model.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 const THREAD_OUTBOX_DIRECTORY = "thread-outbox"
 
 const inFlightWrites = new Set<Promise<void>>()
@@ -64,7 +70,7 @@ export interface ThreadOutboxStorage {
 }
 
 function messageFileName(messageId: MessageId): string {
-  return `${encodeURIComponent(messageId)}.json`
+  return `${encodeUriComponent(messageId)}.json`
 }
 
 async function getOutboxDirectory() {

@@ -1,0 +1,95 @@
+// onto is Vibe plus seven declaration forms. This module lowers a `.onto` source to Vibe.
+// Each form's code is written on the lines the form occupied and every other line passes
+// through, so a Vibe diagnostic on line N is about line N of the `.onto` file.
+
+import { check } from "./Check.vibe"
+import { describe } from "./Describe.vibe"
+import { emit } from "./Emit.vibe"
+import type { Description, Diagnostic, Ontology } from "./Model.vibe"
+import { OntoErrors } from "./Model.vibe"
+import { parse } from "./Parse.vibe"
+import { scan } from "./Scan.vibe"
+import { quote, toJson, type Json } from "./Text.vibe"
+import { checkScreens, describeScreens, emitScreens, parseScreens, type Screen } from "../forms/web/Screen.vibe"
+import { checkProviderForms, type Uses } from "../forms/providers/Check.vibe"
+import { emitProviderForms } from "../forms/providers/Emit.vibe"
+import { parseProviderForms } from "../forms/providers/Parse.vibe"
+import { checkVariants, emitVariants, parseVariants, withVariants, type Variant } from "../forms/clients/Variant.vibe"
+
+export interface LowerOptions {
+  /** The module the lowered code imports the onto runtime from. */
+  readonly runtime?: string
+  /** Ontologies the file reads, by the alias it imports their lowered module as (`translate … in T3`, a screen's `offers`). */
+  readonly uses?: Uses
+}
+
+export interface Lowered {
+  readonly code: string
+  readonly ontology: Ontology
+  readonly description: Description
+}
+
+export interface Analysis {
+  readonly ontology: Ontology
+  readonly screens: ReadonlyArray<Screen>
+  readonly variants: ReadonlyArray<Variant>
+  readonly diagnostics: ReadonlyArray<Diagnostic>
+  readonly spans: ReadonlyArray<{ readonly line: number; readonly endLine: number }>
+}
+
+export const DEFAULT_RUNTIME = "@t3tools/onto/runtime"
+
+/** Scans, parses and checks a `.onto` source without lowering it. Never fails: problems are in `diagnostics`. */
+export function analyze(source: string, uses: Uses = {}): Analysis {
+  const diagnostics: Array<Diagnostic> = []
+  const blocks = scan(source, diagnostics)
+  const variants = parseVariants(blocks, diagnostics)
+  const ontology = withVariants(parse(blocks, diagnostics), variants)
+  const providerForms = parseProviderForms(blocks, diagnostics)
+  // Ontology rules assume well-formed declarations, so syntax problems are reported first, alone.
+  const screens = parseScreens(blocks, diagnostics)
+  if (diagnostics.length === 0) {
+    check(ontology, diagnostics)
+    checkVariants(variants, ontology, diagnostics)
+    checkScreens(screens, ontology, uses, diagnostics)
+  }
+  if (diagnostics.length === 0) checkProviderForms(providerForms, uses, diagnostics)
+  return {
+    ontology,
+    screens,
+    variants,
+    diagnostics: [...diagnostics].sort((a, b) => a.line - b.line),
+    spans: blocks.map((block) => ({ line: block.line, endLine: block.endLine })),
+  }
+}
+
+/** Formats diagnostics the way compilers do: `file:line: message`. */
+export function formatDiagnostics(file: string, diagnostics: ReadonlyArray<Diagnostic>): string {
+  return diagnostics.map((diagnostic) => `${file}:${diagnostic.line}: ${diagnostic.message}`).join("\n")
+}
+
+/** Lowers a `.onto` source to Vibe. Fails with every diagnostic when the ontology is not sound. */
+export effect function lower(source: string, options: LowerOptions = {}) {
+  const analysis = analyze(source, options.uses)
+  if (analysis.diagnostics.length > 0) throw new OntoErrors({ diagnostics: analysis.diagnostics })
+  const emitted = emit(analysis.ontology)
+  emitScreens(analysis.screens, analysis.ontology, options.uses ?? {}, emitted)
+  emitProviderForms(parseProviderForms(scan(source, []), []), options.uses ?? {}, emitted)
+  emitVariants(analysis.variants, emitted)
+  const lines = source.split("\n")
+  for (const span of analysis.spans) {
+    for (let line = span.line; line <= span.endLine; line += 1) lines[line - 1] = emitted.get(line) ?? ""
+  }
+  const description = describe(analysis.ontology)
+  const body = lines.join("\n")
+  const footer = analysis.spans.length === 0
+    ? ""
+    : `${body.endsWith("\n") ? "" : "\n"}export const ontology: Onto.Description = ${
+      toJson(description as unknown as Json)
+    }\nimport * as Onto from ${quote(options.runtime ?? DEFAULT_RUNTIME)}\n`
+  const screens = analysis.screens.length === 0
+    ? ""
+    : `export const screens = ${toJson(describeScreens(analysis.screens) as unknown as Json)} as const\n`
+  const lowered: Lowered = { code: body + footer + screens, ontology: analysis.ontology, description }
+  return lowered
+}

@@ -5,6 +5,8 @@ import * as NodeServices from "@effect/platform-node/NodeServices"
 import { make as makeJsonSchemaGenerator } from "@effect/openapi-generator/JsonSchemaGenerator"
 
 module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+
   import * as Schema from "effect/Schema"
 
   export function collectSchemaEntries(
@@ -122,7 +124,7 @@ module throwing {
   }
 }
 
-import { collectSchemaEntries, resolveSchemaTypeName, rewriteExternalRefs } from throwing
+import { collectSchemaEntries, jsonStringify, resolveSchemaTypeName, rewriteExternalRefs } from throwing
 
 const UPSTREAM_REF = "687a119f0fcaace47e1f1abcc77cec6c813fd6da"
 const USER_AGENT = "effect-codex-app-server-generator"
@@ -510,7 +512,7 @@ function renderMethodConstants(constantName: string, entries: ReadonlyArray<Meth
   return [
     `export const ${constantName} = {`,
     ...entries.map(
-      (entry) => `  ${JSON.stringify(entry.method)}: ${JSON.stringify(entry.method)},`,
+      (entry) => `  ${jsonStringify(entry.method)}: ${jsonStringify(entry.method)},`,
     ),
     "} as const;",
     "",
@@ -523,7 +525,7 @@ function renderTypeInterface(
 ) {
   return [
     `export interface ${interfaceName} {`,
-    ...entries.map((entry) => `  readonly ${JSON.stringify(entry.method)}: ${typeName(entry)};`),
+    ...entries.map((entry) => `  readonly ${jsonStringify(entry.method)}: ${typeName(entry)};`),
     "}",
     "",
   ].join("\n")
@@ -537,7 +539,7 @@ function renderSchemaMap(
     `export const ${constantName} = {`,
     ...entries.map((entry) => {
       const schemaName = typeName(entry)
-      return `  ${JSON.stringify(entry.method)}: ${
+      return `  ${jsonStringify(entry.method)}: ${
         schemaName === "undefined" ? "undefined" : `CodexSchema.${schemaName}`
       },`
     }),
@@ -671,18 +673,25 @@ const generateFiles = effect () =>
         }
       }
 
-      const generator = makeJsonSchemaGenerator()
+      const generator = try Effect.orDie(Effect.try({ try: () => makeJsonSchemaGenerator(), catch: (e) => e }))
       for (
         const [name, schema] of Object.entries(aggregateSchemas).toSorted(([left], [right]) =>
           left.localeCompare(right)
         )
       ) {
         aggregateSchemas[name] = adaptSchemaForEffect(schema)
-        generator.addSchema(name, aggregateSchemas[name] as never)
+        try Effect.orDie(
+          Effect.try({ try: () => generator.addSchema(name, aggregateSchemas[name] as never), catch: (e) => e }),
+        )
       }
 
       const generatedEntries = new Map<string, string>()
-      const output = generator.generate("openapi-3.1", aggregateSchemas as never, false).trim()
+      const output = (try Effect.orDie(
+        Effect.try({
+          try: () => generator.generate("openapi-3.1", aggregateSchemas as never, false),
+          catch: (e) => e,
+        }),
+      )).trim()
       if (output.length > 0) {
         for (
           const entry of try Effect.orDie(Effect.try({ try: () => collectSchemaEntries(output), catch: (e) => e }))
@@ -834,8 +843,7 @@ const generateFiles = effect () =>
               ...files
                 .toSorted((left, right) => left.fileName.localeCompare(right.fileName))
                 .map(
-                  (file) =>
-                    `  ${JSON.stringify(file.fileName.replace(/\.json$/, ""))}: CodexSchema.${file.exportName},`,
+                  (file) => `  ${jsonStringify(file.fileName.replace(/\.json$/, ""))}: CodexSchema.${file.exportName},`,
                 ),
               "} as const;",
               "",

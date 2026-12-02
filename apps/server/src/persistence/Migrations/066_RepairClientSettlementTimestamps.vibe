@@ -61,11 +61,14 @@ export default effect {
   const byThread = Map.groupBy(settlements, (settlement) => settlement.thread_id)
 
   for (const [threadId, sweeps] of byThread) {
-    const repairs = sweeps.map((sweep) => ({
-      occurredAt: sweep.occurred_at,
-      cutoff: DateTime.toEpochMillis(DateTime.makeUnsafe(sweep.occurred_at)),
-      activityAt: null as string | null,
-      activityTime: -Infinity,
+    const repairs = try Effect.orDie(Effect.try({
+      try: () => sweeps.map((sweep) => ({
+        occurredAt: sweep.occurred_at,
+        cutoff: DateTime.toEpochMillis(DateTime.makeUnsafe(sweep.occurred_at)),
+        activityAt: null as string | null,
+        activityTime: -Infinity,
+      })),
+      catch: (e) => e,
     }))
     const recordActivity = (value: string | null) => {
       const date = timestamp(value)

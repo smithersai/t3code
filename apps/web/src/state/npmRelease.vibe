@@ -4,7 +4,9 @@ export const npmReleasePublishedAtom = Atom.family((version: string) =>
   Atom.make(
     effect {
       const response = try HttpClient.get(
-        `https://registry.npmjs.org/t3/${encodeURIComponent(version)}`,
+        `https://registry.npmjs.org/t3/${try Effect.orDie(
+          Effect.try({ try: () => encodeURIComponent(version), catch: (e) => e }),
+        )}`,
       )
       if (response.status === 404) return false
       const body = try (HttpClientResponse.filterStatusOk(response)

@@ -24,6 +24,8 @@ import * as ProjectionStore from "./ProjectionStore.vibe"
 import * as ServerSettings from "../serverSettings.vibe"
 import { restartContinuationRun } from "./RestartContinuation.vibe"
 import { isBufferedProviderNotification } from "./NotificationMailbox.ts"
+import { cancelledRun, declared } from "../ontology/decided.vibe"
+import * as Ontology from "../ontology/t3code.onto.vibe"
 import { endOrphanedNativeSubagent, endRunlessRootTurns } from "@t3tools/provider-core/server/subagentProjection"
 import {
   awaitingProviderThreadId,
@@ -335,15 +337,19 @@ export const make = Effect.gen(function*() {
             continue
           }
           if (run.queueHeld === true) continue
-          events.push({
-            id: try allocateEventId(),
-            type: "run.updated",
-            threadId: projection.thread.id,
-            runId: run.id,
-            providerInstanceId: run.providerInstanceId,
-            occurredAt: now,
-            payload: { ...run, queueHeld: true },
-          })
+          events.push(
+            Ontology.emitHoldQueuedRun(
+              try declared(Ontology.decideHoldQueuedRun(run, {})),
+              { queueHeld: true },
+              {
+                id: try allocateEventId(),
+                threadId: projection.thread.id,
+                runId: run.id,
+                providerInstanceId: run.providerInstanceId,
+                occurredAt: now,
+              },
+            ),
+          )
         }
         for (const question of questions) {
           events.push({
@@ -376,15 +382,15 @@ export const make = Effect.gen(function*() {
           })
         }
         for (const run of runs) {
-          events.push({
-            id: try allocateEventId(),
-            type: "run.updated",
-            threadId: projection.thread.id,
-            runId: run.id,
-            providerInstanceId: run.providerInstanceId,
-            occurredAt: now,
-            payload: { ...run, status: "cancelled", queuePosition: null, completedAt: now },
-          })
+          events.push(
+            try cancelledRun(run, now, {
+              id: try allocateEventId(),
+              threadId: projection.thread.id,
+              runId: run.id,
+              providerInstanceId: run.providerInstanceId,
+              occurredAt: now,
+            }),
+          )
           for (
             const attempt of projection.attempts.filter(
               (candidate) =>
@@ -624,20 +630,23 @@ export const make = Effect.gen(function*() {
             },
           })
         }
-        for (
-          const session of projection.providerSessions.filter(
-            (candidate) => candidate.status !== "stopped" && candidate.status !== "error",
+        // A session that is still live is released. One that already stopped or failed is left as it is.
+        for (const session of projection.providerSessions.filter(Ontology.isLive)) {
+          const release = Ontology.decideReleaseProviderSession(session, {})
+          if (release._tag === "Refused") continue
+          events.push(
+            Ontology.emitReleaseProviderSession(
+              release,
+              { status: "stopped", updatedAt: now, lastError: null },
+              {
+                id: try allocateEventId(),
+                threadId: projection.thread.id,
+                driver: session.driver,
+                providerInstanceId: session.providerInstanceId,
+                occurredAt: now,
+              },
+            ),
           )
-        ) {
-          events.push({
-            id: try allocateEventId(),
-            type: "provider-session.updated",
-            threadId: projection.thread.id,
-            driver: session.driver,
-            providerInstanceId: session.providerInstanceId,
-            occurredAt: now,
-            payload: { ...session, status: "stopped", updatedAt: now, lastError: null },
-          })
         }
         for (const [providerThreadId, work] of cancelledBackgroundWork) {
           const noteRun = latestStartedRun(projection, providerThreadId)

@@ -1,4 +1,5 @@
 import { useComposerAttachmentActions } from "./use-composer-attachment-actions"
+import * as Ontology from "@t3tools/contracts/ontology"
 import * as Dialog from "../components/ui/Dialog"
 import { AuthOrchestrationOperateScope } from "@t3tools/contracts"
 import { readEnvironmentScope } from "./session.vibe"
@@ -646,9 +647,10 @@ export function useThreadComposerState() {
       alternateModifier: followUpOverride !== undefined && followUpOverride !== activeTurnDefault,
       activeTurnDefault,
     })
-    const setupRunning = [selectedThreadActivityRun?.status, selectedThreadRuntime?.status].some(
-      (status) => status === "preparing" || status === "starting",
-    )
+    // The run's own status is the ontology's to read; the thread runtime is the server's summary of it.
+    const setupRunning = (selectedThreadActivityRun != null && Ontology.isSettingUp(selectedThreadActivityRun))
+      || selectedThreadRuntime?.status === "preparing"
+      || selectedThreadRuntime?.status === "starting"
     const followUpDispatchMode = setupRunning
       ? "queue"
       : followUpAction === "auto"

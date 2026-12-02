@@ -1,0 +1,33 @@
+$ onto can apps/server/src/ontology/t3code.onto RespondToRuntimeRequest pending
+Yes. RespondToRuntimeRequest moves RuntimeRequest from pending to resolved (when the user answers or decides). Run by: user. It is still refused with NotResumable, FeedbackNotAllowed when those conditions hold.
+
+$ onto can apps/server/src/ontology/t3code.onto RespondToRuntimeRequest resolved
+No. RespondToRuntimeRequest is not valid while RuntimeRequest is resolved. Valid in: pending.
+exit code 2
+
+$ onto can apps/server/src/ontology/t3code.onto InterruptRun waiting
+Yes. InterruptRun moves Run from waiting to interrupted (when stopped while waiting). Run by: user, system.
+
+$ onto can apps/server/src/ontology/t3code.onto SettleThread archived
+No. SettleThread is not valid while Thread is archived. Valid in: active.
+exit code 2
+
+$ onto explain apps/server/src/ontology/t3code.onto CancelQueuedRun
+CancelQueuedRun is an action on Run. user may run it. Its command is "queued-run.cancel".
+It is valid while Run is queued.
+It moves queued to cancelled when the user removes it from the queue.
+Inputs: runId: RunId.
+It sets status, completedAt and queuePosition.
+It emits run.updated.
+emitCancelQueuedRun builds its run.updated event from an allowed decision.
+
+$ onto explain apps/server/src/ontology/t3code.onto RunThread
+RunThread is a link. Many Run runs in one Thread; one Thread has many Run. It is stored in Run.threadId.
+
+$ onto explain apps/server/src/ontology/t3code.onto RunUpdated
+RunUpdated is the event "run.updated" in OrchestrationV2DomainEvent. Its payload is the Run.
+Emitted by ResumeQueue, StopThread, StartQueuedRun, PromoteQueuedRunToSteer, ReorderQueuedRun, AcceptNotificationDelivery, ReleaseQueuedRun, CancelQueuedRun, ReleasePreparedRun, FailPreparedRun, RetryPreparedRun, BeginRun, AwaitRun, ResumeRun, CompleteRun, FailRun, InterruptRun, CancelRun, RestartRun, ReopenRun, RollBackRun, SetDelegatedTaskWakePolicy, AcknowledgeCompletionDelivery, DisposeCompletionDelivery and CompleteRemoteDelegatedTask.
+
+$ onto check apps/server/src/ontology/t3code.onto
+apps/server/src/ontology/t3code.onto: sound. 14 objects, 18 links, 6 lifecycles, 96 actions, 6 derived, 2 shapes, 41 events.
+

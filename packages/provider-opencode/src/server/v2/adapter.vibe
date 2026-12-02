@@ -76,6 +76,7 @@ import {
   subagentThreadTitle,
 } from "@t3tools/provider-core/server/subagentProjection"
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
+import * as Providers from "@t3tools/provider-core/server/providers.onto"
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition"
 import { OPENCODE_PROVIDER, openCodePermissionRequestKind } from "../adapter.vibe"
 import { openCodeToolTurnItem } from "../toolItems.ts"
@@ -91,95 +92,37 @@ module platform {
 }
 
 const OpenCode2ProviderCapabilities = {
+  ...Providers.OpenCodeCapabilities,
   sessions: {
+    ...Providers.OpenCodeCapabilities.sessions,
     supportsMultipleProviderThreadsPerSession: true,
-    supportsModelSwitchInSession: true,
-    supportsProviderSwitchingViaHandoff: true,
     supportsRuntimeModeSwitchInSession: true,
-    pendingRequestsSurviveRestart: false,
   },
   threads: {
-    canCreateEmptyThread: true,
-    canReadThreadSnapshot: true,
-    canRollbackThread: true,
-    canForkThread: true,
-    canForkFromTurn: true,
+    ...Providers.OpenCodeCapabilities.threads,
     canForkFromSubagentThread: false,
-    exposesNativeThreadId: true,
-  },
-  turns: {
-    exposesNativeTurnId: false,
-    emitsTurnStarted: true,
-    emitsTurnCompleted: true,
-    supportsInterrupt: true,
-    supportsActiveSteering: true,
-    supportsSteeringByInterruptRestart: true,
-    supportsQueuedMessages: true,
-    terminalStatusQuality: "strong",
   },
   streaming: {
-    streamsAssistantText: true,
-    streamsReasoning: true,
+    ...Providers.OpenCodeCapabilities.streaming,
     streamsToolOutput: false,
-    streamsPlanText: false,
-    emitsMessageCompleted: true,
   },
   tools: {
-    exposesToolItemIds: true,
-    emitsToolStarted: true,
-    emitsToolCompleted: true,
-    emitsToolOutput: true,
+    ...Providers.OpenCodeCapabilities.tools,
     supportsMcpTools: false,
-    supportsDynamicToolCallbacks: false,
-  },
-  approvals: {
-    supportsCommandApproval: true,
-    supportsFileReadApproval: true,
-    supportsFileChangeApproval: true,
-    supportsApplyPatchApproval: true,
-    approvalsHaveNativeRequestIds: true,
-    approvalCallbacksAreLiveOnly: true,
-    approvalsCanOriginateFromSubagents: true,
   },
   planning: {
+    ...Providers.OpenCodeCapabilities.planning,
     emitsPlanUpdated: false,
     emitsTodoList: false,
-    emitsProposedPlan: false,
-    supportsStructuredQuestions: true,
-    planDeltasHaveItemIds: false,
   },
   subagents: {
-    supportsSubagents: true,
-    exposesSubagentThreadIds: true,
-    emitsSubagentLifecycle: true,
-    canWaitForSubagents: true,
-    canCloseSubagents: false,
+    ...Providers.OpenCodeCapabilities.subagents,
     canForkSubagentThread: false,
   },
   context: {
-    acceptsSystemContext: false,
-    acceptsDeveloperContext: false,
-    acceptsSyntheticUserContext: true,
+    ...Providers.OpenCodeCapabilities.context,
     canGenerateSummaries: false,
-    canConsumeHandoffSummaries: true,
-    supportsDeltaHandoff: true,
-    supportsFullThreadHandoff: true,
-    maxRecommendedHandoffChars: null,
   },
-  checkpointing: {
-    appCanCheckpointFilesystem: true,
-    supportsNestedCheckpointScopes: true,
-    providerCanRollbackConversation: true,
-    providerRollbackReturnsSnapshot: true,
-    providerCanReadConversationSnapshot: true,
-  },
-  identity: {
-    nativeThreadIds: "strong",
-    nativeTurnIds: "weak",
-    nativeItemIds: "strong",
-    nativeRequestIds: "strong",
-  },
-  runtimePolicy: { enforcement: "native" },
 } satisfies OrchestrationV2ProviderCapabilities
 
 type EventOf<T extends OpenCodeEvent["type"]> = Extract<OpenCodeEvent, { readonly type: T }>

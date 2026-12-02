@@ -85,6 +85,13 @@ import {
   type ProviderInstanceEntry,
 } from "../providerInstances"
 
+module throwing {
+  export const makeUtc = <Input, Utc>(make: (input: Input) => Utc, input: Input): Utc => make(input)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { makeUtc, jsonStringify } from throwing
+
 module platform {
   export function callFetch(...args: Parameters<typeof fetch>) {
     return fetch(...args)
@@ -435,8 +442,8 @@ export function resolveThreadMetadataUpdateForNextTurn(input: {
   const modelSelectionChanged = nextModelSelection !== undefined
     && (nextModelSelection.model !== input.currentModelSelection.model
       || nextModelSelection.instanceId !== input.currentModelSelection.instanceId
-      || JSON.stringify(nextModelSelection.options ?? null)
-        !== JSON.stringify(input.currentModelSelection.options ?? null))
+      || jsonStringify(nextModelSelection.options ?? null)
+        !== jsonStringify(input.currentModelSelection.options ?? null))
   const branchChanged = input.nextBranch !== undefined && input.nextBranch !== input.currentBranch
   if (!modelSelectionChanged && !branchChanged) {
     return null
@@ -452,7 +459,7 @@ export function buildLocalDraftThread(
   draftThread: DraftThreadState,
   fallbackModelSelection: ModelSelection,
 ): Thread {
-  const timestamp = DateTime.makeUnsafe(draftThread.createdAt)
+  const timestamp = makeUtc(DateTime.makeUnsafe, draftThread.createdAt)
   return presentThreadShell(draftThread.environmentId, {
     id: threadId,
     projectId: draftThread.projectId,
@@ -845,7 +852,7 @@ export function isBranchMismatchDismissedForSession(key: string | null): boolean
 const sessionCheckoutIsRepo = new Map<string, boolean>()
 
 function checkoutIsRepoKey(environmentId: EnvironmentId, cwd: string): string {
-  return JSON.stringify([environmentId, cwd])
+  return jsonStringify([environmentId, cwd])
 }
 
 export function rememberCheckoutIsRepo(
@@ -1634,5 +1641,5 @@ export function deriveWorkspaceMutationId(
   }
   return itemId === null && latestCheckpointCompletedAt === null
     ? null
-    : JSON.stringify([itemId, latestCheckpointCompletedAt])
+    : jsonStringify([itemId, latestCheckpointCompletedAt])
 }

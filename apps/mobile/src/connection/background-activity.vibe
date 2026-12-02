@@ -51,25 +51,32 @@ export const layerReporter = Layer.effectDiscard(
       try Effect.forEach(
         entries.keys(),
         (environmentId) =>
-          registry
-            .run(
-              environmentId,
-              request(WS_METHODS.serverReportClientActivity, {
-                environmentId: environmentId as EnvironmentId,
-                clientId,
-                clientKind: "mobile",
-                visible: active,
-                focused: active,
-                recentlyInteracted: active,
-                appState: normalizeAppState(appState),
-                scopes: [
-                  ...BASELINE_SCOPES,
-                  ...retainedMobileBackgroundScopes(environmentId as EnvironmentId),
-                ],
-                ttlMs: LEASE_TTL_MS,
-                observedAt: DateTime.makeUnsafe(observedAtMs),
-              }),
-            ) |> Effect.ignoreCause(%),
+          effect {
+            const observedAt = try Effect.orDie(
+              Effect.try({ try: () => DateTime.makeUnsafe(observedAtMs), catch: (e) => e }),
+            )
+            try (
+              registry
+                .run(
+                  environmentId,
+                  request(WS_METHODS.serverReportClientActivity, {
+                    environmentId: environmentId as EnvironmentId,
+                    clientId,
+                    clientKind: "mobile",
+                    visible: active,
+                    focused: active,
+                    recentlyInteracted: active,
+                    appState: normalizeAppState(appState),
+                    scopes: [
+                      ...BASELINE_SCOPES,
+                      ...retainedMobileBackgroundScopes(environmentId as EnvironmentId),
+                    ],
+                    ttlMs: LEASE_TTL_MS,
+                    observedAt,
+                  }),
+                ) |> Effect.ignoreCause(%)
+            )
+          },
         { concurrency: "unbounded", discard: true },
       )
     } |> withSpan(%, "mobile.backgroundActivity.report")

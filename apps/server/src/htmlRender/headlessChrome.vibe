@@ -14,6 +14,19 @@ import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner"
 import { pageBody } from platform
 import { publicProxy } from "./publicProxy.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync, jsonStringify } from throwing
+
 module platform {
   // Pages reach 25 MiB; use Node's encoder.
   /** @throws {never} */
@@ -74,7 +87,7 @@ const CdpMessage = Schema.fromJsonString(
   }),
 )
 const decodeCdpMessage = Schema.decodeUnknownOption(CdpMessage)
-const encodeCdpCommand = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeCdpCommand = encodeSync(Schema.fromJsonString(Schema.Unknown))
 const RemoteObject = Schema.Struct({
   type: Schema.String,
   value: Schema.optional(Schema.Unknown),
@@ -251,26 +264,34 @@ const launchBrowser = Effect.fnUntraced(function*(input: {
   let nextId = 0
 
   const post = (method: string, params: Record<string, unknown>, sessionId: string) =>
-    Queue.offer(
-      outgoing,
-      new TextEncoder().encode(
-        `${encodeCdpCommand({ id: ++nextId, method, params, sessionId })}\0`,
-      ),
-    ).pipe(Effect.asVoid)
+    Effect.flatten(Effect.orDie(Effect.try({
+      try: () =>
+        Queue.offer(
+          outgoing,
+          new TextEncoder().encode(
+            `${encodeCdpCommand({ id: ++nextId, method, params, sessionId })}\0`,
+          ),
+        ).pipe(Effect.asVoid),
+      catch: (e) => e,
+    })))
 
   // Queue shared body bytes between JSON halves to avoid copies across capture widths.
   const fulfillPage = (sessionId: string, requestId: string, body: Uint8Array) =>
-    Queue.offerAll(outgoing, [
-      textEncoder.encode(
-        `{"id":${++nextId},"sessionId":${
-          JSON.stringify(sessionId)
-        },"method":"Fetch.fulfillRequest","params":{"requestId":${
-          JSON.stringify(requestId)
-        },"responseCode":200,"responseHeaders":[{"name":"Content-Type","value":"text/html; charset=utf-8"}],"body":"`,
-      ),
-      body,
-      textEncoder.encode("\"}}\0"),
-    ]).pipe(Effect.asVoid)
+    Effect.flatten(Effect.orDie(Effect.try({
+      try: () =>
+        Queue.offerAll(outgoing, [
+          textEncoder.encode(
+            `{"id":${++nextId},"sessionId":${
+              jsonStringify(sessionId)
+            },"method":"Fetch.fulfillRequest","params":{"requestId":${
+              jsonStringify(requestId)
+            },"responseCode":200,"responseHeaders":[{"name":"Content-Type","value":"text/html; charset=utf-8"}],"body":"`,
+          ),
+          body,
+          textEncoder.encode("\"}}\0"),
+        ]).pipe(Effect.asVoid),
+      catch: (e) => e,
+    })))
 
   // Incoming messages share the session span; frame acknowledgements are frequent.
   const receive = Effect.fnUntraced(function*(raw: string) {

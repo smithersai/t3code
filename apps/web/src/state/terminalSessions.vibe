@@ -21,6 +21,12 @@ import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query.vibe"
 import { terminalEnvironment } from "./terminal"
 import { environmentSession, sessionHasScope, useEnvironmentScope } from "./session.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const EMPTY_KNOWN_TERMINAL_SESSIONS = Object.freeze<ReadonlyArray<KnownTerminalSession>>([])
 
 interface TerminalMetadataIndex {
@@ -185,7 +191,7 @@ export function attachedTerminalSessionAtom(
   terminal: TerminalAttachInput | null,
 ): Atom.Atom<TerminalSessionState> {
   if (environmentId === null || terminal === null) return EMPTY_TERMINAL_SESSION_ATOM
-  return attachedTerminalSessionFamily(JSON.stringify([environmentId, terminal]))
+  return attachedTerminalSessionFamily(jsonStringify([environmentId, terminal]))
 }
 
 export function useKnownTerminalSessions(input: {

@@ -1,0 +1,64 @@
+# Orchestrator.vibe: two of the five run moves that now build their event from the decision
+@@ -8971,20 +8971,15 @@
+ 
+     const now = yield* DateTime.now
+     const emitEvent = emit(events, command)
+-    yield* emitEvent({
+-      type: "run.updated",
+-      threadId: command.threadId,
+-      runId: queuedRun.id,
+-      ...(queuedRun.rootNodeId === null ? {} : { nodeId: queuedRun.rootNodeId }),
+-      providerInstanceId: queuedRun.providerInstanceId,
+-      occurredAt: now,
+-      payload: {
+-        ...queuedRun,
+-        status: "cancelled",
+-        queuePosition: null,
+-        completedAt: now,
+-      },
+-    })
++    yield* emitEvent(
++      Ontology.emitCancelQueuedRun(queued, { status: "cancelled", queuePosition: null, completedAt: now }, {
++        threadId: command.threadId,
++        runId: queuedRun.id,
++        ...(queuedRun.rootNodeId === null ? {} : { nodeId: queuedRun.rootNodeId }),
++        providerInstanceId: queuedRun.providerInstanceId,
++        occurredAt: now,
++      }),
++    )
+     if (queuedAttempt !== undefined && queuedRootNode !== undefined) {
+       yield* emitEvent({
+         type: "run-attempt.updated",
+@@ -9405,15 +9408,23 @@
+         },
+       },
+     })
+-    yield* emitEvent({
+-      type: "run.updated",
+-      threadId: command.threadId,
+-      runId: state.run.id,
+-      nodeId: state.rootNode.id,
+-      providerInstanceId: state.run.providerInstanceId,
+-      occurredAt: now,
+-      payload: { ...state.run, status: "failed", completedAt: now },
+-    })
++    const fail = Ontology.decideFailPreparedRun(state.run, command)
++    if (fail._tag === "Refused") {
++      return yield* new OrchestratorDispatchError({
++        commandId: command.commandId,
++        commandType: command.type,
++        cause: fail.message,
++      })
++    }
++    yield* emitEvent(
++      Ontology.emitFailPreparedRun(fail, { status: "failed", completedAt: now }, {
++        threadId: command.threadId,
++        runId: state.run.id,
++        nodeId: state.rootNode.id,
++        providerInstanceId: state.run.providerInstanceId,
++        occurredAt: now,
++      }),
++    )
+   })
+ 
+   const dispatchPreparedRunRetry = Effect.fn("Orchestrator.dispatchPreparedRunRetry")(function*(

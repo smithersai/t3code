@@ -63,6 +63,12 @@ import {
 import { codexReplayRecordingOutputRecords } from "./codexReplayRecordingRecords.ts"
 import { makeReplayRecorderDeferredRegistry } from "./replayRecorderDeferredRegistry.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module host {
   import * as NodeOS from "node:os"
 
@@ -1174,7 +1180,7 @@ const makeRecorder = Effect.fn("record-codex-app-server-replay-fixture.makeRecor
               },
               ...outputRecords,
             ]
-              .map((record) => JSON.stringify(record))
+              .map((record) => jsonStringify(record))
               .join("\n")
           }\n`,
         ),

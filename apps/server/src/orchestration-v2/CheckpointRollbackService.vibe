@@ -30,6 +30,7 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import { ProviderSessionManagerV2 } from "./ProviderSessionManager.vibe"
 import { RuntimePolicyV2 } from "./RuntimePolicy.vibe"
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.vibe"
+import { rolledBackRun } from "../ontology/decided.vibe"
 
 export const ROLLBACK_FAILED_MESSAGE =
   "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs."
@@ -320,15 +321,15 @@ export const layer: Layer.Layer<
               for (const run of runsToRollback) {
                 const rootNode = context.rootNodes.find((candidate) => candidate.id === run.rootNodeId)
                 events.push(
-                  try makeEvent({
-                    type: "run.updated",
-                    threadId: input.threadId,
-                    runId: run.id,
-                    ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
-                    providerInstanceId: run.providerInstanceId,
-                    occurredAt: now,
-                    payload: { ...run, status: "rolled_back", completedAt: now },
-                  }),
+                  try makeEvent(
+                    try rolledBackRun(run, now, {
+                      threadId: input.threadId,
+                      runId: run.id,
+                      ...(rootNode === undefined ? {} : { nodeId: rootNode.id }),
+                      providerInstanceId: run.providerInstanceId,
+                      occurredAt: now,
+                    }),
+                  ),
                 )
                 if (rootNode !== undefined) {
                   events.push(

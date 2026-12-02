@@ -50,6 +50,12 @@ import { WEBHOOK_ROUTE_PREFIX } from "./scheduledTasks/ScheduledTaskService.vibe
 import { browserApiCorsAllowedHeaders, browserApiCorsAllowedMethods, DESKTOP_RENDERER_ORIGINS } from "./httpCors.ts"
 import * as RequestUrl from "./RequestUrl.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 const OTLP_TRACES_PROXY_PATH = "/api/observability/v1/traces"
 const LOOPBACK_HOSTNAMES = new Set(["127.0.0.1", "::1", "localhost"])
 const SVG_CONTENT_SECURITY_POLICY = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
@@ -75,7 +81,7 @@ export function downloadContentDisposition(fileName?: string): string {
   const sanitized = fileName.toWellFormed().replace(/[\p{Cc}"\\]/gu, "_")
   const asciiFallback = sanitized.replace(/[^\u0020-\u007e]/g, "_")
   const needsExtended = asciiFallback !== sanitized
-  const extendedName = encodeURIComponent(sanitized).replace(
+  const extendedName = encodeUriComponent(sanitized).replace(
     /['()*]/g,
     (character) => `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
   )

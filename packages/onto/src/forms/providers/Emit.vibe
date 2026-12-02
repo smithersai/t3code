@@ -1,0 +1,111 @@
+// Lowers the provider forms on the lines they occupy: `translate` to a closed
+// union of event names checked against the adapter's union, a decider per
+// `moves` line and a table of what each event does; `provider` to a constant
+// whose `sends` is typed by that union.
+
+import type { Description } from "../../compiler/Model.vibe"
+import { quote, toJson, type Json } from "../../compiler/Text.vibe"
+import { causedBy, type Uses } from "./Check.vibe"
+import type { EventMap, EventRule, ProviderDeclaration, ProviderForms } from "./Model.vibe"
+import { pascal } from "./Model.vibe"
+import { emitStoring } from "./Normalize.vibe"
+import { emitCapabilities } from "./Capabilities.vibe"
+
+type Lines = Map<number, string>
+
+function put(lines: Lines, line: number, code: string): void {
+  const before = lines.get(line)
+  lines.set(line, before === undefined || before === "" ? code : `${before}; ${code}`)
+}
+
+function union(values: ReadonlyArray<string>): string {
+  return values.length === 0 ? "never" : values.map(quote).join(" | ")
+}
+
+function emitMove(map: EventMap, rule: EventRule, used: Description, lines: Lines): void {
+  const object = rule.object ?? ""
+  const lifecycle = used.lifecycles.find((candidate) => candidate.object === object)
+  if (lifecycle === undefined) return
+  const alias = map.uses
+  const derived = used.derived.some((candidate) => candidate.object === object && candidate.name === lifecycle.property)
+  const state = (subject: string) =>
+    derived ? `${alias}.${lifecycle.property}(${subject})` : `${subject}.${lifecycle.property}`
+  const actions = used.actions
+    .filter((action) => action.actors.some((actor) => actor === "provider"))
+    .filter((action) => lifecycle.transitions.some((move) => move.action === action.name))
+    .map((action) => action.name)
+  const name = `decide${pascal(rule.event)}`
+  const type = `${alias}.${lifecycle.name}`
+  put(
+    lines,
+    rule.line,
+    `export const ${name}Actions: ReadonlyArray<${type}Action> = [${actions.map(quote).join(", ")}]`,
+  )
+  put(
+    lines,
+    rule.line,
+    `export function ${name}(stored: ${alias}.${object} | undefined, next: ${alias}.${object}): Onto.EventMove<${type}Action, ${type}> { return Onto.eventMove(${
+      quote(rule.event)
+    }, ${quote(object)}, ${type}Moves, ${name}Actions, stored === undefined ? "new" : ${state("stored")}, ${
+      state("next")
+    }) }`,
+  )
+}
+
+function describeRule(rule: EventRule, used: Description | undefined): Json {
+  return {
+    does: rule.verb,
+    object: rule.object ?? null,
+    field: rule.field ?? null,
+    causes: used === undefined ? rule.causes : causedBy(rule, used),
+    reason: rule.reason ?? null,
+  }
+}
+
+function emitEvents(map: EventMap, used: Description | undefined, lines: Lines): void {
+  const name = map.name
+  put(lines, map.line, `export type ${name}Type = ${union(map.rules.map((rule) => rule.event))}`)
+  put(lines, map.line, `type ${name}_maps_every_event = Onto.Exact<${map.union}["type"], ${name}Type>`)
+  for (const rule of map.rules) {
+    if (rule.object !== undefined && rule.field !== undefined) {
+      // The field the line names must carry the object it names, or the line does not compile.
+      put(
+        lines,
+        rule.line,
+        `type ${name}_${
+          pascal(rule.event)
+        }_carries_${rule.object} = Onto.Exact<Extract<${map.union}, { readonly type: ${quote(rule.event)} }>[${
+          quote(rule.field)
+        }], ${map.uses}.${rule.object}>`,
+      )
+    }
+    if (rule.verb === "moves" && used !== undefined) emitMove(map, rule, used, lines)
+  }
+  const table: { [event: string]: Json } = {}
+  for (const rule of map.rules) table[rule.event] = describeRule(rule, used)
+  put(lines, map.endLine, `export const ${name}: { readonly [E in ${name}Type]: Onto.EventRule } = ${toJson(table)}`)
+  emitStoring(map, (line, code) => put(lines, line, code))
+}
+
+function emitProvider(provider: ProviderDeclaration, lines: Lines): void {
+  const speaks = provider.speaks ?? "never"
+  put(
+    lines,
+    provider.sendsLine,
+    `const ${provider.name}_sends: ReadonlyArray<${speaks}Type> = [${provider.sends.map(quote).join(", ")}]`,
+  )
+  put(
+    lines,
+    provider.endLine,
+    `export const ${provider.name}Provider: Onto.ProviderDeclaration<${speaks}Type> = { name: ${
+      quote(provider.name)
+    }, driver: ${quote(provider.driver ?? "")}, speaks: ${quote(speaks)}, sends: ${provider.name}_sends }`,
+  )
+  emitCapabilities(provider, (line, code) => put(lines, line, code))
+}
+
+/** Lowers the provider forms into `lines`, keyed by `.onto` line. */
+export function emitProviderForms(forms: ProviderForms, uses: Uses, lines: Lines): void {
+  for (const map of forms.events) emitEvents(map, uses[map.uses], lines)
+  for (const provider of forms.providers) emitProvider(provider, lines)
+}

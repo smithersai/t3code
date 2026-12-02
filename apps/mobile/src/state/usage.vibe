@@ -16,6 +16,12 @@ import { environmentPresentations } from "./presentation.vibe"
 import { serverEnvironment } from "./server"
 import { environmentSession, readEnvironmentScope } from "./session.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export interface EnvironmentUsageStatus {
   readonly environmentId: EnvironmentId
   readonly label: string
@@ -88,7 +94,7 @@ export function useUsage(
 ): UsageView {
   const windowKey = useMemo(
     () =>
-      JSON.stringify({
+      jsonStringify({
         sinceDay: input.sinceDay,
         untilDay: input.untilDay,
         timeZone: input.timeZone,

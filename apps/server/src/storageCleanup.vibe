@@ -111,6 +111,19 @@ function sameProjectWorktreePolicies(left: ServerSettings, right: ServerSettings
   )
 }
 
+/**
+ * Whether git's stderr says the worktree no longer names a repository. Git 2.39 says
+ * "not a git repository"; newer Git says a `.git` file "does not point to a valid repository".
+ */
+export function storageCleanupRepositoryMissing(stderr: string): boolean {
+  const text = stderr.toLowerCase()
+  return (
+    text.includes("not a git repository")
+    || text.includes("does not point to a valid repository")
+    || text.includes("invalid gitfile format")
+  )
+}
+
 export function storageCleanupThreadIdle(thread: OrchestrationV2ThreadShell, now: number): boolean {
   return (
     thread.worktreePath !== null
@@ -516,7 +529,7 @@ const make = Effect.gen(function*() {
               try Effect.flatMap(fs.exists(cwd), (exists) => exists ? Effect.fail(error) : Effect.succeed(null))
           if (result === null) return null
           if (result.exitCode === 0 || result.exitCode === allowedExitCode) return result
-          if (result.stderr.toLowerCase().includes("not a git repository")) return null
+          if (storageCleanupRepositoryMissing(result.stderr)) return null
           throw failure(
             result.stderr.trim().split(/\r?\n/)[0]?.slice(0, 1000) || "command failed",
           )
@@ -1127,9 +1140,9 @@ const make = Effect.gen(function*() {
         if (realRoot !== path.resolve(root)) return removed
         const visit = effect (
           directory: string,
-        ): void!(PlatformError | ServerSettingsError)! =>
+        ): void!(PlatformError | ServerSettingsError) =>
           try withSpan(
-            (effect (): void!(PlatformError | ServerSettingsError)! => {
+            (effect (): void!(PlatformError | ServerSettingsError) => {
               for (const name of try fs.readDirectory(directory)) {
                 const target = path.join(directory, name)
                 if ((try fs.realPath(target)) !== target || !inside(realRoot, target)) continue
@@ -1245,7 +1258,9 @@ const make = Effect.gen(function*() {
             : 3
         const latestReport: StorageCleanupReport = {
           trigger,
-          startedAt: DateTime.formatIso(DateTime.makeUnsafe(now)),
+          startedAt: DateTime.formatIso(
+            try Effect.orDie(Effect.try({ try: () => DateTime.makeUnsafe(now), catch: (e) => e })),
+          ),
           finishedAt: DateTime.formatIso(try DateTime.now),
           entries: entries.sort((a, b) => priority(a) - priority(b)).slice(0, REPORT_ENTRY_LIMIT),
           counts,

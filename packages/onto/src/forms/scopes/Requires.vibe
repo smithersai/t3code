@@ -1,0 +1,99 @@
+// Who may call an action over RPC: an action's `rpc "<method>"` and `requires "<scope>"`
+// lines. Each `requires` lowers to `<Action>Requires`, and the file's `rpc` lines to one
+// table, `rpcScopes`, from method to scope, which the server's RPC authorization reads
+// instead of writing the scope again.
+
+import type { ActionType, Diagnostic, Ontology } from "../../compiler/Model.vibe"
+import { quote } from "../../compiler/Text.vibe"
+
+/** An action's RPC method and required scope, each with the line that declares it. */
+export interface Access {
+  readonly rpc?: { readonly method: string; readonly line: number }
+  readonly requires?: { readonly scope: string; readonly line: number }
+}
+
+const METHOD = /^"([A-Za-z0-9_.:/-]+)"$/
+const SCOPE = /^"([a-z][a-z-]*:[a-z][a-z-]*)"$/
+
+/** Parses an action's `rpc "<method>"` or `requires "<area>:<verb>"` line into `access`. */
+export function parseAccessLine(
+  key: "rpc" | "requires",
+  rest: string,
+  line: number,
+  access: Access,
+  diagnostics: Array<Diagnostic>,
+): Access {
+  if (key === "rpc") {
+    const method = rest.match(METHOD)?.[1]
+    if (method !== undefined && access.rpc === undefined) return { ...access, rpc: { method, line } }
+    diagnostics.push({
+      line,
+      message: access.rpc === undefined
+        ? `Write \`rpc "<method>"\`: the WebSocket method that runs this action, in quotes.`
+        : `This action already names its rpc on line ${access.rpc.line}. One action, one method.`,
+    })
+    return access
+  }
+  const scope = rest.match(SCOPE)?.[1]
+  if (scope !== undefined && access.requires === undefined) return { ...access, requires: { scope, line } }
+  diagnostics.push({
+    line,
+    message: access.requires === undefined
+      ? `Write \`requires "<area>:<verb>"\`, for example \`requires "orchestration:operate"\`.`
+      : `This action already requires a scope on line ${access.requires.line}. One action, one scope.`,
+  })
+  return access
+}
+
+/** Refuses an `rpc` without `requires`, and one method whose actions require different scopes. */
+export function checkAccess(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  const seen = new Map<string, ActionType>()
+  for (const action of ontology.actions) {
+    const rpc = action.access?.rpc
+    if (rpc === undefined) continue
+    const scope = action.access?.requires?.scope
+    if (scope === undefined) {
+      diagnostics.push({
+        line: rpc.line,
+        message:
+          `action ${action.name} is called over rpc "${rpc.method}" and requires no scope. Add \`requires "<area>:<verb>"\`.`,
+      })
+      continue
+    }
+    const first = seen.get(rpc.method)
+    if (first === undefined) seen.set(rpc.method, action)
+    else if (first.access?.requires?.scope !== scope) {
+      diagnostics.push({
+        line: action.access?.requires?.line ?? action.line,
+        message: `rpc "${rpc.method}" runs ${first.name}, which requires "${
+          first.access?.requires?.scope ?? ""
+        }", and ${action.name}, which requires "${scope}". One method has one scope.`,
+      })
+    }
+  }
+}
+
+/** The method-to-scope table of the file's `rpc` lines, in the order written. */
+export function rpcScopes(ontology: Ontology): ReadonlyArray<readonly [string, string]> {
+  const table = new Map<string, string>()
+  for (const action of ontology.actions) {
+    const method = action.access?.rpc?.method
+    const scope = action.access?.requires?.scope
+    if (method !== undefined && scope !== undefined && !table.has(method)) table.set(method, scope)
+  }
+  return [...table]
+}
+
+/** `<Action>Requires` on each `requires` line; `rpcScopes` after the last action that has an `rpc`. */
+export function emitAccess(ontology: Ontology, put: (line: number, code: string) => void): void {
+  for (const action of ontology.actions) {
+    const requires = action.access?.requires
+    if (requires !== undefined) {
+      put(requires.line, `export const ${action.name}Requires = ${quote(requires.scope)} as const`)
+    }
+  }
+  const last = ontology.actions.filter((action) => action.access?.rpc !== undefined).at(-1)
+  if (last === undefined) return
+  const entries = rpcScopes(ontology).map(([method, scope]) => `${quote(method)}: ${quote(scope)}`)
+  put(last.endLine, `export const rpcScopes = { ${entries.join(", ")} } as const`)
+}

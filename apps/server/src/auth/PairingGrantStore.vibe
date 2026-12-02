@@ -19,6 +19,7 @@ import * as Stream from "effect/Stream"
 
 import * as ServerConfig from "../config.vibe"
 import * as AuthPairingLinks from "../persistence/AuthPairingLinks.vibe"
+import * as PairingOntology from "./auth.onto.vibe"
 
 export interface BootstrapGrant {
   readonly method: ServerAuthBootstrapMethod
@@ -185,8 +186,42 @@ export service PairingGrantStore: {
   static readonly key = "t3/auth/PairingGrantStore"
 }
 
-interface StoredBootstrapGrant extends BootstrapGrant {
+export interface StoredBootstrapGrant extends BootstrapGrant {
   readonly remainingUses: number | "unbounded"
+}
+
+/**
+ * What consuming a seeded grant answers when RedeemSeededPairingGrant refuses it. Only an
+ * expired grant leaves the map; the other refusals keep it for a correct retry.
+ */
+const seededRefusal = (
+  cause: PairingOntology.RedeemSeededPairingGrantCause,
+  current: Map<string, StoredBootstrapGrant>,
+  credential: string,
+): readonly [ConsumeResult, Map<string, StoredBootstrapGrant>] => match (cause) {
+  when "Missing": [{ _tag: "error", reason: "not-found", error: new UnknownBootstrapCredentialError({}) }, current];
+  when "InvalidState": [
+    { _tag: "error", reason: "not-found", error: new UnknownBootstrapCredentialError({}) },
+    current,
+  ];
+  when "Expired": [
+    { _tag: "error", reason: "expired", error: new ExpiredBootstrapCredentialError({}) },
+    withoutCredential(current, credential),
+  ];
+  when "ProofKeyMismatch": [
+    { _tag: "error", reason: "not-found", error: new BootstrapCredentialProofKeyMismatchError({}) },
+    current,
+  ];
+  when "ScopeNotGranted": [
+    { _tag: "error", reason: "scope-not-granted", error: new BootstrapCredentialScopeNotGrantedError({}) },
+    current,
+  ];
+}
+
+const withoutCredential = (current: Map<string, StoredBootstrapGrant>, credential: string) => {
+  const next = new Map(current)
+  next.delete(credential)
+  return next
 }
 
 type ConsumeResult =
@@ -397,55 +432,16 @@ const make = effect {
           seededGrantsRef,
           (current): readonly [ConsumeResult, Map<string, StoredBootstrapGrant>] => {
             const grant = current.get(credential)
-            if (!grant) {
-              return [
-                {
-                  _tag: "error",
-                  reason: "not-found",
-                  error: new UnknownBootstrapCredentialError({}),
-                },
-                current,
-              ]
-            }
+            const redeeming = PairingOntology.decideRedeemSeededPairingGrant(grant, {
+              now,
+              proofKeyThumbprint: input?.proofKeyThumbprint,
+              requestedScopes: input?.requestedScopes,
+            })
+            if (redeeming._tag === "Refused") return seededRefusal(redeeming.cause, current, credential)
+            // Narrows the type only: the decider refused a missing grant above.
+            if (grant === undefined) return seededRefusal("Missing", current, credential)
 
             const next = new Map(current)
-            if (DateTime.isGreaterThanOrEqualTo(now, grant.expiresAt)) {
-              next.delete(credential)
-              return [
-                {
-                  _tag: "error",
-                  reason: "expired",
-                  error: new ExpiredBootstrapCredentialError({}),
-                },
-                next,
-              ]
-            }
-
-            if (grant.proofKeyThumbprint && grant.proofKeyThumbprint !== input?.proofKeyThumbprint) {
-              return [
-                {
-                  _tag: "error",
-                  reason: "not-found",
-                  error: new BootstrapCredentialProofKeyMismatchError({}),
-                },
-                next,
-              ]
-            }
-
-            if (
-              input?.requestedScopes !== undefined
-              && !input.requestedScopes.some((scope) => grant.scopes.includes(scope))
-            ) {
-              return [
-                {
-                  _tag: "error",
-                  reason: "scope-not-granted",
-                  error: new BootstrapCredentialScopeNotGrantedError({}),
-                },
-                current,
-              ]
-            }
-
             const remainingUses = grant.remainingUses
             if (typeof remainingUses === "number") {
               if (remainingUses <= 1) {
@@ -516,37 +512,23 @@ const make = effect {
           .getByCredential({ credential }) catch effect (cause) => {
             throw new BootstrapCredentialLookupError({ cause })
           }
-        if (Option.isNone(matching)) {
-          throw new UnknownBootstrapCredentialError({})
+        // The UPDATE redeemed nothing; the decider says why, and an allowed link lost a race.
+        const link = Option.getOrUndefined(matching)
+        const redeeming = PairingOntology.decideRedeemPairingLink(link, {
+          now,
+          proofKeyThumbprint: input?.proofKeyThumbprint,
+          requestedScopes: input?.requestedScopes,
+        })
+        if (redeeming._tag === "Allowed") throw new UnavailableBootstrapCredentialError({})
+        throw match (redeeming.cause) {
+          when "Missing": new UnknownBootstrapCredentialError({});
+          when "InvalidState": link !== undefined && PairingOntology.status(link) === "revoked"
+            ? new UnavailableBootstrapCredentialError({})
+            : new UnknownBootstrapCredentialError({});
+          when "Expired": new ExpiredBootstrapCredentialError({});
+          when "ProofKeyMismatch": new BootstrapCredentialProofKeyMismatchError({});
+          when "ScopeNotGranted": new BootstrapCredentialScopeNotGrantedError({});
         }
-
-        if (matching.value.revokedAt !== null) {
-          throw new UnavailableBootstrapCredentialError({})
-        }
-
-        if (matching.value.consumedAt !== null) {
-          throw new UnknownBootstrapCredentialError({})
-        }
-
-        if (DateTime.isGreaterThanOrEqualTo(now, matching.value.expiresAt)) {
-          throw new ExpiredBootstrapCredentialError({})
-        }
-
-        if (
-          matching.value.proofKeyThumbprint !== null
-          && matching.value.proofKeyThumbprint !== input?.proofKeyThumbprint
-        ) {
-          throw new BootstrapCredentialProofKeyMismatchError({})
-        }
-
-        if (
-          input?.requestedScopes !== undefined
-          && !input.requestedScopes.some((scope) => matching.value.scopes.includes(scope))
-        ) {
-          throw new BootstrapCredentialScopeNotGrantedError({})
-        }
-
-        throw new UnavailableBootstrapCredentialError({})
       })(),
       "PairingGrantStore.consume",
     )

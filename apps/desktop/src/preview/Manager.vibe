@@ -61,10 +61,17 @@ import {
   RECORDING_POINTER_CHANNEL,
   START_PICK_CHANNEL,
 } from "./GuestProtocol.ts"
-import { isPreviewAnnotationPayload } from "./PickedElementPayload.ts"
+import { isPreviewAnnotationPayload } from "./PickedElementGuards.vibe"
 import { captureFavicon, safeHttpOrigin, selectFaviconCandidates } from "./FaviconCapture.ts"
 import { DEFAULT_RECORDING_INPUT_OPTIONS, type RecordingInputOptions } from "./RecordingInput.ts"
 import { crc32, pngBlob } from platform
+
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { encodeUriComponent, jsonStringify } from throwing
 
 module platform {
   import * as NodeZlib from "node:zlib"
@@ -146,7 +153,7 @@ const PICTURE_IN_PICTURE_MIN_HEIGHT = 160
 const PICTURE_IN_PICTURE_ASPECT_RATIO_EPSILON = 0.002
 const MAX_ARTIFACT_SITE_SLUG_LENGTH = 80
 const requestRecordingCaptureExpression = (tabId: string): string =>
-  `globalThis[${JSON.stringify(DESKTOP_PREVIEW_RECORDING_CAPTURE_TRIGGER)}]?.(${JSON.stringify(tabId)}) === true`
+  `globalThis[${jsonStringify(DESKTOP_PREVIEW_RECORDING_CAPTURE_TRIGGER)}]?.(${jsonStringify(tabId)}) === true`
 const DEFAULT_ANNOTATION_THEME: DesktopPreviewAnnotationTheme = {
   colorScheme: "light",
   radius: "0.625rem",
@@ -193,7 +200,7 @@ const buildPreviewPictureInPictureDataUrl = (): string => {
     </script>
   </body>
 </html>`
-  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`
+  return `data:text/html;charset=utf-8,${encodeUriComponent(html)}`
 }
 
 export const fitPictureInPictureContentSize = (
@@ -1383,7 +1390,7 @@ const makeNativeOperations = Effect.fn("PreviewManager.makeOperations")(function
       if (!safeHttpOrigin(pageUrl)) return
       const candidates = selectFaviconCandidates(rawCandidates)
       if (candidates.length === 0) return
-      const eventKey = JSON.stringify([pageUrl, ...candidates])
+      const eventKey = jsonStringify([pageUrl, ...candidates])
       if (activeCapture?.eventKey === eventKey) return
       activeCapture?.controller.abort()
       const captureDocumentId = documentId

@@ -24,6 +24,12 @@ import * as ServerSettings from "../serverSettings.vibe"
 import * as VcsStatusBroadcaster from "../vcs/VcsStatusBroadcaster.vibe"
 import type { McpInvocationScope, McpThreadInvocationScope } from "./McpInvocationContext.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 export class WorktreeMcpService extends Context.Service<
   WorktreeMcpService,
   {
@@ -123,7 +129,7 @@ const make = Effect.gen(function*() {
     crypto.randomUUIDv4().pipe(
       Effect.map((uuid) => {
         const part = (kind: string, operation: string) =>
-          [kind, "mcp", encodeURIComponent(scope.thread.providerSessionId), operation, uuid].join(
+          [kind, "mcp", encodeUriComponent(scope.thread.providerSessionId), operation, uuid].join(
             ":",
           )
         return {

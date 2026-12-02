@@ -19,6 +19,12 @@ import { createEnvironmentQueryAtomFamily, selectEnvironmentQueryData } from "./
 import type { EnvironmentShellState } from "./shell.vibe"
 import { parseAtomFamilyKey } from "./atomFamilyKey.ts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const EMPTY_FAMILY: OrchestrationV2ThreadFamily = { snapshotSequence: 0, threads: [] }
 const EMPTY_READS: ReadonlyArray<OrchestrationV2ThreadFamily> = []
 
@@ -125,7 +131,7 @@ export function createThreadFamilyAtoms<R, ER, E>(
         : get(queryFor(environmentId, threadId, generation))
     }).pipe(Atom.withLabel(`environment-thread-family:${key}`))
   })
-  const familyKey = (environmentId: EnvironmentId, threadId: ThreadId) => JSON.stringify([environmentId, threadId])
+  const familyKey = (environmentId: EnvironmentId, threadId: ThreadId) => jsonStringify([environmentId, threadId])
 
   /** Reads the current generation's family again, so a failed read does not last the session. */
   const refresh = (

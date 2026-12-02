@@ -93,6 +93,12 @@ import * as Platform from platform
 const isElementContextDetails = Schema.is(ElementContextDetails)
 import { ReviewCommentContextSchema, type ReviewCommentContext } from "./reviewCommentContext.vibe"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module parse {
   /**
    * Reads the persisted composer drafts that zustand's storage wrote with `JSON.stringify`. Malformed
@@ -163,7 +169,7 @@ const composerDebouncedStorage = createDeferredStorage<StorageValue<ComposerPers
     ? Platform.readLocalStorage()
     : createMemoryStorage(),
   (value) =>
-    JSON.stringify({
+    jsonStringify({
       state: "capturedState" in value.state
         ? partializeComposerDraftStoreState(value.state.capturedState)
         : value.state,

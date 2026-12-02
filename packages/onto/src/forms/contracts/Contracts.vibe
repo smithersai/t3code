@@ -1,0 +1,416 @@
+// The contract forms: `wire`, `message` and `api`. Each is parsed from its
+// scanned block, checked against the rest of the ontology, lowered to typed
+// Vibe on its own lines, and added to the description.
+
+import type { Diagnostic, Ontology } from "../../compiler/Model.vibe"
+import type { Block, Statement } from "../../compiler/Scan.vibe"
+import { quote } from "../../compiler/Text.vibe"
+import type {
+  ApiEntry,
+  ApiType,
+  ContractDescription,
+  ContractForms,
+  MessageType,
+  WireField,
+  WireType,
+} from "./Model.vibe"
+import { CHANNELS, EXPOSURES } from "./Model.vibe"
+import { splitTop, wireSchema } from "./Wire.vibe"
+
+const NAME = "[A-Za-z_$][\\w$]*"
+const FIELD = new RegExp(`^(${NAME})(\\?)?[ \\t]*:[ \\t]*(.+)$`)
+
+function names(text: string): ReadonlyArray<string> {
+  return splitTop(text, ",").filter((part) => part !== "")
+}
+
+function strings(text: string): ReadonlyArray<string> | undefined {
+  const parts = names(text)
+  return parts.length > 0 && parts.every((part) => /^"[^"]+"$/.test(part))
+    ? parts.map((part) => part.slice(1, -1))
+    : undefined
+}
+
+function parseWire(block: Block, diagnostics: Array<Diagnostic>): WireType {
+  if (block.header !== "") diagnostics.push({ line: block.line, message: `Write \`wire ${block.name} {\`.` })
+  const fields: Array<WireField> = []
+  for (const statement of block.statements) {
+    const found = statement.text.match(FIELD)
+    if (found === null) {
+      diagnostics.push({
+        line: statement.line,
+        message:
+          `\`${statement.text}\` is not a field of ${block.name}. Write \`name: Type\` or \`name?: Type\`, with schema detail after \`::\`.`,
+      })
+    } else if (fields.some((field) => field.name === found[1])) {
+      diagnostics.push({ line: statement.line, message: `${block.name} declares \`${found[1]}\` twice.` })
+    } else {
+      fields.push({
+        name: found[1] ?? "",
+        optional: found[2] !== undefined,
+        type: (found[3] ?? "").trim(),
+        line: statement.line,
+      })
+    }
+  }
+  return { name: block.name, line: block.line, endLine: block.endLine, fields }
+}
+
+function parseMessage(block: Block, diagnostics: Array<Diagnostic>): MessageType {
+  const header = block.header.match(new RegExp(`^in[ \\t]+(${NAME})(?:[ \\t]+over[ \\t]+(${NAME}))?$`))
+  if (header === null) {
+    diagnostics.push({
+      line: block.line,
+      message: `Write \`message ${block.name} in Union {\` or \`message ${block.name} in Union over BaseWire {\`.`,
+    })
+  }
+  const types: Array<string> = []
+  let carries: string | undefined
+  let about: string | undefined
+  const fields: Array<WireField> = []
+  for (const statement of block.statements) {
+    const key = statement.text.split(/[ \t]+/)[0] ?? ""
+    const rest = statement.text.slice(key.length).trim()
+    const literals = key === "type" ? strings(rest) : undefined
+    const field = statement.text.match(FIELD)
+    if (literals !== undefined) types.push(...literals)
+    else if (key === "carries" && rest !== "") carries = rest
+    else if (key === "about" && new RegExp(`^${NAME}$`).test(rest)) about = rest
+    else if (field !== null && field[1] !== "type" && field[1] !== "payload") {
+      fields.push({
+        name: field[1] ?? "",
+        optional: field[2] !== undefined,
+        type: (field[3] ?? "").trim(),
+        line: statement.line,
+      })
+    } else {
+      diagnostics.push({
+        line: statement.line,
+        message:
+          "A message line is `type \"a.b\", \"a.c\"`, `carries <wire type>`, `about Object` or a field, `name: Type`. `type` and `payload` are the message's own.",
+      })
+    }
+  }
+  const base = header?.[2]
+  return {
+    name: block.name,
+    line: block.line,
+    endLine: block.endLine,
+    union: header?.[1] ?? "",
+    types,
+    fields,
+    ...(base === undefined ? {} : { base }),
+    ...(carries === undefined ? {} : { carries }),
+    ...(about === undefined ? {} : { about }),
+  }
+}
+
+const ENTRY = new RegExp(`^(\\w+)[ \\t]+"([^"]+)"(.*)$`)
+
+function parseEntry(statement: Statement, diagnostics: Array<Diagnostic>): ApiEntry | undefined {
+  const found = statement.text.match(ENTRY)
+  const kind = EXPOSURES.find((candidate) => candidate === found?.[1])
+  const clauses = ` ${found?.[3] ?? ""}`.split(/[ \t]+(?=(?:runs|of|takes|returns)[ \t])/).map((part) => part.trim())
+    .filter((part) => part !== "")
+  const clause = (word: string) => clauses.find((part) => part.startsWith(`${word} `))?.slice(word.length).trim()
+  if (found === null || kind === undefined || clauses.some((part) => !/^(runs|of|takes|returns)[ \t]/.test(part))) {
+    diagnostics.push({
+      line: statement.line,
+      message:
+        "An api line is `to <audience>, …`, `call \"method\" runs Action, … takes Type returns Type`, `read \"method\" of Object takes Type returns Type` or `stream \"method\" of MessageUnion takes Type`.",
+    })
+    return undefined
+  }
+  const of = clause("of")
+  const takes = clause("takes")
+  const returns = clause("returns")
+  return {
+    kind,
+    method: found[2] ?? "",
+    line: statement.line,
+    runs: names(clause("runs") ?? ""),
+    ...(of === undefined ? {} : { of }),
+    ...(takes === undefined ? {} : { takes }),
+    ...(returns === undefined ? {} : { returns }),
+  }
+}
+
+function parseApi(block: Block, diagnostics: Array<Diagnostic>): ApiType {
+  const header = block.header.match(/^over[ \t]+(\w+)$/)
+  if (header === null) {
+    diagnostics.push({
+      line: block.line,
+      message: `Write \`api ${block.name} over <channel> {\`. Channels: ${CHANNELS.join(", ")}.`,
+    })
+  }
+  const audience: Array<string> = []
+  const entries: Array<ApiEntry> = []
+  for (const statement of block.statements) {
+    if (/^to[ \t]/.test(statement.text)) audience.push(...names(statement.text.slice(2)))
+    else {
+      const entry = parseEntry(statement, diagnostics)
+      if (entry !== undefined) entries.push(entry)
+    }
+  }
+  return { name: block.name, line: block.line, endLine: block.endLine, channel: header?.[1] ?? "", audience, entries }
+}
+
+/** Parses every `wire`, `message` and `api` block. */
+export function parseContracts(blocks: ReadonlyArray<Block>, diagnostics: Array<Diagnostic>): ContractForms {
+  const pick = (kind: Block["kind"]) => blocks.filter((block) => block.kind === kind)
+  return {
+    wires: pick("wire").map((block) => parseWire(block, diagnostics)),
+    messages: pick("message").map((block) => parseMessage(block, diagnostics)),
+    apis: pick("api").map((block) => parseApi(block, diagnostics)),
+  }
+}
+
+const EMPTY: ContractForms = { wires: [], messages: [], apis: [] }
+
+function list(values: ReadonlyArray<string>): string {
+  return values.length === 0 ? "none" : values.join(", ")
+}
+
+function checkMessages(forms: ContractForms, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  const seen = new Map<string, string>()
+  const declared = [...ontology.objects.map((object) => object.name), ...forms.wires.map((wire) => wire.name)]
+  for (const message of forms.messages) {
+    if (message.types.length === 0) {
+      diagnostics.push({
+        line: message.line,
+        message: `message ${message.name} has no wire type. Add \`type "object.verb"\`.`,
+      })
+    }
+    if (message.about !== undefined && !declared.includes(message.about)) {
+      diagnostics.push({
+        line: message.line,
+        message: `message ${message.name} is about \`${message.about}\`, which is not declared here. Declared: ${
+          list(declared)
+        }.`,
+      })
+    }
+    const first = forms.messages.find((candidate) => candidate.union === message.union)
+    if (first !== undefined && first.base !== message.base) {
+      diagnostics.push({
+        line: message.line,
+        message: `message ${message.name} is in ${message.union} over \`${
+          message.base ?? "nothing"
+        }\`, but ${first.name} is over \`${first.base ?? "nothing"}\`. Every message of a union shares one base.`,
+      })
+    }
+    for (const type of message.types) {
+      const owner = seen.get(`${message.union}:${type}`)
+      if (owner !== undefined) {
+        diagnostics.push({
+          line: message.line,
+          message:
+            `message ${message.name} and ${owner} both claim \`${type}\` in ${message.union}. One wire type belongs to one message.`,
+        })
+      }
+      seen.set(`${message.union}:${type}`, message.name)
+    }
+  }
+}
+
+function checkApis(forms: ContractForms, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  const unions = [...new Set(forms.messages.map((message) => message.union))]
+  const methods = new Map<string, string>()
+  for (const api of forms.apis) {
+    if (!CHANNELS.some((channel) => channel === api.channel)) {
+      diagnostics.push({
+        line: api.line,
+        message: `api ${api.name} is over \`${api.channel}\`, which is not a channel. Channels: ${
+          CHANNELS.join(", ")
+        }.`,
+      })
+    }
+    if (api.audience.length === 0) {
+      diagnostics.push({
+        line: api.line,
+        message: `api ${api.name} does not say who may use it. Add \`to <audience>, …\`.`,
+      })
+    }
+    for (const entry of api.entries) {
+      const owner = methods.get(entry.method)
+      if (owner !== undefined) {
+        diagnostics.push({
+          line: entry.line,
+          message: `\`${entry.method}\` is exposed twice, by ${owner} and ${api.name}.`,
+        })
+      }
+      methods.set(entry.method, api.name)
+      for (const action of entry.runs) {
+        if (!ontology.actions.some((candidate) => candidate.name === action)) {
+          diagnostics.push({
+            line: entry.line,
+            message: `${entry.kind} "${entry.method}" runs \`${action}\`, which is not a declared action. Actions: ${
+              list(ontology.actions.map((candidate) => candidate.name))
+            }.`,
+          })
+        }
+      }
+      if (entry.kind !== "call" && entry.runs.length > 0) {
+        diagnostics.push({
+          line: entry.line,
+          message: `Only a call runs actions. ${entry.kind} "${entry.method}" must not have \`runs\`.`,
+        })
+      }
+      if (
+        entry.kind === "read" && entry.of !== undefined && !ontology.objects.some((object) => object.name === entry.of)
+        && !forms.wires.some((wire) => wire.name === entry.of)
+      ) {
+        diagnostics.push({
+          line: entry.line,
+          message: `read "${entry.method}" is of \`${entry.of}\`, which is not declared here. Declared: ${
+            list([...ontology.objects.map((object) => object.name), ...forms.wires.map((wire) => wire.name)])
+          }.`,
+        })
+      }
+      if (entry.kind === "stream" && (entry.of === undefined || !unions.includes(entry.of))) {
+        diagnostics.push({
+          line: entry.line,
+          message: `stream "${entry.method}" must be \`of\` a message union declared here. Message unions: ${
+            list(unions)
+          }.`,
+        })
+      }
+    }
+  }
+}
+
+/** Runs the rules of the contract forms. */
+export function checkContracts(ontology: Ontology, diagnostics: Array<Diagnostic>): void {
+  const forms = ontology.contracts ?? EMPTY
+  const declared = new Map<string, number>()
+  const claim = (name: string, line: number) => {
+    if (declared.has(name) || ontology.objects.some((object) => object.name === name)) {
+      diagnostics.push({
+        line,
+        message: `\`${name}\` is declared twice. Every wire type, message, message union and api needs its own name.`,
+      })
+    }
+    declared.set(name, line)
+  }
+  for (const wire of forms.wires) claim(wire.name, wire.line)
+  for (const message of forms.messages) claim(message.name, message.line)
+  for (const union of new Set(forms.messages.map((message) => message.union))) {
+    claim(union, forms.messages.find((message) => message.union === union)?.line ?? 0)
+  }
+  for (const api of forms.apis) claim(api.name, api.line)
+  // Lowering a field is also what finds a detail the grammar does not have.
+  for (const owner of [...forms.wires, ...forms.messages]) {
+    for (const field of owner.fields) wireSchema(field.type, field.line, diagnostics)
+  }
+  for (const message of forms.messages) {
+    if (message.carries !== undefined) wireSchema(message.carries, message.line, diagnostics)
+  }
+  checkMessages(forms, ontology, diagnostics)
+  checkApis(forms, ontology, diagnostics)
+}
+
+function put(lines: Map<number, string>, line: number, code: string): void {
+  const before = lines.get(line)
+  lines.set(line, before === undefined || before === "" ? code : `${before}; ${code}`)
+}
+
+function emitMessages(forms: ContractForms, lines: Map<number, string>, diagnostics: Array<Diagnostic>): void {
+  for (const message of forms.messages) {
+    const type = message.types.length === 1
+      ? `Schema.Literal(${quote(message.types[0] ?? "")})`
+      : `Schema.Literals([${message.types.map(quote).join(", ")}])`
+    const base = message.base === undefined ? "" : `...${message.base}.fields, `
+    const payload = message.carries === undefined
+      ? ""
+      : `, payload: ${wireSchema(message.carries, message.line, diagnostics)}`
+    put(lines, message.line, `export const ${message.name} = Schema.Struct({ ${base}type: ${type}${payload},`)
+    for (const field of message.fields) {
+      const schema = wireSchema(field.type, field.line, diagnostics)
+      put(lines, field.line, `  ${field.name}: ${field.optional ? `Schema.optional(${schema})` : schema},`)
+    }
+    put(lines, message.endLine, `}); export type ${message.name} = typeof ${message.name}.Type`)
+    const members = forms.messages.filter((candidate) => candidate.union === message.union)
+    if (members[members.length - 1] === message) {
+      put(
+        lines,
+        message.endLine,
+        `export const ${message.union} = Schema.Union([${
+          members.map((member) => member.name).join(", ")
+        }]); export type ${message.union} = typeof ${message.union}.Type`,
+      )
+    }
+  }
+}
+
+/** Lowers the contract forms onto the lines they occupy. */
+export function emitContracts(
+  ontology: Ontology,
+  lines: Map<number, string>,
+  diagnostics: Array<Diagnostic> = [],
+): void {
+  const forms = ontology.contracts ?? EMPTY
+  for (const wire of forms.wires) {
+    put(lines, wire.line, `export const ${wire.name} = Schema.Struct({`)
+    for (const field of wire.fields) {
+      const schema = wireSchema(field.type, field.line, diagnostics)
+      put(lines, field.line, `  ${field.name}: ${field.optional ? `Schema.optional(${schema})` : schema},`)
+    }
+    put(lines, wire.endLine, `}); export type ${wire.name} = typeof ${wire.name}.Type`)
+  }
+  emitMessages(forms, lines, diagnostics)
+  for (const api of forms.apis) {
+    const entry = (item: ApiEntry) =>
+      `{ kind: ${quote(item.kind)}, method: ${quote(item.method)}, runs: [${item.runs.map(quote).join(", ")}], of: ${
+        item.of === undefined ? "null" : quote(item.of)
+      } }`
+    put(
+      lines,
+      api.line,
+      `export const ${api.name} = { name: ${quote(api.name)}, channel: ${quote(api.channel)}, audience: [${
+        api.audience.map(quote).join(", ")
+      }], entries: [${api.entries.map(entry).join(", ")}] } as const`,
+    )
+    put(lines, api.line, `export type ${api.name}Method = (typeof ${api.name})["entries"][number]["method"]`)
+  }
+}
+
+/** What the contract forms add to the description. Empty when the file declares none of them. */
+export function describeContracts(ontology: Ontology): ContractDescription {
+  const forms = ontology.contracts ?? EMPTY
+  return {
+    ...(forms.wires.length === 0
+      ? {}
+      : {
+        wires: forms.wires.map((wire) => ({
+          name: wire.name,
+          fields: wire.fields.map((field) => ({ name: field.name, type: field.type, optional: field.optional })),
+        })),
+      }),
+    ...(forms.messages.length === 0
+      ? {}
+      : {
+        messages: forms.messages.map((message) => ({
+          name: message.name,
+          union: message.union,
+          types: message.types,
+          carries: message.carries ?? null,
+          fields: message.fields.map((field) => field.name),
+          about: message.about ?? null,
+        })),
+      }),
+    ...(forms.apis.length === 0 ? {} : {
+      apis: forms.apis.map((api) => ({
+        name: api.name,
+        channel: api.channel,
+        audience: api.audience,
+        entries: api.entries.map((entry) => ({
+          kind: entry.kind,
+          method: entry.method,
+          runs: entry.runs,
+          of: entry.of ?? null,
+          takes: entry.takes ?? null,
+          returns: entry.returns ?? null,
+        })),
+      })),
+    }),
+  }
+}

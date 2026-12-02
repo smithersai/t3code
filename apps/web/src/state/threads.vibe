@@ -11,7 +11,12 @@ import {
   createThreadEnvironmentAtoms,
   createThreadFamilyAtoms,
 } from "@t3tools/client-runtime/state/threads"
-import type { EnvironmentId, OrchestrationV2ThreadShell, ThreadId } from "@t3tools/contracts"
+import type {
+  EnvironmentId,
+  OrchestrationV2ThreadProjection,
+  OrchestrationV2ThreadShell,
+  ThreadId,
+} from "@t3tools/contracts"
 import * as Option from "effect/Option"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { useEffect } from "react"
@@ -41,6 +46,22 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
   snapshotAtom: threadEnvironment.snapshotAtom,
 })
+
+/**
+ * The thread's projection if a view already holds it. Unlike reading the atom,
+ * this never opens the thread's stream: a thread nobody shows answers `null`.
+ */
+export function peekThreadProjection(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+): OrchestrationV2ThreadProjection | null {
+  const node = appAtomRegistry.getNodes().get(environmentThreads.stateAtom(environmentId, threadId))
+  if (node === undefined) return null
+  return node.valueOption()
+    |> Option.flatMap(%, (result) => AsyncResult.value(result))
+    |> Option.flatMap(%, (state) => (state as EnvironmentThreadState).data)
+    |> Option.getOrNull(%)
+}
 
 /** Keeps the subagent tree under `rootThreadId` in the thread list while the caller shows it. */
 export function useThreadFamily(

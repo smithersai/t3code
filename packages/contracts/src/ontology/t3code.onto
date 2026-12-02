@@ -1,0 +1,1508 @@
+// The ontology of T3 Code: what exists on the server, how the things relate,
+// what may change them, and when. Every object is backed by its contract type:
+// a property or state that drifts from @t3tools/contracts fails to compile on
+// the line that names it.
+
+import type {
+  OrchestrationV2AppThread,
+  OrchestrationV2Checkpoint,
+  OrchestrationV2DomainEvent,
+  OrchestrationV2CheckpointScope,
+  OrchestrationV2ConversationMessage,
+  OrchestrationV2DelegatedCompletionCohort,
+  OrchestrationV2ExecutionNode,
+  OrchestrationV2ProviderSession,
+  OrchestrationV2ProviderThread,
+  OrchestrationV2ProviderTurn,
+  OrchestrationV2Run,
+  OrchestrationV2RunAttempt,
+  OrchestrationV2RuntimeRequest,
+  OrchestrationV2Subagent,
+  OrchestrationV2TurnItem,
+  Project as ProjectContract,
+  CheckpointId,
+  CheckpointScopeId,
+  ContextHandoffId,
+  MessageId,
+  ModelSelection,
+  NodeId,
+  ProjectId,
+  ProviderApprovalDecision,
+  ProviderInstanceId,
+  ProviderSessionId,
+  ProviderThreadId,
+  ProviderTurnId,
+  RunAttemptId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+  TurnItemId,
+} from "../index.ts"
+import * as DateTime from "effect/DateTime"
+import { isProviderNativeSubagentThread } from "../orchestrationV2.ts"
+
+// Shapes.
+
+shape Started {
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+}
+
+shape InThread {
+  threadId: ThreadId
+}
+
+// Objects.
+
+object Project backed by ProjectContract {
+  key id: ProjectId
+  title: string
+  workspaceRoot: string
+}
+
+object Thread backed by OrchestrationV2AppThread {
+  key id: ThreadId
+  projectId: ProjectId
+  providerInstanceId: ProviderInstanceId
+  activeProviderThreadId: ProviderThreadId | null
+  title: string
+  archivedAt: DateTime.Utc | null
+  deletedAt: DateTime.Utc | null
+  updatedAt: DateTime.Utc
+  lastVisitedAt: DateTime.Utc | null
+  settledOverride: "settled" | "active" | null
+  settledAt: DateTime.Utc | null
+  unsettledAt?: DateTime.Utc | null | undefined
+  snoozedUntil?: DateTime.Utc | null | undefined
+  snoozedAt?: DateTime.Utc | null | undefined
+  lastSnoozeWakeAt?: DateTime.Utc | null | undefined
+  pinnedAt?: DateTime.Utc | null | undefined
+  pinOrderKey?: string | null | undefined
+  activeOrderKey?: string | null | undefined
+  autoSettleDisabledAt?: DateTime.Utc | null | undefined
+}
+
+object Run backed by OrchestrationV2Run is Started, InThread {
+  key id: RunId
+  threadId: ThreadId
+  providerInstanceId: ProviderInstanceId
+  modelSelection: ModelSelection
+  providerThreadId: ProviderThreadId | null
+  userMessageId: MessageId
+  rootNodeId: NodeId | null
+  activeAttemptId: RunAttemptId | null
+  contextHandoffId: ContextHandoffId | null
+  delegatedTaskId?: NodeId | undefined
+  workStartedAt?: DateTime.Utc | undefined
+  delegatedCompletion?: OrchestrationV2DelegatedCompletionCohort | undefined
+  checkpointId: CheckpointId | null
+  ordinal: number
+  queuePosition?: number | null | undefined
+  queueHeld?: boolean | undefined
+  status: "preparing" | "queued" | "starting" | "running" | "waiting" | "completed" | "interrupted" | "failed" | "cancelled" | "rolled_back"
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+}
+
+object RunAttempt backed by OrchestrationV2RunAttempt is Started {
+  key id: RunAttemptId
+  runId: RunId
+  providerThreadId: ProviderThreadId
+  reason: "initial" | "steering_restart" | "retry" | "provider_recovery"
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+}
+
+object ExecutionNode backed by OrchestrationV2ExecutionNode is Started, InThread {
+  key id: NodeId
+  threadId: ThreadId
+  runId: RunId | null
+  parentNodeId: NodeId | null
+  runtimeRequestId: RuntimeRequestId | null
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+}
+
+object Message backed by OrchestrationV2ConversationMessage is InThread {
+  key id: MessageId
+  threadId: ThreadId
+  runId: RunId | null
+  role: "user" | "assistant" | "system"
+  text: string
+}
+
+object TurnItem backed by OrchestrationV2TurnItem is InThread {
+  key id: TurnItemId
+  threadId: ThreadId
+  runId: RunId | null
+  nodeId: NodeId | null
+}
+
+object ProviderSession backed by OrchestrationV2ProviderSession {
+  key id: ProviderSessionId
+  providerInstanceId: ProviderInstanceId
+  status: "starting" | "ready" | "running" | "waiting" | "stopped" | "error"
+  lastError: string | null
+  updatedAt: DateTime.Utc
+}
+
+object ProviderThread backed by OrchestrationV2ProviderThread {
+  key id: ProviderThreadId
+  providerSessionId: ProviderSessionId | null
+  appThreadId: ThreadId | null
+}
+
+object ProviderTurn backed by OrchestrationV2ProviderTurn is Started {
+  key id: ProviderTurnId
+  providerThreadId: ProviderThreadId
+  nodeId: NodeId
+  runAttemptId: RunAttemptId | null
+  status: "pending" | "running" | "completed" | "interrupted" | "failed" | "cancelled"
+  startedAt: DateTime.Utc | null
+  completedAt: DateTime.Utc | null
+}
+
+object RuntimeRequest backed by OrchestrationV2RuntimeRequest {
+  key id: RuntimeRequestId
+  nodeId: NodeId
+  providerTurnId: ProviderTurnId | null
+  kind: "command" | "file-read" | "file-change" | "mcp-elicitation" | "permission" | "dynamic_tool_call" | "user_input" | "auth_refresh"
+  status: "pending" | "resolved" | "expired" | "cancelled"
+  resolvedAt: DateTime.Utc | null
+  decision?: ProviderApprovalDecision | undefined
+  feedback?: string | undefined
+}
+
+object CheckpointScope backed by OrchestrationV2CheckpointScope is InThread {
+  key id: CheckpointScopeId
+  threadId: ThreadId
+  runId: RunId | null
+}
+
+object Checkpoint backed by OrchestrationV2Checkpoint is InThread {
+  key id: CheckpointId
+  threadId: ThreadId
+  scopeId: CheckpointScopeId
+  runId: RunId | null
+  status: "ready" | "missing" | "error" | "stale"
+}
+
+object Subagent backed by OrchestrationV2Subagent is InThread {
+  key id: NodeId
+  threadId: ThreadId
+  childThreadId: ThreadId | null
+  status: "idle" | "pending" | "running" | "waiting" | "completed" | "failed" | "cancelled" | "interrupted"
+}
+
+// Links.
+
+link ThreadProject {
+  from Thread many
+  to Project one
+  via projectId
+  forward project "belongs to"
+  reverse threads "holds"
+}
+
+link RunThread {
+  from Run many
+  to Thread one
+  via threadId
+  forward thread "runs in"
+  reverse runs "has"
+}
+
+link RunMessage {
+  from Run one
+  to Message one
+  via userMessageId
+  forward userMessage "answers"
+  reverse run "starts"
+}
+
+link AttemptRun {
+  from RunAttempt many
+  to Run one
+  via runId
+  forward run "tries"
+  reverse attempts "is tried by"
+}
+
+link NodeRun {
+  from ExecutionNode many
+  to Run one
+  via runId
+  forward run "is a step of"
+  reverse nodes "is made of"
+}
+
+link NodeParent {
+  from ExecutionNode many
+  to ExecutionNode one
+  via parentNodeId
+  forward parent "is under"
+  reverse children "contains"
+}
+
+link MessageThread {
+  from Message many
+  to Thread one
+  via threadId
+  forward thread "is said in"
+  reverse messages "contains"
+}
+
+link TurnItemRun {
+  from TurnItem many
+  to Run one
+  via runId
+  forward run "is shown in"
+  reverse turnItems "shows"
+}
+
+link ProviderThreadSession {
+  from ProviderThread many
+  to ProviderSession one
+  via providerSessionId
+  forward session "is loaded in"
+  reverse providerThreads "loads"
+}
+
+link ProviderThreadThread {
+  from ProviderThread many
+  to Thread one
+  via appThreadId
+  forward appThread "backs"
+  reverse providerThreads "is carried by"
+}
+
+link ProviderTurnThread {
+  from ProviderTurn many
+  to ProviderThread one
+  via providerThreadId
+  forward providerThread "happens on"
+  reverse turns "has"
+}
+
+link ProviderTurnAttempt {
+  from ProviderTurn many
+  to RunAttempt one
+  via runAttemptId
+  forward attempt "carries out"
+  reverse providerTurns "is carried out by"
+}
+
+link RequestNode {
+  from RuntimeRequest one
+  to ExecutionNode one
+  via nodeId
+  forward node "blocks"
+  reverse request "waits on"
+}
+
+link RequestTurn {
+  from RuntimeRequest many
+  to ProviderTurn one
+  via providerTurnId
+  forward providerTurn "was asked during"
+  reverse requests "asked"
+}
+
+link CheckpointScopeOf {
+  from Checkpoint many
+  to CheckpointScope one
+  via scopeId
+  forward scope "is captured in"
+  reverse checkpoints "captures"
+}
+
+link CheckpointRun {
+  from Checkpoint many
+  to Run one
+  via runId
+  forward run "saves files after"
+  reverse checkpoints "is saved by"
+}
+
+link SubagentThread {
+  from Subagent many
+  to Thread one
+  via threadId
+  forward parentThread "was delegated by"
+  reverse subagents "delegates to"
+}
+
+link SubagentChildThread {
+  from Subagent one
+  to Thread one
+  via childThreadId
+  forward childThread "works in"
+  reverse delegatedTask "is the work of"
+}
+
+// Events: what the server records when an action runs.
+// Each is one member of the contract's event union. `carries` names the object
+// its payload is, which is what lets an action build it (emit<Action>).
+
+event ThreadCreated "thread.created" in OrchestrationV2DomainEvent carries Thread
+event ThreadArchived "thread.archived" in OrchestrationV2DomainEvent carries Thread
+event ThreadUnarchived "thread.unarchived" in OrchestrationV2DomainEvent carries Thread
+event ThreadDeleted "thread.deleted" in OrchestrationV2DomainEvent carries Thread
+event ThreadSettled "thread.settled" in OrchestrationV2DomainEvent carries Thread
+event ThreadUnsettled "thread.unsettled" in OrchestrationV2DomainEvent carries Thread
+event ThreadSnoozed "thread.snoozed" in OrchestrationV2DomainEvent carries Thread
+event ThreadUnsnoozed "thread.unsnoozed" in OrchestrationV2DomainEvent carries Thread
+event ThreadAutoSettleSet "thread.auto-settle-set" in OrchestrationV2DomainEvent carries Thread
+event ThreadPinned "thread.pinned" in OrchestrationV2DomainEvent carries Thread
+event ThreadUnpinned "thread.unpinned" in OrchestrationV2DomainEvent carries Thread
+event ThreadPinReordered "thread.pin-reordered" in OrchestrationV2DomainEvent carries Thread
+event ThreadActiveReordered "thread.active-reordered" in OrchestrationV2DomainEvent carries Thread
+event ThreadVisited "thread.visited" in OrchestrationV2DomainEvent carries Thread
+event ThreadMarkedUnread "thread.marked-unread" in OrchestrationV2DomainEvent carries Thread
+event ThreadMetadataUpdated "thread.metadata-updated" in OrchestrationV2DomainEvent carries Thread
+event ThreadPullRequestSynced "thread.pull-request-synced" in OrchestrationV2DomainEvent carries Thread
+event ThreadPullRequestLinkUpdated "thread.pull-request-link-updated" in OrchestrationV2DomainEvent
+event ThreadRuntimeModeUpdated "thread.runtime-mode-updated" in OrchestrationV2DomainEvent carries Thread
+event ThreadInteractionModeUpdated "thread.interaction-mode-updated" in OrchestrationV2DomainEvent carries Thread
+event ThreadModelSelectionUpdated "thread.model-selection-updated" in OrchestrationV2DomainEvent carries Thread
+event ThreadProviderSwitched "thread.provider-switched" in OrchestrationV2DomainEvent carries Thread
+event ThreadGuestShareUpdated "thread.guest-share-updated" in OrchestrationV2DomainEvent carries Thread
+event RunCreated "run.created" in OrchestrationV2DomainEvent carries Run
+event RunUpdated "run.updated" in OrchestrationV2DomainEvent carries Run
+event RunAttemptUpdated "run-attempt.updated" in OrchestrationV2DomainEvent carries RunAttempt
+event NodeUpdated "node.updated" in OrchestrationV2DomainEvent carries ExecutionNode
+event MessageUpdated "message.updated" in OrchestrationV2DomainEvent carries Message
+event TurnItemUpdated "turn-item.updated" in OrchestrationV2DomainEvent carries TurnItem
+event SubagentUpdated "subagent.updated" in OrchestrationV2DomainEvent carries Subagent
+event ProviderSessionAttached "provider-session.attached" in OrchestrationV2DomainEvent carries ProviderSession
+event ProviderSessionUpdated "provider-session.updated" in OrchestrationV2DomainEvent carries ProviderSession
+event ProviderSessionDetached "provider-session.detached" in OrchestrationV2DomainEvent
+event ProviderThreadUpdated "provider-thread.updated" in OrchestrationV2DomainEvent carries ProviderThread
+event ProviderTurnUpdated "provider-turn.updated" in OrchestrationV2DomainEvent carries ProviderTurn
+event RuntimeRequestUpdated "runtime-request.updated" in OrchestrationV2DomainEvent carries RuntimeRequest
+event CheckpointCaptured "checkpoint.captured" in OrchestrationV2DomainEvent carries Checkpoint
+event CheckpointRollbackRequested "checkpoint.rollback-requested" in OrchestrationV2DomainEvent
+event CheckpointScopeCreated "checkpoint-scope.created" in OrchestrationV2DomainEvent carries CheckpointScope
+event ContextTransferCreated "context-transfer.created" in OrchestrationV2DomainEvent
+event ContextTransferUpdated "context-transfer.updated" in OrchestrationV2DomainEvent
+
+// Runtime requests: approvals and questions.
+
+lifecycle RuntimeRequestStatus of RuntimeRequest.status {
+  states pending, resolved, expired, cancelled
+  initial pending
+  terminal expired, cancelled
+  new -> pending by OpenRuntimeRequest
+  pending -> resolved by RespondToRuntimeRequest when "the user answers or decides"
+  pending -> resolved by DismissUserInput when "the user dismisses a question the provider let go of"
+  pending -> cancelled by CancelRuntimeRequest
+  pending -> expired by ExpireRuntimeRequest
+  stay resolved by DeliverRuntimeRequestResponse
+  resolved -> pending by ReopenRuntimeRequest
+  stay pending, resolved, expired, cancelled by FailRuntimeRequestDelivery
+}
+
+action OpenRuntimeRequest on RuntimeRequest {
+  by provider
+  emits "runtime-request.updated"
+}
+
+action RespondToRuntimeRequest on RuntimeRequest {
+  by user
+  command "runtime-request.respond"
+  input requestId: RuntimeRequestId
+  input decision?: ProviderApprovalDecision | undefined
+  input feedback?: string | undefined
+  missing says `Runtime request ${input.requestId} was not found.`
+  invalid says `Runtime request ${input.requestId} is ${it.status}.`
+  refuse NotResumable when it.responseCapability.type === "not_resumable" says it.responseCapability.reason
+  refuse FeedbackNotAllowed when input.feedback !== undefined && (it.responseCapability.type !== "live" || !it.responseCapability.supportsFeedback || it.kind === "user_input" || input.decision !== "decline" || !input.feedback.trim()) says "Feedback requires a live approval that supports it and a decline decision."
+  sets status, resolvedAt, decision, feedback
+  emits "runtime-request.updated", "node.updated", "turn-item.updated"
+}
+
+action DismissUserInput on RuntimeRequest {
+  by user
+  command "thread.user-input.dismiss"
+  missing says "This question has already been answered."
+  invalid says "This question has already been answered."
+  refuse NeedsAnswer when it.kind !== "user_input" || it.responseCapability.type !== "message" says "This question needs an answer. Answer it or stop the turn."
+  sets status, resolvedAt, decision
+  emits "runtime-request.updated"
+}
+
+// The provider asks again under the same id after it was answered.
+action ReopenRuntimeRequest on RuntimeRequest {
+  by provider
+  sets status, resolvedAt, decision
+  emits "runtime-request.updated"
+}
+
+action CancelRuntimeRequest on RuntimeRequest {
+  by system
+  sets status
+  emits "runtime-request.updated"
+}
+
+action ExpireRuntimeRequest on RuntimeRequest {
+  by system
+  sets status
+  emits "runtime-request.updated"
+}
+
+action DeliverRuntimeRequestResponse on RuntimeRequest {
+  by system
+  input providerSessionId: ProviderSessionId
+  missing says "request-missing"
+  invalid says "request-not-ready"
+  refuse NotResumable when it.responseCapability.type !== "live" || it.responseCapability.providerSessionId !== input.providerSessionId says "request-not-resumable"
+}
+
+// The provider never confirmed it got the answer. The request keeps its state; the thread shows an error item.
+// Nothing is shown for a request that is gone or on a deleted thread; the server reads the refusal as "do nothing".
+action FailRuntimeRequestDelivery on RuntimeRequest {
+  by system
+  command "runtime-request.delivery.fail"
+  input requestId: RuntimeRequestId
+  input threadDeletedAt: DateTime.Utc | null
+  missing says `Runtime request ${input.requestId} was not found.`
+  refuse ThreadDeleted when input.threadDeletedAt !== null says `Runtime request ${input.requestId} is on a deleted thread.`
+  emits "turn-item.updated"
+}
+
+derive isAnswerable on RuntimeRequest: boolean = it.status === "pending" && it.responseCapability.type !== "not_resumable"
+derive answerRoute on RuntimeRequest: "provider" | "message" | "none" = it.responseCapability.type === "live" ? "provider" : it.responseCapability.type === "message" ? "message" : "none"
+
+// Threads.
+
+derive presence on Thread: "active" | "archived" | "deleted" = it.deletedAt !== null ? "deleted" : it.archivedAt !== null ? "archived" : "active"
+
+lifecycle ThreadPresence of Thread.presence {
+  states active, archived, deleted
+  initial active
+  terminal deleted
+  group live = active, archived
+  group any = live, deleted
+  default invalid says it.deletedAt !== null ? `Thread ${it.id} is deleted.` : `Thread ${it.id} is archived.`
+  new -> active by CreateThread
+  active -> archived by ArchiveThread
+  archived -> active by UnarchiveThread
+  live -> deleted by DeleteThread
+  stay deleted by DeleteThread
+  stay active by SettleThread, UnsettleThread, SnoozeThread, UnsnoozeThread, SetThreadAutoSettle, PinThread, UnpinThread, ReorderPinnedThread, ReorderActiveThread, SyncThreadPullRequest, AutoSettleThread, ResumeQueue
+  stay live by VisitThread, MarkThreadUnread, UpdateThreadMetadata, CompleteThreadTitleRegeneration, LinkThreadPullRequest, UnlinkThreadPullRequest, SyncThreadPullRequestLink, WatchThreadPullRequest, SyncThreadPullRequestWatch, SetThreadRuntimeMode, SetThreadInteractionMode, SetThreadModelSelection, SwitchThreadProvider, OpenGuestShare, RedeemGuestShare, CloseGuestShare, SubmitGuestMessage, DismissGuestMessage, StopThread, FailCheckpointRollback
+  stay any by ForkThread, MergeBackThread, SettleBackgroundWork
+}
+
+action CreateThread on Thread {
+  by user, provider, system
+  command "thread.create"
+  emits "thread.created"
+}
+
+action ArchiveThread on Thread {
+  by user
+  command "thread.archive"
+  input threadId: ThreadId
+  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is already archived.`
+  sets archivedAt, updatedAt
+  emits "thread.archived"
+}
+
+action UnarchiveThread on Thread {
+  by user
+  command "thread.unarchive"
+  input threadId: ThreadId
+  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is not archived.`
+  sets archivedAt, updatedAt
+  emits "thread.unarchived"
+}
+
+// Deleting a deleted thread again finishes what the first delete left: its runs and requests end, deletedAt stays.
+action DeleteThread on Thread {
+  by user
+  command "thread.delete"
+  sets deletedAt
+  emits "thread.deleted"
+}
+
+// Settling, snoozing, pinning and ordering are for live threads: archived ones refuse them.
+
+action SettleThread on Thread {
+  by user, system
+  command "thread.settle"
+  input threadId: ThreadId
+  sets settledOverride, settledAt, unsettledAt, pinnedAt, pinOrderKey, activeOrderKey, snoozedUntil, snoozedAt, updatedAt
+  emits "thread.settled"
+}
+
+action UnsettleThread on Thread {
+  by user
+  command "thread.unsettle"
+  input threadId: ThreadId
+  sets settledOverride, settledAt, unsettledAt, updatedAt
+  emits "thread.unsettled"
+}
+
+action SnoozeThread on Thread {
+  by user
+  command "thread.snooze"
+  input threadId: ThreadId
+  sets snoozedUntil, snoozedAt, updatedAt
+  emits "thread.snoozed"
+}
+
+action UnsnoozeThread on Thread {
+  by user, system
+  command "thread.unsnooze"
+  input threadId: ThreadId
+  sets snoozedUntil, snoozedAt, lastSnoozeWakeAt, updatedAt
+  emits "thread.unsnoozed"
+}
+
+action SetThreadAutoSettle on Thread {
+  by user
+  command "thread.auto-settle.set"
+  input threadId: ThreadId
+  sets autoSettleDisabledAt, updatedAt
+  emits "thread.auto-settle-set"
+}
+
+action PinThread on Thread {
+  by user
+  command "thread.pin"
+  input threadId: ThreadId
+  sets pinnedAt, pinOrderKey, settledOverride, settledAt, snoozedUntil, snoozedAt, lastSnoozeWakeAt, updatedAt
+  emits "thread.pinned"
+}
+
+action UnpinThread on Thread {
+  by user
+  command "thread.unpin"
+  input threadId: ThreadId
+  sets pinnedAt, pinOrderKey, updatedAt
+  emits "thread.unpinned"
+}
+
+action ReorderPinnedThread on Thread {
+  by user
+  command "thread.pin.reorder"
+  input threadId: ThreadId
+  refuse NotPinned when it.pinnedAt == null says `Thread ${input.threadId} is not pinned and cannot be reordered.`
+  sets pinOrderKey, updatedAt
+  emits "thread.pin-reordered"
+}
+
+action ReorderActiveThread on Thread {
+  by user
+  command "thread.active.reorder"
+  input threadId: ThreadId
+  refuse NotActive when it.pinnedAt != null || it.settledOverride === "settled" says `Thread ${input.threadId} is not active and cannot be reordered.`
+  sets activeOrderKey
+  emits "thread.active-reordered"
+}
+
+action SyncThreadPullRequest on Thread {
+  by system
+  command "thread.pull-request.sync"
+  input threadId: ThreadId
+  sets updatedAt
+  emits "thread.pull-request-synced"
+}
+
+action VisitThread on Thread {
+  by user
+  command "thread.visit"
+  input threadId: ThreadId
+  sets lastVisitedAt
+  emits "thread.visited"
+}
+
+action MarkThreadUnread on Thread {
+  by user
+  command "thread.mark-unread"
+  input threadId: ThreadId
+  sets lastVisitedAt
+  emits "thread.marked-unread"
+}
+
+action UpdateThreadMetadata on Thread {
+  by user, system
+  command "thread.metadata.update"
+  input threadId: ThreadId
+  sets title, updatedAt
+  emits "thread.metadata-updated"
+}
+
+action CompleteThreadTitleRegeneration on Thread {
+  by system
+  command "thread.title.regeneration.complete"
+  input threadId: ThreadId
+  sets title, updatedAt
+  emits "thread.metadata-updated"
+}
+
+action LinkThreadPullRequest on Thread {
+  by user, provider
+  command "thread.pull-request.link"
+  input threadId: ThreadId
+  sets updatedAt
+  emits "thread.pull-request-synced"
+}
+
+action UnlinkThreadPullRequest on Thread {
+  by user, provider
+  command "thread.pull-request.unlink"
+  input threadId: ThreadId
+  sets updatedAt
+  emits "thread.pull-request-synced"
+}
+
+action SyncThreadPullRequestLink on Thread {
+  by system
+  command "thread.pull-request-link.sync"
+  input threadId: ThreadId
+  emits "thread.pull-request-link-updated"
+}
+
+action WatchThreadPullRequest on Thread {
+  by user, provider
+  command "thread.pull-request.watch"
+  input threadId: ThreadId
+  sets updatedAt
+  emits "thread.pull-request-synced"
+}
+
+// The watcher read the host outside the lock. Its result lands only on the watch it read, and a wake only on a live thread.
+// Which link the command names is decided by source-control keys, which contracts cannot import: the server supplies the
+// watch it found as watchStartedAt (undefined when no visible link matches).
+action SyncThreadPullRequestWatch on Thread {
+  by system
+  command "thread.pull-request-watch.sync"
+  input threadId: ThreadId
+  input startedAt: string
+  input wake?: object | undefined
+  given watchStartedAt: string | undefined
+  invalid says given.watchStartedAt !== input.startedAt || (input.wake !== undefined && (it.archivedAt !== null || it.settledOverride === "settled" || it.settledAt !== null || isProviderNativeSubagentThread(it))) ? "The pull request watch ended or its thread settled while it was read." : `Thread ${input.threadId} is deleted.`
+  refuse WatchEnded when given.watchStartedAt !== input.startedAt || (input.wake !== undefined && (it.archivedAt !== null || it.settledOverride === "settled" || it.settledAt !== null || isProviderNativeSubagentThread(it))) says "The pull request watch ended or its thread settled while it was read."
+  emits "thread.pull-request-link-updated"
+}
+
+action SetThreadRuntimeMode on Thread {
+  by user
+  command "thread.runtime-mode.set"
+  input threadId: ThreadId
+  sets updatedAt
+  emits "thread.runtime-mode-updated"
+}
+
+action SetThreadInteractionMode on Thread {
+  by user
+  command "thread.interaction-mode.set"
+  input threadId: ThreadId
+  sets updatedAt
+  emits "thread.interaction-mode-updated"
+}
+
+action SetThreadModelSelection on Thread {
+  by user
+  command "thread.model-selection.set"
+  input threadId: ThreadId
+  sets providerInstanceId, updatedAt
+  emits "thread.model-selection-updated", "thread.provider-switched"
+}
+
+action SwitchThreadProvider on Thread {
+  by user
+  command "provider.switch"
+  input threadId: ThreadId
+  sets providerInstanceId, updatedAt
+  emits "thread.provider-switched"
+}
+
+action OpenGuestShare on Thread {
+  by user
+  command "thread.guest-share.open"
+  input threadId: ThreadId
+  sets updatedAt
+  emits "thread.guest-share-updated"
+}
+
+action RedeemGuestShare on Thread {
+  by user
+  command "thread.guest-share.redeem"
+  input threadId: ThreadId
+  sets updatedAt
+  emits "thread.guest-share-updated"
+}
+
+action CloseGuestShare on Thread {
+  by user
+  command "thread.guest-share.close"
+  input threadId: ThreadId
+  sets updatedAt
+  emits "thread.guest-share-updated"
+}
+
+action SubmitGuestMessage on Thread {
+  by user
+  command "thread.guest-message.submit"
+  input threadId: ThreadId
+  sets updatedAt
+  emits "thread.guest-share-updated"
+}
+
+action DismissGuestMessage on Thread {
+  by user
+  command "thread.guest-message.dismiss"
+  input threadId: ThreadId
+  sets updatedAt
+  emits "thread.guest-share-updated"
+}
+
+// The sweep that settles quiet threads. It runs SettleThread once its own snapshot check passes.
+// The sweep read the thread at snapshotAt. A change since, or a settle the user chose, wins over the sweep.
+action AutoSettleThread on Thread {
+  by system
+  command "thread.auto-settle"
+  input threadId: ThreadId
+  input snapshotAt: DateTime.Utc
+  invalid says it.settledOverride !== null || DateTime.toEpochMillis(it.updatedAt) > DateTime.toEpochMillis(input.snapshotAt) ? `Thread ${input.threadId} changed before automatic settlement.` : it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
+  refuse ChangedSinceSnapshot when it.settledOverride !== null || DateTime.toEpochMillis(it.updatedAt) > DateTime.toEpochMillis(input.snapshotAt) says `Thread ${input.threadId} changed before automatic settlement.`
+  emits "thread.settled"
+}
+
+// Lets a stopped thread's queue run again. Every queued run loses its hold.
+action ResumeQueue on Thread {
+  by user
+  command "queue.resume"
+  input threadId: ThreadId
+  invalid says `Thread ${input.threadId} is not active.`
+  emits "run.updated", "thread.metadata-updated"
+}
+
+// Stop: interrupts the run in progress and holds the queue. On a deleted thread nothing happens.
+action StopThread on Thread {
+  by user
+  command "thread.stop"
+  emits "turn-item.updated", "thread.metadata-updated", "run.updated", "thread.pull-request-synced", "subagent.updated", "node.updated"
+}
+
+action FailCheckpointRollback on Thread {
+  by system
+  command "checkpoint.rollback.fail"
+  emits "thread.metadata-updated"
+}
+
+// These four check runs and transfers, not the thread's presence, so they are valid in every state.
+action ForkThread on Thread {
+  by user, provider
+  command "thread.fork"
+  emits "thread.created", "context-transfer.created"
+}
+
+action MergeBackThread on Thread {
+  by user, provider
+  command "thread.merge_back"
+  emits "context-transfer.updated", "context-transfer.created"
+}
+
+// After a Stop, the work it left running is settled. Stale work is skipped, not failed: a native subagent that is no
+// longer active or started after the Stop, or a stopped run that moved on to another attempt. The server supplies the
+// subagent's and the stopped run's facts; a refusal settles nothing.
+action SettleBackgroundWork on Thread {
+  by system
+  command "thread.background-work.settle"
+  given subagent?: { readonly origin: string | undefined; readonly status: string | undefined; readonly startedAfterStop: boolean } | undefined
+  given stoppedRun?: { readonly status: string; readonly onStoppedAttempt: boolean } | undefined
+  refuse StaleSubagent when given.subagent !== undefined && (given.subagent.origin !== "provider_native" || !["pending", "running", "waiting"].includes(given.subagent.status ?? "") || given.subagent.startedAfterStop) says "The subagent is no longer the one the Stop ended."
+  refuse NoStoppedRun when given.subagent === undefined && (given.stoppedRun === undefined || (["preparing", "starting", "running"].includes(given.stoppedRun.status) && !given.stoppedRun.onStoppedAttempt)) says "No run is on the attempt the Stop ended."
+  emits "provider-turn.updated", "run-attempt.updated", "provider-thread.updated", "message.updated", "runtime-request.updated", "turn-item.updated"
+}
+
+// Runs: one user message answered by a provider.
+
+lifecycle RunStatus of Run.status {
+  states preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back
+  initial preparing, queued, starting
+  terminal rolled_back
+  group in_progress = preparing, starting, running, waiting
+  group ended = completed, interrupted, failed, cancelled
+  group any = preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back
+  new -> starting by DispatchMessage when "the thread is free, so it starts at once"
+  new -> queued by DispatchMessage when "another run is in progress, so it waits its turn"
+  new -> preparing by DispatchMessage when "the workspace must be prepared first"
+  new -> running by AdoptRun when "the provider was already working on it"
+  new -> waiting by AdoptRun when "the provider was already waiting on it"
+  new -> completed by AdoptRun when "history is imported, or the turn already ended"
+  new -> failed by AdoptRun when "the turn already failed"
+  new -> interrupted by AdoptRun when "the turn was already stopped"
+  new -> cancelled by AdoptRun when "the turn was already cancelled"
+  new -> rolled_back by AdoptRun when "imported history was already rolled back"
+  queued -> starting by ReleaseQueuedRun
+  queued -> cancelled by CancelQueuedRun when "the user removes it from the queue"
+  queued -> cancelled by PromoteQueuedRunToSteer when "its message is steered into the running run"
+  preparing -> starting by ReleasePreparedRun
+  preparing -> failed by FailPreparedRun
+  failed -> preparing by RetryPreparedRun
+  starting -> running by BeginRun
+  running -> waiting by AwaitRun when "the provider's turn ended and the run waits for its checkpoint or an answer"
+  starting -> waiting by AwaitRun when "it asks before the provider reports a start"
+  waiting -> running by ResumeRun
+  in_progress -> completed by CompleteRun
+  starting -> failed by FailRun when "the provider never started"
+  running -> failed by FailRun when "the provider failed"
+  queued -> failed by FailRun when "it could not be started from the queue"
+  interrupted -> failed by FailRun when "the provider reports a failure after the stop"
+  cancelled -> failed by FailRun when "the provider reports a failure after the cancel"
+  in_progress -> interrupted by InterruptRun
+  completed -> interrupted by InterruptRun when "stopped while its background work ran"
+  in_progress -> cancelled by CancelRun
+  running -> starting by RestartRun
+  completed -> starting by ReopenRun when "the provider is asked to continue it"
+  completed -> running by ReopenRun when "the provider kept working after it reported the end"
+  completed -> waiting by ReopenRun when "the provider asks something after it reported the end"
+  failed -> running by ReopenRun when "the provider recovered"
+  ended -> rolled_back by RollBackRun
+  stay queued by StartQueuedRun, PromoteQueuedRunToSteer, EditQueuedRun, ReorderQueuedRun, HoldQueuedRun, UnholdQueuedRun, PositionQueuedRun
+  stay preparing by ReportPreparedRunProgress
+  stay in_progress by RequestDelegatedTask, RequestRemoteDelegatedTask
+  stay any by AcceptNotificationDelivery, RecordSecretRequest, RecordCreatedThread, RecordLinkRequest, RecordDelegatedCompletion, AttachDelegatedTask
+  stay completed, waiting, failed, interrupted, cancelled by ForkFromRun
+  stay completed, waiting by MergeBackFromRun
+  stay interrupted, cancelled by AttachCheckpointToStoppedRun
+}
+
+// A message starts a run. A provider-native subagent's thread takes no message: its provider owns that conversation.
+// A manual continue resumes only the latest run, interrupted or failed on a usage limit, on an open thread with no
+// pending request. The server supplies those facts about the thread and the source run.
+action DispatchMessage on Run {
+  by user, system
+  command "message.dispatch"
+  input dispatchMode: { readonly type: string }
+  given nativeSubagentThread: boolean
+  given resumeFrom?: { readonly status: string | undefined; readonly usageLimited: boolean; readonly latest: boolean; readonly threadOpen: boolean; readonly pendingRequest: boolean } | undefined
+  refuse ReadOnlyThread when given.nativeSubagentThread says "A provider-native subagent thread is read-only."
+  refuse CannotResume when given.resumeFrom !== undefined && (input.dispatchMode.type !== "start_immediately" || !(given.resumeFrom.status === "interrupted" || (given.resumeFrom.status === "failed" && given.resumeFrom.usageLimited)) || !given.resumeFrom.latest || !given.resumeFrom.threadOpen || given.resumeFrom.pendingRequest) says "This thread can no longer be resumed from that run."
+  emits "run.created", "message.updated"
+}
+
+// "Send now" on a stopped thread: the hold comes off every queued run, and ReleaseQueuedRun starts the first.
+action StartQueuedRun on Run {
+  by user
+  command "queued-run.start"
+  sets queueHeld
+  emits "run.updated"
+}
+
+action PromoteQueuedRunToSteer on Run {
+  by user
+  command "queued-message.promote-to-steer"
+  sets status, completedAt, queuePosition
+  emits "run.updated", "run-attempt.updated", "node.updated"
+}
+
+action ReorderQueuedRun on Run {
+  by user
+  command "queued-run.reorder"
+  sets queuePosition
+  emits "run.updated"
+}
+
+// A run that is in progress may hand work to a child thread, unless a stop has reached it.
+// `stopping` is whether the run holds a stop request; `parentNodeRunId` is the run of the asking node.
+action RequestDelegatedTask on Run {
+  by provider
+  command "delegated_task.request"
+  input parentRunId: RunId
+  input parentNodeId: NodeId
+  input stopping: boolean
+  input parentNodeRunId: RunId | null | undefined
+  missing says `Parent run ${input.parentRunId} is not active.`
+  invalid says `Parent run ${input.parentRunId} is not active.`
+  refuse Stopping when input.stopping says `Parent run ${input.parentRunId} is stopping.`
+  refuse NodeNotInRun when input.parentNodeRunId !== it.id || it.rootNodeId === null says `Parent node ${input.parentNodeId} is not part of active run ${it.id}.`
+  emits "thread.created", "node.updated", "subagent.updated", "turn-item.updated", "context-transfer.created"
+}
+
+// The same for a task that runs in a linked environment; it needs the run's root node.
+action RequestRemoteDelegatedTask on Run {
+  by system
+  command "delegated_task.remote.request"
+  input parentRunId: RunId
+  input stopping: boolean
+  missing says `Parent run ${input.parentRunId} is not active.`
+  invalid says `Parent run ${input.parentRunId} is not active.`
+  refuse NoRootNode when it.rootNodeId === null says `Parent run ${input.parentRunId} is not active.`
+  refuse Stopping when input.stopping says `Parent run ${input.parentRunId} is stopping.`
+  emits "node.updated", "subagent.updated", "turn-item.updated"
+}
+
+// These three record something beside the run and never move it, so they are valid in every state.
+// A notification is accepted on the parent run whose open cohort delivers it. The generation is the message's own claim,
+// read from the message row, so the server supplies it. A refusal fails nothing: the server records a no-op.
+action AcceptNotificationDelivery on Run {
+  by system
+  command "notification.delivery.accept"
+  input messageId: MessageId
+  given generation: number | undefined
+  missing says `Notification ${input.messageId} has no parent run.`
+  refuse NotTheOpenDelivery when it.delegatedCompletion === undefined || it.delegatedCompletion.disposition !== "open" || it.delegatedCompletion.delivery == null || it.delegatedCompletion.delivery.messageId !== input.messageId || it.delegatedCompletion.delivery.generation !== given.generation says `Notification ${input.messageId} is not the open delivery of run ${it.id}.`
+  emits "subagent.updated", "run.updated", "thread.metadata-updated"
+}
+
+// A provider created a thread from a run: the parent run records it, from its root node, for a thread of the
+// same project. `parentNodeRunId` is the run of the named node; `targetRunFound` whether the target thread has
+// the named run.
+action RecordCreatedThread on Run {
+  by provider
+  command "thread.created.record"
+  input parentRunId: RunId
+  input parentNodeId: NodeId
+  input targetThreadId: ThreadId
+  input targetRunId: RunId | null
+  input parentNodeRunId: RunId | null | undefined
+  input sameProject: boolean
+  input targetRunFound: boolean
+  missing says `Parent node ${input.parentNodeId} is not the root of run ${input.parentRunId}.`
+  refuse NotRoot when input.parentNodeRunId !== input.parentRunId || it.rootNodeId !== input.parentNodeId says `Parent node ${input.parentNodeId} is not the root of run ${input.parentRunId}.`
+  refuse OtherProject when !input.sameProject says `Target thread ${input.targetThreadId} belongs to another project.`
+  refuse TargetRunElsewhere when input.targetRunId !== null && !input.targetRunFound says `Target run ${input.targetRunId} does not belong to thread ${input.targetThreadId}.`
+  emits "turn-item.updated"
+}
+
+action RecordSecretRequest on Run {
+  by system
+  command "secret_request.record"
+  input runId: RunId
+  input nodeId: NodeId
+  missing says `Node ${input.nodeId} is not the root of run ${input.runId}.`
+  refuse NotRoot when it.rootNodeId !== input.nodeId says `Node ${input.nodeId} is not the root of run ${input.runId}.`
+  emits "turn-item.updated"
+}
+
+action RecordLinkRequest on Run {
+  by system
+  command "link_request.record"
+  input runId: RunId
+  missing says `Run ${input.runId} was not found.`
+  emits "turn-item.updated"
+}
+
+action ReleaseQueuedRun on Run {
+  by system
+  sets status, providerThreadId, ordinal, queuePosition, startedAt, contextHandoffId, workStartedAt
+  emits "run.updated"
+}
+
+action CancelQueuedRun on Run {
+  by user, system
+  command "queued-run.cancel"
+  input runId: RunId
+  missing says `Run ${input.runId} is not queued.`
+  invalid says `Run ${input.runId} is not queued.`
+  sets status, completedAt, queuePosition
+  emits "run.updated"
+}
+
+// A queue stops moving after a stop or a failure: its runs are held until someone sends again.
+action HoldQueuedRun on Run {
+  by system
+  sets queueHeld
+  emits "run.updated"
+}
+
+action UnholdQueuedRun on Run {
+  by system
+  sets queueHeld
+  emits "run.updated"
+}
+
+// The server moves a queued run to another place in the line: to the front for a command, back when one is steered.
+action PositionQueuedRun on Run {
+  by system
+  sets queuePosition
+  emits "run.updated"
+}
+
+// The children of a run report back in cohorts. The run remembers which cohort is being delivered.
+action RecordDelegatedCompletion on Run {
+  by system
+  sets delegatedCompletion
+  emits "run.updated"
+}
+
+// A fork copies a thread up to a run that has stopped: finished, waiting, failed or stopped.
+// ForkThread says whether the thread may be forked; the server asks this of the run the command names.
+action ForkFromRun on Run {
+  by system
+  input sourcePointType: string
+  missing says `No stable source run was found for fork source ${input.sourcePointType}.`
+  invalid says `Fork source run ${it.id} is ${it.status}; in-progress and rolled-back runs cannot be forked.`
+  emits "context-transfer.created"
+}
+
+// Merging a fork back takes a run the provider finished, from a thread forked from the target,
+// through the fork's own transfer. `forkOfTarget` and `hasForkTransfer` are read from the threads.
+action MergeBackFromRun on Run {
+  by system
+  input sourcePointType: string
+  input sourceThreadId: ThreadId
+  input targetThreadId: ThreadId
+  input forkOfTarget: boolean
+  input hasForkTransfer: boolean
+  missing says `No stable source run was found for merge-back source ${input.sourcePointType}.`
+  invalid says `Merge-back source run ${it.id} is ${it.status}; only provider-finished runs are supported.`
+  refuse NotAFork when !input.forkOfTarget says `Thread ${input.sourceThreadId} is not a fork of ${input.targetThreadId}.`
+  refuse NoForkTransfer when !input.hasForkTransfer says `No fork transfer exists between ${input.targetThreadId} and ${input.sourceThreadId}.`
+  emits "context-transfer.updated", "context-transfer.created"
+}
+
+// A stopped run's checkpoint is the next message's rollback point; the run stays stopped.
+action AttachCheckpointToStoppedRun on Run {
+  by system
+  sets checkpointId
+  emits "run.updated"
+}
+
+// The run of a child thread remembers the task of the parent that asked for it.
+action AttachDelegatedTask on Run {
+  by system
+  sets delegatedTaskId
+  emits "run.updated"
+}
+
+action EditQueuedRun on Run {
+  by user
+  command "queued-run.edit"
+  input runId: RunId
+  missing says `Run ${input.runId} is not queued.`
+  invalid says `Run ${input.runId} is not queued.`
+  emits "message.updated", "turn-item.updated"
+}
+
+// The server supplies whether the run's preparation is on record: its attempt, root node, provider thread and the
+// workspace preparation item. Those are other objects' rows; the run's own state is decided here.
+action ReportPreparedRunProgress on Run {
+  by system
+  command "prepared-run.progress"
+  input runId: RunId
+  given preparationRecorded: boolean
+  missing says `Run ${input.runId} is not awaiting workspace preparation.`
+  invalid says `Run ${input.runId} is not awaiting workspace preparation.`
+  refuse PreparationNotRecorded when !given.preparationRecorded says `Run ${input.runId} is not awaiting workspace preparation.`
+  emits "turn-item.updated"
+}
+
+action ReleasePreparedRun on Run {
+  by system
+  command "prepared-run.release"
+  input runId: RunId
+  missing says `Run ${input.runId} is not awaiting workspace preparation.`
+  invalid says `Run ${input.runId} is not awaiting workspace preparation.`
+  sets status
+  emits "run.updated"
+}
+
+action FailPreparedRun on Run {
+  by system
+  command "prepared-run.fail"
+  input runId: RunId
+  missing says `Run ${input.runId} is not awaiting workspace preparation.`
+  invalid says `Run ${input.runId} is not awaiting workspace preparation.`
+  sets status, completedAt
+  emits "run.updated"
+}
+
+action RetryPreparedRun on Run {
+  by user
+  command "prepared-run.retry"
+  input runId: RunId
+  missing says `Run ${input.runId} has no failed workspace preparation to retry.`
+  invalid says `Run ${input.runId} has no failed workspace preparation to retry.`
+  sets status, completedAt
+  emits "run.updated"
+}
+
+action BeginRun on Run {
+  by provider
+  sets status, startedAt
+  emits "run.updated"
+}
+
+action AwaitRun on Run {
+  by provider
+  sets status
+  emits "run.updated"
+}
+
+action ResumeRun on Run {
+  by provider
+  sets status
+  emits "run.updated"
+}
+
+action CompleteRun on Run {
+  by provider
+  sets status, completedAt, checkpointId
+  emits "run.updated"
+}
+
+action FailRun on Run {
+  by provider, system
+  sets status, completedAt, queuePosition
+  emits "run.updated"
+}
+
+action InterruptRun on Run {
+  by user, system
+  command "run.interrupt"
+  sets status, completedAt
+  emits "run.updated"
+}
+
+// The server did not start this run: a provider thread was adopted, or history was imported.
+action AdoptRun on Run {
+  by provider, system
+  emits "run.created"
+}
+
+// Shutdown and recovery end what was in progress. Nobody asked for it, so it is not an interrupt.
+action CancelRun on Run {
+  by system
+  sets status, completedAt, queuePosition
+  emits "run.updated"
+}
+
+// Steering with a restart: the same run starts a new attempt.
+action RestartRun on Run {
+  by user, system
+  sets status, providerInstanceId, modelSelection, providerThreadId, userMessageId, rootNodeId, activeAttemptId, contextHandoffId
+  emits "run.updated"
+}
+
+// A provider may keep going after it said it was done.
+action ReopenRun on Run {
+  by provider
+  sets status, completedAt
+  emits "run.updated"
+}
+
+// A checkpoint rollback, or a provider that rewound its own history, takes every later finished run back.
+action RollBackRun on Run {
+  by system
+  sets status, completedAt
+  emits "run.updated"
+}
+
+derive isBlocking on Run: boolean = it.status === "preparing" || it.status === "starting" || it.status === "running" || it.status === "waiting"
+derive isQueued on Run: boolean = it.status === "queued"
+// How a client shows a run: stopped by someone, or still setting up before the provider works.
+derive isStopped on Run: boolean = it.status === "interrupted" || it.status === "cancelled"
+derive isSettingUp on Run: boolean = it.status === "preparing" || it.status === "starting"
+
+// Subagents: work a run hands to a child.
+
+lifecycle SubagentStatus of Subagent.status {
+  states idle, pending, running, waiting, completed, failed, cancelled, interrupted
+  initial idle, pending, running
+  terminal failed, interrupted
+  group active = pending, running, waiting
+  group finished = completed, failed, cancelled, interrupted
+  group any = idle, active, finished
+  active -> cancelled by StopSubagent when "the user stops it"
+  stay idle, finished by StopSubagent
+  stay any by SetDelegatedTaskWakePolicy, AcknowledgeCompletionDelivery, DisposeCompletionDelivery
+  stay finished by StopRemoteDelegatedTask, CompleteRemoteDelegatedTask
+  running -> completed by CompleteRemoteDelegatedTask when "the other machine reports it finished"
+  running -> failed by CompleteRemoteDelegatedTask when "the other machine reports it failed"
+  running -> cancelled by CompleteRemoteDelegatedTask when "the other machine reports it cancelled"
+  running -> interrupted by CompleteRemoteDelegatedTask when "the other machine reports it interrupted"
+  idle -> running by ReportSubagentState when "the provider wakes it"
+  idle -> pending by ReportSubagentState when "the provider queues it"
+  pending -> idle by ReportSubagentState when "the provider puts it back"
+  completed -> failed by ReportSubagentState when "the child failed after it reported a result"
+  pending -> running by ReportSubagentState when "the provider starts it"
+  running -> waiting by ReportSubagentState when "it waits for an answer"
+  waiting -> running by ReportSubagentState when "it resumes"
+  running -> completed by ReportSubagentState when "the child finished"
+  running -> failed by ReportSubagentState when "the child failed"
+  running -> interrupted by ReportSubagentState when "the child was interrupted"
+  running -> cancelled by ReportSubagentState when "the child was cancelled"
+  running -> pending by ReportSubagentState when "it goes back to waiting its turn"
+  completed -> running by ReportSubagentState when "a follow-up wakes a finished child"
+  cancelled -> running by ReportSubagentState when "a follow-up wakes a cancelled child"
+}
+
+// Stopping a subagent that already ended does nothing and is not an error.
+action StopSubagent on Subagent {
+  by user
+  command "subagent.stop"
+  sets status
+  emits "subagent.updated", "node.updated", "turn-item.updated"
+}
+
+// Only a task this app delegated has a wake policy and a completion delivery.
+action SetDelegatedTaskWakePolicy on Subagent {
+  by provider
+  command "delegated_task.wake-policy"
+  input taskId: NodeId
+  input parentThreadId: ThreadId
+  missing says `Delegated task ${input.taskId} is not an app-owned task of thread ${input.parentThreadId}.`
+  refuse NotAppOwned when it.origin !== "app_owned" says `Delegated task ${input.taskId} is not an app-owned task of thread ${input.parentThreadId}.`
+  input completionWake: OrchestrationV2Subagent["completionWake"]
+  refuse Unchanged when it.completionWake === input.completionWake says `Delegated task ${input.taskId} already wakes the parent with completionWake ${input.completionWake}.`
+  emits "subagent.updated", "run.updated", "message.updated"
+}
+
+action AcknowledgeCompletionDelivery on Subagent {
+  by user, system
+  command "delegated_task.completion-delivery.acknowledge"
+  input taskId: NodeId
+  input parentThreadId: ThreadId
+  missing says `Delegated task ${input.taskId} is not an app-owned task of thread ${input.parentThreadId}.`
+  refuse NotAppOwned when it.origin !== "app_owned" says `Delegated task ${input.taskId} is not an app-owned task of thread ${input.parentThreadId}.`
+  emits "subagent.updated", "run.updated", "message.updated"
+}
+
+action DisposeCompletionDelivery on Subagent {
+  by user, system
+  command "delegated_task.completion-delivery.dispose"
+  input taskId: NodeId
+  input parentThreadId: ThreadId
+  missing says `Delegated task ${input.taskId} is not an app-owned task of thread ${input.parentThreadId}.`
+  refuse NotAppOwned when it.origin !== "app_owned" says `Delegated task ${input.taskId} is not an app-owned task of thread ${input.parentThreadId}.`
+  emits "subagent.updated", "run.updated", "message.updated"
+}
+
+// A remote task runs until the other machine reports. A report after its result, or after a stop here,
+// records only where the stop stands: the result stays the first one.
+action CompleteRemoteDelegatedTask on Subagent {
+  by system
+  command "delegated_task.remote.complete"
+  input taskId: NodeId
+  input parentThreadId: ThreadId
+  missing says `Delegated task ${input.taskId} is not a remote task of thread ${input.parentThreadId}.`
+  invalid says `Delegated task ${input.taskId} is not a remote task of thread ${input.parentThreadId}.`
+  refuse NotRemote when it.origin !== "app_owned" || it.remoteChild === undefined says `Delegated task ${input.taskId} is not a remote task of thread ${input.parentThreadId}.`
+  sets status
+  emits "subagent.updated", "run.updated", "message.updated", "node.updated", "turn-item.updated"
+}
+
+// Not a command: the provider (or the child thread's own run) reports where the subagent is.
+action ReportSubagentState on Subagent {
+  by provider, system
+  sets status
+  emits "subagent.updated"
+}
+
+// Only a finished remote task owes a stop there; its result stands.
+action StopRemoteDelegatedTask on Subagent {
+  by system
+  command "delegated_task.remote.stop"
+  input taskId: NodeId
+  input parentThreadId: ThreadId
+  missing says `Delegated task ${input.taskId} is not a finished remote task of thread ${input.parentThreadId}.`
+  invalid says `Delegated task ${input.taskId} is not a finished remote task of thread ${input.parentThreadId}.`
+  refuse NotFinishedRemote when it.origin !== "app_owned" || it.remoteChild === undefined || it.result === null says `Delegated task ${input.taskId} is not a finished remote task of thread ${input.parentThreadId}.`
+  emits "subagent.updated"
+}
+
+// Provider sessions: one running provider process.
+
+lifecycle ProviderSessionStatus of ProviderSession.status {
+  states starting, ready, running, waiting, stopped, error
+  initial starting
+  group live = starting, ready, running, waiting
+  group closed = stopped, error
+  new -> starting by AttachProviderSession
+  starting -> ready by ReadyProviderSession
+  ready -> running by BeginProviderWork
+  running -> waiting by PauseProviderWork
+  waiting -> running by ContinueProviderWork
+  running -> ready by FinishProviderWork when "the turn ended"
+  waiting -> ready by FinishProviderWork when "the turn ended while waiting"
+  live -> stopped by ReleaseProviderSession when "released or shut down"
+  error -> stopped by ReleaseProviderSession when "released after an error"
+  live -> error by FailProviderSession
+  ready -> stopped by EndProviderSession when "the provider ended after the server asked it to stop"
+  error -> stopped by EndProviderSession when "the provider ended after failing while the server asked it to stop"
+  closed -> starting by RestartProviderSession
+  closed -> ready by ReattachProviderSession
+}
+
+action AttachProviderSession on ProviderSession {
+  by system
+  emits "provider-session.attached"
+}
+
+action ReadyProviderSession on ProviderSession {
+  by provider
+  sets status
+  emits "provider-session.updated"
+}
+
+action BeginProviderWork on ProviderSession {
+  by provider
+  sets status
+  emits "provider-session.updated"
+}
+
+action PauseProviderWork on ProviderSession {
+  by provider
+  sets status
+  emits "provider-session.updated"
+}
+
+action ContinueProviderWork on ProviderSession {
+  by provider
+  sets status
+  emits "provider-session.updated"
+}
+
+action FinishProviderWork on ProviderSession {
+  by provider
+  sets status
+  emits "provider-session.updated"
+}
+
+// The detach command names the session and its thread; shutdown and recovery release a session they hold.
+// The clients offer detach only from a live state. The server also detaches a stopped session: it unbinds it.
+action ReleaseProviderSession on ProviderSession {
+  by user, system
+  command "provider-session.detach"
+  input providerSessionId?: ProviderSessionId
+  input threadId?: ThreadId
+  missing says `Provider session ${input.providerSessionId} does not belong to thread ${input.threadId}.`
+  sets status, lastError, updatedAt
+  emits "provider-session.detached", "provider-session.updated"
+}
+
+action ReattachProviderSession on ProviderSession {
+  by system
+  sets status, lastError
+  emits "provider-session.attached"
+}
+
+action FailProviderSession on ProviderSession {
+  by provider, system
+  sets status, lastError
+  emits "provider-session.updated"
+}
+
+// The provider reports its own end: Pi does, after a stop the server asked for
+// (packages/provider-pi adapter, the transport-closed branch with stopRequested).
+action EndProviderSession on ProviderSession {
+  by provider
+  sets status, lastError
+  emits "provider-session.updated"
+}
+
+action RestartProviderSession on ProviderSession {
+  by system
+  sets status, lastError
+  emits "provider-session.updated"
+}
+
+derive isLive on ProviderSession: boolean = it.status !== "stopped" && it.status !== "error"
+
+// Provider turns: one turn of a provider thread, as the adapter reports it.
+
+lifecycle ProviderTurnStatus of ProviderTurn.status {
+  states pending, running, completed, interrupted, failed, cancelled
+  initial pending, running
+  terminal completed, interrupted, failed, cancelled
+  group open = pending, running
+  new -> pending by OpenProviderTurn when "the provider queued it"
+  new -> running by OpenProviderTurn when "the provider started it at once"
+  new -> completed by OpenProviderTurn when "it finished before this session saw it (Codex, after a provider switch)"
+  pending -> running by StartProviderTurn
+  open -> completed by CompleteProviderTurn
+  open -> interrupted by InterruptProviderTurn
+  open -> failed by FailProviderTurn
+  open -> cancelled by CancelProviderTurn
+}
+
+action OpenProviderTurn on ProviderTurn {
+  by provider, system
+  emits "provider-turn.updated"
+}
+
+action StartProviderTurn on ProviderTurn {
+  by provider
+  sets status, startedAt
+  emits "provider-turn.updated"
+}
+
+action CompleteProviderTurn on ProviderTurn {
+  by provider
+  sets status, completedAt
+  emits "provider-turn.updated"
+}
+
+action InterruptProviderTurn on ProviderTurn {
+  by provider, system
+  sets status, completedAt
+  emits "provider-turn.updated"
+}
+
+action FailProviderTurn on ProviderTurn {
+  by provider
+  sets status, completedAt
+  emits "provider-turn.updated"
+}
+
+action CancelProviderTurn on ProviderTurn {
+  by provider, system
+  sets status, completedAt
+  emits "provider-turn.updated"
+}
+
+// Checkpoints: saved workspace files a thread can go back to.
+
+lifecycle CheckpointStatus of Checkpoint.status {
+  states ready, missing, error, stale
+  initial ready, missing, error
+  new -> ready by CaptureCheckpoint
+  stay ready by RollBackToCheckpoint
+  ready -> stale by SupersedeCheckpoint when "a rollback went past it"
+  error -> stale by SupersedeCheckpoint when "a rollback went past a failed capture"
+  stale -> ready by RecaptureCheckpoint when "the same point is captured again"
+  missing -> error by RecaptureCheckpoint when "the capture was tried again and failed"
+}
+
+// A checkpoint whose files were captured: its diff can be shown and the thread rolled back to it.
+derive hasDiff on Checkpoint: boolean = it.status === "ready"
+
+action CaptureCheckpoint on Checkpoint {
+  by system
+  emits "checkpoint.captured"
+}
+
+// Only a ready checkpoint of the scope the user chose is restored. The server supplies whether the checkpoint's scope
+// row is on record (scopeRecorded); the provider thread, capabilities, workspace and provider turn stay the server's.
+// A client that holds the checkpoint and no scope rows passes neither scope fact and asks only about its state.
+action RollBackToCheckpoint on Checkpoint {
+  by user
+  command "checkpoint.rollback"
+  input checkpointId: CheckpointId
+  input scopeId?: CheckpointScopeId | undefined
+  given scopeRecorded?: boolean | undefined
+  missing says `Checkpoint ${input.checkpointId} was not found.`
+  invalid says `Checkpoint ${input.checkpointId} is ${it.status} and cannot be restored.`
+  refuse ScopeMissing when given.scopeRecorded === false says `Checkpoint scope ${it.scopeId} was not found.`
+  refuse OtherScope when input.scopeId !== undefined && it.scopeId !== input.scopeId says `Checkpoint ${input.checkpointId} belongs to scope ${it.scopeId}, not ${input.scopeId}.`
+  emits "thread.metadata-updated", "checkpoint.rollback-requested"
+}
+
+action RecaptureCheckpoint on Checkpoint {
+  by system
+  sets status
+  emits "checkpoint.captured"
+}
+
+action SupersedeCheckpoint on Checkpoint {
+  by system
+  sets status
+  emits "checkpoint.captured"
+}

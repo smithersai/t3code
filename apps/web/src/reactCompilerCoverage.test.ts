@@ -14,7 +14,9 @@ const webSourceFiles = NodeFS.readdirSync(NodePath.join(repoRoot, "apps/web/src"
   recursive: true,
 })
   .map(String)
-  .filter((file) => /\.(?:tsx?|vibex?)$/.test(file) && !/\.(test|browser)\.(?:tsx?|vibex?)$/.test(file))
+  .filter(
+    (file) => /\.(?:tsx?|vibex?)$/.test(file) && !/\.(test|browser)\.(?:tsx?|vibex?)$/.test(file),
+  )
   .filter(
     (file) =>
       !file.endsWith(".gen.ts") &&

@@ -40,6 +40,17 @@ import * as ResourceMonitorBinary from "./ResourceMonitorBinary.vibe"
 import * as ServerConfig from "../config.vibe"
 import { subscribeBeforeSnapshotWithoutMutex } from "../utils/subscribeBeforeSnapshot.vibe"
 
+module throwing {
+  import * as Option from "effect/Option"
+  import * as DateTime from "effect/DateTime"
+
+  export const optionGetOrThrow = <A>(self: Option.Option<A>): A => Option.getOrThrow(self)
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe, optionGetOrThrow } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
@@ -439,7 +450,7 @@ export const make = Effect.fn("resourceTelemetry.nativeTelemetryClient.make")(fu
       case "snapshot":
         return Effect.gen(function*() {
           const nativeSnapshot = { generation, snapshot: event } satisfies NativeTelemetrySnapshot
-          const sampledAt = DateTime.makeUnsafe(event.sampledAtUnixMs)
+          const sampledAt = makeUnsafe(event.sampledAtUnixMs)
           const healthChanged = yield* Ref.modify(state, (current) => [
             current.status !== "healthy" || Option.isSome(current.lastError),
             {
@@ -487,7 +498,7 @@ export const make = Effect.fn("resourceTelemetry.nativeTelemetryClient.make")(fu
               ...current,
               status: "healthy" as const,
               lastSampleAt: latestSnapshot
-                ? Option.some(DateTime.makeUnsafe(latestSnapshot.sampledAtUnixMs))
+                ? Option.some(makeUnsafe(latestSnapshot.sampledAtUnixMs))
                 : current.lastSampleAt,
               lastError: Option.none(),
             },
@@ -569,7 +580,7 @@ export const make = Effect.fn("resourceTelemetry.nativeTelemetryClient.make")(fu
         Stream.mapEffect(
           (
             value,
-          ): ResourceMonitorEvent!(NativeTelemetryProtocolMismatch | NativeTelemetryDecodeFailed)! => {
+          ): ResourceMonitorEvent!(NativeTelemetryProtocolMismatch | NativeTelemetryDecodeFailed) => {
             const version = eventVersion(value)
             if (version !== undefined && version !== RESOURCE_MONITOR_PROTOCOL_VERSION) {
               return Effect.fail(
@@ -742,7 +753,7 @@ export const make = Effect.fn("resourceTelemetry.nativeTelemetryClient.make")(fu
   ) {
     const current = yield* Ref.get(state)
     if (canCommandNativeTelemetrySidecar(current.status, Option.isSome(current.handle))) {
-      const handle = Option.getOrThrow(current.handle)
+      const handle = optionGetOrThrow(current.handle)
       if (previous.sampleIntervalMs !== next.sampleIntervalMs) {
         yield* writeCommand(handle, {
           version: RESOURCE_MONITOR_PROTOCOL_VERSION,
@@ -809,7 +820,7 @@ export const make = Effect.fn("resourceTelemetry.nativeTelemetryClient.make")(fu
       yield* Ref.set(externalProcesses, [...processes])
       const current = yield* Ref.get(state)
       if (!canCommandNativeTelemetrySidecar(current.status, Option.isSome(current.handle))) return
-      yield* writeCommand(Option.getOrThrow(current.handle), {
+      yield* writeCommand(optionGetOrThrow(current.handle), {
         version: RESOURCE_MONITOR_PROTOCOL_VERSION,
         type: "setExternalProcesses",
         processes: [...processes],
@@ -844,7 +855,7 @@ export const make = Effect.fn("resourceTelemetry.nativeTelemetryClient.make")(fu
       next.set(requestId, { deferred, snapshots: [] })
       return next
     })
-    return yield* writeCommand(Option.getOrThrow(current.handle), {
+    return yield* writeCommand(optionGetOrThrow(current.handle), {
       version: RESOURCE_MONITOR_PROTOCOL_VERSION,
       type: "readHistory",
       requestId,
@@ -900,7 +911,7 @@ export const make = Effect.fn("resourceTelemetry.nativeTelemetryClient.make")(fu
       next.set(requestId, deferred)
       return next
     })
-    return yield* writeCommand(Option.getOrThrow(current.handle), {
+    return yield* writeCommand(optionGetOrThrow(current.handle), {
       version: RESOURCE_MONITOR_PROTOCOL_VERSION,
       type: "sampleNow",
       requestId,
@@ -956,7 +967,7 @@ export const make = Effect.fn("resourceTelemetry.nativeTelemetryClient.make")(fu
       next.set(requestId, deferred)
       return next
     })
-    return yield* writeCommand(Option.getOrThrow(current.handle), {
+    return yield* writeCommand(optionGetOrThrow(current.handle), {
       version: RESOURCE_MONITOR_PROTOCOL_VERSION,
       type: "processTable",
       requestId,

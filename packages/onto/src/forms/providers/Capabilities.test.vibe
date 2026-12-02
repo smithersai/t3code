@@ -1,0 +1,149 @@
+import { assert, it } from "@effect/vitest"
+import * as Schema from "effect/Schema"
+import { describe } from "../../compiler/Describe.vibe"
+import { analyze, lower } from "../../compiler/Lower.vibe"
+import type { Description } from "../../compiler/Model.vibe"
+
+const CORE = `object Note backed by NoteRow {
+  key id: string
+}
+`
+
+function core(): Description {
+  return describe(analyze(CORE).ontology)
+}
+
+function source(capabilities: ReadonlyArray<string>): string {
+  return `import * as Core from "./core.onto.vibe"
+import type { AdapterEvent } from "./adapter.ts"
+import type { Caps } from "./caps.ts"
+
+translate AdapterEvents of AdapterEvent in Core {
+  "note.updated" records Note with note
+}
+
+provider Alpha {
+  driver "alpha"
+  speaks AdapterEvents
+  sends "note.updated"
+${capabilities.map((line) => `  ${line}`).join("\n")}
+}
+`
+}
+
+const CAPABILITIES = [
+  "capabilities Caps",
+  "is runtimePolicy.enforcement \"client-boundary\"",
+  "can sessions supportsModelSwitch, supportsHandoff",
+  "// a reason stays a comment",
+  "cannot sessions pendingRequestsSurviveRestart",
+  "is context.maxHandoffChars null",
+  "is context.budget 12000",
+]
+
+function messages(text: string): ReadonlyArray<string> {
+  return analyze(text, { Core: core() }).diagnostics.map((diagnostic) => `${diagnostic.line}: ${diagnostic.message}`)
+}
+
+it("a provider's capabilities are sound", () => {
+  assert.deepStrictEqual(messages(source(CAPABILITIES)), [])
+})
+
+it.effect("capabilities lower to one object that satisfies the named type, on the provider's closing line", () =>
+  Effect.gen(function*() {
+    const text = source(CAPABILITIES)
+    const lowered = yield* lower(text, { uses: { Core: core() } })
+    const lines = lowered.code.split("\n")
+    assert.strictEqual(lines.length, text.split("\n").length + 2)
+    assert.include(
+      lines[19],
+      `export const AlphaCapabilities = { runtimePolicy: { enforcement: "client-boundary" }, sessions: { supportsModelSwitch: true, supportsHandoff: true, pendingRequestsSurviveRestart: false }, context: { maxHandoffChars: null, budget: 12000 } } satisfies Caps`,
+    )
+  }))
+
+it.effect("a provider without capability lines lowers no capabilities object", () =>
+  Effect.gen(function*() {
+    const lowered = yield* lower(source([]), { uses: { Core: core() } })
+    assert.notInclude(lowered.code, "AlphaCapabilities")
+  }))
+
+it("a capability named twice, a line of no known shape, or capabilities without a type are refused", () => {
+  const twice = CAPABILITIES.map((line) =>
+    line === "cannot sessions pendingRequestsSurviveRestart" ? "cannot sessions supportsHandoff" : line
+  )
+  assert.deepStrictEqual(messages(source(twice)), [
+    "17: provider Alpha says sessions.supportsHandoff twice (line 15). Name each capability once.",
+  ])
+  assert.deepStrictEqual(messages(source(CAPABILITIES.slice(1))), [
+    "9: provider Alpha says what it can do but not against which type. Add `capabilities Type`, the type its capabilities object satisfies.",
+  ])
+  const bad = CAPABILITIES.map((line) => line === "is context.budget 12000" ? "is context.budget twelve" : line)
+  assert.deepStrictEqual(messages(source(bad)), [
+    "19: A capability line is `capabilities Type`, `can group flag, flag`, `cannot group flag, flag` or `is group.key value` (a string, number, true, false or null).",
+  ])
+})
+
+// Any flags split between can and cannot lines: the lowered object holds each flag once, true for can, false for cannot.
+it.effect.prop(
+  "can and cannot give every flag the value its line says",
+  { flags: Schema.Array(Schema.Literals(["a", "b", "c", "d", "e"])), split: Schema.Array(Schema.Boolean) },
+  ({ flags, split }) =>
+    Effect.gen(function*() {
+      const unique = [...new Set(flags)]
+      if (unique.length === 0) return true
+      const can = unique.filter((_, index) => split[index] === true)
+      const cannot = unique.filter((_, index) => split[index] !== true)
+      const lines = [
+        "capabilities Caps",
+        ...(can.length === 0 ? [] : [`can g ${can.join(", ")}`]),
+        ...(cannot.length === 0 ? [] : [`cannot g ${cannot.join(", ")}`]),
+      ]
+      const lowered = yield* lower(source(lines), { uses: { Core: core() } })
+      const expected = [...can.map((flag) => `${flag}: true`), ...cannot.map((flag) => `${flag}: false`)].join(", ")
+      return lowered.code.includes(`export const AlphaCapabilities = { g: { ${expected} } } satisfies Caps`)
+    }),
+  { arbitrary: { runs: 200, seed: 20261201 } },
+)
+
+const LIKE = `import * as Core from "./core.onto.vibe"
+import type { AdapterEvent } from "./adapter.ts"
+import type { Caps } from "./caps.ts"
+
+translate AdapterEvents of AdapterEvent in Core {
+  "note.updated" records Note with note
+}
+
+provider Base {
+  driver "base"
+  speaks AdapterEvents
+  sends "note.updated"
+  capabilities Caps
+  can sessions a, b
+  cannot tools c
+}
+
+provider Derived {
+  driver "derived"
+  speaks AdapterEvents
+  sends "note.updated"
+  capabilities Caps like Base
+  cannot sessions b
+}
+`
+
+it.effect("like starts from an earlier provider's capabilities and changes only the groups its lines name", () =>
+  Effect.gen(function*() {
+    assert.deepStrictEqual(messages(LIKE), [])
+    const lowered = yield* lower(LIKE, { uses: { Core: core() } })
+    assert.include(
+      lowered.code.split("\n")[23],
+      `export const DerivedCapabilities = { ...BaseCapabilities, sessions: { ...BaseCapabilities.sessions, b: false } } satisfies Caps`,
+    )
+  }))
+
+it("like must name a provider with capabilities declared before", () => {
+  const later = LIKE.replace("capabilities Caps like Base", "capabilities Caps like Later")
+  assert.deepStrictEqual(messages(later), [
+    "18: provider Derived has capabilities like Later, which is not a provider with capabilities declared before it. Earlier: Base.",
+  ])
+})

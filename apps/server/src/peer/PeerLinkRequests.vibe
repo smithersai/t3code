@@ -18,6 +18,7 @@ import {
   PeerLinkError,
   PeerLinkRequestError,
   type PeerLinkRequestAnswerInput,
+  type PeerLinkRequestFailureReason,
   type RunId,
   type ThreadId,
   TurnItemId,
@@ -33,6 +34,7 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock"
 import * as McpInvocationContext from "../mcp/McpInvocationContext.vibe"
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.vibe"
 import * as PeerLinks from "./PeerLinks.vibe"
+import * as PeerOntology from "./peer.onto.vibe"
 
 type LinkRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "link_request" }>
 
@@ -110,7 +112,9 @@ const make = Effect.gen(function*() {
    */
   const usableLink = (environmentId: EnvironmentId) =>
     Effect.all([peerLinks.get(environmentId), DateTime.now]).pipe(
-      Effect.map(([linked, now]) => Option.filter(linked, (link) => DateTime.isGreaterThan(link.expiresAt, now))),
+      Effect.map(([linked, now]) =>
+        Option.filter(linked, (link) => PeerOntology.decideUsePeerLink(link, { environmentId, now })._tag === "Allowed")
+      ),
     )
 
   const record = (
@@ -183,9 +187,11 @@ const make = Effect.gen(function*() {
         // session, since a later session may reuse it. A retry with the same
         // clientRequestId finds this card and records nothing.
         const turnItemId = TurnItemId.make(
-          `turn-item:link-request:${encodeURIComponent(threadId)}:${encodeURIComponent(scope.requestNamespace)}:${
-            encodeURIComponent(key)
-          }`,
+          `turn-item:link-request:${try Effect.orDie(
+            Effect.try({ try: () => encodeURIComponent(threadId), catch: (e) => e }),
+          )}:${try Effect.orDie(
+            Effect.try({ try: () => encodeURIComponent(scope.requestNamespace), catch: (e) => e }),
+          )}:${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(key), catch: (e) => e }))}`,
         )
         if (input.clientRequestId !== undefined) {
           const existing = try (readCard(threadId, turnItemId) |> Effect.mapError(%, unreadable))
@@ -229,7 +235,9 @@ const make = Effect.gen(function*() {
           },
           { linkStatus: "pending" },
           CommandId.make(
-            `command:mcp:${encodeURIComponent(scope.requestNamespace)}:link-pending:${encodeURIComponent(key)}`,
+            `command:mcp:${try Effect.orDie(
+              Effect.try({ try: () => encodeURIComponent(scope.requestNamespace), catch: (e) => e }),
+            )}:link-pending:${try Effect.orDie(Effect.try({ try: () => encodeURIComponent(key), catch: (e) => e }))}`,
           ),
         )
           |> Effect.mapError(
@@ -310,13 +318,17 @@ const make = Effect.gen(function*() {
         })
         const card = try (readCard(input.threadId, input.turnItemId)
           |> Effect.mapError(%, (cause) => new PeerLinkRequestError({ reason: "load_failed", cause })))
-        if (card === undefined || card.runId === null || card.nodeId === null) {
-          throw new PeerLinkRequestError({ reason: "not_found" })
-        }
+        // A card that lost its run or node cannot wake its agent, so it is no request to answer.
+        const open = card === undefined || card.runId === null || card.nodeId === null ? undefined : card
         // Any time while the card is open: the agent hears the answer as a
         // notification, whether or not its run is still going.
-        if (card.linkStatus !== "pending") {
-          throw new PeerLinkRequestError({ reason: "already_answered" })
+        const answering = PeerOntology.decideAnswerLinkRequest(open, {})
+        if (answering._tag === "Refused") {
+          throw new PeerLinkRequestError({ reason: answerRefusalReason(answering.cause) })
+        }
+        if (card === undefined || card.runId === null || card.nodeId === null) {
+          // Narrows the type only: AnswerLinkRequest refused this card above.
+          throw new PeerLinkRequestError({ reason: "not_found" })
         }
         const outcome = try answerOutcome(input.answer)
         // If Stop closed the card while linking, the card keeps that; the link
@@ -341,6 +353,12 @@ const make = Effect.gen(function*() {
 
   return PeerLinkRequests.of({ request, answer })
 })
+
+/** The error a user hears when AnswerLinkRequest refuses an answer. */
+const answerRefusalReason = (cause: PeerOntology.AnswerLinkRequestCause): PeerLinkRequestFailureReason => match (cause) {
+  when "Missing": "not_found";
+  when "InvalidState": "already_answered";
+}
 
 const pendingResult = (turnItemId: TurnItemId): OrchestratorMcpEnvironmentLinkResult => ({
   status: "pending",

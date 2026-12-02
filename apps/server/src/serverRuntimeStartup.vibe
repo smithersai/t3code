@@ -109,9 +109,9 @@ export const makeCommandGate = effect {
 
   const enqueueCommand = effect <A, E>(
     effect: A!E!never,
-  ): A!(E | ServerRuntimeStartupError)! =>
+  ): A!(E | ServerRuntimeStartupError) =>
     try withSpan(
-      (effect (): A!(E | ServerRuntimeStartupError)! => {
+      (effect (): A!(E | ServerRuntimeStartupError) => {
         const readinessState = try Ref.get(commandReadinessState)
         if (readinessState === "ready") {
           return try effect

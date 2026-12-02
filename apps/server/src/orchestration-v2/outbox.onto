@@ -1,0 +1,105 @@
+// The effect outbox: work committed with the events, done afterwards by a worker.
+// EffectOutbox.vibe moves entries between states in SQL; outbox.onto.test.ts runs
+// random operation sequences against SQLite and checks every status change is a
+// move declared here.
+
+import type { CommandId, ThreadId } from "@t3tools/contracts"
+import * as Effect from "effect/Effect"
+import * as Schema from "effect/Schema"
+import * as SqlClient from "effect/sql/SqlClient"
+import type { OrchestrationEffectV2 } from "./EffectOutbox.vibe"
+import { OrchestrationEffectRequestV2 } from "./EffectRequest.vibe"
+
+object OrchestrationEffect backed by OrchestrationEffectV2 {
+  key id: string
+  commandId: CommandId
+  threadId: ThreadId
+  request: OrchestrationEffectRequestV2
+  status: "pending" | "running" | "succeeded" | "failed" | "cancelled"
+  attemptCount: number
+  availableAt: string
+  leaseOwner: string | null
+  leaseExpiresAt: string | null
+  createdAt: string
+  updatedAt: string
+  completedAt: string | null
+  lastError: string | null
+}
+
+// Where entries are kept: the request as JSON, with its type beside it for the
+// claim's per-thread ordering. EffectOutbox.vibe enqueues through the lowered
+// insert; its claims and moves stay SQL that takes its states from the lifecycle.
+storage OrchestrationEffect in orchestration_v2_effect_outbox {
+  column id TEXT as effect_id
+  column commandId TEXT
+  column threadId TEXT
+  column effectType TEXT from request.type
+  column request TEXT json by OrchestrationEffectRequestV2 as payload_json
+  column status TEXT
+  column attemptCount INTEGER
+  column availableAt TEXT
+  column leaseOwner TEXT null
+  column leaseExpiresAt TEXT null
+  column createdAt TEXT
+  column updatedAt TEXT
+  column completedAt TEXT null
+  column lastError TEXT null
+  index orchestration_v2_effect_outbox_thread_status_idx on threadId, status, effectType
+  index orchestration_v2_effect_outbox_command_idx on commandId, id
+  index orchestration_v2_effect_outbox_claim_idx on status, availableAt, leaseExpiresAt, createdAt
+}
+
+lifecycle OrchestrationEffectStatus of OrchestrationEffect.status {
+  states pending, running, succeeded, failed, cancelled
+  initial pending
+  terminal succeeded, failed, cancelled
+  new -> pending by EnqueueEffect
+  pending -> running by ClaimEffect when "no earlier effect of its thread is pending or running"
+  running -> succeeded by SucceedEffect
+  running -> pending by RetryEffect when "the worker holding the lease reports a retryable failure"
+  running -> failed by FailEffect
+  pending -> cancelled by CancelUnsettledEffects when "a thread stops the effect types it names"
+  running -> cancelled by CancelUnsettledEffects when "a thread stops the effect types it names"
+  running -> pending by RequeueAfterProcessLoss when "the server restarted and the effect is safe to replay"
+  pending -> cancelled by CancelAfterProcessLoss when "the server restarted and the effect was bound to the old process"
+  running -> cancelled by CancelAfterProcessLoss when "the server restarted and the effect was bound to the old process"
+}
+
+action EnqueueEffect on OrchestrationEffect {
+  by system
+}
+
+action ClaimEffect on OrchestrationEffect {
+  by system
+  sets status, attemptCount, leaseOwner, leaseExpiresAt, updatedAt, lastError
+}
+
+action SucceedEffect on OrchestrationEffect {
+  by system
+  sets status, leaseOwner, leaseExpiresAt, completedAt, updatedAt, lastError
+}
+
+action RetryEffect on OrchestrationEffect {
+  by system
+  sets status, leaseOwner, leaseExpiresAt, availableAt, updatedAt, lastError
+}
+
+action FailEffect on OrchestrationEffect {
+  by system
+  sets status, leaseOwner, leaseExpiresAt, completedAt, updatedAt, lastError
+}
+
+action CancelUnsettledEffects on OrchestrationEffect {
+  by system
+  sets status, leaseOwner, leaseExpiresAt, completedAt, updatedAt, lastError
+}
+
+action RequeueAfterProcessLoss on OrchestrationEffect {
+  by system
+  sets status, leaseOwner, leaseExpiresAt, availableAt, updatedAt, lastError
+}
+
+action CancelAfterProcessLoss on OrchestrationEffect {
+  by system
+  sets status, leaseOwner, leaseExpiresAt, completedAt, updatedAt, lastError
+}

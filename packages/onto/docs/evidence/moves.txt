@@ -1,0 +1,50 @@
+# Step 1. The first lifecycles were written from reading the services. Then every event the
+# server stores was checked against them (apps/server/src/ontology/audit.vibe, called from
+# EventStore.vibe), and the server's own test suite was run. These are the state changes the
+# server made that the ontology had not declared:
+
+Checkpoint       error        -> stale        seen 1 time
+Checkpoint       missing      -> error        seen 1 time
+Checkpoint       stale        -> ready        seen 2 times
+ProviderSession  error        -> ready        seen 1 time
+ProviderSession  error        -> stopped      seen 1 time
+ProviderSession  stopped      -> ready        seen 1 time
+Run              cancelled    -> failed       seen 1 time
+Run              completed    -> interrupted  seen 1 time
+Run              completed    -> running      seen 2 times
+Run              completed    -> starting     seen 2 times
+Run              completed    -> waiting      seen 4 times
+Run              failed       -> running      seen 1 time
+Run              interrupted  -> failed       seen 1 time
+Run              interrupted  -> rolled_back  seen 1 time
+Run              new          -> cancelled    seen 2 times
+Run              new          -> completed    seen 58 times
+Run              new          -> failed       seen 3 times
+Run              new          -> interrupted  seen 2 times
+Run              new          -> rolled_back  seen 1 time
+Run              new          -> running      seen 31 times
+Run              new          -> starting     seen 453 times
+Run              new          -> waiting      seen 1 time
+Run              preparing    -> cancelled    seen 2 times
+Run              preparing    -> completed    seen 1 time
+Run              queued       -> failed       seen 1 time
+Run              running      -> cancelled    seen 3 times
+Run              running      -> starting     seen 3 times
+Run              starting     -> cancelled    seen 37 times
+Run              starting     -> completed    seen 45 times
+Run              starting     -> waiting      seen 2 times
+Run              waiting      -> cancelled    seen 2 times
+
+# Step 2. Each one was declared in t3code.onto with the action that makes it and a
+# `when` that says why (AdoptRun, CancelRun, RestartRun, ReopenRun, ReattachProviderSession,
+# RecaptureCheckpoint, and more moves for CompleteRun, FailRun, InterruptRun and RollBackRun).
+
+# Step 3. The suite was run again. It found four more, in two lifecycles the first pass did not cover:
+
+RuntimeRequest   resolved     -> pending      seen 2 times
+Subagent         completed    -> running      seen 4 times
+Subagent         running      -> pending      seen 3 times
+Subagent         cancelled    -> running      seen 1 time
+
+# Step 4. Those were declared, and the whole suite (430 test files, 5,160 tests) was run a third time.
+# Undeclared moves: 0.

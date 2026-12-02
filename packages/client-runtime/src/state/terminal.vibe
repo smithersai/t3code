@@ -33,6 +33,12 @@ import {
 } from "./terminalSession.ts"
 import { terminalOutputText } from "./terminalOutput.ts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export function createTerminalEnvironmentAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
 ) {
@@ -44,14 +50,14 @@ export function createTerminalEnvironmentAtoms<R, E>(
   }: {
     readonly environmentId: string
     readonly input: { readonly threadId: string; readonly terminalId?: string | undefined }
-  }) => JSON.stringify([environmentId, input.threadId])
+  }) => jsonStringify([environmentId, input.threadId])
   const terminalSessionKey = ({
     environmentId,
     input,
   }: {
     readonly environmentId: string
     readonly input: { readonly threadId: string; readonly terminalId?: string | undefined }
-  }) => JSON.stringify([environmentId, input.threadId, input.terminalId ?? null])
+  }) => jsonStringify([environmentId, input.threadId, input.terminalId ?? null])
   const lifecycleConcurrency = { mode: "serial" as const, key: terminalThreadKey }
   const atoms = {
     observe: createEnvironmentSubscriptionAtomFamily(runtime, {

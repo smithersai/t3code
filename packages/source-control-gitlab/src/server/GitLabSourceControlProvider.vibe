@@ -23,6 +23,12 @@ import {
 } from "@t3tools/source-control-core/server/discovery"
 import { findAuthenticatedGitLabHost, parseGitLabAuthStatusHosts } from "./gitLabAuthStatus.ts"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 const decodeLinkSubject = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({ title: Schema.String, description: Schema.NullOr(Schema.String) }),
@@ -219,7 +225,7 @@ export const make = effect {
       if (!match) return undefined
       return readLinkSubject(
         input,
-        `projects/${encodeURIComponent(match[1]!)}/${match[2]}/${match[3]}`,
+        `projects/${encodeUriComponent(match[1]!)}/${match[2]}/${match[3]}`,
       )
     },
     listChangeRequests: Effect.fn("GitLabSourceControlProvider.listChangeRequests")(

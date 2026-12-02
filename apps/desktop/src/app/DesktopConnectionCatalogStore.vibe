@@ -237,7 +237,7 @@ function decodeSecretBytes(
 const readDocument = (
   fileSystem: FileSystem.FileSystem,
   catalogPath: string,
-): Option.Option<EncryptedConnectionCatalogDocument>!(DesktopConnectionCatalogStoreReadError | DesktopConnectionCatalogStoreDocumentDecodeError)! =>
+): Option.Option<EncryptedConnectionCatalogDocument>!(DesktopConnectionCatalogStoreReadError | DesktopConnectionCatalogStoreDocumentDecodeError) =>
   (do {
     const catchProgram = fileSystem.readFileString(catalogPath)
     effect {

@@ -23,7 +23,7 @@ import {
   probeCodexSkillsForCwd,
   withCodexAppServerClient,
 } from "../CodexProvider.vibe"
-import { resolveCodexLaunchArgs } from "../codexLaunchArgs.ts"
+import { resolveCodexLaunchArgs } from "../codexLaunchArgs.vibe"
 import { makeManagedServerProvider } from "@t3tools/provider-core/server/managedProvider"
 import * as ModelCatalog from "@t3tools/provider-core/server/ModelCatalog"
 import { applyCodexModelCatalog } from "../codexModelCatalog.vibe"
@@ -52,13 +52,25 @@ import { readProcessCwd } from platform
 import * as ServerEnvironment from "../../environment/ServerEnvironment.vibe"
 import * as HostProcess from "@t3tools/shared/HostProcess"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeSync =
+    <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync } from throwing
+
 module platform {
   import * as Effect from "effect/Effect"
 
   export const readProcessCwd = Effect.sync(() => process.cwd())
 }
 
-const decodeCodexSettings = Schema.decodeSync(CodexSettings)
+const decodeCodexSettings = decodeSync(CodexSettings)
 
 const DRIVER_KIND = ProviderDriverKind.make("codex")
 function isCodexStandaloneCommandPath(commandPath: string): boolean {

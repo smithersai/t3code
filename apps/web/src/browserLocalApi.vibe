@@ -1,0 +1,107 @@
+// The local API: the desktop bridge when there is one, else the browser's own fallbacks.
+// The browser globals this module reaches, kept in one place (VIP-40).
+module platform {
+  export function hasBrowserWindow() {
+    return typeof window !== "undefined"
+  }
+  export function desktopBridge() {
+    return window.desktopBridge
+  }
+  export function openWindow(url: string, target: string, features: string) {
+    return window.open(url, target, features)
+  }
+}
+
+import * as Platform from platform
+import type { ConfirmDialogOptions, ContextMenuItem, LocalApi } from "@t3tools/contracts"
+
+import { requestConfirmDialog } from "./confirmDialog"
+import { dismissContextMenu, showContextMenuFallback } from "./contextMenuFallback"
+import { readBrowserClientSettings, writeBrowserClientSettings } from "./clientPersistenceStorage"
+
+let cachedApi: LocalApi | undefined
+
+function createBrowserLocalApi(): LocalApi {
+  return {
+    dialogs: {
+      pickFolder: async (options) => {
+        const bridge = Platform.desktopBridge()
+        if (!bridge) return null
+        return bridge.pickFolder(options)
+      },
+      confirm: async (message, options?: ConfirmDialogOptions) => {
+        return requestConfirmDialog(message, options) ?? false
+      },
+    },
+    shell: {
+      openExternal: async (url) => {
+        const bridge = Platform.desktopBridge()
+        if (bridge) {
+          const opened = await bridge.openExternal(url)
+          if (!opened) {
+            throw new Error("Unable to open link.")
+          }
+          return
+        }
+
+        Platform.openWindow(url, "_blank", "noopener,noreferrer")
+      },
+      openSystemSettings: async (pane) => {
+        const bridge = Platform.desktopBridge()
+        if (!bridge?.openSystemSettings) {
+          throw new Error("Unable to open System Settings.")
+        }
+        const opened = await bridge.openSystemSettings(pane)
+        if (!opened) {
+          throw new Error("Unable to open System Settings.")
+        }
+      },
+    },
+    contextMenu: {
+      show: async <T extends string>(
+        items: readonly ContextMenuItem<T>[],
+        position?: { x: number; y: number },
+      ): Promise<T | null> => {
+        const bridge = Platform.desktopBridge()
+        if (bridge) {
+          return bridge.showContextMenu(items, position) as Promise<T | null>
+        }
+        return showContextMenuFallback(items, position)
+      },
+      // Unlike native menus, the DOM fallback needs dismissal when underlying state disappears.
+      close: async () => {
+        if (!Platform.desktopBridge()) {
+          dismissContextMenu()
+        }
+      },
+    },
+    persistence: {
+      getClientSettings: async () => {
+        const bridge = Platform.desktopBridge()
+        if (bridge) {
+          return bridge.getClientSettings()
+        }
+        return readBrowserClientSettings()
+      },
+      setClientSettings: async (settings) => {
+        const bridge = Platform.desktopBridge()
+        if (bridge) {
+          return bridge.setClientSettings(settings)
+        }
+        writeBrowserClientSettings(settings)
+      },
+    },
+  }
+}
+
+export function createLocalApi(): LocalApi {
+  return createBrowserLocalApi()
+}
+
+export function readLocalApi(): LocalApi | undefined {
+  if (!Platform.hasBrowserWindow()) return undefined
+  if (cachedApi) return cachedApi
+
+  cachedApi = createLocalApi()
+  return cachedApi
+}

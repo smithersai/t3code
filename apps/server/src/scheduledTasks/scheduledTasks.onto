@@ -1,0 +1,79 @@
+// Scheduled tasks: when a task may fire, who may pause it, and when a queued
+// webhook delivery still belongs to it. Written in onto (packages/onto); the
+// lowered module is scheduledTasks.onto.vibe. ScheduledTaskService calls the
+// deciders; it keeps the doing: SQL, the clock, dispatching the thread.
+import type { ProjectId, ScheduledTask as ScheduledTaskContract, ScheduledTaskId, ThreadId } from "@t3tools/contracts"
+use Project, Thread from "../ontology/t3code.onto"
+
+role webhook "whoever holds a task's webhook URL, and its secret when the task has one"
+
+object ScheduledTask backed by ScheduledTaskContract {
+  key id: ScheduledTaskId
+  enabled: boolean
+  createdAt: string
+  nextRunAt: string | null
+  schedule: { readonly type: string }
+  projectId: ProjectId
+  threadId: ThreadId | null
+}
+
+link ScheduledTaskProject {
+  from ScheduledTask many
+  to Project one
+  via projectId
+  forward project "runs in"
+  reverse scheduledTasks "has"
+}
+
+// A task that starts a new thread on each run has no thread of its own.
+link ScheduledTaskThread {
+  from ScheduledTask many
+  to Thread one
+  via threadId
+  forward thread "posts to"
+  reverse scheduledTasks "is posted to by"
+}
+
+derive activity on ScheduledTask: "active" | "paused" = it.enabled ? "active" : "paused"
+
+lifecycle ScheduledTaskActivity of ScheduledTask.activity {
+  states active, paused
+  initial active, paused
+  active -> paused by PauseScheduledTask
+  paused -> active by ResumeScheduledTask
+  stay active by RunDueScheduledTask
+  stay active by DeliverScheduledWebhook
+  stay paused by DeliverScheduledWebhook
+}
+
+// Both arrive as the scheduledTasks.setEnabled request; `enabled` picks the action.
+action PauseScheduledTask on ScheduledTask {
+  by user
+  rpc "scheduledTasks.setEnabled"
+  requires "orchestration:operate"
+  sets enabled, nextRunAt
+}
+
+action ResumeScheduledTask on ScheduledTask {
+  by user
+  rpc "scheduledTasks.setEnabled"
+  requires "orchestration:operate"
+  sets enabled, nextRunAt
+}
+
+// The scheduler re-reads the task before it fires, so a stale poll cannot fire a paused or postponed task.
+action RunDueScheduledTask on ScheduledTask {
+  by system
+  input now: number
+  refuse Unscheduled when it.nextRunAt === null says "The task has no next run."
+  refuse NotDue when !(Date.parse(it.nextRunAt ?? "") <= input.now) says "The task is not due yet."
+}
+
+// A delivery waits in a queue; it runs only against the task it was queued for.
+action DeliverScheduledWebhook on ScheduledTask {
+  by webhook
+  input queuedCreatedAt: string
+  refuse Replaced when it.createdAt !== input.queuedCreatedAt says "The task was replaced before this delivery ran."
+  refuse TriggerChanged when it.schedule.type !== "webhook" says "The task's trigger changed before this delivery ran."
+  refuse Paused when !it.enabled says "The task was paused before this delivery ran."
+}

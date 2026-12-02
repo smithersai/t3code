@@ -14,6 +14,12 @@ import { PullRequestSearchSheet } from "./PullRequestSearchSheet"
 import { usePullRequestListControls } from "./usePullRequestListControls.vibe"
 import { optionsFamily } from "./PullRequestFilterSearchScreen.options"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export type PullRequestFilterSearchParams = {
   readonly kind: PullRequestFilterOptionKind
   /** The list controls' own key: the environment the list is narrowed to, or every one. */
@@ -38,7 +44,7 @@ export function PullRequestFilterSearchScreen({
   const sent = useDebouncedValue(typed, 250)
   // Until the search catches up with the typing, the host's answers are for older text.
   const settled = sent === typed
-  const key = JSON.stringify(
+  const key = jsonStringify(
     environmentIds.map((id) => ({
       environmentId: EnvironmentId.make(id),
       input: {

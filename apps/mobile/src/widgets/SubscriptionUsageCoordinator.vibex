@@ -11,6 +11,12 @@ import { buildSubscriptionUsageSnapshot } from "./subscriptionUsageSnapshot"
 import { createWidgetTheme } from "./widgetTheme"
 import { callConsoleWarn } from "./SubscriptionUsageCoordinator.platform"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 // Isolate quota changes from the much busier thread/config presentation stream.
 const snapshotAtom = Atom.make((get) =>
   buildSubscriptionUsageSnapshot(
@@ -18,7 +24,7 @@ const snapshotAtom = Atom.make((get) =>
     Linking.createURL("settings/usage", { queryParams: { tab: "limits" } }),
     Platform.OS === "android" ? Infinity : 6,
   )
-).pipe(Atom.withEquality((a, b) => JSON.stringify(a) === JSON.stringify(b)))
+).pipe(Atom.withEquality((a, b) => jsonStringify(a) === jsonStringify(b)))
 
 export function SubscriptionUsageCoordinator() {
   const {

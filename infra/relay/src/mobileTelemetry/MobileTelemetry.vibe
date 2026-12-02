@@ -27,6 +27,25 @@ import {
 import { decodeSourceMap, type CompactSourceMap } from "./sourceMap.ts"
 import { isWebRequest } from platform
 
+module throwing {
+  import * as Redacted from "effect/Redacted"
+  import { HttpServerResponse } from "effect/http"
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const redactedValue = <A>(self: Redacted.Redacted<A>): A => Redacted.value(self)
+  export const jsonUnsafe = (
+    body: unknown,
+    options?: HttpServerResponse.Options.WithContentType | undefined,
+  ): HttpServerResponse.HttpServerResponse => HttpServerResponse.jsonUnsafe(body, options)
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync, jsonUnsafe, redactedValue } from throwing
+
 module platform {
   /** @throws {never} */
   export function isWebRequest(source: unknown): source is Request {
@@ -55,7 +74,7 @@ const FAILED_SOURCE_MAP_TTL = Duration.seconds(30)
 
 const UnknownFromJsonString = Schema.fromJsonString(Schema.Unknown)
 const decodeJson = Schema.decodeUnknownOption(UnknownFromJsonString)
-const encodeJson = Schema.encodeSync(UnknownFromJsonString)
+const encodeJson = encodeSync(UnknownFromJsonString)
 const parseJson = (text: string): unknown => Option.getOrUndefined(decodeJson(text))
 
 interface AxiomDestination {
@@ -169,7 +188,7 @@ export class MobileTelemetry extends Context.Service<
 class BodyTooLarge extends Schema.TaggedError<BodyTooLarge>()("BodyTooLarge", {}) {}
 
 const errorResponse = (status: number, error: string, headers?: Record<string, string>) =>
-  HttpServerResponse.jsonUnsafe({ error }, { status, ...(headers ? { headers } : {}) })
+  jsonUnsafe({ error }, { status, ...(headers ? { headers } : {}) })
 
 const readCapped = <E>(stream: Stream.Stream<Uint8Array, E>, maxBytes: number) =>
   Effect.suspend(() => {
@@ -247,7 +266,7 @@ const make = Effect.gen(function*() {
     const response = yield* httpClient.execute(
       HttpClientRequest.post(destination.url, {
         headers: {
-          authorization: `Bearer ${Redacted.value(settings.axiomToken)}`,
+          authorization: `Bearer ${redactedValue(settings.axiomToken)}`,
           "x-axiom-dataset": destination.dataset,
         },
       }).pipe(HttpClientRequest.bodyUint8Array(body, "application/json")),

@@ -259,7 +259,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   const serverPullRequestThread = useAtomValue(
     link.kind === "pull-request" && lookupProjects.length > 0
       ? pullRequestThreadLookupAtom(
-        JSON.stringify(
+        jsonStringify(
           {
             targets: lookupProjects.map((project) => [project.environmentId, project.id]),
             repository: `${link.pullRequest.owner}/${link.pullRequest.name}`,
@@ -439,3 +439,9 @@ module $call$ts {
   }
 }
 import { invoke as $invoke } from $call$ts
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing

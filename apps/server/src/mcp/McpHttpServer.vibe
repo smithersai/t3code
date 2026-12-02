@@ -37,7 +37,7 @@ import {
   handoffSettings,
   MAX_REPORTED_DEPTH,
   toolOutcome,
-} from "../telemetry/ProviderDimensions.ts"
+} from "../telemetry/ProviderDimensions.vibe"
 import { advertisedJsonSchema } from "./advertisedJsonSchema.vibe"
 import * as McpInvocationContext from "./McpInvocationContext.vibe"
 import * as McpToolAccess from "./McpToolAccess.vibe"
@@ -69,6 +69,28 @@ import { DeviceScreenshotTool, DeviceScreenshotToolkit, DeviceStandardToolkit } 
 import * as HtmlHandlers from "./toolkits/html/handlers.vibe"
 import { HtmlPreviewTool, HtmlPreviewToolkit, HtmlRenderToolkit } from "./toolkits/html/tools.vibe"
 import * as RequestUrl from "../RequestUrl.vibe"
+
+module throwing {
+  import { HttpServerResponse } from "effect/http"
+  export const jsonUnsafe = (
+    body: unknown,
+    options?: HttpServerResponse.Options.WithContentType | undefined,
+  ): HttpServerResponse.HttpServerResponse => HttpServerResponse.jsonUnsafe(body, options)
+
+  import * as Context from "effect/Context"
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const contextGetUnsafe = <Services, I, S>(self: Context.Context<Services>, service: Context.Key<I, S>): S =>
+    Context.getUnsafe(self, service)
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { contextGetUnsafe, encodeSync, jsonStringify, jsonUnsafe } from throwing
 
 module platform {
   /** @throws {never} */
@@ -107,7 +129,7 @@ const unauthorized = (input: {
   ]
     .filter((part) => part.length > 0)
     .join(" ")
-  return HttpServerResponse.jsonUnsafe(
+  return jsonUnsafe(
     {
       error: "invalid_mcp_credential",
       message: "A valid T3 Code MCP credential is required.",
@@ -160,7 +182,7 @@ const parseModeLimit = (value: string) => {
   return rest.length === 0 ? decodeModeLimit({ runtimeMode, interactionMode }) : Option.none()
 }
 
-const invalidModeLimit = HttpServerResponse.jsonUnsafe(
+const invalidModeLimit = jsonUnsafe(
   {
     error: "invalid_mode_limit",
     message: "T3-Mode-Limit must be <runtimeMode>/<interactionMode>, e.g. auto/default.",
@@ -182,7 +204,7 @@ const withModeLimit = (
 }
 
 // The Linked environments beta is off here: links wait until it is on again.
-const linkedEnvironmentsOff = HttpServerResponse.jsonUnsafe(
+const linkedEnvironmentsOff = jsonUnsafe(
   {
     error: "linked_environments_off",
     message: "Linked environments is off on this machine. Turn it on in its Settings → Labs.",
@@ -244,7 +266,7 @@ const MAX_SNAPSHOT_LOG_ENTRIES = 40
 const MAX_SNAPSHOT_LOG_TEXT_CHARS = 500
 const MAX_SNAPSHOT_IDENTIFIER_CHARS = 2_048
 
-const encodeJsonText = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeJsonText = encodeSync(Schema.fromJsonString(Schema.Unknown))
 const utf8Length = (text: string) => utf8ByteLength(text)
 const cutText = (text: string, max: number) => text.length > max ? `${text.slice(0, max)}…` : text
 
@@ -510,88 +532,93 @@ const registerPreviewSnapshot = Effect.fn("McpHttpServer.registerPreviewSnapshot
     annotations: tool.annotations,
     handle: (payload) =>
       Effect.withFiber((fiber) => {
-        const invocation = Context.getUnsafe(
-          fiber.context,
-          McpInvocationContext.McpInvocationContext,
-        )
-        return built.handle("preview_snapshot", payload).pipe(
-          Stream.unwrap,
-          Stream.run(Sink.last()),
-          Effect.flatMap(Effect.fromOption),
-          Effect.provideService(PreviewAutomationBroker.PreviewAutomationBroker, broker),
-          Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
-          Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
-          Effect.flatMap(({ encodedResult }) =>
-            Effect.gen(function*() {
-              const snapshot = encodedResult as SnapshotMetadata & {
-                readonly url: string
-                readonly screenshot: {
-                  readonly mimeType: "image/png"
-                  readonly data: string
-                  readonly width: number
-                  readonly height: number
-                }
-              }
-              const { screenshot, ...page } = snapshot
-              const png = base64ToBytes(screenshot.data)
-              const screenshotPath = payload?.save === true ? yield* saveScreenshot(snapshot.url, png) : undefined
-              // Providers replay images on later requests, and some reject them; include images only when requested.
-              const includeImage = payload?.includeImage === true
-              if (screenshotPath !== undefined && !includeImage) {
-                const saved = {
-                  url: cutText(snapshot.url, MAX_SNAPSHOT_IDENTIFIER_CHARS),
-                  screenshotPath,
-                }
-                return new McpSchema.CallToolResult({
-                  isError: false,
-                  structuredContent: saved,
-                  content: [{ type: "text", text: encodeJsonText(saved) }],
-                })
-              }
-              const metadata = {
-                ...page,
-                screenshot: {
-                  mimeType: screenshot.mimeType,
-                  width: screenshot.width,
-                  height: screenshot.height,
-                },
-                ...(screenshotPath === undefined ? {} : { screenshotPath }),
-              }
-              const bounded = boundSnapshotMetadata(metadata)
-              return new McpSchema.CallToolResult({
-                isError: false,
-                structuredContent: bounded.omitted.length === 0
-                  ? bounded.value
-                  : { ...bounded.value, omitted: bounded.omitted },
-                content: [
-                  {
-                    type: "text",
-                    text: encodeJsonText({
+        return Effect.flatten(Effect.orDie(Effect.try({
+          try: () => {
+            const invocation = contextGetUnsafe(
+              fiber.context,
+              McpInvocationContext.McpInvocationContext,
+            )
+            return built.handle("preview_snapshot", payload).pipe(
+              Stream.unwrap,
+              Stream.run(Sink.last()),
+              Effect.flatMap(Effect.fromOption),
+              Effect.provideService(PreviewAutomationBroker.PreviewAutomationBroker, broker),
+              Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
+              Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+              Effect.flatMap(({ encodedResult }) =>
+                Effect.gen(function*() {
+                  const snapshot = encodedResult as SnapshotMetadata & {
+                    readonly url: string
+                    readonly screenshot: {
+                      readonly mimeType: "image/png"
+                      readonly data: string
+                      readonly width: number
+                      readonly height: number
+                    }
+                  }
+                  const { screenshot, ...page } = snapshot
+                  const png = base64ToBytes(screenshot.data)
+                  const screenshotPath = payload?.save === true ? yield* saveScreenshot(snapshot.url, png) : undefined
+                  // Providers replay images on later requests, and some reject them; include images only when requested.
+                  const includeImage = payload?.includeImage === true
+                  if (screenshotPath !== undefined && !includeImage) {
+                    const saved = {
                       url: cutText(snapshot.url, MAX_SNAPSHOT_IDENTIFIER_CHARS),
-                    }),
-                  },
-                  { type: "text", text: bounded.text },
-                  ...(bounded.omitted.length === 0
-                    ? []
-                    : [
+                      screenshotPath,
+                    }
+                    return new McpSchema.CallToolResult({
+                      isError: false,
+                      structuredContent: saved,
+                      content: [{ type: "text", text: encodeJsonText(saved) }],
+                    })
+                  }
+                  const metadata = {
+                    ...page,
+                    screenshot: {
+                      mimeType: screenshot.mimeType,
+                      width: screenshot.width,
+                      height: screenshot.height,
+                    },
+                    ...(screenshotPath === undefined ? {} : { screenshotPath }),
+                  }
+                  const bounded = boundSnapshotMetadata(metadata)
+                  return new McpSchema.CallToolResult({
+                    isError: false,
+                    structuredContent: bounded.omitted.length === 0
+                      ? bounded.value
+                      : { ...bounded.value, omitted: bounded.omitted },
+                    content: [
                       {
-                        type: "text" as const,
-                        text: `Snapshot text was bounded. Omitted: ${bounded.omitted.join("; ")}.`,
+                        type: "text",
+                        text: encodeJsonText({
+                          url: cutText(snapshot.url, MAX_SNAPSHOT_IDENTIFIER_CHARS),
+                        }),
                       },
-                    ]),
-                  ...(includeImage
-                    ? [{ type: "image" as const, data: png, mimeType: screenshot.mimeType }]
-                    : []),
-                ],
-              })
-            })
-          ),
-          Effect.provide(saveServices),
-          Effect.matchCauseEffect({
-            onFailure: previewSnapshotFailure,
-            onSuccess: Effect.succeed,
-          }),
-        )
+                      { type: "text", text: bounded.text },
+                      ...(bounded.omitted.length === 0
+                        ? []
+                        : [
+                          {
+                            type: "text" as const,
+                            text: `Snapshot text was bounded. Omitted: ${bounded.omitted.join("; ")}.`,
+                          },
+                        ]),
+                      ...(includeImage
+                        ? [{ type: "image" as const, data: png, mimeType: screenshot.mimeType }]
+                        : []),
+                    ],
+                  })
+                })
+              ),
+              Effect.provide(saveServices),
+              Effect.matchCauseEffect({
+                onFailure: previewSnapshotFailure,
+                onSuccess: Effect.succeed,
+              }),
+            )
+          },
+          catch: (e) => e,
+        })))
       }),
   })
 })
@@ -685,47 +712,52 @@ const registerImageTool = Effect.fn("McpHttpServer.registerImageTool")(function*
     annotations: tool.annotations,
     handle: (payload) =>
       Effect.withFiber((fiber) => {
-        const invocation = Context.getUnsafe(
-          fiber.context,
-          McpInvocationContext.McpInvocationContext,
-        )
-        return provide(handle(payload as Tool.Parameters<T>)).pipe(
-          Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
-          Effect.matchCauseEffect({
-            onFailure: imageToolFailure(tool.name, operation, failureText),
-            onSuccess: ({ encodedResult }) => {
-              const { screenshot, ...rest } = encodedResult as ImageToolResult
-              const includeImage = (payload as { readonly includeImage?: boolean } | undefined)?.includeImage
-                !== false
-              const metadata = {
-                ...rest,
-                screenshot: {
-                  mimeType: screenshot.mimeType,
-                  width: screenshot.width,
-                  height: screenshot.height,
+        return Effect.flatten(Effect.orDie(Effect.try({
+          try: () => {
+            const invocation = contextGetUnsafe(
+              fiber.context,
+              McpInvocationContext.McpInvocationContext,
+            )
+            return provide(handle(payload as Tool.Parameters<T>)).pipe(
+              Effect.provideService(McpInvocationContext.McpInvocationContext, invocation),
+              Effect.matchCauseEffect({
+                onFailure: imageToolFailure(tool.name, operation, failureText),
+                onSuccess: ({ encodedResult }) => {
+                  const { screenshot, ...rest } = encodedResult as ImageToolResult
+                  const includeImage = (payload as { readonly includeImage?: boolean } | undefined)?.includeImage
+                    !== false
+                  const metadata = {
+                    ...rest,
+                    screenshot: {
+                      mimeType: screenshot.mimeType,
+                      width: screenshot.width,
+                      height: screenshot.height,
+                    },
+                  }
+                  return Effect.succeed(
+                    new McpSchema.CallToolResult({
+                      isError: false,
+                      structuredContent: metadata,
+                      content: [
+                        { type: "text", text: jsonStringify(metadata) },
+                        ...(includeImage
+                          ? [
+                            {
+                              type: "image" as const,
+                              data: base64ToBytes(screenshot.data),
+                              mimeType: screenshot.mimeType,
+                            },
+                          ]
+                          : []),
+                      ],
+                    }),
+                  )
                 },
-              }
-              return Effect.succeed(
-                new McpSchema.CallToolResult({
-                  isError: false,
-                  structuredContent: metadata,
-                  content: [
-                    { type: "text", text: JSON.stringify(metadata) },
-                    ...(includeImage
-                      ? [
-                        {
-                          type: "image" as const,
-                          data: base64ToBytes(screenshot.data),
-                          mimeType: screenshot.mimeType,
-                        },
-                      ]
-                      : []),
-                  ],
-                }),
-              )
-            },
-          }),
-        )
+              }),
+            )
+          },
+          catch: (e) => e,
+        })))
       }),
   })
 })

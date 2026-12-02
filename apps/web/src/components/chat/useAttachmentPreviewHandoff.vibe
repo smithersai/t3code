@@ -11,6 +11,12 @@ import {
   type OptimisticUserMessages,
 } from "./optimisticUserMessages"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 interface AttachmentPreviewHandoffInput {
   readonly environmentId: EnvironmentId
   readonly threadId: ThreadId
@@ -79,7 +85,7 @@ export function useAttachmentPreviewHandoff(input: AttachmentPreviewHandoffInput
     pendingPreloads.push([row.item.messageId, serverPreviewUrls, handoffUrls])
   }
   const loadedHandoffMessageIds = useAtomValue(
-    loadedHandoffMessageIdsAtom(JSON.stringify(pendingPreloads)),
+    loadedHandoffMessageIdsAtom(jsonStringify(pendingPreloads)),
   )
   // The handoff is state of the rendering ChatView, so dropping a loaded one here is React's
   // adjust-state-while-rendering pattern; the preload atom has already revoked its blobs.

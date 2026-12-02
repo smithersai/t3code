@@ -7,6 +7,16 @@ import { GraphQLMiddleware, GraphQLProtocol } from "effect/graphql"
 import * as SourceControlRateLimit from "@t3tools/source-control-core/server/SourceControlRateLimit"
 import * as GitHubRequestPolicy from "./GitHubRequestPolicy.vibe"
 
+module throwing {
+  import * as Context from "effect/Context"
+  export const contextGetUnsafe = <Services, I, S>(self: Context.Context<Services>, service: Context.Key<I, S>): S =>
+    Context.getUnsafe(self, service)
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { contextGetUnsafe, jsonStringify } from throwing
+
 module platform {
   import * as Context from "effect/Context"
   import * as Effect from "effect/Effect"
@@ -177,7 +187,7 @@ const refused = effect (
   )
 // Endpoint URLs isolate hosts. Disable client tracing to protect SHAs and branches in url.full.
 const layerProtocol = GraphQLProtocol.layerHttp({
-  url: ({ context }) => GitHubRequestPolicy.gitHubApiUrls(Context.getUnsafe(context, GitHubGraphQlTarget).host).graphql,
+  url: ({ context }) => GitHubRequestPolicy.gitHubApiUrls(contextGetUnsafe(context, GitHubGraphQlTarget).host).graphql,
 }).pipe(
   Layer.provide(
     Layer.effect(
@@ -194,7 +204,7 @@ const layerProtocol = GraphQLProtocol.layerHttp({
 export const layer = Layer.merge(GitHubGraphQlAuth.layer, layerProtocol)
 /** Isolate credentials/rate-limit scopes; transport URLs already separate hosts. */
 export const batchKey = (context: Context.Context<GitHubGraphQlTarget>) =>
-  JSON.stringify([
+  jsonStringify([
     Context.getOrElse(context, GitHubRequestPolicy.PinnedGitHubCredential, () => null)
       ?.credentialFingerprint ?? null,
     Context.getOrElse(context, SourceControlRateLimit.CredentialScope, () => ""),

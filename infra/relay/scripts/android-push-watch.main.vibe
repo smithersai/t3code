@@ -30,6 +30,18 @@ import * as FcmClient from "../src/agentActivity/FcmClient.vibe"
 import * as FcmDeliveries from "../src/agentActivity/FcmDeliveries.vibe"
 import { makeAggregateState } from "../src/agentActivity/agentActivityAggregate.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync } from throwing
+
 module host {
   // @effect-diagnostics nodeBuiltinImport:off - Local developer verification reads private credential files.
   import * as NodeFSP from "node:fs/promises"
@@ -60,7 +72,7 @@ const Connection = Schema.Struct({
   wsUrl: Schema.NonEmptyString,
   bearerToken: Schema.NonEmptyString,
 })
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeJson = encodeSync(Schema.fromJsonString(Schema.Unknown))
 class WatchUnregisteredDeviceError extends Schema.TaggedError<WatchUnregisteredDeviceError>()(
   "WatchUnregisteredDeviceError",
   {},

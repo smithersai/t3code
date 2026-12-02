@@ -45,6 +45,12 @@ import { useAtomCommand } from "../../state/use-atom-command.vibe"
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider"
 import { MCP_APP_INLINE_MAX_HEIGHT, mcpAppInlineHeight } from "./mcpAppSizing"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 const ROW_BOTTOM_MARGIN = 8
 
 // Android exposes `ReactNativeWebView` to every frame, so a frame nested in the
@@ -56,12 +62,12 @@ function outerDocument(src: string, allow: string, secret: string) {
   return `<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1">
 <style>html,body{margin:0;height:100%;background:transparent}iframe{border:0;display:block;width:100%;height:100%}</style></head>
 <body><iframe id="app" sandbox="allow-scripts allow-forms" allow="${attribute(allow)}"></iframe>
-<script>(function(){var frame=document.getElementById("app"),secret=${JSON.stringify(secret)},loads=0,live=true;
+<script>(function(){var frame=document.getElementById("app"),secret=${jsonStringify(secret)},loads=0,live=true;
 var send=function(m){var u=navigator.userActivation;window.ReactNativeWebView.postMessage(JSON.stringify({secret:secret,active:!!(u&&u.isActive)&&document.activeElement===frame,message:m}));};
 frame.addEventListener("load",function(){loads+=1;if(loads>1&&live){live=false;send({t3:"navigated"});}});
 window.addEventListener("message",function(e){if(live&&e.source===frame.contentWindow)send(e.data);});
 window.__t3McpAppReceive=function(m){live&&frame.contentWindow&&frame.contentWindow.postMessage(m,"*");};
-frame.src=${JSON.stringify(src).replace(/</g, "\\u003c")};})();</script></body></html>`
+frame.src=${jsonStringify(src).replace(/</g, "\\u003c")};})();</script></body></html>`
 }
 
 const commandFailure = (result: {
@@ -318,7 +324,7 @@ export function ThreadMcpApp(props: {
         hostVersion: Constants.expoConfig?.version ?? "0.0.0",
         post: (message) =>
           view.injectJavaScript(
-            `window.__t3McpAppReceive&&window.__t3McpAppReceive(${JSON.stringify(message)});true;`,
+            `window.__t3McpAppReceive&&window.__t3McpAppReceive(${jsonStringify(message)});true;`,
           ),
         hostContext,
         callTool: async ({ name, arguments: args }) => {

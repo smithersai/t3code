@@ -17,6 +17,8 @@ import * as Effect from "effect/Effect"
 import * as Layer from "effect/Layer"
 import * as Schema from "effect/Schema"
 
+import * as Ontology from "../ontology/t3code.onto.vibe"
+
 export interface ThreadForkPlanV2 {
   readonly targetThread: OrchestrationV2AppThread
   readonly transfer: OrchestrationV2ContextTransfer
@@ -29,15 +31,12 @@ export schema error ThreadForkPlanError {
   cause?: ThreadForkPlanErrorCauseField
 }
 
-/** waiting means provider-finished with checkpoint capture pending. */
+/**
+ * The states the Run lifecycle lets ForkFromRun stay in: finished, waiting
+ * (provider-finished with checkpoint capture pending), failed or stopped.
+ */
 export function isForkableSourceRunStatus(status: OrchestrationV2Run["status"]): boolean {
-  return (
-    status === "completed"
-    || status === "waiting"
-    || status === "failed"
-    || status === "interrupted"
-    || status === "cancelled"
-  )
+  return (Ontology.RunStatusMoves(status).ForkFromRun ?? []).length > 0
 }
 
 export function forkableSourceRunStatusError(

@@ -1,5 +1,12 @@
 import { COMPOSER_CONTEXT_CLIPBOARD_MIME, ComposerContextClipboardFragment } from "@t3tools/contracts"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeUriComponent, jsonStringify } from throwing
+
 export { COMPOSER_CONTEXT_CLIPBOARD_MIME }
 
 const MAX_FRAGMENT_CHARS = 16_000_000
@@ -8,7 +15,7 @@ const decodeFragment = Schema.decodeUnknownOption(ComposerContextClipboardFragme
 export function encodeComposerContextFragment(
   fragment: ComposerContextClipboardFragment,
 ): string | null {
-  const encoded = JSON.stringify(fragment)
+  const encoded = jsonStringify(fragment)
   return encoded.length <= MAX_FRAGMENT_CHARS ? encoded : null
 }
 
@@ -20,10 +27,10 @@ export function encodeComposerContextClipboardHtml(
   html?: string,
 ): string {
   if (html !== undefined) {
-    return `<div data-t3-context-fragment="${encodeURIComponent(fragment)}">${html}</div>`
+    return `<div data-t3-context-fragment="${encodeUriComponent(fragment)}">${html}</div>`
   }
   const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
-  return `<pre data-t3-context-fragment="${encodeURIComponent(fragment)}">${escaped}</pre>`
+  return `<pre data-t3-context-fragment="${encodeUriComponent(fragment)}">${escaped}</pre>`
 }
 
 export function decodeComposerContextClipboardHtml(

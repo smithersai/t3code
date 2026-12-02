@@ -1,0 +1,193 @@
+// What the web app's screens offer on one object. Each function hands the
+// object to the deciders its screen declares in web.onto and returns, per
+// action, whether the control is enabled and the ontology's refusal sentence.
+// Components read these instead of deciding from an object's state.
+
+import type { OrchestrationV2ThreadShell, RuntimeRequestId } from "@t3tools/contracts"
+import { offer, type Offer } from "@t3tools/onto/web"
+
+import {
+  RunStatusStates,
+  RuntimeRequestStatusStates,
+  SubagentStatusMoves,
+  SubagentStatusStates,
+  type Run,
+  type RuntimeRequest,
+  type Thread,
+} from "@t3tools/contracts/ontology"
+import * as Web from "./web.onto.vibe"
+
+export interface QueuedRunOffers {
+  /** Send the queued message now. */
+  readonly start: Offer
+  /** Rewrite the queued message in the composer. */
+  readonly edit: Offer
+  /** Take the message out of the queue. */
+  readonly cancel: Offer
+}
+
+// A row the user has just queued has no run yet: there is no object to ask about.
+const UNSAVED: Offer = { enabled: false, reason: "This message is still being saved.", cause: "Missing" }
+const UNSAVED_QUEUED_RUN: QueuedRunOffers = { start: UNSAVED, edit: UNSAVED, cancel: UNSAVED }
+
+// A server newer than this client can send a state this client's ontology
+// does not have. The lowered lifecycle cannot place such an object, so the
+// client does not decide: the control stays enabled and the server, which
+// knows the state, allows or refuses the command with its own message.
+const SERVER_DECIDES: Offer = { enabled: true, reason: null, cause: null }
+
+/** Whether `state` is one of the states this client's lowered lifecycle knows. */
+export function knownState(states: ReadonlyArray<string>, state: unknown): boolean {
+  return typeof state === "string" && states.includes(state)
+}
+
+/** What the queue offers on one of its rows. `run` is `null` until the server has saved the row's run. */
+export function queuedRunOffers(run: Run | null): QueuedRunOffers {
+  if (run === null) return UNSAVED_QUEUED_RUN
+  if (!knownState(RunStatusStates, run.status)) {
+    return { start: SERVER_DECIDES, edit: SERVER_DECIDES, cancel: SERVER_DECIDES }
+  }
+  const decide = Web.QueuedRuns.decide
+  return {
+    start: offer(decide.StartQueuedRun(run, {})),
+    edit: offer(decide.EditQueuedRun(run, { runId: run.id })),
+    cancel: offer(decide.CancelQueuedRun(run, { runId: run.id })),
+  }
+}
+
+export interface PendingRequestOffers {
+  /** Answer the question or decide the approval. */
+  readonly respond: Offer
+  /** Dismiss a question the provider no longer waits on. */
+  readonly dismiss: Offer
+}
+
+/** What the pending-requests panel offers on one runtime request of the open thread. */
+export function pendingRequestOffers(
+  requests: Iterable<RuntimeRequest>,
+  requestId: RuntimeRequestId,
+): PendingRequestOffers {
+  let request: RuntimeRequest | undefined
+  for (const candidate of requests) {
+    if (candidate.id === requestId) request = candidate
+  }
+  if (request !== undefined && !knownState(RuntimeRequestStatusStates, request.status)) {
+    return { respond: SERVER_DECIDES, dismiss: SERVER_DECIDES }
+  }
+  const decide = Web.PendingRequests.decide
+  return {
+    respond: offer(decide.RespondToRuntimeRequest(request, { requestId })),
+    dismiss: offer(decide.DismissUserInput(request, {})),
+  }
+}
+
+/** The actions on a thread that a screen of the web app offers. */
+export type ThreadAction =
+  | "ArchiveThread"
+  | "UnarchiveThread"
+  | "DeleteThread"
+  | "SettleThread"
+  | "UnsettleThread"
+  | "SnoozeThread"
+  | "UnsnoozeThread"
+  | "SetThreadAutoSettle"
+  | "PinThread"
+  | "UnpinThread"
+  | "UpdateThreadMetadata"
+  | "MarkThreadUnread"
+  | "OpenGuestShare"
+  | "CloseGuestShare"
+  | "DismissGuestMessage"
+  | "StopThread"
+  | "SetThreadRuntimeMode"
+  | "SetThreadInteractionMode"
+  | "SetThreadModelSelection"
+  | "ResumeQueue"
+  | "LinkThreadPullRequest"
+  | "UnlinkThreadPullRequest"
+  | "WatchThreadPullRequest"
+  | "ForkThread"
+  | "MergeBackThread"
+
+/** Per action, whether a control on `thread` is enabled and the ontology's sentence when it is not. */
+export type ThreadOffers = { readonly [Action in ThreadAction]: Offer }
+
+// Deleting a deleted thread is an idempotent server retry (`stay deleted by DeleteThread`).
+// The web screens only offer Delete when it moves the thread into `deleted`.
+function deleteThreadOffer(thread: OrchestrationV2ThreadShell | Thread): Offer {
+  const decision = Web.Sidebar.partial.DeleteThread(thread, {})
+  if (decision._tag === "Refused") return offer(decision)
+  return decision.targets.some((to) => to !== decision.from)
+    ? offer(decision)
+    : { enabled: false, reason: `Thread ${thread.id} is deleted.`, cause: "InvalidState" }
+}
+
+/**
+ * What the screens that show a thread offer on it, each answer from the decider of the screen
+ * that offers it. The screens' partial deciders read only the properties their rules read, so
+ * the server's thread shell is asked as it is.
+ */
+export function threadOffers(thread: OrchestrationV2ThreadShell | Thread): ThreadOffers {
+  const input = { threadId: thread.id }
+  const sidebar = Web.Sidebar.partial
+  const guestShare = Web.GuestShare.partial
+  const composer = Web.Composer.partial
+  const pullRequest = Web.ThreadPullRequest.partial
+  return {
+    ArchiveThread: offer(sidebar.ArchiveThread(thread, input)),
+    UnarchiveThread: offer(Web.ArchivedThreads.partial.UnarchiveThread(thread, input)),
+    DeleteThread: deleteThreadOffer(thread),
+    SettleThread: offer(sidebar.SettleThread(thread, input)),
+    UnsettleThread: offer(sidebar.UnsettleThread(thread, input)),
+    SnoozeThread: offer(sidebar.SnoozeThread(thread, input)),
+    UnsnoozeThread: offer(sidebar.UnsnoozeThread(thread, input)),
+    SetThreadAutoSettle: offer(sidebar.SetThreadAutoSettle(thread, input)),
+    PinThread: offer(sidebar.PinThread(thread, input)),
+    UnpinThread: offer(sidebar.UnpinThread(thread, input)),
+    UpdateThreadMetadata: offer(sidebar.UpdateThreadMetadata(thread, input)),
+    MarkThreadUnread: offer(sidebar.MarkThreadUnread(thread, input)),
+    OpenGuestShare: offer(guestShare.OpenGuestShare(thread, input)),
+    CloseGuestShare: offer(guestShare.CloseGuestShare(thread, input)),
+    DismissGuestMessage: offer(guestShare.DismissGuestMessage(thread, input)),
+    StopThread: offer(composer.StopThread(thread, {})),
+    SetThreadRuntimeMode: offer(composer.SetThreadRuntimeMode(thread, input)),
+    SetThreadInteractionMode: offer(composer.SetThreadInteractionMode(thread, input)),
+    SetThreadModelSelection: offer(composer.SetThreadModelSelection(thread, input)),
+    ResumeQueue: offer(Web.QueuedRuns.partial.ResumeQueue(thread, input)),
+    LinkThreadPullRequest: offer(pullRequest.LinkThreadPullRequest(thread, input)),
+    UnlinkThreadPullRequest: offer(pullRequest.UnlinkThreadPullRequest(thread, input)),
+    WatchThreadPullRequest: offer(pullRequest.WatchThreadPullRequest(thread, input)),
+    ForkThread: offer(Web.Timeline.partial.ForkThread(thread, {})),
+    MergeBackThread: offer(Web.ThreadRelationships.partial.MergeBackThread(thread, {})),
+  }
+}
+
+/**
+ * The ontology's Thread for the shell the thread list holds. The shell carries
+ * every property the deciders read; a server from before visited tracking
+ * omits `lastVisitedAt`, which the object holds as `null`.
+ */
+export function threadOf(shell: OrchestrationV2ThreadShell): Thread {
+  return { ...shell, lastVisitedAt: shell.lastVisitedAt ?? null }
+}
+
+/**
+ * `threadOffers` for a thread the thread list holds, or `undefined` when the list holds
+ * no server shell for it (then the server decides).
+ */
+export function heldThreadOffers(
+  shell: { readonly source?: OrchestrationV2ThreadShell | undefined } | null,
+): ThreadOffers | undefined {
+  return shell?.source === undefined ? undefined : threadOffers(shell.source)
+}
+
+/**
+ * Whether stopping a subagent in `status` changes it: the states its lifecycle moves
+ * out of by StopSubagent. In the others stop is declared to leave it as it is, so
+ * there is nothing to offer. A state this client does not know is left to the server.
+ */
+export function stopChangesSubagent(status: string): boolean {
+  if (!knownState(SubagentStatusStates, status)) return true
+  const from = status as (typeof SubagentStatusStates)[number]
+  return (SubagentStatusMoves(from).StopSubagent ?? []).some((to) => to !== from)
+}

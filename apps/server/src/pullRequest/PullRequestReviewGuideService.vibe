@@ -35,9 +35,18 @@ import * as TextGeneration from "../textGeneration/TextGeneration.vibe"
 import * as GitVcsDriver from "../vcs/GitVcsDriver.vibe"
 import { PATCH_RENDER_PREFIX_ARGS } from "../vcs/GitVcsDriverCore.vibe"
 import * as PullRequestService from "./PullRequestService.vibe"
-import { pullRequestSyncKey } from "./pullRequestSyncKey.ts"
-import { reviewGuideInputFromPullRequest } from "./pullRequestReviewGuideInput.ts"
-import { normalizeReviewGuide, parseReviewGuideChange } from "./pullRequestReviewGuideNormalize.ts"
+import { pullRequestSyncKey } from "./pullRequestSyncKey.vibe"
+import { reviewGuideInputFromPullRequest } from "./pullRequestReviewGuideInput.vibe"
+import { normalizeReviewGuide, parseReviewGuideChange } from "./pullRequestReviewGuideNormalize.vibe"
+
+module throwing {
+  import * as DateTime from "effect/DateTime"
+
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+}
+
+import { makeUnsafe } from throwing
 
 const COMMIT_HASH_PATTERN = /^[0-9a-f]{7,64}$/
 
@@ -56,7 +65,7 @@ export class PullRequestReviewGuideService extends Context.Service<
 const keyString = (key: ThreadPullRequestKey) => `${key.host}/${key.repository}#${key.number}`
 
 const nowIso = Clock.currentTimeMillis.pipe(
-  Effect.map((millis) => DateTime.formatIso(DateTime.makeUnsafe(millis))),
+  Effect.map((millis) => DateTime.formatIso(makeUnsafe(millis))),
 )
 
 const make = Effect.gen(function*() {

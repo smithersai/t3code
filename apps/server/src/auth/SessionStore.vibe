@@ -25,6 +25,7 @@ import * as Option from "effect/Option"
 import * as ServerConfig from "../config.vibe"
 import * as ServerEnvironment from "../environment/ServerEnvironment.vibe"
 import * as AuthSessions from "../persistence/AuthSessions.vibe"
+import * as SessionOntology from "./auth.onto.vibe"
 import * as ServerSecretStore from "./ServerSecretStore.vibe"
 import {
   REUSABLE_DEV_SESSION_EXPIRES_AT,
@@ -251,6 +252,36 @@ export const SessionCredentialInvalidError = Schema.Union([
 ])
 export type SessionCredentialInvalidError = typeof SessionCredentialInvalidError.Type
 export const isSessionCredentialInvalidError = Schema.is(SessionCredentialInvalidError)
+
+// A session refused by auth.onto's verifiers fails with the error that names
+// it. The refusal carries the session: `InvalidState` (and `Revoked`) mean
+// sessionStanding is "revoked", which auth.onto derives from revokedAt !== null.
+
+effect function failSessionToken(
+  sessionId: AuthSessionId,
+  cause: SessionOntology.VerifyDevSessionTokenCause,
+  session: SessionOntology.AuthSession | undefined,
+  observedAt: DateTime.Utc,
+) {
+  if (session === undefined || cause === "Missing") throw new UnknownSessionTokenError({ sessionId })
+  if (cause === "Expired") {
+    throw new SessionTokenExpiredError({ sessionId, expiresAt: session.expiresAt, observedAt })
+  }
+  throw new SessionTokenRevokedError({ sessionId, revokedAt: session.revokedAt ?? observedAt })
+}
+
+effect function failWebSocketSession(
+  sessionId: AuthSessionId,
+  cause: SessionOntology.VerifyWebSocketTokenCause,
+  session: SessionOntology.AuthSession | undefined,
+  observedAt: DateTime.Utc,
+) {
+  if (session === undefined || cause === "Missing") throw new UnknownWebSocketSessionError({ sessionId })
+  if (cause === "Expired") {
+    throw new WebSocketSessionExpiredError({ sessionId, expiresAt: session.expiresAt, observedAt })
+  }
+  throw new WebSocketSessionRevokedError({ sessionId, revokedAt: session.revokedAt ?? observedAt })
+}
 
 const sessionCredentialInternalErrorContext = {
   cause: Schema.Defect(),
@@ -551,26 +582,23 @@ const make = Effect.gen(function*() {
     sessionId: AuthSessionId,
   ) {
     const row = yield* authSessions.getById({ sessionId })
-    if (Option.isNone(row) || row.value.revokedAt !== null) {
-      return Option.none<AuthClientSession>()
-    }
-
-    const connectedSessions = yield* Ref.get(connectedSessionsRef)
-    const connected = connectedSessions.has(row.value.sessionId)
-    const now = yield* DateTime.now
-    if (!connected && row.value.expiresAt.epochMilliseconds <= now.epochMilliseconds) {
-      return Option.none<AuthClientSession>()
-    }
+    const connected = (yield* Ref.get(connectedSessionsRef)).has(sessionId)
+    const use = SessionOntology.decideUseSession(Option.getOrUndefined(row), {
+      now: yield* DateTime.now,
+      connected,
+    })
+    if (use._tag === "Refused") return Option.none<AuthClientSession>()
+    const session = use.object
     return Option.some(
       toAuthClientSession({
-        sessionId: row.value.sessionId,
-        subject: row.value.subject,
-        scopes: row.value.scopes,
-        method: row.value.method,
-        client: toClientMetadata(row.value.client),
-        issuedAt: row.value.issuedAt,
-        expiresAt: row.value.expiresAt,
-        lastConnectedAt: row.value.lastConnectedAt,
+        sessionId: session.sessionId,
+        subject: session.subject,
+        scopes: session.scopes,
+        method: session.method,
+        client: toClientMetadata(session.client),
+        issuedAt: session.issuedAt,
+        expiresAt: session.expiresAt,
+        lastConnectedAt: session.lastConnectedAt,
         connected,
       }),
     )
@@ -771,31 +799,22 @@ const make = Effect.gen(function*() {
               (cause) => new SessionCredentialVerificationError({ sessionId: devAuth.sessionId, cause }),
             ),
           )
-        if (Option.isNone(row)) {
-          return yield* new UnknownSessionTokenError({ sessionId: devAuth.sessionId })
-        }
-        if (row.value.revokedAt !== null) {
-          return yield* new SessionTokenRevokedError({
-            sessionId: devAuth.sessionId,
-            revokedAt: row.value.revokedAt,
-          })
-        }
         const observedAt = yield* DateTime.now
-        if (row.value.expiresAt.epochMilliseconds <= observedAt.epochMilliseconds) {
-          return yield* new SessionTokenExpiredError({
-            sessionId: devAuth.sessionId,
-            expiresAt: row.value.expiresAt,
-            observedAt,
-          })
+        const verified = SessionOntology.decideVerifyDevSessionToken(Option.getOrUndefined(row), {
+          now: observedAt,
+        })
+        if (verified._tag === "Refused") {
+          return yield* failSessionToken(devAuth.sessionId, verified.cause, verified.object, observedAt)
         }
+        const session = verified.object
         return {
-          sessionId: row.value.sessionId,
+          sessionId: session.sessionId,
           token,
-          method: row.value.method,
-          client: toClientMetadata(row.value.client),
-          expiresAt: row.value.expiresAt,
-          subject: row.value.subject,
-          scopes: row.value.scopes,
+          method: session.method,
+          client: toClientMetadata(session.client),
+          expiresAt: session.expiresAt,
+          subject: session.subject,
+          scopes: session.scopes,
         } satisfies VerifiedSession
       }
       const [encodedPayload, signature] = token.split(".")
@@ -835,21 +854,16 @@ const make = Effect.gen(function*() {
             (cause) => new SessionCredentialVerificationError({ sessionId: claims.sid, cause }),
           ),
         )
-      if (Option.isNone(row)) {
-        return yield* new UnknownSessionTokenError({ sessionId: claims.sid })
-      }
-      if (row.value.revokedAt !== null) {
-        return yield* new SessionTokenRevokedError({
-          sessionId: claims.sid,
-          revokedAt: row.value.revokedAt,
-        })
+      const verified = SessionOntology.decideVerifySessionToken(Option.getOrUndefined(row), {})
+      if (verified._tag === "Refused") {
+        return yield* failSessionToken(claims.sid, verified.cause, verified.object, observedAt)
       }
 
       return {
         sessionId: claims.sid,
         token,
         method: claims.method,
-        client: toClientMetadata(row.value.client),
+        client: toClientMetadata(verified.object.client),
         expiresAt: expiresAt.value,
         subject: claims.sub,
         scopes: claims.scopes,
@@ -941,31 +955,22 @@ const make = Effect.gen(function*() {
           (cause) => new WebSocketTokenVerificationError({ sessionId: claims.sid, cause }),
         ),
       )
-    if (Option.isNone(row)) {
-      return yield* new UnknownWebSocketSessionError({ sessionId: claims.sid })
+    const verified = SessionOntology.decideVerifyWebSocketToken(Option.getOrUndefined(row), {
+      now: observedAt,
+    })
+    if (verified._tag === "Refused") {
+      return yield* failWebSocketSession(claims.sid, verified.cause, verified.object, observedAt)
     }
-    if (row.value.expiresAt.epochMilliseconds <= observedAt.epochMilliseconds) {
-      return yield* new WebSocketSessionExpiredError({
-        sessionId: claims.sid,
-        expiresAt: row.value.expiresAt,
-        observedAt,
-      })
-    }
-    if (row.value.revokedAt !== null) {
-      return yield* new WebSocketSessionRevokedError({
-        sessionId: claims.sid,
-        revokedAt: row.value.revokedAt,
-      })
-    }
+    const session = verified.object
 
     return {
-      sessionId: row.value.sessionId,
+      sessionId: session.sessionId,
       token,
-      method: row.value.method,
-      client: toClientMetadata(row.value.client),
-      expiresAt: row.value.expiresAt,
-      subject: row.value.subject,
-      scopes: row.value.scopes,
+      method: session.method,
+      client: toClientMetadata(session.client),
+      expiresAt: session.expiresAt,
+      subject: session.subject,
+      scopes: session.scopes,
       ...(claims.aud ? { audience: claims.aud } : {}),
       ...(claims.jkt ? { proofKeyThumbprint: claims.jkt } : {}),
     } satisfies VerifiedWebSocketTicket

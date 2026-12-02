@@ -51,6 +51,12 @@ import {
   rowPhasesChanged,
   shouldAlertForActivity,
 } from "./agentActivityAlerts.vibe"
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
 export {
   alertForAttentionTransition,
   alertForNewlyTerminal,
@@ -167,7 +173,7 @@ function shouldUpdateLiveActivity(input: {
   if (!input.previousAggregate) {
     return true
   }
-  if (JSON.stringify(input.previousAggregate) === JSON.stringify(input.nextAggregate)) {
+  if (jsonStringify(input.previousAggregate) === jsonStringify(input.nextAggregate)) {
     return false
   }
   if (input.previousAggregate.activeCount !== input.nextAggregate.activeCount) {

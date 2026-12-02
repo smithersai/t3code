@@ -13,8 +13,14 @@ import { diffHighlightTraceId, traceDiffHighlight } from "../diffs/nativeReviewD
 
 import { createReviewDiffHighlightScheduler, type NativeReviewVisibleRange } from "./reviewDiffHighlightScheduler"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 function createEmptyTokenPatch(resetKey: string): string {
-  return JSON.stringify({ resetKey, tokensByRowId: {} })
+  return jsonStringify({ resetKey, tokensByRowId: {} })
 }
 
 export function useNativeReviewDiffHighlighting(input: {
@@ -90,7 +96,7 @@ export function useNativeReviewDiffHighlighting(input: {
         if (!retryableRowIds.has(rowId)) highlightedRowIdsRef.current.add(rowId)
       }
       const chunkIndex = visibleChunkIndexRef.current++
-      const json = JSON.stringify({
+      const json = jsonStringify({
         resetKey,
         chunkIndex,
         fileId: "visible",

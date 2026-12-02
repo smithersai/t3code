@@ -54,6 +54,12 @@ import {
 } from "./pullRequest/pullRequestIcons"
 import { resolvePullRequestState } from "./pullRequest/pullRequestPresentation"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 export interface PrStatusIndicator {
   label: string
   colorClass: string
@@ -886,7 +892,7 @@ export function ThreadRowLeadingStatus({
       : null,
   )
   const visibleGitStatus = useRetainedValue(
-    JSON.stringify([thread.environmentId, gitCwd]),
+    jsonStringify([thread.environmentId, gitCwd]),
     gitStatus.data,
   )
   const displayedPrInput = {

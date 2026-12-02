@@ -8,6 +8,7 @@ import * as runtime from "vibelang-runtime/internal";
 import * as Cause from "effect/Cause";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
+import { jsonStringify } from "./schemaJson.vibe.throwing.js";
 const MAX_SCHEMA_DIAGNOSTIC_ISSUES = 8;
 const MAX_SCHEMA_DIAGNOSTIC_PATH_SEGMENTS = 16;
 const MAX_SCHEMA_DIAGNOSTIC_PATH_SEGMENT_LENGTH = 64;
@@ -21,7 +22,7 @@ function formatDiagnosticPathSegment(key) {
         return `[${key}]`;
     }
     const value = truncateDiagnostic(typeof key === "symbol" ? String(key) : key, MAX_SCHEMA_DIAGNOSTIC_PATH_SEGMENT_LENGTH);
-    return `[${JSON.stringify(value)}]`;
+    return `[${jsonStringify(value)}]`;
 }
 function formatDiagnosticIssue(issue) {
     if (issue.path.length === 0) {

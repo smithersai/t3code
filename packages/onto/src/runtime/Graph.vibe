@@ -1,0 +1,105 @@
+// Draws an ontology: objects as boxes, links as labeled lines, actions as the
+// verbs listed on the object they change. `svg` needs no script and no
+// external request, and follows the page's light or dark colors.
+
+import type { Description } from "../compiler/Model.vibe"
+
+const COLUMNS = 4
+const WIDTH = 250
+const GAP_X = 70
+const GAP_Y = 70
+const LINE = 15
+
+function escape(text: string): string {
+  return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+}
+
+interface Box {
+  readonly name: string
+  readonly x: number
+  readonly y: number
+  readonly height: number
+  readonly rows: ReadonlyArray<string>
+}
+
+function layout(description: Description): ReadonlyArray<Box> {
+  const rowsOf = description.objects.map((object) => {
+    const lifecycle = description.lifecycles.find((candidate) => candidate.object === object.name)
+    return [
+      ...(lifecycle === undefined ? [] : [`${lifecycle.property}: ${lifecycle.states.length} states`]),
+      ...object.actions.map((action) => `▸ ${action}`),
+    ]
+  })
+  const boxes: Array<Box> = []
+  let y = 20
+  for (let start = 0; start < description.objects.length; start += COLUMNS) {
+    const tallest = Math.max(...rowsOf.slice(start, start + COLUMNS).map((rows) => rows.length))
+    for (let column = 0; column < COLUMNS; column += 1) {
+      const object = description.objects[start + column]
+      if (object === undefined) continue
+      const rows = rowsOf[start + column] ?? []
+      boxes.push({ name: object.name, x: 20 + column * (WIDTH + GAP_X), y, height: 34 + rows.length * LINE + 8, rows })
+    }
+    y += 34 + tallest * LINE + 8 + GAP_Y
+  }
+  return boxes
+}
+
+/** The ontology as a self-contained SVG. */
+export function svg(description: Description): string {
+  const boxes = layout(description)
+  const width = 40 + COLUMNS * WIDTH + (COLUMNS - 1) * GAP_X
+  const height = Math.max(...boxes.map((box) => box.y + box.height), 100) + 20
+  const out = [
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="Ontology diagram" font-family="ui-sans-serif, system-ui, sans-serif" font-size="12">`,
+  ]
+  description.links.forEach((link, index) => {
+    const from = boxes.find((box) => box.name === link.from)
+    const to = boxes.find((box) => box.name === link.to)
+    if (from === undefined || to === undefined) return
+    const x1 = from.x + WIDTH / 2
+    const y1 = from.y + from.height / 2
+    const x2 = to.x + WIDTH / 2
+    const y2 = to.y + to.height / 2
+    const bend = 18 + (index % 5) * 9
+    const midX = (x1 + x2) / 2 + (y1 === y2 ? 0 : bend)
+    const midY = (y1 + y2) / 2 - (y1 === y2 ? bend + from.height / 2 : 0)
+    out.push(
+      `<path d="M ${x1} ${y1} Q ${midX} ${midY} ${x2} ${y2}" fill="none" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.2"/>`,
+    )
+    out.push(
+      `<text x="${(x1 + 2 * midX + x2) / 4}" y="${
+        (y1 + 2 * midY + y2) / 4
+      }" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity="0.75" paint-order="stroke" stroke="var(--onto-bg, #fff)" stroke-width="4">${
+        escape(link.forward.reads)
+      }</text>`,
+    )
+  })
+  for (const box of boxes) {
+    out.push(
+      `<rect x="${box.x}" y="${box.y}" width="${WIDTH}" height="${box.height}" rx="8" fill="var(--onto-box, #f4f4f5)" stroke="currentColor" stroke-opacity="0.5"/>`,
+    )
+    out.push(
+      `<text x="${box.x + 12}" y="${box.y + 22}" font-weight="700" font-size="14" fill="currentColor">${
+        escape(box.name)
+      }</text>`,
+    )
+    box.rows.forEach((row, index) => {
+      out.push(
+        `<text x="${box.x + 12}" y="${box.y + 42 + index * LINE}" fill="currentColor" fill-opacity="${
+          row.startsWith("▸") ? "0.9" : "0.6"
+        }">${escape(row)}</text>`,
+      )
+    })
+  }
+  out.push("</svg>")
+  return out.join("\n")
+}
+
+/** The same graph as Mermaid, for Markdown that renders it. */
+export function mermaid(description: Description): string {
+  const out = ["flowchart LR"]
+  for (const object of description.objects) out.push(`  ${object.name}["${object.name}"]`)
+  for (const link of description.links) out.push(`  ${link.from} -- "${link.forward.reads}" --> ${link.to}`)
+  return out.join("\n") + "\n"
+}

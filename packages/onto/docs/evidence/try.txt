@@ -1,0 +1,24 @@
+$ onto check --all
+onto: 21 sources, all sound.
+
+$ onto check packages/contracts/src/ontology/t3code.onto
+packages/contracts/src/ontology/t3code.onto: sound. 14 objects, 18 links, 7 lifecycles, 108 actions, 6 derived, 2 shapes, 41 events.
+
+$ onto can packages/contracts/src/ontology/t3code.onto PinThread archived
+No. PinThread is not valid while Thread is archived. Valid in: active.
+exit code 2
+
+$ onto can packages/contracts/src/ontology/t3code.onto HoldQueuedRun queued
+Yes. HoldQueuedRun moves Run from queued to queued. Run by: system.
+exit code 0
+
+$ onto explain packages/contracts/src/ontology/t3code.onto HoldQueuedRun
+HoldQueuedRun is an action on Run. system may run it.
+It is valid while Run is queued.
+In queued it leaves the state alone.
+It sets queueHeld.
+It emits run.updated.
+emitHoldQueuedRun builds its run.updated event from an allowed decision.
+
+$ onto compile --all
+onto: 21 sources, 0 lowered, 21 up to date.

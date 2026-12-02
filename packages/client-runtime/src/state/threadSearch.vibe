@@ -24,6 +24,12 @@ import { getThreadSortTimestamp } from "./threadSort.ts"
 // timestamp would be off by any clock skew. The server merges opens closer
 // together than THREAD_OPEN_DEDUPE_MS anyway, so skipping them saves a command
 // and a broadcast while flipping between threads.
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
 const sentThreadOpens = new Map<string, number>()
 // When this client last opened each thread, sent or not, so recent threads
 // follow quick switches the server merges.
@@ -88,7 +94,7 @@ export function makeThreadSearchKey(
   scope: ThreadSearchScope = {},
 ): string {
   const sorted = [...environmentIds].sort((left, right) => left.localeCompare(right))
-  return JSON.stringify(Object.keys(scope).length === 0 ? [sorted, query] : [sorted, query, scope])
+  return jsonStringify(Object.keys(scope).length === 0 ? [sorted, query] : [sorted, query, scope])
 }
 
 function parseThreadSearchKey(key: string): infer _ {
@@ -98,7 +104,7 @@ function parseThreadSearchKey(key: string): infer _ {
 export function threadSearchMatchKey(
   match: Pick<EnvironmentThreadSearchMatch, "environmentId" | "threadId">,
 ): string {
-  return JSON.stringify([match.environmentId, match.threadId])
+  return jsonStringify([match.environmentId, match.threadId])
 }
 
 /**
@@ -178,7 +184,7 @@ export function createThreadSearchResultsAtomFamily<E>(options: {
   return {
     results,
     /** One environment's older settled rows for a search key, for `mountRows`. */
-    rows: (key: string, environmentId: EnvironmentId): infer _ => rowsAtom(JSON.stringify([key, environmentId])),
+    rows: (key: string, environmentId: EnvironmentId): infer _ => rowsAtom(jsonStringify([key, environmentId])),
   }
 }
 

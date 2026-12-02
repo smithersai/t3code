@@ -32,12 +32,12 @@ import { HttpClient, HttpClientResponse } from "effect/http"
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite"
 import * as ServerConfig from "../config.vibe"
 import * as ServerSettings from "../serverSettings.vibe"
-import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.ts"
+import { BUILT_IN_USAGE_DRIVERS, type BuiltInUsageReadersEnv } from "../provider/builtInDrivers.vibe"
 import type { ProviderDriver } from "@t3tools/provider-core/server/driver"
 import { mergeProviderInstanceEnvironment } from "@t3tools/provider-core/server/instanceEnvironment"
 import type { ProviderUsageInstance, TranscriptUsageFormat, UsageRecord } from "@t3tools/provider-core/server/usage"
 import { resolveModelAliases, UsageAggregator } from "./usageAggregation.ts"
-import { createOverrideRateTable, parseRateTable, type RateTable } from "./usagePricing.ts"
+import { createOverrideRateTable, parseRateTable, type RateTable } from "./usagePricing.vibe"
 import { listTranscriptFiles, readDirectoryVolumeId, readTranscriptRecords } from "./usageTranscriptReader.vibe"
 import {
   decodeScanCache,
@@ -49,6 +49,22 @@ import {
   type CachedFile,
   type ScanCache,
 } from "./usageScanCache.vibe"
+
+module throwing {
+  import * as DateTime from "effect/DateTime"
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+  export const makeUnsafe = <A extends DateTime.DateTime.Input>(input: A): DateTime.DateTime.PreserveZone<A> =>
+    DateTime.makeUnsafe(input)
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { encodeSync, jsonStringify, makeUnsafe } from throwing
 
 module platform {
   import * as NodeOS from "node:os"
@@ -106,7 +122,7 @@ const encodeRatesCache = Schema.encodeEffect(
 
 const ScanCacheJson = Schema.fromJsonString(Schema.Unknown as unknown as Schema.Codec<unknown>)
 const decodeScanCacheFile = Schema.decodeUnknownEffect(ScanCacheJson)
-const encodeUsageRecordKey = Schema.encodeSync(ScanCacheJson)
+const encodeUsageRecordKey = encodeSync(ScanCacheJson)
 const CachedSource = Schema.Struct({ dir: Schema.String, volumeId: Schema.String })
 
 function isLaterRead(a: CachedFile, b: CachedFile): boolean {
@@ -186,7 +202,7 @@ export const make = Effect.gen(function*() {
   const pricing = (): UsagePricing => ({
     status: ratesStatus,
     source: LITELLM_RATES_URL,
-    fetchedAt: ratesFetchedAtMs === null ? null : DateTime.formatIso(DateTime.makeUnsafe(ratesFetchedAtMs)),
+    fetchedAt: ratesFetchedAtMs === null ? null : DateTime.formatIso(makeUnsafe(ratesFetchedAtMs)),
     knownModels: rates.size,
   })
 
@@ -283,6 +299,7 @@ export const make = Effect.gen(function*() {
     const decodeConfig = Schema.decodeUnknownOption(driver.configSchema)
     return yield* Effect.forEach(
       entries,
+      // untraced: per-instance mapping inside the enclosing usage resolution span.
       Effect.fnUntraced(function*([instanceId, instance, configured]) {
         const instanceConfig: ProviderUsageInstance<Config> = {
           instanceId,
@@ -815,13 +832,16 @@ export const make = Effect.gen(function*() {
                 && crossFileSessions.has(record.sessionId)
               ) {
                 // Dedupe moved copies but retain repeated equal events within a file, including second-precision timestamps.
-                const key = encodeUsageRecordKey([
-                  record.provider,
-                  record.sessionId,
-                  record.timestampMs,
-                  record.model,
-                  record.totals,
-                ])
+                const key = try Effect.orDie(Effect.try({
+                  try: () => encodeUsageRecordKey([
+                    record.provider,
+                    record.sessionId,
+                    record.timestampMs,
+                    record.model,
+                    record.totals,
+                  ]),
+                  catch: (e) => e,
+                }))
                 const occurrence = (eventOccurrences.get(key) ?? 0) + 1
                 eventOccurrences.set(key, occurrence)
                 usageRecord = { ...record, dedupeKey: key + ":" + occurrence }
@@ -887,7 +907,7 @@ export const make = Effect.gen(function*() {
   const inflightScans = new Map<string, Deferred.Deferred<UsageSummary, UsageReadError>>()
 
   const scanKey = (input: UsageSummaryInput, settings: ServerSettingsValue): string =>
-    JSON.stringify([
+    jsonStringify([
       input.timeZone,
       input.sinceDay,
       input.untilDay,

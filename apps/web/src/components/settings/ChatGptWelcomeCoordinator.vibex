@@ -19,10 +19,17 @@ module platform {
 
 import * as Platform from platform
 
+module throwing {
+  export const jsonParse = (text: string): unknown => JSON.parse(text)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonParse, jsonStringify } from throwing
+
 const STORAGE_KEY = "t3:chatgpt-sharing-welcome:v1"
 function readAcknowledgedProfiles(): string[] {
   try {
-    const value: unknown = JSON.parse(Platform.callLocalStorageGetItem(STORAGE_KEY) ?? "[]")
+    const value: unknown = jsonParse(Platform.callLocalStorageGetItem(STORAGE_KEY) ?? "[]")
     return Array.isArray(value)
       ? value.filter((key): key is string => typeof key === "string")
       : []
@@ -41,7 +48,7 @@ export function ChatGptWelcomeCoordinator() {
       : (providersByEnvironment.get(environmentId) ?? [])
         .filter(usesChatGptSharing)
         .map((provider) => ({
-          key: JSON.stringify([
+          key: jsonStringify([
             environmentId,
             provider.instanceId,
             provider.auth.profileId ?? provider.auth.email ?? "default",
@@ -56,7 +63,7 @@ export function ChatGptWelcomeCoordinator() {
     const updated = [...acknowledged, next.key]
     setAcknowledged(updated)
     try {
-      Platform.callLocalStorageSetItem(STORAGE_KEY, JSON.stringify(updated))
+      Platform.callLocalStorageSetItem(STORAGE_KEY, jsonStringify(updated))
     } catch {}
   }
   return (

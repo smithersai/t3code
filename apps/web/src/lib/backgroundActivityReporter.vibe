@@ -23,6 +23,13 @@ import * as SubscriptionRef from "effect/SubscriptionRef"
 
 import { randomUUID } from "./utils"
 
+module throwing {
+  export const makeUtc = <Input, Utc>(make: (input: Input) => Utc, input: Input): Utc => make(input)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { makeUtc, jsonStringify } from throwing
+
 module platform {
   export function callWindowLocalStorageGetItem(
     ...args: Parameters<typeof window.localStorage.getItem>
@@ -108,14 +115,14 @@ function stableScopeKey(environmentId: EnvironmentId, scope: BackgroundScope): s
   switch (scope.type) {
     case "server-config":
     case "diagnostics":
-      return JSON.stringify([environmentId, scope.type])
+      return jsonStringify([environmentId, scope.type])
     case "provider-status":
-      return JSON.stringify([environmentId, scope.type, scope.instanceId ?? null])
+      return jsonStringify([environmentId, scope.type, scope.instanceId ?? null])
     case "vcs-status":
     case "git-refs":
-      return JSON.stringify([environmentId, scope.type, scope.cwd])
+      return jsonStringify([environmentId, scope.type, scope.cwd])
     case "thread":
-      return JSON.stringify([environmentId, scope.type, scope.threadId])
+      return jsonStringify([environmentId, scope.type, scope.threadId])
   }
 }
 
@@ -163,7 +170,7 @@ function createActivityReport(
     appState: Platform.readDocumentVisibilityState() === "visible" ? "active" : "background",
     scopes,
     ttlMs: LEASE_TTL_MS,
-    observedAt: DateTime.makeUnsafe(observedAtMs),
+    observedAt: makeUtc(DateTime.makeUnsafe, observedAtMs),
   }
 }
 

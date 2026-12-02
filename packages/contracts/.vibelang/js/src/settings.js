@@ -21,6 +21,7 @@ import { BrowserProfile, BrowserProfileId, DEFAULT_BROWSER_PROFILE_ID } from "./
 import { BrowserRecordingFrameRate, DEFAULT_BROWSER_RECORDING_FRAME_RATE, DEFAULT_PREVIEW_APPEARANCE, DEFAULT_PREVIEW_ZOOM_FACTOR, FILL_PREVIEW_VIEWPORT, PreviewAppearancePreference, PreviewViewportSetting, PreviewZoomFactor, } from "./preview.js";
 import { ProviderDriverKind, ProviderInstanceConfig, ProviderInstanceId } from "./providerInstance.js";
 import { PullRequestMergeMethod } from "./pullRequest.js";
+import { decodeSync } from "./settings.vibe.throwing.js";
 export const TimestampFormat = Schema_1.Literals(["locale", "12-hour", "24-hour"]);
 const DEFAULT_TIMESTAMP_FORMAT = "locale";
 export const DiffLayout = Schema_1.Literals(["stacked", "split"]);
@@ -247,7 +248,7 @@ export const ClientSettingsSchema = Schema.Struct({
     // KaTeX out of the render path entirely.
     mathRenderingEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
 });
-export const DEFAULT_CLIENT_SETTINGS = Schema.decodeSync(ClientSettingsSchema)({});
+export const DEFAULT_CLIENT_SETTINGS = decodeSync(ClientSettingsSchema)({});
 const UsageModelTokenPrice = Schema.Number.check(Schema.isFinite(), Schema.isGreaterThanOrEqualTo(0));
 /** Omitted cache rates use the input rate. */
 export const UsageModelPriceOverride = Schema.Struct({
@@ -606,7 +607,7 @@ export const ServerSettings = Schema.Struct({
     favorites: Schema.NullOr(ModelFavorites).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
     providerModelPreferences: Schema.NullOr(ProviderModelPreferences).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
     worktreeCleanup: WorktreeCleanup.pipe(Schema.withDecodingDefault(Effect.succeed(null))),
-    storageCleanup: StorageCleanupSettings.pipe(Schema.withDecodingDefault(Effect.succeed(Schema.decodeSync(StorageCleanupSettings)({})))),
+    storageCleanup: StorageCleanupSettings.pipe(Schema.withDecodingDefault(Effect.succeed(decodeSync(StorageCleanupSettings)({})))),
     worktreesDirectory: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
     /** Server-maintained history keeps old worktrees eligible for cleanup and review diffs. */
     previousWorktreesDirectories: Schema.Array(TrimmedString).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
@@ -689,7 +690,7 @@ export const ServerSettings = Schema.Struct({
     usagePriceOverrides: Schema.Record(TrimmedNonEmptyString, UsageModelPriceOverride).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
     usageModelAliases: Schema.Record(TrimmedNonEmptyString, TrimmedNonEmptyString).pipe(Schema.withDecodingDefault(Effect.succeed({}))),
 });
-export const DEFAULT_SERVER_SETTINGS = Schema.decodeSync(ServerSettings)({});
+export const DEFAULT_SERVER_SETTINGS = decodeSync(ServerSettings)({});
 export const providerInstanceConfigEnabledFlag = (config) => {
     if (config === null || typeof config !== "object" || Array.isArray(config)) {
         return undefined;

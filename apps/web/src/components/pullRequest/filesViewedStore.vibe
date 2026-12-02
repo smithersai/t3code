@@ -17,6 +17,12 @@ import {
   type FileViewedOverlay,
 } from "./pullRequestFilesViewed.logic"
 
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
+
 module platform {
   export function callClearTimeout(...args: Parameters<typeof clearTimeout>) {
     return clearTimeout(...args)
@@ -223,7 +229,7 @@ export function createFilesViewedStore(deps: FilesViewedStoreDeps) {
 }
 
 function filesViewedScopeKey({ environmentId, reference }: FilesViewedTarget): string {
-  return JSON.stringify([
+  return jsonStringify([
     environmentId,
     reference.projectId,
     reference.host ?? null,

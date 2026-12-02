@@ -1,0 +1,83 @@
+// The web app's screens: where each one is, which objects of the shared ontology it shows
+// and which actions it offers (onto.config.json names the `.onto` behind the alias T3).
+// Components ask `Web.<Screen>.decide.<Action>(object, input)`, never the object's state.
+import * as T3 from "@t3tools/contracts/ontology"
+
+// The sidebar: projects and their threads, and everything the thread menu does.
+screen Sidebar {
+  route "/"
+  shows Project, Thread
+  offers CreateThread, UpdateThreadMetadata, ArchiveThread, DeleteThread
+  offers SettleThread, UnsettleThread, SnoozeThread, UnsnoozeThread, SetThreadAutoSettle
+  offers PinThread, UnpinThread, ReorderPinnedThread, ReorderActiveThread
+  offers VisitThread, MarkThreadUnread
+}
+
+// Settings, archived threads.
+screen ArchivedThreads {
+  route "/settings/archived"
+  shows Thread
+  offers UnarchiveThread, DeleteThread
+}
+
+// The composer under a thread: send a message, stop the work, choose how the provider runs.
+screen Composer {
+  route "/$environmentId/$threadId"
+  shows Thread, Run
+  offers DispatchMessage, InterruptRun, StopThread
+  offers SetThreadRuntimeMode, SetThreadInteractionMode, SetThreadModelSelection
+}
+
+// The queue above the composer: messages waiting for the active run.
+screen QueuedRuns {
+  route "/$environmentId/$threadId"
+  shows Thread, Run
+  offers StartQueuedRun, PromoteQueuedRunToSteer, EditQueuedRun, CancelQueuedRun, ResumeQueue
+  omits ReorderQueuedRun "No control in the web app sends queued-run.reorder."
+}
+
+// Approvals and questions the provider is waiting on.
+screen PendingRequests {
+  route "/$environmentId/$threadId"
+  shows RuntimeRequest
+  offers RespondToRuntimeRequest, DismissUserInput
+}
+
+// The timeline of a thread: its runs, and the saved files it can go back to.
+screen Timeline {
+  route "/$environmentId/$threadId"
+  shows Thread, Run, Message, Checkpoint
+  offers RollBackToCheckpoint, RetryPreparedRun, ForkThread
+  omits RestartRun "It has no wire command, so no control can submit it."
+}
+
+// The pull request row of a thread's details.
+screen ThreadPullRequest {
+  route "/$environmentId/$threadId"
+  shows Thread
+  offers LinkThreadPullRequest, UnlinkThreadPullRequest, WatchThreadPullRequest
+}
+
+// Sharing a thread with a guest, on the owner's side.
+screen GuestShare {
+  route "/$environmentId/$threadId"
+  shows Thread
+  offers OpenGuestShare, CloseGuestShare, DismissGuestMessage
+}
+
+// The page a guest opens from a share link.
+screen GuestPage {
+  route "/guest"
+  shows Thread
+  offers RedeemGuestShare, SubmitGuestMessage
+}
+
+// The relationships control: the provider session and the subagents of a thread.
+screen ThreadRelationships {
+  route "/$environmentId/$threadId"
+  shows Thread, ProviderSession, Subagent
+  offers ReleaseProviderSession, MergeBackThread, StopSubagent
+  omits SwitchThreadProvider "No control in the web app sends provider.switch."
+  omits AcknowledgeCompletionDelivery "No control in the web app sends it."
+  omits DisposeCompletionDelivery "No control in the web app sends it."
+}

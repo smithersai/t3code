@@ -1,0 +1,96 @@
+// Peers: the environments this one is linked to, and the cards in which an
+// agent asks the user to link one. Written in onto (packages/onto); the
+// lowered module is peer.onto.vibe. PeerLinks and PeerLinkRequests call the
+// deciders; they keep the doing: pairing, secrets, reaching the peer.
+import type {
+  EnvironmentId,
+  OrchestrationV2TurnItem,
+  PeerLink as PeerLinkContract,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts"
+import * as DateTime from "effect/DateTime"
+use Thread from "../ontology/t3code.onto"
+
+type LinkRequestItem = Extract<OrchestrationV2TurnItem, { readonly type: "link_request" }>
+
+// Links to other environments.
+
+object PeerLink backed by PeerLinkContract {
+  key environmentId: EnvironmentId
+  label: string
+  expiresAt: DateTime.Utc
+}
+
+// A stored link is linked until it is removed; expiry is checked against the clock when it is used.
+derive standing on PeerLink: "linked" = "linked"
+
+lifecycle PeerLinkStanding of PeerLink.standing {
+  states linked
+  initial linked
+  allow one-way linked "a stored peer link stays linked until removed"
+  new -> linked by LinkPeer
+  stay linked by UsePeerLink
+}
+
+action LinkPeer on PeerLink {
+  by user, provider
+  rpc "peerLinks.link"
+  requires "access:write"
+}
+
+// An agent calls the peer through the link; an expired link needs a new pairing code.
+action UsePeerLink on PeerLink {
+  by provider, system
+  input environmentId: EnvironmentId
+  input now: DateTime.Utc
+  missing says `This environment is not linked to ${input.environmentId}. t3_environment_links lists the linked ones.`
+  refuse Expired when DateTime.isLessThanOrEqualTo(it.expiresAt, input.now) says `The link to ${it.label} expired. Link it again with a new pairing code from ${it.label}.`
+}
+
+// Link requests: the card an agent opens to ask for a link.
+
+object LinkRequest backed by LinkRequestItem {
+  key id: TurnItemId
+  threadId: ThreadId
+  linkStatus: "pending" | "linked" | "declined" | "cancelled" | "failed"
+}
+
+link LinkRequestThread {
+  from LinkRequest many
+  to Thread one
+  via threadId
+  forward thread "was asked in"
+  reverse linkRequests "holds"
+}
+
+lifecycle LinkRequestStatus of LinkRequest.linkStatus {
+  states pending, linked, declined, cancelled, failed
+  initial pending
+  terminal linked, declined, cancelled, failed
+  new -> pending by RequestEnvironmentLink
+  pending -> linked by AnswerLinkRequest when "the user linked it and the peer accepted the pairing code, or chose an existing link"
+  pending -> declined by AnswerLinkRequest when "the user declined"
+  pending -> failed by AnswerLinkRequest when "the peer refused the pairing code or could not be reached"
+  pending -> cancelled by CancelLinkRequest
+}
+
+action RequestEnvironmentLink on LinkRequest {
+  by provider
+}
+
+// One answer per card: the card's run must still be known, and the card still open.
+action AnswerLinkRequest on LinkRequest {
+  by user
+  rpc "peerLinks.answerRequest"
+  requires "access:write"
+  missing says "This link request no longer exists."
+  invalid says "This link request was already answered."
+  sets linkStatus
+}
+
+// Stop closes an open card; the agent hears it was cancelled.
+action CancelLinkRequest on LinkRequest {
+  by user, system
+  sets linkStatus
+}

@@ -16,6 +16,12 @@ import { rebuildMessageSearch } from "../src/orchestration-v2/messageSearchIndex
 import { migrationManifest, runMigrations } from "../src/persistence/Migrations.vibe"
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient"
 
+module throwing {
+  export const toFixed = (value: number, fractionDigits?: number): string => value.toFixed(fractionDigits)
+}
+
+import { toFixed } from throwing
+
 module platform {
   import * as NodeOS from "node:os"
   import * as NodeURL from "node:url"
@@ -575,8 +581,8 @@ export const runMigrateDevDb = Effect.fn("runMigrateDevDb")(function*(
 
 const formatSize = (bytes: number): string =>
   bytes >= 1024 * 1024
-    ? `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-    : `${(bytes / 1024).toFixed(0)} KB`
+    ? `${toFixed(bytes / (1024 * 1024), 1)} MB`
+    : `${toFixed(bytes / 1024, 0)} KB`
 
 export const migrateDevDbCommand = Command.make(
   "migrate-dev-db",

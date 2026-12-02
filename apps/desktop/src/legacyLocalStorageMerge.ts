@@ -1,3 +1,5 @@
+// Runs in the sandboxed main preload, which can load only `electron`, so it stays TypeScript
+// with no dependencies (preloadImports.test.ts holds this).
 interface MergeStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;

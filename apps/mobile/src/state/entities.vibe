@@ -23,6 +23,19 @@ import { environmentProjects } from "./projects"
 import { environmentServerConfigsAtom, serverEnvironment } from "./server"
 import { environmentThreadDetails, environmentThreadShells } from "./threads.vibe"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeUnknownSync =
+    <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: unknown, parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeUnknownSync(schema, options)(input, parseOptions)
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { decodeUnknownSync, jsonStringify } from throwing
+
 const EMPTY_PROJECT_ATOM = Atom.make<EnvironmentProject | null>(null).pipe(
   Atom.withLabel("mobile-project:empty"),
 )
@@ -53,8 +66,8 @@ const threadTitlesAtom = Atom.family((environmentId: EnvironmentId) => {
   }).pipe(Atom.withLabel(`mobile-thread-titles:${environmentId}`))
 })
 
-const decodeThreadKey = Schema.decodeUnknownSync(Schema.Tuple([EnvironmentId, ThreadId]))
-const decodeThreadChipTargets = Schema.decodeUnknownSync(
+const decodeThreadKey = decodeUnknownSync(Schema.Tuple([EnvironmentId, ThreadId]))
+const decodeThreadChipTargets = decodeUnknownSync(
   Schema.Array(
     Schema.Struct({
       href: Schema.String,
@@ -112,7 +125,7 @@ const threadChipIconsAtom = Atom.family((key: string) => {
         ? (resolveThreadLinkRef(source, get(environmentThreadShells.threadRefsAtom)) ?? source)
         : source
       const icon = get(
-        threadProjectChipIconAtom(JSON.stringify([ref.environmentId, ref.threadId])),
+        threadProjectChipIconAtom(jsonStringify([ref.environmentId, ref.threadId])),
       )
       if (icon) icons.set(target.href, icon)
     }
@@ -199,7 +212,7 @@ export function useThreadChipIcons(
   return useAtomValue(
     targets.length === 0
       ? EMPTY_THREAD_CHIP_ICONS_ATOM
-      : threadChipIconsAtom(JSON.stringify(targets)),
+      : threadChipIconsAtom(jsonStringify(targets)),
   )
 }
 

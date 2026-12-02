@@ -39,13 +39,22 @@ import {
   type ReportedEndpoint,
 } from "#vibelang/emitted/src/connection/routes"
 
+module throwing {
+  import * as Duration from "effect/Duration"
+
+  export const durationToNanosUnsafe = (input: Duration.Input): bigint => Duration.toNanosUnsafe(input)
+  export const durationFromInputUnsafe = (input: Duration.Input): Duration.Duration => Duration.fromInputUnsafe(input)
+}
+
+import { durationFromInputUnsafe, durationToNanosUnsafe } from throwing
+
 const RETRY_BASE_DELAY_MS = 1_000
 const RETRY_MAX_DELAY_MS = 300_000
 // A cold server with a large database can take longer than 15 seconds to
 // answer, and that is not a reason to drop a working connection.
 const CONNECTION_ESTABLISHMENT_TIMEOUT = "15 seconds"
-const establishmentTimeout = Duration.fromInputUnsafe(CONNECTION_ESTABLISHMENT_TIMEOUT)
-const synchronizationTimeout = Duration.fromInputUnsafe("75 seconds")
+const establishmentTimeout = durationFromInputUnsafe(CONNECTION_ESTABLISHMENT_TIMEOUT)
+const synchronizationTimeout = durationFromInputUnsafe("75 seconds")
 const CONNECTION_PROBE_TIMEOUT = "15 seconds"
 const QUICK_CONNECTION_PROBE_TIMEOUT = "3 seconds"
 // A probe still unanswered this long checks the host with a fresh request. If
@@ -636,7 +645,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function*(
     }
     if (!answersQuickly(routeKind)) {
       const silentFor = (yield* Clock.monotonicTimeNanos) - startedAt
-      const remaining = Duration.toNanosUnsafe(REMOTE_SILENT_SOCKET_AFTER) - silentFor
+      const remaining = durationToNanosUnsafe(REMOTE_SILENT_SOCKET_AFTER) - silentFor
       if (remaining > 0n) yield* Effect.sleep(Duration.nanos(remaining))
     }
     return (yield* socketSilent) ? ("silent" as const) : ("alive" as const)
@@ -706,7 +715,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function*(
           { discard: true },
         )
       )
-      let deadline = (yield* Clock.monotonicTimeNanos) + Duration.toNanosUnsafe(probeTimeout)
+      let deadline = (yield* Clock.monotonicTimeNanos) + durationToNanosUnsafe(probeTimeout)
       for (;;) {
         const remaining = deadline - (yield* Clock.monotonicTimeNanos)
         const probeEvent = yield* Effect.raceAllFirst([
@@ -763,7 +772,7 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function*(
         if (signalTimeout !== undefined) {
           yield* armSilentSocketCheck(probeEvent.signal)
           longResume ||= isLongResume(probeEvent.signal)
-          const signalDeadline = (yield* Clock.monotonicTimeNanos) + Duration.toNanosUnsafe(signalTimeout)
+          const signalDeadline = (yield* Clock.monotonicTimeNanos) + durationToNanosUnsafe(signalTimeout)
           if (signalDeadline < deadline) deadline = signalDeadline
         }
       }
@@ -807,13 +816,13 @@ export const make = Effect.fn("EnvironmentSupervisor.make")(function*(
       Effect.gen(function*() {
         const routeCount = connectionRoutes(yield* Ref.get(currentEntry)).length
         const startedAt = yield* Clock.monotonicTimeNanos
-        const setup = Duration.toNanosUnsafe(Duration.times(establishmentTimeout, routeCount))
+        const setup = durationToNanosUnsafe(Duration.times(establishmentTimeout, routeCount))
         while (true) {
           const synchronizedCount = yield* Ref.get(synchronizedRoutes)
           const synchronized = yield* Effect.orDie(
             Effect.try({ try: () => BigInt(synchronizedCount), catch: (cause) => cause }),
           )
-          const deadline = startedAt + setup + synchronized * Duration.toNanosUnsafe(synchronizationTimeout)
+          const deadline = startedAt + setup + synchronized * durationToNanosUnsafe(synchronizationTimeout)
           const remaining = deadline - (yield* Clock.monotonicTimeNanos)
           if (remaining <= 0n) {
             return { _tag: "TimedOut" } as const satisfies EstablishmentEvent

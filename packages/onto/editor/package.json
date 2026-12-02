@@ -1,0 +1,38 @@
+{
+  "name": "onto-editor",
+  "displayName": "onto",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Syntax highlighting for onto (.onto) files: Vibe plus declaration forms for an ontology.",
+  "categories": [
+    "Programming Languages"
+  ],
+  "publisher": "t3tools",
+  "contributes": {
+    "languages": [
+      {
+        "id": "onto",
+        "aliases": [
+          "onto"
+        ],
+        "extensions": [
+          ".onto"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "onto",
+        "scopeName": "source.onto",
+        "path": "./syntaxes/onto.tmLanguage.json"
+      }
+    ]
+  },
+  "extensionDependencies": [
+    "vibelang.vibelang"
+  ],
+  "engines": {
+    "vscode": "^1.90.0"
+  }
+}

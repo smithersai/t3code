@@ -18,6 +18,12 @@ import * as ThreadManagementService from "../orchestration-v2/ThreadManagementSe
 import type { McpInvocationScope } from "./McpInvocationContext.vibe"
 import { threadNotFound } from "./threadAccess.vibe"
 
+module throwing {
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+}
+
+import { encodeUriComponent } from throwing
+
 export service ThreadMetadataMcpService: {
   readonly update: (
     scope: McpInvocationScope,
@@ -36,7 +42,7 @@ function errorMessage(error: unknown): string {
 }
 
 function stablePart(value: string): string {
-  return encodeURIComponent(value)
+  return encodeUriComponent(value)
 }
 
 function commandId(input: {

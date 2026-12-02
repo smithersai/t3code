@@ -27,6 +27,23 @@ import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace"
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions"
 import * as Crypto from "@t3tools/shared/Crypto"
 
+module throwing {
+  import * as Schema from "effect/Schema"
+  import type * as SchemaAST from "effect/SchemaAST"
+
+  export const decodeSync =
+    <S extends Schema.Decoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Encoded"], parseOptions?: SchemaAST.ParseOptions): S["Type"] =>
+      Schema.decodeSync(schema, options)(input, parseOptions)
+  export const encodeUriComponent = (component: string | number | boolean): string => encodeURIComponent(component)
+  export const encodeSync =
+    <S extends Schema.Encoder<unknown>>(schema: S, options?: SchemaAST.ParseOptions) =>
+    (input: S["Type"], parseOptions?: SchemaAST.ParseOptions): S["Encoded"] =>
+      Schema.encodeSync(schema, options)(input, parseOptions)
+}
+
+import { decodeSync, encodeSync, encodeUriComponent } from throwing
+
 module host {
   import * as Effect from "effect/Effect"
   import * as Schema from "effect/Schema"
@@ -151,7 +168,7 @@ module host {
 import { isRecord, makeTeedRuntime, makeWireTee, readArgValues, readEnv, throwError, type WireMessage } from host
 
 const wallClock = Clock.Clock.defaultValue()
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
+const encodeJson = encodeSync(Schema.fromJsonString(Schema.Unknown))
 
 const DROPPED_INBOUND_METHODS = new Set(["_x.ai/settings/update", "_x.ai/announcements/update"])
 const HOME_PLACEHOLDER = "/home/grok-replay"
@@ -371,7 +388,7 @@ function normalizeEntries(input: {
       (id, index) => [id, `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`] as const,
     ),
     [input.workspace, "<workspace>"],
-    [encodeURIComponent(input.workspace), "%3Cworkspace%3E"],
+    [encodeUriComponent(input.workspace), "%3Cworkspace%3E"],
     [input.home, HOME_PLACEHOLDER],
   ]
   const user = /^[a-z_][a-z0-9_-]*$/iu.test(input.user) ? input.user : ""
@@ -396,7 +413,7 @@ function normalizeEntries(input: {
   })
 }
 
-const DEFAULT_GROK_SETTINGS = Schema.decodeSync(GrokSettings)({})
+const DEFAULT_GROK_SETTINGS = decodeSync(GrokSettings)({})
 
 const recordScenario = Effect.fn("recordGrokScenario")(function*(fixtureName: string) {
   const fixture = ORCHESTRATOR_REPLAY_FIXTURES.find((candidate) => candidate.name === fixtureName)

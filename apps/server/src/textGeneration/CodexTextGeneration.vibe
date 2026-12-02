@@ -18,12 +18,18 @@ import { resolveSpawnCommand } from "@t3tools/shared/shell"
 import { resolveAttachmentPath } from "../attachmentStore.ts"
 import * as ServerConfig from "../config.vibe"
 import { expandHomePath } from "@t3tools/provider-core/server/pathExpansion"
-import { codexExecLaunchArgs, resolveCodexLaunchArgs } from "../provider/codexLaunchArgs.ts"
+import { codexExecLaunchArgs, resolveCodexLaunchArgs } from "../provider/codexLaunchArgs.vibe"
 import * as TextGenerationOperations from "@t3tools/provider-core/server/textGenerationOperations"
 import { normalizeCliError, toJsonSchemaObject } from "@t3tools/provider-core/server/textGenerationUtils"
 import { codexModelFamily, getModelSelectionStringOptionValue } from "@t3tools/shared/model"
 import { getCodexServiceTierOptionValue } from "../codexModelOptions.ts"
 import * as HostProcess from "@t3tools/shared/HostProcess"
+
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
 
 module platform {
   import * as Effect from "effect/Effect"
@@ -56,7 +62,7 @@ const decodeCodexMcpServers = Schema.decodeEffect(CodexMcpServers)
 const codexMcpServersOff = (names: ReadonlyArray<string>): string | null =>
   names.length === 0
     ? null
-    : `mcp_servers={${names.map((name) => `${JSON.stringify(name)}={enabled=false}`).join(",")}}`
+    : `mcp_servers={${names.map((name) => `${jsonStringify(name)}={enabled=false}`).join(",")}}`
 const encodeJsonString = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown))
 export const makeCodexTextGeneration = Effect.fn("makeCodexTextGeneration")(function*(
   codexConfig: CodexSettings,

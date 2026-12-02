@@ -1,3 +1,8 @@
+module throwing {
+  export const jsonStringify = (...args: Parameters<typeof JSON.stringify>): string => JSON.stringify(...args)
+}
+
+import { jsonStringify } from throwing
 type Json = unknown
 type JsonObject = { [key: string]: Json }
 
@@ -48,9 +53,9 @@ const mergeTaggedObjects = (branches: ReadonlyArray<Json>): JsonObject | undefin
       if (name === tag) continue
       const seen = properties[name]
       if (seen === undefined) properties[name] = property
-      else if (JSON.stringify(seen) !== JSON.stringify(property)) {
+      else if (jsonStringify(seen) !== jsonStringify(property)) {
         const options = Predicate.isObject(seen) && isBareAnyOf(seen) ? seen.anyOf : [seen]
-        if (!options.some((option) => JSON.stringify(option) === JSON.stringify(property))) {
+        if (!options.some((option) => jsonStringify(option) === jsonStringify(property))) {
           properties[name] = { anyOf: [...options, property] }
         }
       }

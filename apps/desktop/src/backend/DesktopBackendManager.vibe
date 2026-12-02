@@ -25,6 +25,7 @@ import * as DesktopObservability from "../app/DesktopObservability.vibe"
 import * as DesktopTelemetryPublisher from "../telemetry/DesktopTelemetryPublisher.vibe"
 import * as DesktopBrowserHost from "../preview/DesktopBrowserHost.vibe"
 import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.vibe"
+import * as Backend from "./backend.onto.vibe"
 
 const INITIAL_RESTART_DELAY = Duration.millis(500)
 const MAX_RESTART_DELAY = Duration.seconds(10)
@@ -241,7 +242,7 @@ export interface BackendInstanceSpec {
   readonly onStartupFailure?: (failure: BackendStartupFailure) => void!!
 }
 
-interface ActiveBackendRun {
+export interface ActiveBackendRun {
   readonly id: number
   readonly scope: Scope.Closeable
   readonly fiber: Option.Option<Fiber.Fiber<void, never>>
@@ -250,7 +251,8 @@ interface ActiveBackendRun {
   readonly stopRequested: boolean
 }
 
-interface BackendManagerState {
+/** The manager's state; its phases and moves are declared in backend.onto. */
+export interface BackendManagerState {
   readonly desiredRunning: boolean
   readonly ready: boolean
   readonly config: Option.Option<DesktopBackendStartConfig>
@@ -982,7 +984,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function*(
     reason: string,
   ) {
     const scheduled = yield* Ref.modify(state, (latest) => {
-      if (!latest.desiredRunning || Option.isSome(latest.restartFiber)) {
+      if (Backend.decideScheduleBackendRestart(latest, { reason })._tag === "Refused") {
         return [Option.none<{ delay: Duration.Duration; attempt: number }>(), latest] as const
       }
 
@@ -1011,7 +1013,7 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function*(
             |> Effect.andThen(
               %,
               Ref.modify(state, (latest) => {
-                const shouldRestart = latest.desiredRunning
+                const shouldRestart = Backend.decideRunScheduledRestart(latest, {})._tag === "Allowed"
                 return [
                   shouldRestart,
                   {
@@ -1138,9 +1140,8 @@ export const makeBackendInstance = Effect.fn("makeBackendInstance")(function*(
     "DesktopBackendManager.waitForReady",
   )(
     function*(_timeout: Duration.Duration) {
-      const current = yield* Ref.get(state)
-      if (!current.desiredRunning) return { done: true, ready: false }
-      return current.ready ? { done: true, ready: true } : { done: false, ready: false }
+      const readiness = Backend.readiness(yield* Ref.get(state))
+      return { done: readiness !== "pending", ready: readiness === "ready" }
     },
     (effect, timeout) =>
       effect.pipe(
