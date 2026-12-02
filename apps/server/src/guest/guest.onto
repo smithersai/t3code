@@ -19,6 +19,7 @@ derive stage on GuestShare: "invited" | "joined" = it.guestName === null ? "invi
 lifecycle GuestShareStage of GuestShare.stage {
   states invited, joined
   initial invited
+  allow one-way joined "a joined guest share stays active until replaced or expired"
   new -> invited by OpenGuestShare
   invited -> joined by RedeemGuestInvite
   stay joined by RedeemGuestInvite

@@ -70,6 +70,7 @@ derive holding on SeededPairingGrant: "held" = "held"
 lifecycle SeededPairingGrantHolding of SeededPairingGrant.holding {
   states held
   initial held
+  allow one-way held "a seeded grant stays held in memory until its last use or expiry removes it"
   new -> held by SeedPairingGrant
   stay held by RedeemSeededPairingGrant
 }

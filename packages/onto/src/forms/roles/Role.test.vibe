@@ -14,6 +14,7 @@ derive stage on Share: "invited" | "joined" = it.guestName === null ? "invited" 
 lifecycle ShareStage of Share.stage {
   states invited, joined
   initial invited
+  allow one-way joined "a joined share stays active until replaced"
   new -> invited by OpenShare
   invited -> joined by Redeem
   stay joined by Redeem
@@ -72,22 +73,22 @@ it.effect("leaves the description of an ontology without roles unchanged", effec
 it("refuses an actor that is neither built in nor a declared role", () => {
   const found = check(SOURCE.replace("by guest, user", "by visitor, user"))
   assert.deepStrictEqual(found, [
-    "28: `visitor` cannot run an action. Use user, provider, system, guest.",
+    "29: `visitor` cannot run an action. Use user, provider, system, guest.",
   ])
 })
 
 it("refuses a role that shadows a built-in actor, or runs nothing", () => {
   assert.deepStrictEqual(check(`${SOURCE}role user "a person"\n`), [
-    "30: role user is a built-in actor. Built-in actors: user, provider, system; give the role its own name.",
+    "31: role user is a built-in actor. Built-in actors: user, provider, system; give the role its own name.",
   ])
   assert.deepStrictEqual(check(`${SOURCE}role peer "another environment"\n`), [
-    "30: role peer runs no action. Add `by peer` to the actions it may run, or remove it.",
+    "31: role peer runs no action. Add `by peer` to the actions it may run, or remove it.",
   ])
 })
 
 it("refuses a role without its sentence, or with a capitalized name", () => {
   assert.deepStrictEqual(check(`${SOURCE}role Peer "x"\n`).slice(0, 1), [
-    "30: role Peer must start with a lowercase letter, like the built-in actors user, provider, system.",
+    "31: role Peer must start with a lowercase letter, like the built-in actors user, provider, system.",
   ])
   // Without a string the line is not a role declaration; it passes through as Vibe.
   assert.deepStrictEqual(check(`${SOURCE}role peer\n`), [])

@@ -17,8 +17,9 @@ export function actionReads(
   const derived = ontology.derived.find((candidate) =>
     candidate.object === lifecycle.object && candidate.name === lifecycle.property
   )
+  const invalid = action.invalid ?? lifecycle.defaultInvalid
   const expressions = [
-    action.invalid?.expression,
+    invalid?.expression,
     ...action.refusals.flatMap((refusal) => [refusal.when, refusal.says]),
   ]
   // The decider passes what it holds to the derived function, so it needs what that function takes:
@@ -37,8 +38,17 @@ export function actionReads(
 }
 
 /** The expression without its quoted strings, so the word "it" in a message is not a read. */
-function withoutStrings(expression: string): string {
+export function withoutStrings(expression: string): string {
   return expression.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, "\"\"")
+}
+
+/** The parameter type for a lifecycle's shared `default invalid says` helper. */
+export function defaultInvalidSubject(lifecycle: Lifecycle): string {
+  if (lifecycle.defaultInvalid === undefined) return lifecycle.object
+  const read = readsOnly(withoutStrings(lifecycle.defaultInvalid.expression))
+  if (read === undefined) return lifecycle.object
+  if (read.length === 0) return "unknown"
+  return `Pick<${lifecycle.object}, ${read.map(quote).join(" | ")}>`
 }
 
 /** The type `<Action>Reads` stands for: a `Pick` of the read properties, or the whole object. */

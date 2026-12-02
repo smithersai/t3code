@@ -17,6 +17,7 @@ derive presence on Ticket: "open" | "archived" = it.archivedAt !== null ? "archi
 lifecycle TicketPresence of Ticket.presence {
   states open, archived
   initial open
+  terminal archived
   new -> open by OpenTicket
   open -> archived by ArchiveTicket
   stay open by AssignTicket

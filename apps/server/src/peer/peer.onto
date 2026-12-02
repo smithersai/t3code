@@ -28,6 +28,7 @@ derive standing on PeerLink: "linked" = "linked"
 lifecycle PeerLinkStanding of PeerLink.standing {
   states linked
   initial linked
+  allow one-way linked "a stored peer link stays linked until removed"
   new -> linked by LinkPeer
   stay linked by UsePeerLink
 }

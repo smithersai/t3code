@@ -11,4 +11,23 @@ export { describe } from "./compiler/Describe.vibe"
 export * from "./compiler/Model.vibe"
 export { offer, offered, type Decided, type Offer } from "./forms/web/Offer.vibe"
 export { type Screen, type ScreenDescription } from "./forms/web/Screen.vibe"
+export {
+  checkBoundaries,
+  checkNamedSpans,
+  checkSchemaErrors,
+  checkT3File,
+  formatT3Diagnostic,
+  type T3Diagnostic,
+  type T3RuleId,
+} from "./forms/t3code/Check.vibe"
+export {
+  DEFAULT_T3CODE_CONFIG,
+  matchGlob,
+  t3CodeConfigFrom,
+  type BoundaryRule,
+  type ForbiddenPattern,
+  type NamedSpanRule,
+  type SchemaErrorRule,
+  type T3CodeConfig,
+} from "./forms/t3code/Config.vibe"
 export * as Onto from "./runtime/Onto.vibe"

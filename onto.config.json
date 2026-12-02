@@ -13,5 +13,77 @@
     "apps/web/src/ontology/web.onto": {
       "T3": "packages/contracts/src/ontology/t3code.onto"
     }
+  },
+  "t3code": {
+    "include": ["apps", "packages"],
+    "exclude": ["packages/onto/docs/evidence", "packages/onto/examples"],
+    "boundaries": [
+      {
+        "name": "thin-transport",
+        "files": ["apps/server/src/ws.vibe", "apps/server/src/http.vibe"],
+        "forbidImports": ["effect/FileSystem", "effect/sql/SqlClient", "effect/CommandExecutor"],
+        "reason": "Thin transport files must delegate filesystem, SQL, and command execution to domain services."
+      },
+      {
+        "name": "mcp-registration",
+        "files": ["apps/server/src/**/*.vibe", "apps/server/src/**/*.ts"],
+        "exclude": ["apps/server/src/mcp/McpHttpServer.vibe"],
+        "forbidImports": ["effect/ai/McpServer"],
+        "forbidPatterns": [
+          {
+            "pattern": "\\bMcpServer\\.(?:toolkit|registerToolkit|resource|registerResource|prompt|registerPrompt)\\b",
+            "label": "raw McpServer registration"
+          },
+          {
+            "pattern": "\\.(?:addTool|addResource|addResourceTemplate|addPrompt)\\s*\\(",
+            "label": "raw McpServer handler registration"
+          }
+        ],
+        "reason": "Register MCP tools through McpHttpServer and McpToolAccess so access checks are enforced."
+      },
+      {
+        "name": "mcp-toolkit-transport",
+        "files": ["apps/server/src/mcp/toolkits/**/*.vibe", "apps/server/src/mcp/toolkits/**/*.ts"],
+        "forbidImports": ["effect/FileSystem", "effect/sql/SqlClient", "effect/CommandExecutor"],
+        "reason": "MCP tool handlers are a transport boundary and should delegate filesystem, SQL, and command execution to domain services."
+      },
+      {
+        "name": "raw-rpc-client",
+        "files": ["apps/**/*.vibe", "apps/**/*.ts", "packages/**/*.vibe", "packages/**/*.ts"],
+        "exclude": [
+          "packages/client-runtime/src/rpc/**",
+          "packages/effect-acp/**",
+          "packages/provider-pi/src/server/rpc.vibe"
+        ],
+        "forbidImports": [
+          "effect/rpc/RpcClient",
+          "**/rpc/protocol",
+          "**/rpc/protocol.ts",
+          "**/rpc/protocol.vibe"
+        ],
+        "forbidPatterns": [
+          {
+            "pattern": "\\bRpcClient\\.make\\b",
+            "label": "raw RpcClient.make"
+          }
+        ],
+        "reason": "Raw RPC client access belongs inside the shared rpc/ boundary."
+      }
+    ],
+    "schemaErrors": {
+      "enabled": true,
+      "files": ["apps/**/*.vibe", "apps/**/*.ts", "packages/**/*.vibe", "packages/**/*.ts"],
+      "forbidCauseMessageInGetter": true,
+      "singleLiteralFields": ["kind", "reason", "operation"]
+    },
+    "namedSpans": {
+      "enabled": true,
+      "files": [
+        "apps/server/src/**/*Service.vibe",
+        "apps/server/src/**/*Service.ts",
+        "apps/server/src/orchestration-v2/Orchestrator.vibe"
+      ],
+      "untracedAnnotation": "untraced:"
+    }
   }
 }

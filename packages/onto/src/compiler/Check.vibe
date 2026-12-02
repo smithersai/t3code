@@ -157,6 +157,69 @@ function checkLink(link: LinkType, ontology: Ontology, diagnostics: Array<Diagno
   }
 }
 
+function checkGroups(lifecycle: Lifecycle, diagnostics: Array<Diagnostic>): void {
+  const groups = lifecycle.groups ?? []
+  if (groups.length === 0) return
+  const states = lifecycle.states
+  const groupNames = new Set(groups.map((group) => group.name))
+  const byName = new Map(groups.map((group) => [group.name, group]))
+  const seen = new Map<string, number>()
+  for (const group of groups) {
+    if (group.name === NEW) {
+      diagnostics.push({
+        line: group.line,
+        message: `lifecycle ${lifecycle.name}: group cannot be named \`new\`.`,
+      })
+    } else if (states.includes(group.name)) {
+      diagnostics.push({
+        line: group.line,
+        message:
+          `lifecycle ${lifecycle.name}: group \`${group.name}\` has the same name as a state. Give the group its own name.`,
+      })
+    } else if (seen.has(group.name)) {
+      diagnostics.push({
+        line: group.line,
+        message: `lifecycle ${lifecycle.name} declares group \`${group.name}\` twice (first on line ${
+          seen.get(group.name)
+        }).`,
+      })
+    } else {
+      seen.set(group.name, group.line)
+    }
+    for (const member of group.states) {
+      if (!states.includes(member) && !groupNames.has(member)) {
+        diagnostics.push({
+          line: group.line,
+          message:
+            `lifecycle ${lifecycle.name}: group \`${group.name}\` names \`${member}\`, which is not one of its states. States: ${
+              list(states)
+            }.`,
+        })
+      }
+    }
+    const visited = new Set<string>()
+    const stack = [...group.states]
+    let cyclic = false
+    while (stack.length > 0) {
+      const current = stack.pop() ?? ""
+      if (current === group.name) {
+        cyclic = true
+        break
+      }
+      if (visited.has(current)) continue
+      visited.add(current)
+      const nested = byName.get(current)
+      if (nested !== undefined) stack.push(...nested.states)
+    }
+    if (cyclic) {
+      diagnostics.push({
+        line: group.line,
+        message: `lifecycle ${lifecycle.name}: group \`${group.name}\` references itself in a cycle.`,
+      })
+    }
+  }
+}
+
 function checkStates(lifecycle: Lifecycle, diagnostics: Array<Diagnostic>): void {
   const states = lifecycle.states
   const known = (state: string) => states.includes(state)
@@ -196,6 +259,20 @@ function checkStates(lifecycle: Lifecycle, diagnostics: Array<Diagnostic>): void
       })
     }
   }
+  const allowedOneWay = new Set<string>()
+  for (const allowance of lifecycle.allowOneWay ?? []) {
+    if (!known(allowance.state)) {
+      diagnostics.push({
+        line: allowance.line,
+        message:
+          `lifecycle ${lifecycle.name} allows one-way \`${allowance.state}\`, which is not one of its states. States: ${
+            list(states)
+          }.`,
+      })
+    } else {
+      allowedOneWay.add(allowance.state)
+    }
+  }
   for (const state of states) {
     const reached = lifecycle.initial.includes(state)
       || lifecycle.transitions.some((move) => move.to === state && move.from !== state)
@@ -204,6 +281,18 @@ function checkStates(lifecycle: Lifecycle, diagnostics: Array<Diagnostic>): void
         line: lifecycle.line,
         message:
           `lifecycle ${lifecycle.name} has state \`${state}\`, which nothing reaches. Add \`<state> -> ${state} by <Action>\`, list it under \`initial\`, or remove it.`,
+      })
+    }
+    if (lifecycle.terminal.includes(state) || allowedOneWay.has(state)) continue
+    const hasIncoming = lifecycle.transitions.some((move) =>
+      (move.from === NEW || known(move.from)) && move.to === state && move.from !== state
+    )
+    const hasOutgoing = lifecycle.transitions.some((move) => move.from === state && known(move.to) && move.to !== state)
+    if (hasIncoming && !hasOutgoing) {
+      diagnostics.push({
+        line: lifecycle.line,
+        message:
+          `lifecycle ${lifecycle.name}: state ${state} is a one-way door: add a transition out, mark it terminal, or declare \`allow one-way ${state} "<reason>"\`.`,
       })
     }
   }
@@ -288,6 +377,7 @@ function checkLifecycle(lifecycle: Lifecycle, ontology: Ontology, diagnostics: A
       })
     }
   }
+  checkGroups(lifecycle, diagnostics)
   checkStates(lifecycle, diagnostics)
   checkClaims(lifecycle, diagnostics)
 }
@@ -365,11 +455,11 @@ function checkAction(action: ActionType, ontology: Ontology, diagnostics: Array<
     }
     causes.add(refusal.cause)
   }
-  checkGivens(action, diagnostics)
+  checkGivens(action, ontology, diagnostics)
 }
 
 /** A rule reads `given.<fact>` only for a fact the action declares, and a fact never shadows an input. */
-function checkGivens(action: ActionType, diagnostics: Array<Diagnostic>): void {
+function checkGivens(action: ActionType, ontology: Ontology, diagnostics: Array<Diagnostic>): void {
   const givens = action.givens ?? []
   const declared = givens.map((given) => given.name)
   for (const given of givens) {
@@ -381,9 +471,13 @@ function checkGivens(action: ActionType, diagnostics: Array<Diagnostic>): void {
       })
     }
   }
+  const lifecycle = ontology.lifecycles.find((candidate) =>
+    candidate.transitions.some((move) => move.action === action.name)
+  )
+  const invalid = action.invalid ?? lifecycle?.defaultInvalid
   const rules = [
     ...(action.missing === undefined ? [] : [{ line: action.missing.line, text: action.missing.expression }]),
-    ...(action.invalid === undefined ? [] : [{ line: action.invalid.line, text: action.invalid.expression }]),
+    ...(invalid === undefined ? [] : [{ line: invalid.line, text: invalid.expression }]),
     ...action.refusals.map((refusal) => ({ line: refusal.line, text: `${refusal.when} ${refusal.says}` })),
   ]
   for (const rule of rules) {
