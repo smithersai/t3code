@@ -1,0 +1,278 @@
+import * as NodeServices from "@effect/platform-node/NodeServices"
+import { assert, it, layer } from "@effect/vitest"
+import * as Project from "../../tooling/Project.vibe"
+import { checkBoundaries, checkNamedSpans, checkSchemaErrors, checkT3File, formatT3Diagnostic } from "./Check.vibe"
+import {
+  DEFAULT_NAMED_SPAN_RULE,
+  DEFAULT_SCHEMA_ERROR_RULE,
+  matchGlob,
+  t3CodeConfigFrom,
+  type BoundaryRule,
+} from "./Config.vibe"
+
+const BOUNDARY_RULES: ReadonlyArray<BoundaryRule> = [
+  {
+    name: "thin-transport",
+    files: ["apps/server/src/ws.vibe"],
+    exclude: [],
+    forbidImports: ["effect/FileSystem", "effect/sql/SqlClient", "effect/CommandExecutor"],
+    forbidPatterns: [],
+    reason: "Delegate to domain services.",
+  },
+  {
+    name: "mcp-registration",
+    files: ["apps/server/src/**/*.vibe"],
+    exclude: ["apps/server/src/mcp/McpHttpServer.vibe"],
+    forbidImports: ["effect/ai/McpServer"],
+    forbidPatterns: [
+      {
+        pattern: "\\bMcpServer\\.(?:toolkit|registerToolkit|resource|registerResource|prompt|registerPrompt)\\b",
+        label: "raw McpServer registration",
+      },
+      {
+        pattern: "\\.(?:addTool|addResource|addResourceTemplate|addPrompt)\\s*\\(",
+        label: "raw McpServer handler registration",
+      },
+    ],
+    reason: "Register through McpHttpServer.",
+  },
+  {
+    name: "raw-rpc-client",
+    files: ["apps/**/*.vibe", "packages/**/*.vibe"],
+    exclude: ["packages/client-runtime/src/rpc/**"],
+    forbidImports: ["effect/rpc/RpcClient", "**/rpc/protocol.ts"],
+    forbidPatterns: [{ pattern: "\\bRpcClient\\.make\\b", label: "raw RpcClient.make" }],
+    reason: "Keep RPC client access inside rpc/.",
+  },
+]
+
+it("matches globs with single star, globstar, and question mark", () => {
+  assert.strictEqual(matchGlob("apps/server/src/ws.vibe", "apps/server/src/ws.vibe"), true)
+  assert.strictEqual(
+    matchGlob("apps/server/src/mcp/toolkits/a/tools.vibe", "apps/server/src/mcp/toolkits/**/*.vibe"),
+    true,
+  )
+  assert.strictEqual(matchGlob("apps/server/src/mcp/McpHttpServer.vibe", "apps/server/src/**/*.vibe"), true)
+  assert.strictEqual(
+    matchGlob("packages/client-runtime/src/rpc/session.vibe", "packages/client-runtime/src/rpc/**"),
+    true,
+  )
+  assert.strictEqual(matchGlob("../rpc/protocol.ts", "**/rpc/protocol.ts"), true)
+  assert.strictEqual(matchGlob("apps/web/src/ws.vibe", "apps/server/src/ws.vibe"), false)
+})
+
+it("flags forbidden capability imports in thin-transport files and ignores type-only imports and comments", () => {
+  const source = `import type * as FileSystem from "effect/FileSystem"
+// import * as SqlClient from "effect/sql/SqlClient"
+import * as Fs from "effect/FileSystem"
+import * as Sql from "effect/sql/SqlClient"
+import * as Cmd from "effect/CommandExecutor"
+`
+  const found = checkBoundaries("apps/server/src/ws.vibe", source, BOUNDARY_RULES)
+  assert.deepStrictEqual(
+    found.map((d) => `${d.line}:${d.rule}`),
+    ["3:t3/transport-boundary", "4:t3/transport-boundary", "5:t3/transport-boundary"],
+  )
+})
+
+it("flags raw McpServer registration outside McpHttpServer and allows it inside McpHttpServer", () => {
+  const source = `import { McpServer } from "effect/ai"
+export const layer = McpServer.registerToolkit(toolkit)
+server.addTool({ name: "leak" })
+`
+  const outside = checkBoundaries("apps/server/src/mcp/SneakyTool.vibe", source, BOUNDARY_RULES)
+  assert.strictEqual(outside.length, 3)
+  const inside = checkBoundaries("apps/server/src/mcp/McpHttpServer.vibe", source, BOUNDARY_RULES)
+  assert.deepStrictEqual(inside, [])
+})
+
+it("flags raw RPC client access outside rpc/ and allows it inside rpc/", () => {
+  const source = `import { RpcClient } from "effect/rpc"
+import { makeWsRpcProtocolClient } from "../rpc/protocol.ts"
+const client = RpcClient.make(group)
+`
+  const outside = checkBoundaries("packages/client-runtime/src/other/caller.vibe", source, BOUNDARY_RULES)
+  assert.strictEqual(outside.length, 3)
+  const inside = checkBoundaries("packages/client-runtime/src/rpc/client.vibe", source, BOUNDARY_RULES)
+  assert.deepStrictEqual(inside, [])
+})
+
+it("flags cause.message and String(this.cause) leaks in schema error and Schema.TaggedError message getters", () => {
+  const source = `export schema error VibeBadError {
+  readonly target: string
+  readonly cause?: unknown
+  override get message(): string {
+    return this.cause instanceof Error ? this.cause.message : \`Failed for \${this.target}\`
+  }
+}
+
+export class TaggedBadError extends Schema.TaggedError<TaggedBadError>()("TaggedBadError", {
+  cause: Schema.Defect,
+}) {
+  override get message(): string {
+    return \`Oops: \${String(this.cause)}\`
+  }
+}
+
+export schema error CleanError {
+  readonly target: string
+  readonly cause?: unknown
+  override get message(): string {
+    return \`Failed for \${this.target}\`
+  }
+}
+`
+  const found = checkSchemaErrors("apps/server/src/sample.vibe", source, DEFAULT_SCHEMA_ERROR_RULE)
+  assert.deepStrictEqual(
+    found.map((d) => `${d.line}:${d.rule}`),
+    ["5:t3/schema-error-cause-message", "13:t3/schema-error-cause-message"],
+  )
+  assert.ok(found[0]?.message.includes("VibeBadError.message"))
+  assert.ok(found[1]?.message.includes("TaggedBadError.message"))
+})
+
+it("flags redundant single-literal discriminator fields in errors but allows real multi-literal unions", () => {
+  const source = `export schema error RedundantVibeError {
+  readonly operation: "extract"
+  readonly kind: "fatal"
+}
+
+export class RedundantTaggedError extends Schema.TaggedError<RedundantTaggedError>()("RedundantTaggedError", {
+  operation: Schema.Literal("listPullRequests"),
+  reason: Schema.Literal("timeout"),
+}) {}
+
+export schema error RealUnionError {
+  readonly operation: "read" | "write"
+  readonly reason:
+    | "missing"
+    | "corrupt"
+}
+
+export class RealUnionTaggedError extends Schema.TaggedError<RealUnionTaggedError>()("RealUnionTaggedError", {
+  operation: Schema.Literals(["read", "write"]),
+}) {}
+`
+  const found = checkSchemaErrors("apps/server/src/sample.vibe", source, DEFAULT_SCHEMA_ERROR_RULE)
+  assert.deepStrictEqual(
+    found.map((d) => `${d.line}:${d.rule}`),
+    [
+      "2:t3/schema-error-single-literal",
+      "3:t3/schema-error-single-literal",
+      "7:t3/schema-error-single-literal",
+      "8:t3/schema-error-single-literal",
+    ],
+  )
+})
+
+it("enforces named spans in service modules while respecting untraced annotations and reason comments", () => {
+  const source = `export effect function missingSpan(id: string) {
+  return id
+}
+
+// untraced: pure wrapper around an already-traced store call
+export effect function documentedUntraced(id: string) {
+  return id
+}
+
+export effect function withManualSpan(id: string) {
+  return Effect.withSpan("DemoService.withManualSpan")(Effect.succeed(id))
+}
+
+const unnamed = Effect.fn(function*(id: string) {
+  return id
+})
+
+const named = Effect.fn("DemoService.named")(function*(id: string) {
+  return id
+})
+
+const bareUntraced = Effect.fnUntraced(function*(id: string) {
+  return id
+})
+
+// Hot inner row decoder already inside parent service span.
+const explainedUntraced = Effect.fnUntraced(function*(id: string) {
+  return id
+})
+`
+  const found = checkNamedSpans("apps/server/src/DemoService.vibe", source, DEFAULT_NAMED_SPAN_RULE)
+  assert.deepStrictEqual(
+    found.map((d) => `${d.line}:${d.rule}`),
+    ["1:t3/named-span", "14:t3/named-span", "22:t3/named-span"],
+  )
+  // Non-service modules are not subject to the service named-span rule.
+  assert.deepStrictEqual(checkNamedSpans("apps/server/src/helpers.vibe", source, DEFAULT_NAMED_SPAN_RULE), [])
+})
+
+it("parses t3code configuration from JSON and formats diagnostics cleanly", () => {
+  const config = t3CodeConfigFrom({
+    t3code: {
+      boundaries: [
+        {
+          name: "ws",
+          files: ["apps/server/src/ws.vibe"],
+          forbidImports: ["effect/FileSystem"],
+          reason: "No direct FS in WS.",
+        },
+      ],
+    },
+  })
+  const found = checkT3File("apps/server/src/ws.vibe", `import * as Fs from "effect/FileSystem"\n`, config)
+  assert.strictEqual(found.length, 1)
+  assert.strictEqual(
+    formatT3Diagnostic(found[0]!),
+    `apps/server/src/ws.vibe:1: [t3/transport-boundary] [ws] Forbidden import "effect/FileSystem" (matches "effect/FileSystem"). No direct FS in WS.`,
+  )
+})
+
+layer(NodeServices.layer)("Project.checkT3 on disk", (it) => {
+  it.effect("scans configured directories and explicit file targets", effect () => {
+    const fs = try FileSystem.FileSystem
+    const path = try Path.Path
+    try scoped(effect {
+      const root = try fs.makeTempDirectoryScoped()
+      try fs.writeFileString(
+        path.join(root, Project.CONFIG_FILE),
+        `{
+  "include": ["src"],
+  "t3code": {
+    "include": ["src"],
+    "boundaries": [
+      {
+        "name": "thin-ws",
+        "files": ["src/ws.vibe"],
+        "forbidImports": ["effect/FileSystem"],
+        "reason": "Keep WS thin."
+      }
+    ],
+    "schemaErrors": { "enabled": true, "files": ["src/**/*.vibe"] },
+    "namedSpans": { "enabled": true, "files": ["src/**/*Service.vibe"] }
+  }
+}`,
+      )
+      try fs.makeDirectory(path.join(root, "src"), { recursive: true })
+      try fs.writeFileString(path.join(root, "src/ws.vibe"), `import * as Fs from "effect/FileSystem"\n`)
+      try fs.writeFileString(
+        path.join(root, "src/DemoService.vibe"),
+        `export schema error BadErr {\n  readonly kind: "only"\n}\nexport effect function run() {\n  return 1\n}\n`,
+      )
+      const project = try Project.open(root)
+      const all = try Project.checkT3(project)
+      const single = try Project.checkT3(project, [path.join(root, "src/ws.vibe")])
+      try Effect.try(() => {
+        assert.strictEqual(all.filesChecked, 2)
+        assert.deepStrictEqual(
+          all.diagnostics.map((d) => `${d.file}:${d.line}:${d.rule}`),
+          [
+            "src/DemoService.vibe:2:t3/schema-error-single-literal",
+            "src/DemoService.vibe:4:t3/named-span",
+            "src/ws.vibe:1:t3/transport-boundary",
+          ],
+        )
+        assert.strictEqual(single.filesChecked, 1)
+        assert.strictEqual(single.diagnostics.length, 1)
+      })
+    })
+  })
+})

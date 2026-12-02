@@ -481,47 +481,17 @@ lifecycle ThreadPresence of Thread.presence {
   states active, archived, deleted
   initial active
   terminal deleted
+  group live = active, archived
+  group any = live, deleted
+  default invalid says it.deletedAt !== null ? `Thread ${it.id} is deleted.` : `Thread ${it.id} is archived.`
   new -> active by CreateThread
   active -> archived by ArchiveThread
   archived -> active by UnarchiveThread
-  active -> deleted by DeleteThread when "the thread was live"
-  archived -> deleted by DeleteThread when "the thread was archived"
+  live -> deleted by DeleteThread
   stay deleted by DeleteThread
-  stay active by SettleThread
-  stay active by UnsettleThread
-  stay active by SnoozeThread
-  stay active by UnsnoozeThread
-  stay active by SetThreadAutoSettle
-  stay active by PinThread
-  stay active by UnpinThread
-  stay active by ReorderPinnedThread
-  stay active by ReorderActiveThread
-  stay active by SyncThreadPullRequest
-  stay active, archived by VisitThread
-  stay active, archived by MarkThreadUnread
-  stay active, archived by UpdateThreadMetadata
-  stay active, archived by CompleteThreadTitleRegeneration
-  stay active, archived by LinkThreadPullRequest
-  stay active, archived by UnlinkThreadPullRequest
-  stay active, archived by SyncThreadPullRequestLink
-  stay active, archived by WatchThreadPullRequest
-  stay active, archived by SyncThreadPullRequestWatch
-  stay active, archived by SetThreadRuntimeMode
-  stay active, archived by SetThreadInteractionMode
-  stay active, archived by SetThreadModelSelection
-  stay active, archived by SwitchThreadProvider
-  stay active, archived by OpenGuestShare
-  stay active, archived by RedeemGuestShare
-  stay active, archived by CloseGuestShare
-  stay active, archived by SubmitGuestMessage
-  stay active, archived by DismissGuestMessage
-  stay active by AutoSettleThread
-  stay active by ResumeQueue
-  stay active, archived by StopThread
-  stay active, archived by FailCheckpointRollback
-  stay active, archived, deleted by ForkThread
-  stay active, archived, deleted by MergeBackThread
-  stay active, archived, deleted by SettleBackgroundWork
+  stay active by SettleThread, UnsettleThread, SnoozeThread, UnsnoozeThread, SetThreadAutoSettle, PinThread, UnpinThread, ReorderPinnedThread, ReorderActiveThread, SyncThreadPullRequest, AutoSettleThread, ResumeQueue
+  stay live by VisitThread, MarkThreadUnread, UpdateThreadMetadata, CompleteThreadTitleRegeneration, LinkThreadPullRequest, UnlinkThreadPullRequest, SyncThreadPullRequestLink, WatchThreadPullRequest, SyncThreadPullRequestWatch, SetThreadRuntimeMode, SetThreadInteractionMode, SetThreadModelSelection, SwitchThreadProvider, OpenGuestShare, RedeemGuestShare, CloseGuestShare, SubmitGuestMessage, DismissGuestMessage, StopThread, FailCheckpointRollback
+  stay any by ForkThread, MergeBackThread, SettleBackgroundWork
 }
 
 action CreateThread on Thread {
@@ -562,7 +532,6 @@ action SettleThread on Thread {
   by user, system
   command "thread.settle"
   input threadId: ThreadId
-  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
   sets settledOverride, settledAt, unsettledAt, pinnedAt, pinOrderKey, activeOrderKey, snoozedUntil, snoozedAt, updatedAt
   emits "thread.settled"
 }
@@ -571,7 +540,6 @@ action UnsettleThread on Thread {
   by user
   command "thread.unsettle"
   input threadId: ThreadId
-  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
   sets settledOverride, settledAt, unsettledAt, updatedAt
   emits "thread.unsettled"
 }
@@ -580,7 +548,6 @@ action SnoozeThread on Thread {
   by user
   command "thread.snooze"
   input threadId: ThreadId
-  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
   sets snoozedUntil, snoozedAt, updatedAt
   emits "thread.snoozed"
 }
@@ -589,7 +556,6 @@ action UnsnoozeThread on Thread {
   by user, system
   command "thread.unsnooze"
   input threadId: ThreadId
-  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
   sets snoozedUntil, snoozedAt, lastSnoozeWakeAt, updatedAt
   emits "thread.unsnoozed"
 }
@@ -598,7 +564,6 @@ action SetThreadAutoSettle on Thread {
   by user
   command "thread.auto-settle.set"
   input threadId: ThreadId
-  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
   sets autoSettleDisabledAt, updatedAt
   emits "thread.auto-settle-set"
 }
@@ -607,7 +572,6 @@ action PinThread on Thread {
   by user
   command "thread.pin"
   input threadId: ThreadId
-  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
   sets pinnedAt, pinOrderKey, settledOverride, settledAt, snoozedUntil, snoozedAt, lastSnoozeWakeAt, updatedAt
   emits "thread.pinned"
 }
@@ -616,7 +580,6 @@ action UnpinThread on Thread {
   by user
   command "thread.unpin"
   input threadId: ThreadId
-  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
   sets pinnedAt, pinOrderKey, updatedAt
   emits "thread.unpinned"
 }
@@ -625,7 +588,6 @@ action ReorderPinnedThread on Thread {
   by user
   command "thread.pin.reorder"
   input threadId: ThreadId
-  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
   refuse NotPinned when it.pinnedAt == null says `Thread ${input.threadId} is not pinned and cannot be reordered.`
   sets pinOrderKey, updatedAt
   emits "thread.pin-reordered"
@@ -635,7 +597,6 @@ action ReorderActiveThread on Thread {
   by user
   command "thread.active.reorder"
   input threadId: ThreadId
-  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
   refuse NotActive when it.pinnedAt != null || it.settledOverride === "settled" says `Thread ${input.threadId} is not active and cannot be reordered.`
   sets activeOrderKey
   emits "thread.active-reordered"
@@ -645,7 +606,6 @@ action SyncThreadPullRequest on Thread {
   by system
   command "thread.pull-request.sync"
   input threadId: ThreadId
-  invalid says it.deletedAt !== null ? `Thread ${input.threadId} is deleted.` : `Thread ${input.threadId} is archived.`
   sets updatedAt
   emits "thread.pull-request-synced"
 }
@@ -654,7 +614,6 @@ action VisitThread on Thread {
   by user
   command "thread.visit"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets lastVisitedAt
   emits "thread.visited"
 }
@@ -663,7 +622,6 @@ action MarkThreadUnread on Thread {
   by user
   command "thread.mark-unread"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets lastVisitedAt
   emits "thread.marked-unread"
 }
@@ -672,7 +630,6 @@ action UpdateThreadMetadata on Thread {
   by user, system
   command "thread.metadata.update"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets title, updatedAt
   emits "thread.metadata-updated"
 }
@@ -681,7 +638,6 @@ action CompleteThreadTitleRegeneration on Thread {
   by system
   command "thread.title.regeneration.complete"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets title, updatedAt
   emits "thread.metadata-updated"
 }
@@ -690,7 +646,6 @@ action LinkThreadPullRequest on Thread {
   by user, provider
   command "thread.pull-request.link"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets updatedAt
   emits "thread.pull-request-synced"
 }
@@ -699,7 +654,6 @@ action UnlinkThreadPullRequest on Thread {
   by user, provider
   command "thread.pull-request.unlink"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets updatedAt
   emits "thread.pull-request-synced"
 }
@@ -708,7 +662,6 @@ action SyncThreadPullRequestLink on Thread {
   by system
   command "thread.pull-request-link.sync"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   emits "thread.pull-request-link-updated"
 }
 
@@ -716,7 +669,6 @@ action WatchThreadPullRequest on Thread {
   by user, provider
   command "thread.pull-request.watch"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets updatedAt
   emits "thread.pull-request-synced"
 }
@@ -740,7 +692,6 @@ action SetThreadRuntimeMode on Thread {
   by user
   command "thread.runtime-mode.set"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets updatedAt
   emits "thread.runtime-mode-updated"
 }
@@ -749,7 +700,6 @@ action SetThreadInteractionMode on Thread {
   by user
   command "thread.interaction-mode.set"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets updatedAt
   emits "thread.interaction-mode-updated"
 }
@@ -758,7 +708,6 @@ action SetThreadModelSelection on Thread {
   by user
   command "thread.model-selection.set"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets providerInstanceId, updatedAt
   emits "thread.model-selection-updated", "thread.provider-switched"
 }
@@ -767,7 +716,6 @@ action SwitchThreadProvider on Thread {
   by user
   command "provider.switch"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets providerInstanceId, updatedAt
   emits "thread.provider-switched"
 }
@@ -776,7 +724,6 @@ action OpenGuestShare on Thread {
   by user
   command "thread.guest-share.open"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets updatedAt
   emits "thread.guest-share-updated"
 }
@@ -785,7 +732,6 @@ action RedeemGuestShare on Thread {
   by user
   command "thread.guest-share.redeem"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets updatedAt
   emits "thread.guest-share-updated"
 }
@@ -794,7 +740,6 @@ action CloseGuestShare on Thread {
   by user
   command "thread.guest-share.close"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets updatedAt
   emits "thread.guest-share-updated"
 }
@@ -803,7 +748,6 @@ action SubmitGuestMessage on Thread {
   by user
   command "thread.guest-message.submit"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets updatedAt
   emits "thread.guest-share-updated"
 }
@@ -812,7 +756,6 @@ action DismissGuestMessage on Thread {
   by user
   command "thread.guest-message.dismiss"
   input threadId: ThreadId
-  invalid says `Thread ${input.threadId} is deleted.`
   sets updatedAt
   emits "thread.guest-share-updated"
 }
@@ -883,6 +826,9 @@ lifecycle RunStatus of Run.status {
   states preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back
   initial preparing, queued, starting
   terminal rolled_back
+  group in_progress = preparing, starting, running, waiting
+  group ended = completed, interrupted, failed, cancelled
+  group any = preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back
   new -> starting by DispatchMessage when "the thread is free, so it starts at once"
   new -> queued by DispatchMessage when "another run is in progress, so it waits its turn"
   new -> preparing by DispatchMessage when "the workspace must be prepared first"
@@ -903,49 +849,25 @@ lifecycle RunStatus of Run.status {
   running -> waiting by AwaitRun when "the provider's turn ended and the run waits for its checkpoint or an answer"
   starting -> waiting by AwaitRun when "it asks before the provider reports a start"
   waiting -> running by ResumeRun
-  running -> completed by CompleteRun when "the provider finished"
-  waiting -> completed by CompleteRun when "the provider finished while waiting"
-  starting -> completed by CompleteRun when "the provider finished before it reported a start"
-  preparing -> completed by CompleteRun when "it ended while the workspace was being prepared"
+  in_progress -> completed by CompleteRun
   starting -> failed by FailRun when "the provider never started"
   running -> failed by FailRun when "the provider failed"
   queued -> failed by FailRun when "it could not be started from the queue"
   interrupted -> failed by FailRun when "the provider reports a failure after the stop"
   cancelled -> failed by FailRun when "the provider reports a failure after the cancel"
-  preparing -> interrupted by InterruptRun when "stopped while preparing"
-  starting -> interrupted by InterruptRun when "stopped while starting"
-  running -> interrupted by InterruptRun when "stopped while running"
-  waiting -> interrupted by InterruptRun when "stopped while waiting"
+  in_progress -> interrupted by InterruptRun
   completed -> interrupted by InterruptRun when "stopped while its background work ran"
-  preparing -> cancelled by CancelRun when "the server shut down while it prepared"
-  starting -> cancelled by CancelRun when "the server shut down or lost the provider before it started"
-  running -> cancelled by CancelRun when "the server shut down or lost the provider while it ran"
-  waiting -> cancelled by CancelRun when "the server shut down or lost the provider while it waited"
+  in_progress -> cancelled by CancelRun
   running -> starting by RestartRun
   completed -> starting by ReopenRun when "the provider is asked to continue it"
   completed -> running by ReopenRun when "the provider kept working after it reported the end"
   completed -> waiting by ReopenRun when "the provider asks something after it reported the end"
   failed -> running by ReopenRun when "the provider recovered"
-  completed -> rolled_back by RollBackRun when "the thread goes back to before a finished run"
-  interrupted -> rolled_back by RollBackRun when "the thread goes back to before a stopped run"
-  failed -> rolled_back by RollBackRun when "the thread goes back to before a failed run"
-  cancelled -> rolled_back by RollBackRun when "the thread goes back to before a cancelled run"
-  stay queued by StartQueuedRun
-  stay queued by PromoteQueuedRunToSteer
-  stay queued by EditQueuedRun
-  stay queued by ReorderQueuedRun
-  stay preparing, starting, running, waiting by RequestDelegatedTask
-  stay preparing, starting, running, waiting by RequestRemoteDelegatedTask
-  stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by AcceptNotificationDelivery
-  stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by RecordSecretRequest
-  stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by RecordCreatedThread
-  stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by RecordLinkRequest
+  ended -> rolled_back by RollBackRun
+  stay queued by StartQueuedRun, PromoteQueuedRunToSteer, EditQueuedRun, ReorderQueuedRun, HoldQueuedRun, UnholdQueuedRun, PositionQueuedRun
   stay preparing by ReportPreparedRunProgress
-  stay queued by HoldQueuedRun
-  stay queued by UnholdQueuedRun
-  stay queued by PositionQueuedRun
-  stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by RecordDelegatedCompletion
-  stay preparing, queued, starting, running, waiting, completed, interrupted, failed, cancelled, rolled_back by AttachDelegatedTask
+  stay in_progress by RequestDelegatedTask, RequestRemoteDelegatedTask
+  stay any by AcceptNotificationDelivery, RecordSecretRequest, RecordCreatedThread, RecordLinkRequest, RecordDelegatedCompletion, AttachDelegatedTask
   stay completed, waiting, failed, interrupted, cancelled by ForkFromRun
   stay completed, waiting by MergeBackFromRun
   stay interrupted, cancelled by AttachCheckpointToStoppedRun
@@ -1284,19 +1206,18 @@ derive isSettingUp on Run: boolean = it.status === "preparing" || it.status === 
 lifecycle SubagentStatus of Subagent.status {
   states idle, pending, running, waiting, completed, failed, cancelled, interrupted
   initial idle, pending, running
-  pending -> cancelled by StopSubagent when "stopped before it started"
-  running -> cancelled by StopSubagent when "stopped while running"
-  waiting -> cancelled by StopSubagent when "stopped while waiting"
-  stay idle, completed, failed, cancelled, interrupted by StopSubagent
-  stay idle, pending, running, waiting, completed, failed, cancelled, interrupted by SetDelegatedTaskWakePolicy
-  stay idle, pending, running, waiting, completed, failed, cancelled, interrupted by AcknowledgeCompletionDelivery
-  stay idle, pending, running, waiting, completed, failed, cancelled, interrupted by DisposeCompletionDelivery
-  stay completed, failed, cancelled, interrupted by StopRemoteDelegatedTask
+  terminal failed, interrupted
+  group active = pending, running, waiting
+  group finished = completed, failed, cancelled, interrupted
+  group any = idle, active, finished
+  active -> cancelled by StopSubagent when "the user stops it"
+  stay idle, finished by StopSubagent
+  stay any by SetDelegatedTaskWakePolicy, AcknowledgeCompletionDelivery, DisposeCompletionDelivery
+  stay finished by StopRemoteDelegatedTask, CompleteRemoteDelegatedTask
   running -> completed by CompleteRemoteDelegatedTask when "the other machine reports it finished"
   running -> failed by CompleteRemoteDelegatedTask when "the other machine reports it failed"
   running -> cancelled by CompleteRemoteDelegatedTask when "the other machine reports it cancelled"
   running -> interrupted by CompleteRemoteDelegatedTask when "the other machine reports it interrupted"
-  stay completed, failed, cancelled, interrupted by CompleteRemoteDelegatedTask
   idle -> running by ReportSubagentState when "the provider wakes it"
   idle -> pending by ReportSubagentState when "the provider queues it"
   pending -> idle by ReportSubagentState when "the provider puts it back"
@@ -1392,6 +1313,8 @@ action StopRemoteDelegatedTask on Subagent {
 lifecycle ProviderSessionStatus of ProviderSession.status {
   states starting, ready, running, waiting, stopped, error
   initial starting
+  group live = starting, ready, running, waiting
+  group closed = stopped, error
   new -> starting by AttachProviderSession
   starting -> ready by ReadyProviderSession
   ready -> running by BeginProviderWork
@@ -1399,21 +1322,13 @@ lifecycle ProviderSessionStatus of ProviderSession.status {
   waiting -> running by ContinueProviderWork
   running -> ready by FinishProviderWork when "the turn ended"
   waiting -> ready by FinishProviderWork when "the turn ended while waiting"
-  starting -> stopped by ReleaseProviderSession when "released before it was ready"
-  ready -> stopped by ReleaseProviderSession when "idle timeout or shutdown"
-  running -> stopped by ReleaseProviderSession when "shutdown during a turn"
-  waiting -> stopped by ReleaseProviderSession when "shutdown while waiting"
-  starting -> error by FailProviderSession when "it never started"
-  ready -> error by FailProviderSession when "runtime error while idle"
-  running -> error by FailProviderSession when "runtime error during a turn"
-  waiting -> error by FailProviderSession when "runtime error while waiting"
+  live -> stopped by ReleaseProviderSession when "released or shut down"
+  error -> stopped by ReleaseProviderSession when "released after an error"
+  live -> error by FailProviderSession
   ready -> stopped by EndProviderSession when "the provider ended after the server asked it to stop"
   error -> stopped by EndProviderSession when "the provider ended after failing while the server asked it to stop"
-  stopped -> starting by RestartProviderSession when "the thread is used again"
-  error -> starting by RestartProviderSession when "recovery"
-  stopped -> ready by ReattachProviderSession when "the thread is used again and the provider is ready at once"
-  error -> ready by ReattachProviderSession when "recovery, and the provider is ready at once"
-  error -> stopped by ReleaseProviderSession when "released after an error"
+  closed -> starting by RestartProviderSession
+  closed -> ready by ReattachProviderSession
 }
 
 action AttachProviderSession on ProviderSession {
@@ -1497,18 +1412,15 @@ lifecycle ProviderTurnStatus of ProviderTurn.status {
   states pending, running, completed, interrupted, failed, cancelled
   initial pending, running
   terminal completed, interrupted, failed, cancelled
+  group open = pending, running
   new -> pending by OpenProviderTurn when "the provider queued it"
   new -> running by OpenProviderTurn when "the provider started it at once"
   new -> completed by OpenProviderTurn when "it finished before this session saw it (Codex, after a provider switch)"
   pending -> running by StartProviderTurn
-  pending -> completed by CompleteProviderTurn when "it finished before it was seen running"
-  running -> completed by CompleteProviderTurn when "it finished"
-  pending -> interrupted by InterruptProviderTurn when "stopped before it ran"
-  running -> interrupted by InterruptProviderTurn when "stopped while running"
-  pending -> failed by FailProviderTurn when "it never ran"
-  running -> failed by FailProviderTurn when "it failed while running"
-  pending -> cancelled by CancelProviderTurn when "cancelled before it ran"
-  running -> cancelled by CancelProviderTurn when "cancelled while running"
+  open -> completed by CompleteProviderTurn
+  open -> interrupted by InterruptProviderTurn
+  open -> failed by FailProviderTurn
+  open -> cancelled by CancelProviderTurn
 }
 
 action OpenProviderTurn on ProviderTurn {

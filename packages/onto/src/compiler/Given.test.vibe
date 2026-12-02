@@ -12,6 +12,7 @@ const SOURCE = `object Watch {
 lifecycle WatchStatus of Watch.status {
   states on, off
   initial on
+  terminal off
   stay on by SyncWatch
   on -> off by EndWatch
 }
@@ -37,19 +38,19 @@ it.effect("lowers a given fact into the decider's input, on its own line", effec
   const lines = result.code.split("\n")
   try Effect.try(() => {
     assert.strictEqual(
-      lines[17],
+      lines[18],
       "type SyncWatch_given_currentStartedAt = { readonly currentStartedAt: string | null }",
     )
     assert.ok(
-      lines[18]?.includes(
+      lines[19]?.includes(
         "{ const given: SyncWatchGiven = input; return (given.currentStartedAt !== input.startedAt) ? Onto.refused(",
       ),
-      lines[18],
-    )
-    assert.ok(lines[19]?.includes("export type SyncWatchGiven = SyncWatch_given_currentStartedAt"), lines[19])
-    assert.ok(
-      lines[19]?.includes("export type SyncWatchInput = SyncWatch_input_startedAt & SyncWatch_given_currentStartedAt"),
       lines[19],
+    )
+    assert.ok(lines[20]?.includes("export type SyncWatchGiven = SyncWatch_given_currentStartedAt"), lines[20])
+    assert.ok(
+      lines[20]?.includes("export type SyncWatchInput = SyncWatch_input_startedAt & SyncWatch_given_currentStartedAt"),
+      lines[20],
     )
     // The object's command decider takes the command with the fact beside it, so a caller that omits it does not compile.
     assert.ok(result.code.includes("({ readonly type: \"watch.sync\" } & SyncWatchInput)"))
@@ -68,7 +69,7 @@ it.effect("describes a given fact apart from the command's inputs", effect () =>
 
 it("refuses a rule that reads a fact the action does not declare, and names the declared ones", () => {
   assert.deepStrictEqual(check(SOURCE.replace("given.currentStartedAt !==", "given.startedNow !==")), [
-    "19: action SyncWatch reads `given.startedNow`, which it does not declare. Given: currentStartedAt. Add `given startedNow: Type` to the action.",
+    "20: action SyncWatch reads `given.startedNow`, which it does not declare. Given: currentStartedAt. Add `given startedNow: Type` to the action.",
   ])
 })
 
@@ -81,7 +82,7 @@ it("refuses a fact that shadows an input", () => {
       ),
     ),
     [
-      "18: action SyncWatch has an input and a given fact both named `startedAt`. The command carries an input; the caller supplies a fact. Rename one.",
+      "19: action SyncWatch has an input and a given fact both named `startedAt`. The command carries an input; the caller supplies a fact. Rename one.",
     ],
   )
 })

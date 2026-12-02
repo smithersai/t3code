@@ -13,14 +13,16 @@ import type {
   LinkName,
   LinkType,
   ObjectType,
+  OneWayAllowance,
   Ontology,
   Property,
   Refusal,
   Says,
   Shape,
+  StateGroup,
   Transition,
 } from "./Model.vibe"
-import { ACTORS, CARDINALITIES } from "./Model.vibe"
+import { ACTORS, CARDINALITIES, NEW } from "./Model.vibe"
 import type { Block, Statement } from "./Scan.vibe"
 import { parseRole } from "../forms/roles/Role.vibe"
 import { type Access, parseAccessLine } from "../forms/scopes/Requires.vibe"
@@ -172,33 +174,85 @@ export function parseLink(block: Block, diagnostics: Array<Diagnostic>): LinkTyp
 const TRANSITION = new RegExp(
   `^(${STATE})[ \\t]*->[ \\t]*(${STATE})[ \\t]+by[ \\t]+(${NAME})(?:[ \\t]+when[ \\t]+"([^"]*)")?$`,
 )
-const STAY = new RegExp(`^stay[ \\t]+(.+?)[ \\t]+by[ \\t]+(${NAME})$`)
+const STAY = new RegExp(`^stay[ \\t]+(.+?)[ \\t]+by[ \\t]+(${NAME}(?:[ \\t]*,[ \\t]*${NAME})*)$`)
+const GROUP = new RegExp(`^group[ \\t]+(${STATE})[ \\t]*=[ \\t]*(.+)$`)
+const DEFAULT_INVALID = /^default[ \t]+invalid[ \t]+says[ \t]+(.+)$/
+const ALLOW_ONE_WAY = new RegExp(`^allow[ \\t]+one-way[ \\t]+(${STATE})[ \\t]+"([^"]+)"$`)
 
-function transitions(statement: Statement, diagnostics: Array<Diagnostic>): ReadonlyArray<Transition> {
+function expandStateToken(
+  token: string,
+  states: ReadonlyArray<string>,
+  groups: ReadonlyArray<StateGroup>,
+  visited: ReadonlySet<string> = new Set(),
+): ReadonlyArray<string> {
+  if (states.includes(token)) return [token]
+  const group = groups.find((candidate) => candidate.name === token)
+  if (group === undefined) return [token]
+  if (visited.has(token)) return []
+  const nextVisited = new Set(visited)
+  nextVisited.add(token)
+  const out: Array<string> = []
+  for (const member of group.states) {
+    if (states.includes(member)) {
+      if (!out.includes(member)) out.push(member)
+    } else if (groups.some((candidate) => candidate.name === member)) {
+      for (const nested of expandStateToken(member, states, groups, nextVisited)) {
+        if (!out.includes(nested)) out.push(nested)
+      }
+    }
+  }
+  return out
+}
+
+function transitions(
+  statement: Statement,
+  lifecycleName: string,
+  states: ReadonlyArray<string>,
+  groups: ReadonlyArray<StateGroup>,
+  diagnostics: Array<Diagnostic>,
+): ReadonlyArray<Transition> {
   const move = statement.text.match(TRANSITION)
   if (move !== null) {
+    const rawFrom = move[1] ?? ""
+    const rawTo = move[2] ?? ""
+    const action = move[3] ?? ""
     const condition = move[4]
-    return [{
-      from: move[1] ?? "",
-      to: move[2] ?? "",
-      action: move[3] ?? "",
+    if (!states.includes(rawTo) && groups.some((group) => group.name === rawTo)) {
+      diagnostics.push({
+        line: statement.line,
+        message: `lifecycle ${lifecycleName} moves to group \`${rawTo}\`; a transition must end at a single state.`,
+      })
+      return []
+    }
+    const froms = rawFrom === NEW ? [NEW] : expandStateToken(rawFrom, states, groups)
+    return froms.map((from) => ({
+      from,
+      to: rawTo,
+      action,
       line: statement.line,
       ...(condition === undefined ? {} : { condition }),
-    }]
+    }))
   }
   const stay = statement.text.match(STAY)
   if (stay !== null) {
-    return names(stay[1] ?? "").map((state) => ({
-      from: state,
-      to: state,
-      action: stay[2] ?? "",
-      line: statement.line,
-    }))
+    const targets: Array<string> = []
+    for (const token of names(stay[1] ?? "")) {
+      for (const state of expandStateToken(token, states, groups)) {
+        if (!targets.includes(state)) targets.push(state)
+      }
+    }
+    const out: Array<Transition> = []
+    for (const action of names(stay[2] ?? "")) {
+      for (const state of targets) {
+        out.push({ from: state, to: state, action, line: statement.line })
+      }
+    }
+    return out
   }
   diagnostics.push({
     line: statement.line,
     message:
-      "A lifecycle line is `states a, b`, `initial a`, `terminal b`, `a -> b by Action`, `a -> b by Action when \"condition\"`, `new -> a by Action` or `stay a, b by Action`.",
+      "A lifecycle line is `states a, b`, `initial a`, `terminal b`, `group g = a, b`, `default invalid says <text>`, `allow one-way s \"reason\"`, `a -> b by Action`, `a -> b by Action when \"condition\"`, `new -> a by Action` or `stay a, b by Action`.",
   })
   return []
 }
@@ -211,14 +265,57 @@ export function parseLifecycle(block: Block, diagnostics: Array<Diagnostic>): Li
   const states: Array<string> = []
   const initial: Array<string> = []
   const terminal: Array<string> = []
-  const moves: Array<Transition> = []
+  const groups: Array<StateGroup> = []
+  const allowOneWay: Array<OneWayAllowance> = []
+  let defaultInvalid: Says | undefined
+  const moveStatements: Array<Statement> = []
   for (const statement of block.statements) {
     const key = statement.text.split(/[ \t]+/)[0] ?? ""
     const rest = names(statement.text.slice(key.length))
     if (key === "states") states.push(...rest)
     else if (key === "initial") initial.push(...rest)
     else if (key === "terminal") terminal.push(...rest)
-    else moves.push(...transitions(statement, diagnostics))
+    else if (key === "group") {
+      const found = statement.text.match(GROUP)
+      const members = found === null ? [] : names(found[2] ?? "")
+      if (found === null || members.length === 0) {
+        diagnostics.push({
+          line: statement.line,
+          message: "Write `group <name> = <state>, <state>` to name a group of states.",
+        })
+      } else {
+        groups.push({ name: found[1] ?? "", states: members, line: statement.line })
+      }
+    } else if (key === "default") {
+      const found = statement.text.match(DEFAULT_INVALID)
+      if (found === null) {
+        diagnostics.push({
+          line: statement.line,
+          message: "Write `default invalid says <text>`, where the text is a Vibe expression.",
+        })
+      } else if (defaultInvalid !== undefined) {
+        diagnostics.push({
+          line: statement.line,
+          message: `lifecycle ${block.name} declares \`default invalid says\` twice.`,
+        })
+      } else {
+        defaultInvalid = { expression: (found[1] ?? "").trim(), line: statement.line }
+      }
+    } else if (key === "allow") {
+      const found = statement.text.match(ALLOW_ONE_WAY)
+      if (found === null || (found[2] ?? "").trim() === "") {
+        diagnostics.push({
+          line: statement.line,
+          message: "Write `allow one-way <state> \"<reason>\"` with a non-empty reason.",
+        })
+      } else {
+        allowOneWay.push({ state: found[1] ?? "", reason: found[2] ?? "", line: statement.line })
+      }
+    } else moveStatements.push(statement)
+  }
+  const moves: Array<Transition> = []
+  for (const statement of moveStatements) {
+    moves.push(...transitions(statement, block.name, states, groups, diagnostics))
   }
   return {
     name: block.name,
@@ -228,6 +325,9 @@ export function parseLifecycle(block: Block, diagnostics: Array<Diagnostic>): Li
     states,
     initial,
     terminal,
+    ...(groups.length === 0 ? {} : { groups }),
+    ...(defaultInvalid === undefined ? {} : { defaultInvalid }),
+    ...(allowOneWay.length === 0 ? {} : { allowOneWay }),
     transitions: moves,
   }
 }

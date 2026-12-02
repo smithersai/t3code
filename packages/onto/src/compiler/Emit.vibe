@@ -5,7 +5,7 @@
 
 import { emitContracts } from "../forms/contracts/Contracts.vibe"
 import { derivedSubject } from "../forms/clients/Derive.vibe"
-import { readsType } from "../forms/clients/Partial.vibe"
+import { defaultInvalidSubject, readsType, withoutStrings } from "../forms/clients/Partial.vibe"
 import type {
   ActionType,
   Derived,
@@ -147,6 +147,10 @@ function stateOf(lifecycle: Lifecycle, ontology: Ontology, subject: string): str
   return derived ? `${lifecycle.property}(${subject})` : `${subject}.${lifecycle.property}`
 }
 
+function usesInputOrGiven(expression: string): boolean {
+  return /(?<![\w$.])(?:input|given)\b/.test(withoutStrings(expression))
+}
+
 function emitLifecycle(lifecycle: Lifecycle, ontology: Ontology, lines: Lines): void {
   const name = lifecycle.name
   const actions = [...new Set(lifecycle.transitions.map((move) => move.action))]
@@ -202,6 +206,15 @@ function emitLifecycle(lifecycle: Lifecycle, ontology: Ontology, lines: Lines): 
       lifecycle.states.map(terminal).join(" ")
     } } }`,
   )
+  if (lifecycle.defaultInvalid !== undefined && !usesInputOrGiven(lifecycle.defaultInvalid.expression)) {
+    put(
+      lines,
+      lifecycle.defaultInvalid.line,
+      `function ${name}_defaultInvalid(it: ${
+        defaultInvalidSubject(lifecycle)
+      }): string { return ${lifecycle.defaultInvalid.expression} }`,
+    )
+  }
 }
 
 function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void {
@@ -242,6 +255,9 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
       }return ${action.missing.expression} }`,
     )
   }
+  const inheritedDefaultInvalid = !creates && action.invalid === undefined ? lifecycle.defaultInvalid : undefined
+  const inheritedPerAction = inheritedDefaultInvalid !== undefined
+    && usesInputOrGiven(inheritedDefaultInvalid.expression)
   if (action.invalid !== undefined) {
     put(
       lines,
@@ -249,6 +265,14 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
       `function ${name}_invalid(it: ${name}Reads, input: ${name}Input): string { ${
         bind(action.invalid.expression)
       }return ${action.invalid.expression} }`,
+    )
+  } else if (inheritedPerAction && inheritedDefaultInvalid !== undefined) {
+    put(
+      lines,
+      action.line,
+      `function ${name}_invalid(it: ${name}Reads, input: ${name}Input): string { ${
+        bind(inheritedDefaultInvalid.expression)
+      }return ${inheritedDefaultInvalid.expression} }`,
     )
   }
   for (const refusal of action.refusals) {
@@ -268,9 +292,11 @@ function emitAction(action: ActionType, ontology: Ontology, lines: Lines): void 
   ]
   const inputType = parts.length === 0 ? "{}" : parts.join(" & ")
   const missing = action.missing === undefined ? quote(`${object} was not found.`) : `${name}_missing(input)`
-  const invalid = action.invalid === undefined
-    ? `\`${name} is not valid while ${object} is \${from}. Valid in: ${validIn.join(", ")}.\``
-    : `${name}_invalid(it, input)`
+  const invalid = action.invalid !== undefined || inheritedPerAction
+    ? `${name}_invalid(it, input)`
+    : inheritedDefaultInvalid !== undefined
+    ? `${lifecycle.name}_defaultInvalid(it)`
+    : `\`${name} is not valid while ${object} is \${from}. Valid in: ${validIn.join(", ")}.\``
   const guard = creates
     ? `if (it !== undefined) return Onto.refused(${quote(name)}, "AlreadyExists", ${
       quote(`${object} already exists.`)
