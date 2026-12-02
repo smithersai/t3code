@@ -165,6 +165,7 @@ export const makeProviderAuthService = Effect.gen(function*() {
     }
   })
 
+  // untraced: internal guard sharing the enclosing auth operation span.
   const checkSharedBinding = Effect.fnUntraced(function*(
     instanceId: ProviderInstanceId,
     operation: "start" | "logout",
@@ -191,7 +192,7 @@ export const makeProviderAuthService = Effect.gen(function*() {
   })
 
   return ProviderAuthService.of({
-    reconnectProfile: Effect.fnUntraced(function*(input) {
+    reconnectProfile: Effect.fn("ProviderAuthService.reconnectProfile")(function*(input) {
       const auth = yield* getController(input.instanceId, "export")
       if (!auth.reconnectProfile) {
         return yield* new ProviderSetupError({
