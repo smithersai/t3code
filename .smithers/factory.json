@@ -1,4 +1,5 @@
 {
+  "apiVersion": 1,
   "summary": "Reproduce T3 Code provider and session regressions and check orchestration across server, wire, and client state.",
   "flows": [
     {
@@ -90,5 +91,23 @@
     "mirror": "pull",
     "issues": "read",
     "changes": "send-upstream"
+  },
+  "contributes": {
+    "triggers": [
+      {
+        "on": "cron",
+        "flow": "gardening",
+        "cron": "0 10 * * *",
+        "timezone": "America/Los_Angeles",
+        "overlap": "skip",
+        "catchUp": "none",
+        "title": "Daily t3code fork factory gardening"
+      },
+      {
+        "on": "manual",
+        "flow": "gardening",
+        "title": "Run daily t3code fork factory gardening"
+      }
+    ]
   }
 }
