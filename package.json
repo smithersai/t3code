@@ -2,7 +2,11 @@
   "name": "@t3tools/monorepo",
   "private": true,
   "type": "module",
+  "smithers": {
+    "example": "t3code"
+  },
   "scripts": {
+    "smithers": "pnpm --package=https://codeload.github.com/smithersai/smithers/tar.gz/65d06c178a6aaba1f9120eb1a06b925fbc04b9cc dlx smithers",
     "prepare": "vp config --no-agent",
     "dev": "node scripts/dev-runner.ts dev",
     "profile:startup": "node scripts/profile-startup.mjs",
