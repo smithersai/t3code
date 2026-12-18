@@ -127,6 +127,11 @@ describe("installPasskeyBridge", () => {
       },
       clientExtensionResults: { prf: { results: { first: base64Url([9]) } } },
     });
+
+    invoke.mockResolvedValueOnce({ success: true, data: { ...assertionData, userHandle: null } });
+    const anonymous = (await credentials.get({ publicKey: { challenge } })) as PublicKeyCredential;
+    assert.isNull((anonymous.response as AuthenticatorAssertionResponse).userHandle);
+    assert.notProperty(anonymous.toJSON().response, "userHandle");
   });
 
   it("rejects with the WebAuthn error the ceremony ended with", async () => {
