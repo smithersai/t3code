@@ -287,6 +287,9 @@ type ReaderReply =
       };
     };
 
+const workerErrorMessage = (cause: unknown) =>
+  String(Predicate.hasProperty(cause, "message") ? cause.message : cause);
+
 const readerFailureMessages = {
   open: "Failed to open database",
   prepare: "Failed to prepare statement",
@@ -354,7 +357,7 @@ const makeReader = Effect.fnUntraced(function* (options: SqliteClientConfig) {
       if (pending.size === 0) worker.unref();
       request.resume(reply);
     });
-    worker.on("error", (cause) => stop(`Database reader failed: ${cause.message}`));
+    worker.on("error", (cause) => stop(`Database reader failed: ${workerErrorMessage(cause)}`));
     worker.on("exit", (code) => stop(`Database reader exited with code ${code}`));
 
     const request = (input: ReaderRequest) =>
@@ -758,7 +761,7 @@ const startCheckpointWorker = Effect.fnUntraced(function* (
     request();
     wake();
   };
-  worker.on("error", (cause) => handBack(cause.message));
+  worker.on("error", (cause) => handBack(workerErrorMessage(cause)));
   worker.on("exit", (code) => handBack(`exited with code ${code}`));
   worker.on("message", (message: unknown) => {
     if (stopped || typeof message !== "object" || message === null || !("type" in message)) return;

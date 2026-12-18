@@ -237,7 +237,7 @@
     },
     {
       "name": "@nodable/entities",
-      "version": "2.1.1",
+      "version": "3.1.0",
       "sourceUrl": "https://github.com/nodable/val-parsers",
       "generatedNotice": {
         "licenseId": "MIT",
@@ -246,7 +246,7 @@
     },
     {
       "name": "xml-naming",
-      "version": "0.1.0",
+      "version": "0.3.1",
       "sourceUrl": "https://github.com/NaturalIntelligence/xml-naming",
       "generatedNotice": {
         "licenseId": "MIT",
@@ -255,7 +255,7 @@
     },
     {
       "name": "fast-xml-parser",
-      "version": "5.7.3",
+      "version": "5.12.1",
       "license": "MIT",
       "sourceUrl": "https://github.com/NaturalIntelligence/fast-xml-parser"
     },
@@ -312,7 +312,7 @@
     },
     {
       "name": "pdfjs-dist",
-      "version": "6.4.299",
+      "version": "6.5.438",
       "license": "Apache-2.0",
       "sourceUrl": "https://github.com/mozilla/pdf.js"
     },
@@ -340,8 +340,26 @@
       }
     },
     {
+      "name": "@napi-rs/wasm-runtime",
+      "version": "1.2.2",
+      "sourceUrl": "https://github.com/napi-rs/napi-rs",
+      "generatedNotice": {
+        "licenseId": "MIT",
+        "copyrights": ["Copyright (c) 2020-present LongYinan"]
+      }
+    },
+    {
+      "name": "@tybys/wasm-util",
+      "version": "0.10.3",
+      "sourceUrl": "https://github.com/toyobayashi/wasm-util",
+      "generatedNotice": {
+        "licenseId": "MIT",
+        "copyrights": ["Copyright (c) 2022-present Toyobayashi"]
+      }
+    },
+    {
       "name": "@react-native-async-storage/async-storage",
-      "version": "3.1.1",
+      "version": "3.2.1",
       "sourceUrl": "https://github.com/react-native-async-storage/async-storage",
       "generatedNotice": {
         "licenseId": "MIT",

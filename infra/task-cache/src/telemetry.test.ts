@@ -186,13 +186,13 @@ it("delivers an event queued while the previous flusher releases its lock", asyn
     let competing: Promise<void> | undefined;
     // The next command queues its event after this flusher's last scan, and its own flusher
     // gives up because the lock is still held.
-    rmdirSync.mockImplementationOnce((path, options) => {
+    rmdirSync.mockImplementationOnce((path) => {
       NodeFS.writeFileSync(
         NodePath.join(queue, "late.json"),
         JSON.stringify({ endpoint, event: { id: "late" } }),
       );
       competing = flushTelemetry(home, {});
-      release(path, options);
+      release(path);
     });
     await flushTelemetry(home, {});
     await competing;

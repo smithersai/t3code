@@ -284,7 +284,11 @@ it.effect("keeps read-only work inside a write transaction on the writer", () =>
   ),
 );
 
-it.effect("fails a read-only transaction whose reader stops, then starts a new reader", () =>
+it.effect.each([
+  { cause: undefined, expected: "Database reader exited" },
+  { cause: new Error("worker error"), expected: "Database reader failed: worker error" },
+  { cause: "thrown string", expected: "Database reader failed: thrown string" },
+])("fails a read-only transaction and restarts the reader after $expected", ({ cause, expected }) =>
   withReaderClient((sql) =>
     Effect.gen(function* () {
       const startedBefore = startedWorkers.length;
@@ -292,14 +296,21 @@ it.effect("fails a read-only transaction whose reader stops, then starts a new r
         .withTransaction(
           Effect.gen(function* () {
             yield* countEntries(sql);
-            yield* Effect.promise(() => startedWorkers.at(-1)!.terminate());
-            return yield* countEntries(sql);
+            const worker = startedWorkers.at(-1)!;
+            if (cause === undefined) {
+              yield* Effect.promise(() => worker.terminate());
+              return yield* countEntries(sql);
+            }
+            worker.emit("error", cause);
+            return yield* countEntries(sql).pipe(
+              Effect.ensuring(Effect.promise(() => worker.terminate())),
+            );
           }),
         )
         .pipe(SqliteClient.readOnly, Effect.flip);
 
       assert.equal(error._tag, "SqlError");
-      assert.include(String(error.reason.cause), "Database reader exited");
+      assert.include(String(error.reason.cause), expected);
       assert.equal(yield* countEntries(sql).pipe(SqliteClient.readOnly), 1);
       assert.equal(startedWorkers.length, startedBefore + 2);
     }),
