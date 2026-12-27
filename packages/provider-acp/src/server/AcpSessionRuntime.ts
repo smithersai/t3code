@@ -1266,6 +1266,10 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
     [],
   );
   const notificationSemaphore = yield* Semaphore.make(1);
+  const activationSemaphore = yield* Semaphore.make(1);
+  const pendingCommands = yield* Ref.make<
+    ReadonlyArray<EffectAcpSchema.SessionNotification> | undefined
+  >(undefined);
   const terminationErrorRef = yield* Ref.make<Option.Option<EffectAcpErrors.AcpError>>(
     Option.none(),
   );
@@ -1740,6 +1744,25 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           }
           return;
         }
+        // A fork's target id is unknown until the response. Retain the latest
+        // commands per candidate without routing child-session traffic to the root.
+        if (
+          notification.update.sessionUpdate === "available_commands_update" &&
+          (loadingThisSession ||
+            (startState._tag === "Started" &&
+              startState.result.sessionId !== notification.sessionId))
+        ) {
+          yield* Ref.update(
+            pendingCommands,
+            (pending) =>
+              pending &&
+              [
+                ...pending.filter((item) => item.sessionId !== notification.sessionId),
+                notification,
+              ].slice(-maxStartupMetadataUpdates),
+          );
+          return;
+        }
         if (loadingThisSession) {
           if (notification.update.sessionUpdate === "config_option_update") {
             const candidateConfigOptions = notification.update.configOptions;
@@ -1870,6 +1893,10 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
   ) {
     const configOptions = sessionConfigOptionsFromSetup(response);
     yield* Ref.set(configOptionsRef, configOptions);
+    yield* Ref.update(
+      modeStateRef,
+      (current) => parseSessionModeState({ configOptions }) ?? current,
+    );
     yield* Queue.offer(eventQueue, {
       _tag: "ConfigOptionsUpdated",
       configOptions,
@@ -1923,10 +1950,26 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
       modelConfigId: nextModelConfigId,
     } satisfies AcpStartedState;
     yield* Ref.set(toolCallsRef, new Map());
-    yield* Ref.set(assistantSegmentRef, { nextSegmentIndex: 0 });
+    // Keep the runtime's segment counter across reloads so item ids never repeat.
+    yield* closeActiveAssistantSegment({ queue: eventQueue, assistantSegmentRef });
     yield* Ref.set(startStateRef, { _tag: "Started", result: nextState });
+    const commands = (yield* Ref.get(pendingCommands))?.find(
+      (item) => item.sessionId === sessionId,
+    );
+    if (commands) yield* processSessionUpdate(commands);
     return nextState;
-  });
+  }, notificationSemaphore.withPermit);
+
+  // Only one session can become the root at a time. Discard the pending
+  // command set on failure or interruption as well as successful adoption.
+  const trackActivation = <A, E>(activation: Effect.Effect<A, E>) =>
+    activationSemaphore.withPermit(
+      Effect.acquireUseRelease(
+        Ref.set(pendingCommands, []),
+        () => activation,
+        () => Ref.set(pendingCommands, undefined),
+      ),
+    );
 
   const runLoadSessionWithReplayIdle = (
     loadPayload: EffectAcpSchema.LoadSessionRequest,
@@ -1967,6 +2010,9 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
             Fiber.join(idleFiber),
           ).pipe(
             Effect.ensuring(Fiber.interrupt(idleFiber).pipe(Effect.ignore)),
+            Effect.catch((error) =>
+              enrichProcessExitWithStderr(error).pipe(Effect.flatMap(Effect.fail)),
+            ),
             Effect.timeoutOption(sessionLoadTimeout),
             Effect.flatMap((result) =>
               Effect.fromOption(
@@ -2047,6 +2093,10 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         ),
       ),
     );
+
+  const additionalDirectories = options.additionalDirectories?.length
+    ? { additionalDirectories: options.additionalDirectories }
+    : {};
 
   const initializeOnce = Effect.gen(function* () {
     const initializePayload = {
@@ -2167,9 +2217,6 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
         | EffectAcpSchema.LoadSessionResponse
         | EffectAcpSchema.NewSessionResponse
         | EffectAcpSchema.ResumeSessionResponse;
-      const additionalDirectories = options.additionalDirectories?.length
-        ? { additionalDirectories: options.additionalDirectories }
-        : {};
       if (options.resumeSessionId) {
         sessionId = options.resumeSessionId;
         if (
@@ -2412,11 +2459,13 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           const requestPayload = {
             sessionId,
             cwd: options.cwd,
+            ...additionalDirectories,
             mcpServers: sessionMcpServers(started.initializeResult, activationOptions),
           } satisfies EffectAcpSchema.LoadSessionRequest;
           return runLoadSessionWithReplayIdle(requestPayload, started.initializeResult);
         }),
         Effect.flatMap((response) => adoptSession(sessionId, response)),
+        trackActivation,
       ),
     resumeSession: (sessionId, activationOptions) =>
       start.pipe(
@@ -2424,6 +2473,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           const requestPayload = {
             sessionId,
             cwd: options.cwd,
+            ...additionalDirectories,
             mcpServers: sessionMcpServers(started.initializeResult, activationOptions),
           } satisfies EffectAcpSchema.ResumeSessionRequest;
           return runLoggedRequest(
@@ -2433,6 +2483,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           );
         }),
         Effect.flatMap((response) => adoptSession(sessionId, response)),
+        trackActivation,
       ),
     forkSession: (sessionId, activationOptions) =>
       start.pipe(
@@ -2440,6 +2491,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           const requestPayload = {
             sessionId,
             cwd: options.cwd,
+            ...additionalDirectories,
             mcpServers: sessionMcpServers(started.initializeResult, activationOptions),
           } satisfies EffectAcpSchema.ForkSessionRequest;
           return runLoggedRequest(
@@ -2449,6 +2501,7 @@ export const make = Effect.fn("AcpSessionRuntime.make")(function* (
           );
         }),
         Effect.flatMap((response) => adoptSession(response.sessionId, response)),
+        trackActivation,
       ),
     listSessions: (cursor) => {
       const requestPayload = {
@@ -2755,8 +2808,20 @@ const handleSessionUpdate =
     }
     const parsed = parseSessionUpdateEvent(params);
     if (parsed.modeId) {
+      const modeId = parsed.modeId;
+      if (params.update.sessionUpdate === "current_mode_update") {
+        yield* Ref.update(configOptionsRef, (current) =>
+          current.map((option) =>
+            option.category === "mode" &&
+            option.type === "select" &&
+            collectSessionConfigOptionValues(option).includes(modeId)
+              ? { ...option, currentValue: modeId }
+              : option,
+          ),
+        );
+      }
       yield* Ref.update(modeStateRef, (current) =>
-        current === undefined ? current : updateModeState(current, parsed.modeId!),
+        current === undefined ? current : updateModeState(current, modeId),
       );
     }
     for (const event of parsed.events) {
