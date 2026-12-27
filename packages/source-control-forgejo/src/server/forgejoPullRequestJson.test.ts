@@ -1,9 +1,15 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as Schema from "effect/Schema";
 
-import { ForgejoComment, forgejoComment } from "./forgejoPullRequestJson.ts";
+import {
+  ForgejoComment,
+  ForgejoReview,
+  forgejoComment,
+  forgejoReview,
+} from "./forgejoPullRequestJson.ts";
 
 const decodeForgejoComment = Schema.decodeSync(ForgejoComment);
+const decodeForgejoReview = Schema.decodeSync(ForgejoReview);
 
 describe("forgejoComment", () => {
   const createdAt = "2026-10-10T19:52:40Z";
@@ -32,5 +38,30 @@ describe("forgejoComment", () => {
     assert.strictEqual(mapped.id, "29061");
     assert.strictEqual(mapped.author?.login, "forgejo-actions");
     assert.strictEqual(mapped.editedAt, "2026-10-10T20:04:50.000Z");
+  });
+});
+
+describe("forgejoReview", () => {
+  it.each([
+    ["APPROVED", true, "DISMISSED"],
+    ["REQUEST_CHANGES", true, "DISMISSED"],
+    ["CHANGES_REQUESTED", true, "DISMISSED"],
+    ["APPROVED", false, "APPROVED"],
+    ["COMMENT", null, "COMMENTED"],
+    ["REQUEST_CHANGES", undefined, "CHANGES_REQUESTED"],
+    ["COMMENT", undefined, "COMMENTED"],
+  ] as const)("maps %s with dismissed=%s to %s", (state, dismissed, expected) => {
+    const review = forgejoReview(
+      decodeForgejoReview({
+        id: 7,
+        user: null,
+        body: "Review",
+        state,
+        ...(dismissed === undefined ? {} : { dismissed }),
+        submitted_at: "2026-10-10T19:52:40Z",
+        comments_count: 0,
+      }),
+    );
+    assert.strictEqual(review.reviewState, expected);
   });
 });

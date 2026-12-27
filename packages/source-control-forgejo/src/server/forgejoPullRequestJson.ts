@@ -78,6 +78,7 @@ export const ForgejoReview = Schema.Struct({
   body: Schema.String,
   user: Schema.NullOr(ForgejoUser),
   state: Schema.String,
+  dismissed: Schema.optional(Schema.NullOr(Schema.Boolean)),
   submitted_at: Schema.String,
   html_url: Schema.optional(Schema.String),
   comments_count: Schema.Int,
@@ -176,8 +177,9 @@ export function forgejoReview(review: typeof ForgejoReview.Type): PullRequestCom
     createdAt: toIsoUtc(review.submitted_at),
     url: review.html_url || null,
     path: null,
-    reviewState:
-      review.state === "REQUEST_CHANGES"
+    reviewState: review.dismissed
+      ? "DISMISSED"
+      : review.state === "REQUEST_CHANGES"
         ? "CHANGES_REQUESTED"
         : review.state === "COMMENT"
           ? "COMMENTED"

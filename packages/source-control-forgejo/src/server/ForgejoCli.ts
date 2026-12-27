@@ -371,7 +371,16 @@ export const make = Effect.gen(function* () {
               stream: response.stream,
               maxBytes: 8 * 1024 * 1024,
             });
-      if (body.truncated || body.invalidUtf8)
+      // A patch can contain arbitrary file bytes. Only successful diff reads may use
+      // replacement text or a bounded prefix, never JSON (including files named *.diff).
+      const isDiff =
+        (input.method ?? "GET") === "GET" &&
+        status >= 200 &&
+        status < 300 &&
+        /^repos\/[^/]+\/[^/]+\/(?:pulls\/\d+|git\/commits\/[^/]+)\.diff$/u.test(
+          url.pathname.slice(base.pathname.length),
+        );
+      if (!isDiff && (body.truncated || body.invalidUtf8))
         return yield* new ForgejoCliError({
           command: "fj",
           cwd: input.cwd,
@@ -405,7 +414,7 @@ export const make = Effect.gen(function* () {
         exitCode: ChildProcessSpawner.ExitCode(0),
         stdout: body.text,
         stderr: `HTTP/1.1 ${status}\n${response.headers.link ? `link: ${response.headers.link}\n` : ""}`,
-        stdoutTruncated: false,
+        stdoutTruncated: body.truncated,
         stderrTruncated: false,
       };
     },

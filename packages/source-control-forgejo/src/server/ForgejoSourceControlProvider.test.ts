@@ -1418,6 +1418,117 @@ it.effect("prefers fj for HTTP and ported SSH aliases on root servers", () => {
   );
 });
 
+const fjDiffTarget = {
+  cwd: "/repo",
+  host: "forgejo.test",
+  repository: "maria/project",
+  number: 42,
+};
+
+const fjDiffLayer = (respond: (path: string) => Response) =>
+  Layer.mergeAll(
+    Layer.succeed(
+      FileSystem.FileSystem,
+      FileSystem.makeNoop({
+        exists: () => Effect.succeed(true),
+        readFileString: () =>
+          Effect.succeed(
+            encodeJson({ hosts: { "forgejo.test": { type: "Application", token: "fixture" } } }),
+          ),
+      }),
+    ),
+    Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make((request) =>
+        Effect.succeed(HttpClientResponse.fromWeb(request, respond(new URL(request.url).pathname))),
+      ),
+    ),
+    TestSourceControlHost.layer({
+      process: {
+        run: (input) =>
+          Effect.succeed(
+            processOutput(
+              input.command === "git"
+                ? "origin\thttps://forgejo.test/maria/project.git (fetch)"
+                : "",
+            ),
+          ),
+      },
+    }),
+  );
+
+it.effect("reads fj diff headers and displays replacement text for non-UTF-8 lines", () => {
+  const header = [
+    "diff --git a/a.txt b/a.txt",
+    "index eb2d7c5..b485fe5 100644",
+    "--- a/a.txt",
+    "+++ b/a.txt",
+    "@@ -1 +1 @@",
+    "-old",
+    "+caf",
+  ].join("\n");
+  return Effect.gen(function* () {
+    const cli = yield* ForgejoCli.make;
+    const provider = yield* ForgejoPullRequestProvider.make.pipe(
+      Effect.provideService(ForgejoCli.ForgejoCli, cli),
+    );
+    const result = yield* provider.getDiff(fjDiffTarget);
+    assert.strictEqual(result.patch, header + "�\n");
+    assert.isFalse(result.truncated);
+    const files = yield* provider.getFileRevisions!({ ...fjDiffTarget, paths: ["a.txt"] });
+    assert.strictEqual(files.revisions.get("a.txt"), "b485fe5");
+  }).pipe(
+    Effect.provide(
+      fjDiffLayer((path) => {
+        assert.strictEqual(path, "/api/v1/repos/maria/project/pulls/42.diff");
+        return new Response(new Uint8Array([...new TextEncoder().encode(header), 0xe9, 10]));
+      }),
+    ),
+  );
+});
+
+it.effect("marks oversized fj commit patches truncated at the byte limit", () => {
+  const limit = 8 * 1024 * 1024;
+  return Effect.gen(function* () {
+    const cli = yield* ForgejoCli.make;
+    const provider = yield* ForgejoPullRequestProvider.make.pipe(
+      Effect.provideService(ForgejoCli.ForgejoCli, cli),
+    );
+    const result = yield* provider.getDiff({ ...fjDiffTarget, commit: "b485fe5" });
+    assert.strictEqual(result.patch.length, limit);
+    assert.isTrue(result.truncated);
+  }).pipe(
+    Effect.provide(
+      fjDiffLayer((path) => {
+        assert.strictEqual(path, "/api/v1/repos/maria/project/git/commits/b485fe5.diff");
+        return new Response(new Uint8Array(limit + 1).fill(65));
+      }),
+    ),
+  );
+});
+
+it.effect("keeps fj JSON and failed requests strict even when a path ends in .diff", () =>
+  Effect.gen(function* () {
+    const cli = yield* ForgejoCli.make;
+    for (const path of ["contents/example.diff", "pulls/42.diff"]) {
+      const failure = yield* Effect.flip(
+        cli.api({
+          ...fjDiffTarget,
+          path: "repos/maria/project/" + path,
+        }),
+      );
+      assert.strictEqual(failure.reason, "invalid-response");
+    }
+  }).pipe(
+    Effect.provide(
+      fjDiffLayer(
+        (path) =>
+          new Response(new Uint8Array([0xe9]), { status: path.endsWith("42.diff") ? 503 : 200 }),
+      ),
+    ),
+  ),
+);
+
 it.effect("loads later fj review pages when the server caps pages below the requested size", () => {
   const pages: number[] = [];
   let issueCommentRequests = 0;
