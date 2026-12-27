@@ -37,12 +37,10 @@ function fontWeightToNativeProp(fontWeight: TextStyle["fontWeight"]): NativeFont
   switch (fontWeight) {
     case "normal":
       return "normal";
-    case "bold":
-      return "bold";
     case 100:
     case "100":
     case "ultralight":
-      return "ultraLight";
+    case "thin":
     case 200:
     case "200":
       return "ultraLight";
@@ -62,15 +60,17 @@ function fontWeightToNativeProp(fontWeight: TextStyle["fontWeight"]): NativeFont
     case "600":
     case "semibold":
       return "semibold";
+    case "bold":
+    case "condensedBold":
     case 700:
     case "700":
-      return "semibold";
     case 800:
     case "800":
       return "bold";
     case 900:
     case "900":
     case "heavy":
+    case "black":
       return "heavy";
     default:
       return "normal";

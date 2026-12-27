@@ -12,9 +12,8 @@ T3SourceTextShadowNode::T3SourceTextShadowNode(
     const ShadowNode &sourceShadowNode, const ShadowNodeFragment &fragment)
     : ConcreteViewShadowNode(sourceShadowNode, fragment){};
 
-Size T3SourceTextShadowNode::measureContent(
-    const LayoutContext &layoutContext,
-    const LayoutConstraints &layoutConstraints) const {
+AttributedString T3SourceTextShadowNode::buildAttributedString(
+    const LayoutContext &layoutContext) const {
   const auto &baseProps = getConcreteProps();
 
   auto baseTextAttributes = TextAttributes::defaultTextAttributes();
@@ -117,7 +116,14 @@ Size T3SourceTextShadowNode::measureContent(
     }
   }
 
-  _attributedString = baseAttributedString;
+  return baseAttributedString;
+}
+
+Size T3SourceTextShadowNode::measureContent(
+    const LayoutContext &layoutContext,
+    const LayoutConstraints &layoutConstraints) const {
+  const auto &baseProps = getConcreteProps();
+  const auto baseAttributedString = buildAttributedString(layoutContext);
 
   NSMutableAttributedString *convertedAttributedString =
       [RCTNSAttributedStringFromAttributedString(baseAttributedString)
@@ -164,8 +170,7 @@ Size T3SourceTextShadowNode::measureContent(
 
 void T3SourceTextShadowNode::layout(LayoutContext layoutContext) {
   ensureUnsealed();
-  setStateData(T3SourceTextStateReal{
-      _attributedString,
-  });
+  // With fixed dimensions Yoga can lay out the node without measuring it.
+  setStateData(T3SourceTextStateReal{buildAttributedString(layoutContext)});
 }
 } // namespace facebook::react

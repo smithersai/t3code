@@ -40,6 +40,6 @@ public:
                  const LayoutConstraints &layoutConstraints) const override;
 
 private:
-  mutable AttributedString _attributedString;
+  AttributedString buildAttributedString(const LayoutContext &layoutContext) const;
 };
 } // namespace facebook::react
