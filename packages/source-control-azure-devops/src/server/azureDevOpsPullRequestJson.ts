@@ -389,6 +389,7 @@ export interface AzureDevOpsChangeEntry {
 export interface AzureDevOpsChangePage {
   readonly changes: ReadonlyArray<AzureDevOpsChangeEntry>;
   readonly nextSkip: number | null;
+  readonly incomplete: boolean;
 }
 
 export interface AzureDevOpsItemContent {
@@ -450,14 +451,21 @@ export function decodeIterationChangesJson(
   const decoded = decodeChangePage(raw);
   if (!Result.isSuccess(decoded)) return Result.fail(decoded.failure);
   const changes: AzureDevOpsChangeEntry[] = [];
+  let incomplete = false;
   for (const entry of decoded.success.changeEntries) {
     const decodedChange = decodeChangeEntry(entry);
-    if (Exit.isFailure(decodedChange)) continue;
+    if (Exit.isFailure(decodedChange)) {
+      incomplete = true;
+      continue;
+    }
     const change = decodedChange.value;
-    const path = toRepositoryPath(change.item?.path);
-    if (path === null) continue;
     if (change.item?.isFolder === true) continue;
     if ((change.item?.gitObjectType ?? "blob").toLowerCase() !== "blob") continue;
+    const path = toRepositoryPath(change.item?.path);
+    if (path === null) {
+      incomplete = true;
+      continue;
+    }
     // Azure uses either field for renames, depending on route/version.
     const oldPath =
       toRepositoryPath(change.sourceServerItem) ?? toRepositoryPath(change.originalPath) ?? path;
@@ -472,6 +480,7 @@ export function decodeIterationChangesJson(
   const nextSkip = decoded.success.nextSkip ?? null;
   return Result.succeed({
     changes,
+    incomplete,
     nextSkip: nextSkip !== null && Number.isSafeInteger(nextSkip) && nextSkip > 0 ? nextSkip : null,
   });
 }

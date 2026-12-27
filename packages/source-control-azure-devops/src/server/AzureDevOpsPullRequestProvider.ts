@@ -506,21 +506,21 @@ export const make = Effect.gen(function* () {
         const revisions = new Map<string, string>();
         if (input.paths.length === 0) return { revisions };
         const scope = yield* diffScope(input);
-        if (scope === null) return { revisions };
+        if (scope === null || scope.iterations.length === 0) return { revisions };
         const listed = yield* listLatestChanges({
           ...scope,
           cwd: input.cwd,
           number: input.number,
         });
-        const marked = new Set(input.paths);
+        const unlisted = new Set(input.paths);
         for (const change of listed.changes) {
-          if (!marked.has(change.path) || change.objectId === null) continue;
-          revisions.set(change.path, change.objectId);
+          if (!unlisted.delete(change.path)) continue;
+          // A listed file without a head blob has an unknown revision unless explicitly deleted.
+          if (change.changeKind === "deleted") revisions.set(change.path, "");
+          else if (change.objectId !== null) revisions.set(change.path, change.objectId);
         }
         if (!listed.truncated) {
-          for (const path of input.paths) {
-            if (!revisions.has(path)) revisions.set(path, "");
-          }
+          for (const path of unlisted) revisions.set(path, "");
         }
         return { revisions };
       },

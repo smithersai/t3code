@@ -201,6 +201,180 @@ layer("AzureDevOpsPullRequestCli.layer", (it) => {
     }),
   );
 
+  it.effect("returns an empty batch for an authored filter naming a different login", () =>
+    Effect.gen(function* () {
+      mockedExecute.mockReturnValueOnce(Effect.succeed(output(pullRequests(1, 1))));
+      const cli = yield* AzureDevOpsPullRequestCli.AzureDevOpsPullRequestCli;
+      const batch = yield* cli.listPullRequests({
+        cwd: "/w",
+        repository: "web",
+        state: "open",
+        involvement: "authored",
+        viewer: "one@example.test",
+        author: "two@example.test",
+        limit: 10,
+      });
+      expect(batch).toEqual({ items: [], truncated: false, cursorAdvance: 0 });
+      expect(mockedExecute).not.toHaveBeenCalled();
+    }),
+  );
+
+  it.effect.each(["@me", "ONE@example.test"])("keeps a matching authored filter for %s", (author) =>
+    Effect.gen(function* () {
+      mockedExecute.mockReturnValueOnce(Effect.succeed(output(pullRequests(1, 1))));
+      const provider = yield* AzureDevOpsPullRequestProvider.make;
+      const batch = yield* provider.listChangeRequests({
+        cwd: "/w",
+        host: "dev.azure.com",
+        repository: "web",
+        state: "open",
+        involvement: "authored",
+        viewer: "one@example.test",
+        filters: { author },
+        limit: 10,
+      });
+      expect(batch.items).toHaveLength(1);
+      const args = argsOfCall(0);
+      expect(args.filter((arg) => arg === "--creator")).toHaveLength(1);
+      expect(args[args.indexOf("--creator") + 1]).toBe("one@example.test");
+    }),
+  );
+
+  it.effect(
+    "rejects truncated JSON on a listing, a detail and an iteration even when the prefix parses",
+    () =>
+      Effect.gen(function* () {
+        for (const body of [pullRequests(1, 1), json(pullRequestRow), json(oneIteration)]) {
+          mockedExecute.mockReturnValueOnce(
+            Effect.succeed({ ...output(body), stdoutTruncated: true }),
+          );
+        }
+        const cli = yield* AzureDevOpsPullRequestCli.AzureDevOpsPullRequestCli;
+        const listing = yield* Effect.flip(
+          cli.listPullRequests({
+            cwd: "/w",
+            repository: "web",
+            state: "open",
+            involvement: "all",
+            viewer: "one@example.test",
+            limit: 10,
+          }),
+        );
+        expect(listing).toMatchObject({
+          _tag: "AzureDevOpsPullRequestReadError",
+          operation: "listPullRequests",
+        });
+        const detail = yield* Effect.flip(cli.getPullRequest({ cwd: "/w", number: 42 }));
+        expect(detail).toMatchObject({
+          _tag: "AzureDevOpsPullRequestReadError",
+          operation: "getPullRequest",
+        });
+        const iterations = yield* Effect.flip(
+          cli.listIterations({
+            cwd: "/w",
+            number: 42,
+            location: { project: "platform", repository: "web" },
+          }),
+        );
+        expect(iterations).toMatchObject({
+          _tag: "AzureDevOpsPullRequestReadError",
+          operation: "listIterations",
+        });
+      }),
+  );
+
+  it.effect("leaves file revisions unknown when there is no usable iteration", () =>
+    Effect.gen(function* () {
+      mockedExecute
+        .mockReturnValueOnce(Effect.succeed(output(json(pullRequestRow))))
+        .mockReturnValueOnce(Effect.succeed(output(json({ value: [{ id: 1 }] }))));
+      const provider = yield* AzureDevOpsPullRequestProvider.make;
+      assert.isDefined(provider.getFileRevisions);
+      const answer = yield* provider.getFileRevisions({
+        cwd: "/w",
+        host: "dev.azure.com",
+        repository: "web",
+        number: 42,
+        paths: ["unknown.ts"],
+      });
+      expect(answer.revisions.size).toBe(0);
+      expect(mockedExecute).toHaveBeenCalledTimes(2);
+    }),
+  );
+
+  it.effect("distinguishes deleted file revisions from missing object IDs and absent paths", () =>
+    Effect.gen(function* () {
+      mockedExecute
+        .mockReturnValueOnce(Effect.succeed(output(json(pullRequestRow))))
+        .mockReturnValueOnce(Effect.succeed(output(json(oneIteration))))
+        .mockReturnValueOnce(
+          Effect.succeed(
+            output(
+              json({
+                changeEntries: [
+                  { changeType: "edit", item: { path: "/unknown.ts" } },
+                  { changeType: "delete", item: { path: "/removed.ts", objectId: "old-blob" } },
+                  { changeType: "edit", item: { path: "/known.ts", objectId: "head-blob" } },
+                ],
+              }),
+            ),
+          ),
+        );
+      const provider = yield* AzureDevOpsPullRequestProvider.make;
+      assert.isDefined(provider.getFileRevisions);
+      const answer = yield* provider.getFileRevisions({
+        cwd: "/w",
+        host: "dev.azure.com",
+        repository: "web",
+        number: 42,
+        paths: ["unknown.ts", "removed.ts", "gone.ts", "known.ts"],
+      });
+      expect(Object.fromEntries(answer.revisions)).toEqual({
+        "removed.ts": "",
+        "gone.ts": "",
+        "known.ts": "head-blob",
+      });
+    }),
+  );
+
+  it.effect(
+    "keeps known file revisions but does not infer deletions from an incomplete change page",
+    () =>
+      Effect.gen(function* () {
+        mockedExecute
+          .mockReturnValueOnce(Effect.succeed(output(json(pullRequestRow))))
+          .mockReturnValueOnce(Effect.succeed(output(json(oneIteration))))
+          .mockReturnValueOnce(
+            Effect.succeed(
+              output(
+                json({ changeEntries: [{ changeType: "edit", item: { path: 123 } }], nextSkip: 1 }),
+              ),
+            ),
+          )
+          .mockReturnValueOnce(
+            Effect.succeed(
+              output(
+                json({
+                  changeEntries: [
+                    { changeType: "edit", item: { path: "/known.ts", objectId: "head-blob" } },
+                  ],
+                }),
+              ),
+            ),
+          );
+        const provider = yield* AzureDevOpsPullRequestProvider.make;
+        assert.isDefined(provider.getFileRevisions);
+        const answer = yield* provider.getFileRevisions({
+          cwd: "/w",
+          host: "dev.azure.com",
+          repository: "web",
+          number: 42,
+          paths: ["unknown.ts", "known.ts"],
+        });
+        expect(Object.fromEntries(answer.revisions)).toEqual({ "known.ts": "head-blob" });
+      }),
+  );
+
   it.effect("asks Azure for the author's pull requests by creator", () =>
     Effect.gen(function* () {
       mockedExecute.mockReturnValueOnce(Effect.succeed(output(pullRequests(1, 1))));

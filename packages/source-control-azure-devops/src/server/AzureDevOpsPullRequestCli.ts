@@ -291,6 +291,23 @@ export const make = Effect.gen(function* () {
       ...(input.maxOutputBytes === undefined ? {} : { maxOutputBytes: input.maxOutputBytes }),
     });
 
+  // A byte limit can leave a parseable prefix or an empty string. Neither is a complete page.
+  const readJson = (operation: string, input: Parameters<typeof executeJson>[0]) =>
+    executeJson(input).pipe(
+      Effect.flatMap((result) =>
+        result.stdoutTruncated
+          ? Effect.fail(
+              new AzureDevOpsPullRequestReadError({
+                command: "az",
+                cwd: input.cwd,
+                operation,
+                cause: new Error("Truncated Azure DevOps output"),
+              }),
+            )
+          : Effect.succeed(result.stdout.trim()),
+      ),
+    );
+
   /** Use the extension's credentials; `az rest` uses the default tenant. */
   const invoke = <A>(input: {
     readonly cwd: string;
@@ -301,7 +318,7 @@ export const make = Effect.gen(function* () {
     readonly maxOutputBytes?: number;
     readonly decode: (raw: string) => Result.Result<A, unknown>;
   }): Effect.Effect<A, AzureDevOpsPullRequestCliError> =>
-    executeJson({
+    readJson(input.operation, {
       cwd: input.cwd,
       ...(input.maxOutputBytes === undefined ? {} : { maxOutputBytes: input.maxOutputBytes }),
       args: [
@@ -321,8 +338,8 @@ export const make = Effect.gen(function* () {
           : ["--query-parameters", ...input.queryParameters]),
       ],
     }).pipe(
-      Effect.flatMap((result) => {
-        const decoded = input.decode(result.stdout.trim());
+      Effect.flatMap((raw) => {
+        const decoded = input.decode(raw);
         return Result.isSuccess(decoded)
           ? Effect.succeed(decoded.success)
           : Effect.fail(
@@ -374,7 +391,7 @@ export const make = Effect.gen(function* () {
   > => {
     const remaining = input.limit - input.items.length;
     const top = remaining + 1;
-    return executeJson({
+    return readJson("listPullRequests", {
       cwd: input.cwd,
       maxOutputBytes: PULL_REQUEST_LIST_MAX_OUTPUT_BYTES,
       args: [
@@ -395,8 +412,7 @@ export const make = Effect.gen(function* () {
         String(top),
       ],
     }).pipe(
-      Effect.flatMap((result) => {
-        const raw = result.stdout.trim();
+      Effect.flatMap((raw) => {
         if (raw.length === 0) {
           return Effect.succeed({
             items: input.items,
@@ -499,6 +515,14 @@ export const make = Effect.gen(function* () {
     }),
 
     listPullRequests: Effect.fn("AzureDevOpsPullRequestCli.listPullRequests")(function (input) {
+      // The provider resolves "me" before this call. Only one login can be the author.
+      if (
+        input.involvement === "authored" &&
+        input.author !== undefined &&
+        input.author.toLowerCase() !== input.viewer.toLowerCase()
+      ) {
+        return Effect.succeed({ items: [], truncated: false, cursorAdvance: 0 });
+      }
       return listPullRequestPage({
         cwd: input.cwd,
         repository: input.repository,
@@ -514,13 +538,13 @@ export const make = Effect.gen(function* () {
     }),
 
     getPullRequest: Effect.fn("AzureDevOpsPullRequestCli.getPullRequest")(function (input) {
-      return executeJson({
+      return readJson("getPullRequest", {
         cwd: input.cwd,
         args: ["repos", "pr", "show", ...detectArgs, "--id", String(input.number)],
       }).pipe(
         Effect.flatMap(
-          (result): Effect.Effect<AzureDevOpsPullRequest, AzureDevOpsPullRequestCliError> => {
-            const decoded = decodePullRequestJson(result.stdout.trim());
+          (raw): Effect.Effect<AzureDevOpsPullRequest, AzureDevOpsPullRequestCliError> => {
+            const decoded = decodePullRequestJson(raw);
             if (!Result.isSuccess(decoded)) {
               return Effect.fail(
                 new AzureDevOpsPullRequestReadError({
@@ -582,17 +606,19 @@ export const make = Effect.gen(function* () {
         const from = (
           skip: number,
           collected: ReadonlyArray<AzureDevOpsChangeEntry>,
+          incomplete: boolean,
         ): Effect.Effect<AzureDevOpsIterationChanges, AzureDevOpsPullRequestCliError> =>
           page(skip).pipe(
             Effect.flatMap((answer) => {
               const changes = [...collected, ...answer.changes];
-              if (answer.nextSkip === null) return Effect.succeed({ changes, truncated: false });
+              const truncated = incomplete || answer.incomplete;
+              if (answer.nextSkip === null) return Effect.succeed({ changes, truncated });
               return answer.nextSkip <= skip || answer.nextSkip >= MAX_CHANGE_ENTRIES
                 ? Effect.succeed({ changes, truncated: true })
-                : from(answer.nextSkip, changes);
+                : from(answer.nextSkip, changes, truncated);
             }),
           );
-        return from(0, []);
+        return from(0, [], false);
       },
     ),
 
