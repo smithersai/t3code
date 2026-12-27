@@ -237,7 +237,7 @@ export const make = Effect.fn("effect-acp/AcpAgent.make")(function* (
           Effect.flatMap((decoded) =>
             Effect.forEach(
               cancelHandlers,
-              (handler) => isolateNotificationHandler(handler(decoded)),
+              (handler) => isolateNotificationHandler(handler, decoded),
               { discard: true },
             ),
           ),

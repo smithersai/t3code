@@ -1116,6 +1116,9 @@ it.layer(NodeServices.layer)("effect-acp client", (it) => {
       yield* acp.handleExtRequest("x/dies", Schema.Unknown, bug);
       yield* acp.handleExtNotification("x/notification-dies", Schema.Unknown, bug);
       yield* acp.handleSessionUpdate(bug);
+      yield* acp.handleSessionUpdate(() => {
+        throw new Error("synchronous handler bug");
+      });
       const updates = yield* Queue.unbounded<string>();
       yield* acp.handleSessionUpdate((notification) =>
         Queue.offer(updates, notification.sessionId).pipe(Effect.asVoid),
@@ -1198,6 +1201,7 @@ it.layer(NodeServices.layer)("effect-acp client", (it) => {
 
       assert.deepEqual((yield* Queue.clear(errorLogs)).toSorted(), [
         "ACP extension request handler failed for 'x/dies'",
+        "ACP notification handler failed",
         "ACP notification handler failed",
         "ACP notification handler failed",
         "ACP request handler failed for 'session/request_permission'",

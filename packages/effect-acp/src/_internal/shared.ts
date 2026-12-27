@@ -30,8 +30,11 @@ export const callRpc = <A>(
     }),
   );
 
-export const isolateNotificationHandler = <E, R>(effect: Effect.Effect<void, E, R>) =>
-  effect.pipe(
+export const isolateNotificationHandler = <A, E, R>(
+  handler: (payload: A) => Effect.Effect<void, E, R>,
+  payload: A,
+) =>
+  Effect.suspend(() => handler(payload)).pipe(
     Effect.catchCause((cause) =>
       Cause.hasDies(cause)
         ? Effect.logError("ACP notification handler failed", cause)
@@ -48,7 +51,7 @@ export const runHandler = Effect.fnUntraced(function* <A, B, Args extends Readon
   if (!handler) {
     return yield* Effect.fail(AcpError.AcpRequestError.methodNotFound(method).toProtocolError());
   }
-  return yield* handler(payload, ...args).pipe(
+  return yield* Effect.suspend(() => handler(payload, ...args)).pipe(
     Effect.tapDefect((defect) =>
       Effect.logError(`ACP request handler failed for '${method}'`, defect),
     ),

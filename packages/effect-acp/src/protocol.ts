@@ -419,7 +419,7 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
         // A failing or dying handler must not stop the reader, or every later
         // message on the connection goes unanswered.
         options.onNotification
-          ? isolateNotificationHandler(options.onNotification(notification))
+          ? isolateNotificationHandler(options.onNotification, notification)
           : Effect.void,
       ),
       Effect.asVoid,
@@ -482,47 +482,48 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
     });
 
   const handleExtRequest = (message: RpcMessage.RequestEncoded) => {
-    if (!options.onExtRequest) {
+    const { onExtRequest } = options;
+    if (!onExtRequest) {
       return respondWithError(message.id, AcpError.AcpRequestError.methodNotFound(message.tag));
     }
-    return options
-      .onExtRequest(message.tag, message.payload, {
+    return Effect.suspend(() =>
+      onExtRequest(message.tag, message.payload, {
         requestId: acpRequestIdentity(message.id),
         method: message.tag,
-      })
-      .pipe(
-        Effect.matchCauseEffect({
-          onFailure: (cause) => {
-            const failure = Cause.hasDies(cause) ? Option.none() : Cause.findErrorOption(cause);
-            if (Option.isSome(failure)) {
-              return respondWithError(
+      }),
+    ).pipe(
+      Effect.matchCauseEffect({
+        onFailure: (cause) => {
+          const failure = Cause.hasDies(cause) ? Option.none() : Cause.findErrorOption(cause);
+          if (Option.isSome(failure)) {
+            return respondWithError(
+              message.id,
+              AcpError.AcpRequestError.fromExtensionHandlerError(failure.value, message.tag),
+            );
+          }
+          return Effect.logError(
+            `ACP extension request handler failed for '${message.tag}'`,
+            cause,
+          ).pipe(
+            Effect.andThen(
+              respondWithError(
                 message.id,
-                AcpError.AcpRequestError.fromExtensionHandlerError(failure.value, message.tag),
-              );
-            }
-            return Effect.logError(
-              `ACP extension request handler failed for '${message.tag}'`,
-              cause,
-            ).pipe(
-              Effect.andThen(
-                respondWithError(
-                  message.id,
-                  AcpError.AcpRequestError.internalError(
-                    `ACP extension request handler failed for method '${message.tag}'`,
-                    undefined,
-                    {
-                      method: message.tag,
-                      operation: "handle-extension-request",
-                      cause: Cause.squash(cause),
-                    },
-                  ),
+                AcpError.AcpRequestError.internalError(
+                  `ACP extension request handler failed for method '${message.tag}'`,
+                  undefined,
+                  {
+                    method: message.tag,
+                    operation: "handle-extension-request",
+                    cause: Cause.squash(cause),
+                  },
                 ),
               ),
-            );
-          },
-          onSuccess: (value) => respondWithSuccess(message.id, value),
-        }),
-      );
+            ),
+          );
+        },
+        onSuccess: (value) => respondWithSuccess(message.id, value),
+      }),
+    );
   };
 
   // Drop undecodable notifications without ending working sessions; newer specs may add unknown shapes.

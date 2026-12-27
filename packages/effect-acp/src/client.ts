@@ -789,7 +789,7 @@ export const make = Effect.fn("effect-acp/AcpClient.make")(function* (
   ) =>
     Effect.forEach(
       registration.handlers,
-      (handler) => isolateNotificationHandler(handler(notification)),
+      (handler) => isolateNotificationHandler(handler, notification),
       { discard: true },
     );
 

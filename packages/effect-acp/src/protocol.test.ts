@@ -60,6 +60,8 @@ const JsonRpcErrorResponse = Schema.Struct({
   id: Schema.Number,
   error: Schema.Struct({ code: Schema.Number, message: Schema.String }),
 });
+const decodeJsonRpcErrorResponse = Schema.decodeEffect(Schema.fromJsonString(JsonRpcErrorResponse));
+const decodeExtResponse = Schema.decodeEffect(Schema.fromJsonString(ExtResponse));
 const encodeUnknownJsonString = Schema.encodeUnknownSync(Schema.fromJsonString(Schema.Unknown));
 const encoder = new TextEncoder();
 const mockPeerPath = Effect.map(Effect.service(Path.Path), (path) =>
@@ -474,6 +476,59 @@ it.layer(NodeServices.layer)("effect-acp protocol", (it) => {
     }),
   );
 
+  it.effect.each(["notification", "request"] as const)(
+    "keeps the reader alive when an extension %s handler throws synchronously",
+    (kind) =>
+      Effect.gen(function* () {
+        const { stdio, input, output } = yield* makeInMemoryStdio();
+        const termination = yield* Deferred.make<AcpError.AcpError>();
+        yield* AcpProtocol.makeAcpPatchedProtocol({
+          stdio,
+          serverRequestMethods: new Set(),
+          onNotification: () => {
+            throw new Error("notification bug");
+          },
+          onExtRequest: () => {
+            if (kind === "request") throw new Error("request bug");
+            return Effect.succeed({ ok: true });
+          },
+          onTermination: (error) => Deferred.succeed(termination, error).pipe(Effect.asVoid),
+        });
+        if (kind === "notification") {
+          yield* Queue.offer(
+            input,
+            yield* encodeJsonl(SessionCancelNotification, {
+              jsonrpc: "2.0",
+              method: "session/cancel",
+              params: { sessionId: "session-1" },
+            }),
+          );
+        }
+        yield* Queue.offer(
+          input,
+          yield* encodeJsonl(ExtRequest, {
+            jsonrpc: "2.0",
+            id: 9,
+            method: "x/test",
+            params: { hello: "world" },
+            headers: [],
+          }),
+        );
+        const line = yield* Effect.raceFirst(
+          Queue.take(output),
+          Deferred.await(termination).pipe(Effect.flatMap(Effect.die)),
+        );
+        if (kind === "request") {
+          const response = yield* decodeJsonRpcErrorResponse(line);
+          assert.equal(response.id, 9);
+          assert.equal(response.error.code, -32603);
+        } else {
+          const response = yield* decodeExtResponse(line);
+          assert.isTrue(response.result.ok);
+        }
+      }),
+  );
+
   it.effect("answers an extension request whose handler also dies as an internal error", () =>
     Effect.gen(function* () {
       const { stdio, input, output } = yield* makeInMemoryStdio();
@@ -496,10 +551,6 @@ it.layer(NodeServices.layer)("effect-acp protocol", (it) => {
           headers: [],
         }),
       );
-      const decodeJsonRpcErrorResponse = Schema.decodeEffect(
-        Schema.fromJsonString(JsonRpcErrorResponse),
-      );
-
       const response = yield* decodeJsonRpcErrorResponse(yield* Queue.take(output));
       assert.equal(response.id, 9);
       assert.equal(response.error.code, -32603);

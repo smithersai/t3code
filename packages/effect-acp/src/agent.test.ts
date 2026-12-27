@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
@@ -391,13 +392,34 @@ it.effect.each([0, 2 ** 30, 2 ** 32])(
     }),
 );
 
-it.effect("effect-acp agent answers a request whose handler dies with an error for it", () =>
+it.effect("logs synchronous handler defects and continues dispatching cancels and requests", () =>
   Effect.gen(function* () {
     const { stdio, input, output } = yield* makeInMemoryStdio();
     const scope = yield* Scope.make();
-    const context = yield* Layer.buildWithScope(AcpAgent.layer(stdio), scope);
+    const errors = yield* Queue.unbounded<string>();
+    const logger = Logger.make(({ logLevel, message }) => {
+      if (logLevel === "Error") Queue.offerUnsafe(errors, String([message].flat()[0]));
+    });
+    const context = yield* Layer.buildWithScope(AcpAgent.layer(stdio), scope).pipe(
+      Effect.provide(Logger.layer([logger])),
+    );
     const agent = yield* Effect.service(AcpAgent.AcpAgent).pipe(Effect.provide(context));
-    yield* agent.handleInitialize(() => Effect.die(new Error("handler bug")));
+    const throws = () => {
+      throw new Error("handler bug");
+    };
+    const cancelled = yield* Ref.make(false);
+    yield* agent.handleCancel(throws);
+    yield* agent.handleCancel(() => Ref.set(cancelled, true));
+    yield* agent.handleInitialize(throws);
+
+    yield* Queue.offer(
+      input,
+      yield* encodeJsonl(SessionCancelNotification, {
+        jsonrpc: "2.0",
+        method: "session/cancel",
+        params: { sessionId: "session-1" },
+      }),
+    );
 
     yield* Queue.offer(
       input,
@@ -417,6 +439,11 @@ it.effect("effect-acp agent answers a request whose handler dies with an error f
       Effect.flatMap(Schema.decodeEffect(Schema.fromJsonString(DieResponse))),
     );
     assert.equal(response.id, 7);
+    assert.deepEqual(yield* Queue.clear(errors), [
+      "ACP notification handler failed",
+      "ACP request handler failed for 'initialize'",
+    ]);
+    assert.isTrue(yield* Ref.get(cancelled));
     yield* Scope.close(scope, Exit.void);
   }),
 );
