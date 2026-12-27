@@ -274,6 +274,7 @@ function normalizeThreadRequest(frame: unknown, ignoredConfigKeys: ReadonlySet<s
     ),
   );
   for (const key of ignoredConfigKeys) delete owned[key];
+  if (Object.keys(owned).length === 0) return { ...record, params };
   return { ...record, params: { ...params, config: owned } };
 }
 

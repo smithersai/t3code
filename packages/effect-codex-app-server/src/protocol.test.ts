@@ -1,15 +1,17 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as PlatformError from "effect/PlatformError";
 import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Sink from "effect/Sink";
 import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as NodeServices from "@effect/platform-node/NodeServices";
-import { assert, it } from "@effect/vitest";
+import { assert, describe, it } from "@effect/vitest";
 
+import * as CodexClient from "./client.ts";
 import * as CodexError from "./errors.ts";
 import * as CodexProtocol from "./protocol.ts";
 import { makeInMemoryStdio } from "./_internal/stdio.ts";
@@ -21,7 +23,7 @@ const encodeJsonl = (value: unknown) => encoder.encode(`${encodeUnknownJsonStrin
 
 const decodeJson = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
 
-it.layer(NodeServices.layer)("effect-codex-app-server protocol", (it) => {
+describe("effect-codex-app-server protocol", () => {
   it.effect(
     "encodes requests without a jsonrpc field and routes inbound requests and notifications",
     () =>
@@ -418,9 +420,189 @@ it.layer(NodeServices.layer)("effect-codex-app-server protocol", (it) => {
     }),
   );
 
-  it.effect("interrupts pending request handlers when the protocol terminates", () =>
+  it.effect("routes responses while preserving notification handler order", () =>
+    Effect.gen(function* () {
+      const { stdio, input, output } = yield* makeInMemoryStdio();
+      const client = yield* CodexClient.make(stdio);
+      const seen = yield* Queue.unbounded<string>();
+      yield* client.handleServerNotification("thread/archived", ({ threadId }) =>
+        Effect.gen(function* () {
+          if (threadId === "first") yield* client.request("model/list", {});
+          yield* Queue.offer(seen, threadId);
+        }),
+      );
+      const notify = (threadId: string) =>
+        Queue.offer(input, encodeJsonl({ method: "thread/archived", params: { threadId } }));
+      yield* notify("first");
+      assert.deepEqual(yield* decodeJson(yield* Queue.take(output)), {
+        id: 1,
+        method: "model/list",
+        params: {},
+      });
+      yield* notify("second");
+      yield* client.raw.notifications.pipe(Stream.take(2), Stream.runDrain);
+      assert.deepEqual(yield* Queue.clear(seen), []);
+      yield* Queue.offer(input, encodeJsonl({ id: 1, result: { data: [] } }));
+      assert.equal(yield* Queue.take(seen), "first");
+      assert.equal(yield* Queue.take(seen), "second");
+    }),
+  );
+
+  it.effect.each(["fails", "throws", "dies"])(
+    "keeps routing messages and calling later handlers when a notification handler %s",
+    (mode) =>
+      Effect.gen(function* () {
+        const { stdio, input, output } = yield* makeInMemoryStdio();
+        const client = yield* CodexClient.make(stdio);
+        const seen = yield* Queue.unbounded<string>();
+        yield* client.handleServerNotification("thread/archived", () => {
+          if (mode === "throws") throw new Error("callback");
+          return mode === "dies"
+            ? Effect.die(new Error("callback"))
+            : Effect.fail(CodexError.CodexAppServerRequestError.internalError());
+        });
+        yield* client.handleServerNotification("thread/archived", ({ threadId }) =>
+          Queue.offer(seen, threadId).pipe(Effect.asVoid),
+        );
+        const pending = yield* client.raw.request("example").pipe(Effect.forkScoped);
+        yield* Queue.take(output);
+        yield* Queue.offer(
+          input,
+          encodeJsonl({ method: "thread/archived", params: { threadId: "one" } }),
+        );
+        yield* Queue.offer(input, encodeJsonl({ id: 1, result: "ok" }));
+        assert.equal(yield* Fiber.join(pending), "ok");
+        assert.equal(yield* Queue.take(seen), "one");
+      }),
+  );
+
+  it.effect.each(["throws", "self-interrupts"])(
+    "continues dispatching unknown notifications after a callback %s",
+    (mode) =>
+      Effect.gen(function* () {
+        const { stdio, input } = yield* makeInMemoryStdio();
+        const client = yield* CodexClient.make(stdio);
+        const seen = yield* Queue.unbounded<string>();
+        yield* client.handleUnknownServerNotification((method) => {
+          if (method === "first") {
+            if (mode === "throws") throw new Error("callback");
+            return Effect.interrupt;
+          }
+          return Queue.offer(seen, method).pipe(Effect.asVoid);
+        });
+        yield* Queue.offer(input, encodeJsonl({ method: "first" }));
+        yield* Queue.offer(input, encodeJsonl({ method: "second" }));
+        yield* Queue.end(input);
+        yield* client.awaitTermination.pipe(Effect.ignore);
+        assert.deepEqual(yield* Queue.clear(seen), ["second"]);
+      }),
+  );
+
+  it.effect.each(["throws", "dies", "fails", "returns void"])(
+    "replies exactly once when a server request handler %s",
+    (mode) =>
+      Effect.gen(function* () {
+        const { stdio, input, output } = yield* makeInMemoryStdio();
+        const client = yield* CodexClient.make(stdio);
+        yield* client.handleUnknownServerRequest(() => {
+          if (mode === "throws") throw new Error("callback");
+          if (mode === "fails")
+            return Effect.fail(CodexError.CodexAppServerRequestError.overloaded("busy"));
+          return mode === "dies" ? Effect.die(new Error("callback")) : Effect.void;
+        });
+        yield* Queue.offer(input, encodeJsonl({ method: "example", id: "abc" }));
+        const reply = yield* Queue.take(output);
+        assert.deepEqual(yield* Queue.clear(output), []);
+        assert.deepEqual(
+          yield* decodeJson(reply),
+          mode === "returns void"
+            ? { id: "abc", result: null }
+            : mode === "fails"
+              ? { id: "abc", error: { code: -32001, message: "busy" } }
+              : { id: "abc", error: { code: -32603, message: "Internal error" } },
+        );
+      }),
+  );
+
+  it.effect("interrupts suspended notification handlers on input end", () =>
     Effect.gen(function* () {
       const { stdio, input } = yield* makeInMemoryStdio();
+      const started = yield* Deferred.make<void>();
+      const interrupted = yield* Deferred.make<void>();
+      const terminated = yield* Deferred.make<void>();
+      yield* CodexProtocol.makeCodexAppServerPatchedProtocol({
+        stdio,
+        onNotification: () =>
+          Deferred.succeed(started, undefined).pipe(
+            Effect.andThen(Effect.never),
+            Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)),
+          ),
+        onTermination: () => Deferred.succeed(terminated, undefined).pipe(Effect.asVoid),
+      });
+      yield* Queue.offer(input, encodeJsonl({ method: "example" }));
+      yield* Deferred.await(started);
+      yield* Queue.end(input);
+      yield* TestClock.adjust("250 millis");
+      yield* Deferred.await(terminated);
+      yield* Deferred.await(interrupted);
+    }),
+  );
+
+  it.effect.each(["fails", "dies", "breaks before process exit"])(
+    "terminates pending and future writes when the output sink %s",
+    (mode) =>
+      Effect.gen(function* () {
+        const { stdio, input } = yield* makeInMemoryStdio();
+        const cause = PlatformError.systemError({
+          _tag: "Unknown",
+          module: "ChildProcess",
+          method: "write",
+          cause: new Error("write failed"),
+        });
+        const exiting = mode === "breaks before process exit";
+        const exitError = new CodexError.CodexAppServerProcessExitedError({ code: 1 });
+        const writing = yield* Deferred.make<void>();
+        const errors = yield* Queue.unbounded<CodexError.CodexAppServerError>();
+        const transport = yield* CodexProtocol.makeCodexAppServerPatchedProtocol({
+          stdio: Stdio.make({
+            ...stdio,
+            stdout: () =>
+              Sink.forEach(() =>
+                Deferred.succeed(writing, undefined).pipe(
+                  Effect.andThen(mode === "dies" ? Effect.die(cause) : Effect.fail(cause)),
+                ),
+              ),
+          }),
+          terminationError: exiting ? Effect.succeed(exitError) : Effect.never,
+          onTermination: (error) => Queue.offer(errors, error).pipe(Effect.asVoid),
+        });
+        const pending = yield* transport.request("example").pipe(Effect.forkScoped);
+        yield* Deferred.await(writing);
+        if (exiting) yield* Queue.end(input);
+        yield* TestClock.adjust("250 millis");
+        const failure = yield* Fiber.join(pending).pipe(
+          Effect.match({
+            onFailure: (error) => error,
+            onSuccess: () => assert.fail("Expected the pending request to fail"),
+          }),
+        );
+        if (exiting) {
+          assert.strictEqual(failure, exitError);
+        } else {
+          assert.instanceOf(failure, CodexError.CodexAppServerTransportError);
+          assert.equal(failure.operation, "write-output-stream");
+          assert.strictEqual(failure.cause, cause);
+        }
+        assert.strictEqual(yield* transport.notify("example").pipe(Effect.flip), failure);
+        yield* Queue.end(input);
+        yield* TestClock.adjust("250 millis");
+        assert.deepEqual(yield* Queue.clear(errors), [failure]);
+      }),
+  );
+
+  it.effect("interrupts pending request handlers when the protocol terminates", () =>
+    Effect.gen(function* () {
+      const { stdio, input, output } = yield* makeInMemoryStdio();
       const approvalStarted = yield* Deferred.make<void>();
       const approvalInterrupted = yield* Deferred.make<void>();
       const terminated = yield* Deferred.make<void>();
@@ -445,6 +627,7 @@ it.layer(NodeServices.layer)("effect-codex-app-server protocol", (it) => {
 
       yield* Deferred.await(approvalInterrupted);
       yield* Deferred.await(terminated);
+      assert.deepEqual(yield* Queue.clear(output), []);
     }),
   );
 

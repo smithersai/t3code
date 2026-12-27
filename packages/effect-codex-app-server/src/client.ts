@@ -16,6 +16,7 @@ import {
   decodeNotificationPayload,
   decodeOptionalPayload,
   encodeOptionalPayload,
+  isolateNotificationHandler,
   runHandler,
 } from "./_internal/shared.ts";
 import { makeChildStdio, makeTerminationError } from "./_internal/stdio.ts";
@@ -167,7 +168,9 @@ export const make = Effect.fn("effect-codex-app-server/CodexAppServerClient.make
     if (schema) {
       return decodeNotificationPayload(notification.method, schema, notification.params).pipe(
         Effect.flatMap((decoded) =>
-          Effect.forEach(handlers, (handler) => handler(decoded), { discard: true }),
+          Effect.forEach(handlers, (handler) => isolateNotificationHandler(handler, decoded), {
+            discard: true,
+          }),
         ),
         Effect.ignore,
       );

@@ -2,6 +2,7 @@ import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Option from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
@@ -11,7 +12,11 @@ import * as Stdio from "effect/Stdio";
 import * as Stream from "effect/Stream";
 
 import * as CodexError from "./errors.ts";
-import { JsonRpcId, JsonRpcResponseEnvelope } from "./_internal/shared.ts";
+import {
+  isolateNotificationHandler,
+  JsonRpcId,
+  JsonRpcResponseEnvelope,
+} from "./_internal/shared.ts";
 const isJsonRpcId = Schema.is(JsonRpcId);
 const isJsonRpcResponseEnvelope = Schema.is(JsonRpcResponseEnvelope);
 const isCodexAppServerError = Schema.is(CodexError.CodexAppServerError);
@@ -19,6 +24,7 @@ const MAX_BUFFERED_RAW_MESSAGES = 32;
 // Bound JSONL lines before joining and parsing; the LF delimiter is excluded.
 const MAX_INCOMING_MESSAGE_BYTES = 128 * 1024 * 1024;
 const EXIT_STATUS_GRACE = "250 millis";
+const NOTIFICATION_DRAIN_GRACE = "250 millis";
 
 export interface CodexAppServerProtocolLogEvent {
   readonly direction: "incoming" | "outgoing";
@@ -144,24 +150,12 @@ const normalizeIncomingError = (
         cause: error,
       });
 
-const toProtocolMessage = (
-  requestId: string | number,
-  fields: {
-    readonly result?: unknown;
-    readonly error?: CodexError.CodexAppServerProtocolErrorShape;
-  },
-): { readonly [key: string]: unknown } => ({
-  id: requestId,
-  ...(fields.result !== undefined ? { result: fields.result } : {}),
-  ...(fields.error !== undefined ? { error: fields.error } : {}),
-});
-
 export const makeCodexAppServerPatchedProtocol = Effect.fn("makeCodexAppServerPatchedProtocol")(
   function* (
     options: CodexAppServerPatchedProtocolOptions,
   ): Effect.fn.Return<CodexAppServerPatchedProtocol, never, Scope.Scope> {
     const protocolScope = yield* Scope.Scope;
-    const requestHandlerScope = yield* Scope.fork(protocolScope, "parallel");
+    const handlerScope = yield* Scope.fork(protocolScope, "parallel");
     const outgoing = yield* Queue.unbounded<string, Cause.Done<void>>();
     const incomingNotifications =
       yield* Queue.sliding<CodexAppServerIncomingNotification>(MAX_BUFFERED_RAW_MESSAGES);
@@ -176,6 +170,22 @@ export const makeCodexAppServerPatchedProtocol = Effect.fn("makeCodexAppServerPa
     const terminationFailure = yield* Ref.make(Option.none<CodexError.CodexAppServerError>());
     const terminationSignal = yield* Deferred.make<void>();
     const activeRequestHandlers = yield* Ref.make(0);
+
+    // A callback may await a response on this reader. Keep its ordered work separate
+    // from the sliding raw stream and never block the reader on callback capacity.
+    const onNotification = options.onNotification;
+    const notificationWork = yield* Queue.unbounded<
+      CodexAppServerIncomingNotification,
+      Cause.Done<void>
+    >();
+    const notificationWorker = onNotification
+      ? yield* Stream.fromQueue(notificationWork).pipe(
+          Stream.runForEach((notification) =>
+            isolateNotificationHandler(onNotification, notification),
+          ),
+          Effect.forkIn(handlerScope, { startImmediately: true }),
+        )
+      : undefined;
 
     const logProtocol = (event: CodexAppServerProtocolLogEvent) => {
       if (event.direction === "incoming" && !options.logIncoming) {
@@ -212,7 +222,15 @@ export const makeCodexAppServerPatchedProtocol = Effect.fn("makeCodexAppServerPa
             yield* failAllPending(error);
             yield* Queue.end(outgoing);
             yield* Deferred.succeed(terminationSignal, undefined);
-            yield* Scope.close(requestHandlerScope, Exit.void).pipe(
+            if (notificationWorker) {
+              // Deliver trailing notifications before termination, but bound the wait for a stuck callback.
+              yield* Queue.end(notificationWork);
+              yield* Fiber.await(notificationWorker).pipe(
+                Effect.timeoutOption(NOTIFICATION_DRAIN_GRACE),
+              );
+              yield* Queue.shutdown(notificationWork);
+            }
+            yield* Scope.close(handlerScope, Exit.void).pipe(
               Effect.forkIn(protocolScope, { startImmediately: true }),
               Effect.asVoid,
             );
@@ -276,12 +294,12 @@ export const makeCodexAppServerPatchedProtocol = Effect.fn("makeCodexAppServerPa
       }).pipe(Effect.flatten);
 
     const respond = (requestId: string | number, result: unknown) =>
-      offerOutgoing(toProtocolMessage(requestId, { result }));
+      offerOutgoing({ id: requestId, result: result ?? null });
 
     const respondError = (
       requestId: string | number,
       error: CodexError.CodexAppServerRequestError,
-    ) => offerOutgoing(toProtocolMessage(requestId, { error: error.toProtocolError() }));
+    ) => offerOutgoing({ id: requestId, error: error.toProtocolError() });
 
     const handleResponse = (response: typeof JsonRpcResponseEnvelope.Type) => {
       const requestId = String(response.id);
@@ -322,7 +340,10 @@ export const makeCodexAppServerPatchedProtocol = Effect.fn("makeCodexAppServerPa
                 );
               }
 
-              return handler(request).pipe(
+              return Effect.suspend(() => handler(request)).pipe(
+                Effect.catchDefect(() =>
+                  Effect.fail(CodexError.CodexAppServerRequestError.internalError()),
+                ),
                 Effect.matchEffect({
                   onFailure: (error) =>
                     respondError(
@@ -343,7 +364,7 @@ export const makeCodexAppServerPatchedProtocol = Effect.fn("makeCodexAppServerPa
                     Effect.asVoid,
                   ),
                 ),
-                Effect.forkIn(requestHandlerScope, { startImmediately: true }),
+                Effect.forkIn(handlerScope, { startImmediately: true }),
                 Effect.asVoid,
               );
             }),
@@ -354,7 +375,9 @@ export const makeCodexAppServerPatchedProtocol = Effect.fn("makeCodexAppServerPa
 
     const handleNotification = (notification: CodexAppServerIncomingNotification) =>
       Queue.offer(incomingNotifications, notification).pipe(
-        Effect.andThen(options.onNotification ? options.onNotification(notification) : Effect.void),
+        Effect.andThen(
+          notificationWorker ? Queue.offer(notificationWork, notification) : Effect.void,
+        ),
         Effect.asVoid,
       );
 
@@ -466,7 +489,23 @@ export const makeCodexAppServerPatchedProtocol = Effect.fn("makeCodexAppServerPa
       Effect.forkScoped,
     );
 
-    yield* Stream.fromQueue(outgoing).pipe(Stream.run(options.stdio.stdout()), Effect.forkScoped);
+    yield* Stream.fromQueue(outgoing).pipe(
+      Stream.run(options.stdio.stdout()),
+      Effect.catchCause((cause) => {
+        if (Cause.hasInterruptsOnly(cause)) return Effect.void;
+        const terminate = handleTermination(() =>
+          Effect.succeed(
+            new CodexError.CodexAppServerTransportError({
+              operation: "write-output-stream",
+              cause: Cause.squash(cause),
+            }),
+          ),
+        );
+        // A broken pipe can precede the last output and exit status of a crashed process.
+        return options.terminationError ? Effect.delay(terminate, EXIT_STATUS_GRACE) : terminate;
+      }),
+      Effect.forkScoped,
+    );
 
     const request = Effect.fn("CodexAppServerProtocol.request")(function* (
       method: string,

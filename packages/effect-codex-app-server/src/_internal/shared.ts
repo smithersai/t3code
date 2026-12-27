@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -71,6 +72,18 @@ export const decodeNotificationPayload = <A, I>(
         method,
         error,
       ),
+    ),
+  );
+
+export const isolateNotificationHandler = <A, E>(
+  handler: (payload: A) => Effect.Effect<void, E>,
+  payload: A,
+) =>
+  Effect.suspend(() => handler(payload)).pipe(
+    Effect.catchCause((cause) =>
+      Cause.hasDies(cause)
+        ? Effect.logError("Codex App Server notification handler failed")
+        : Effect.void,
     ),
   );
 
