@@ -21,33 +21,72 @@ export interface Release {
   assets: ReleaseAsset[];
 }
 
-function cacheKey(channel: ReleaseChannel) {
-  return `t3code-${channel}-release`;
+function hasText(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
 }
 
-async function fetchStable(): Promise<Release> {
-  return fetch(LATEST_API_URL).then((r) => r.json());
+function isAsset(value: unknown): value is ReleaseAsset {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "name" in value &&
+    hasText(value.name) &&
+    "browser_download_url" in value &&
+    hasText(value.browser_download_url)
+  );
 }
 
-async function fetchNightly(): Promise<Release> {
-  const list: Release[] = await fetch(LIST_API_URL).then((r) => r.json());
+function isRelease(value: unknown): value is Release {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "tag_name" in value &&
+    hasText(value.tag_name) &&
+    "html_url" in value &&
+    hasText(value.html_url) &&
+    "published_at" in value &&
+    hasText(value.published_at) &&
+    Number.isFinite(Date.parse(value.published_at)) &&
+    "assets" in value &&
+    Array.isArray(value.assets) &&
+    value.assets.every(isAsset)
+  );
+}
+
+function readCache(key: string): Release | undefined {
+  try {
+    const cached = sessionStorage.getItem(key);
+    const release: unknown = cached && JSON.parse(cached);
+    return isRelease(release) ? release : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function latestNightly(list: unknown): unknown {
   const nightly = Array.isArray(list)
-    ? list.find((release) => release.tag_name?.includes("-nightly."))
+    ? list.find((release) => hasText(release?.tag_name) && release.tag_name.includes("-nightly."))
     : undefined;
   if (!nightly) throw new Error("No nightly release in the latest page");
   return nightly;
 }
 
 export async function fetchLatestRelease(channel: ReleaseChannel = "stable"): Promise<Release> {
-  const key = cacheKey(channel);
-  const cached = sessionStorage.getItem(key);
-  if (cached) return JSON.parse(cached);
+  const key = `t3code-${channel}-release`;
+  const cached = readCache(key);
+  if (cached) return cached;
 
-  const data = channel === "nightly" ? await fetchNightly() : await fetchStable();
+  const response = await fetch(channel === "nightly" ? LIST_API_URL : LATEST_API_URL);
+  if (!response.ok)
+    throw new Error(`GitHub releases request failed with status ${response.status}`);
+  const data: unknown = await response.json();
+  const release = channel === "nightly" ? latestNightly(data) : data;
+  if (!isRelease(release)) throw new Error("Invalid GitHub release");
 
-  if (data?.assets) {
-    sessionStorage.setItem(key, JSON.stringify(data));
+  try {
+    sessionStorage.setItem(key, JSON.stringify(release));
+  } catch {
+    // Storage may be unavailable or full even after a successful read.
   }
-
-  return data;
+  return release;
 }
