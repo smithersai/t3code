@@ -2916,6 +2916,109 @@ describe("PiAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(layerTest)),
   );
 
+  it.effect.each([
+    { agent: false, success: true, command: "prompt" },
+    { agent: false, success: false, command: "prompt" },
+    { agent: true, success: true, command: "prompt" },
+    { agent: true, success: false, command: "prompt" },
+    { agent: false, success: false, command: "compact" },
+    { agent: true, success: true, command: "compact" },
+    { agent: true, success: false, command: "compact" },
+  ])(
+    "replaces an idle probe after a $command steer, agent=$agent, success=$success",
+    ({ agent, success, command }) =>
+      Effect.gen(function* () {
+        const fake = yield* makeFakePi;
+        const { runtime, takeEvent } = yield* openRuntime(fake);
+        const providerThread = yield* runtime.ensureThread({
+          threadId: THREAD_ID,
+          modelSelection: modelSelection("default"),
+          runtimePolicy,
+        });
+        yield* startTurn(runtime, providerThread, "default", [], agent ? "hello" : "/hello");
+        yield* fake.takeRequest("prompt");
+        const running = yield* takeEvent(
+          (event) =>
+            event.type === "provider_turn.updated" && event.providerTurn.status === "running",
+        );
+        const providerTurnId =
+          running.type === "provider_turn.updated" ? running.providerTurn.id : undefined;
+        assert.isDefined(providerTurnId);
+        fake.deferNextState();
+        if (agent) yield* fake.emit({ type: "agent_start" });
+        // Compact replies are independent of prompt order. Pi may settle an
+        // agent before acknowledging the original prompt.
+        if (!agent || command === "prompt") {
+          yield* fake.emit({ type: "response", command: "prompt", success: true });
+        }
+        if (agent) yield* fake.emit({ type: "agent_settled" });
+        yield* fake.takeRequest("get_state");
+
+        yield* runtime.steerTurn({
+          threadId: THREAD_ID,
+          runId: RunId.make("run:thread-pi-test:1"),
+          providerThread,
+          providerTurnId: providerTurnId!,
+          message: {
+            messageId: "message:thread-pi-test:command-steer" as never,
+            text: command === "compact" ? "/compact" : "/hello",
+            attachments: [],
+            createdBy: "user",
+            creationSource: "web",
+          },
+        });
+        yield* fake.takeRequest(command);
+        yield* fake.resolveDeferredState({ isStreaming: false, pendingMessageCount: 0 });
+        yield* fake.emit({ type: "response", command, success });
+        yield* fake.takeRequest("get_state");
+        const terminal = yield* takeEvent((event) => event.type === "turn.terminal");
+        assert.isTrue(terminal.type === "turn.terminal" && terminal.status === "completed");
+      }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
+  it.effect("stops a command dialog when abort emits no agent events", () =>
+    Effect.gen(function* () {
+      const fake = yield* makeFakePi;
+      const { runtime, takeEvent } = yield* openRuntime(fake);
+      const providerThread = yield* runtime.ensureThread({
+        threadId: THREAD_ID,
+        modelSelection: modelSelection("default"),
+        runtimePolicy,
+      });
+      yield* startTurn(runtime, providerThread, "default", [], "/ask");
+      yield* fake.takeRequest("prompt");
+      yield* fake.emit({
+        type: "extension_ui_request",
+        method: "input",
+        id: "ui-ask",
+        title: "Question",
+      });
+      const waiting = yield* takeEvent((event) => event.type === "runtime_request.updated");
+      if (
+        waiting.type !== "runtime_request.updated" ||
+        waiting.runtimeRequest.providerTurnId === null
+      ) {
+        return assert.fail("Expected a dialog owned by the running command");
+      }
+      yield* runtime.interruptTurn({
+        providerThread,
+        providerTurnId: waiting.runtimeRequest.providerTurnId,
+      });
+      yield* fake.takeRequest("abort");
+      const response = yield* fake.takeRequest("extension_ui_response");
+      assert.deepEqual(response, { type: "extension_ui_response", id: "ui-ask", cancelled: true });
+      const cancelled = yield* takeEvent((event) => event.type === "runtime_request.updated");
+      assert.isTrue(
+        cancelled.type === "runtime_request.updated" &&
+          cancelled.runtimeRequest.id === waiting.runtimeRequest.id &&
+          cancelled.runtimeRequest.status === "cancelled",
+      );
+      yield* fake.emit({ type: "response", command: "prompt", success: true });
+      const terminal = yield* takeEvent((event) => event.type === "turn.terminal");
+      assert.isTrue(terminal.type === "turn.terminal" && terminal.status === "interrupted");
+    }).pipe(Effect.scoped, Effect.provide(layerTest)),
+  );
+
   it.effect("leaves /compacted as an ordinary prompt", () =>
     Effect.gen(function* () {
       const fake = yield* makeFakePi;

@@ -360,6 +360,7 @@ interface ActivePiTurn {
   latestCompactionAfterTokens: number | null;
   lastLiveUsedTokens: number | null;
   settleProbeGeneration: number;
+  steerProbeGeneration: number | null;
   /** An extension may start compaction immediately after Pi emits agent_settled. */
   settleWhenIdle: boolean;
   sawCompaction: boolean;
@@ -1204,9 +1205,13 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
 
       const cancelPendingPrompts = Effect.fn("PiAdapter.cancelPendingPrompts")(function* (
         resolvedAt: DateTime.Utc,
+        turn?: ActivePiTurn,
       ) {
-        const pending = Array.from(pendingPrompts.values());
-        pendingPrompts.clear();
+        const pending = Array.from(pendingPrompts.values()).filter(
+          (prompt) =>
+            turn === undefined || prompt.runtimeRequest.providerTurnId === turn.providerTurn.id,
+        );
+        for (const prompt of pending) pendingPrompts.delete(String(prompt.runtimeRequest.id));
         yield* Effect.forEach(pending, (prompt) => cancelPrompt(prompt, resolvedAt), {
           discard: true,
         });
@@ -1606,6 +1611,26 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
         );
       };
 
+      // A steer invalidates the in-flight idle snapshot. Wait for all same-turn
+      // steers, and leave settlement to any newer agent or compaction events.
+      const resumeSteerProbe = Effect.fnUntraced(function* (turn: ActivePiTurn) {
+        if (
+          turn.steerProbeGeneration !== turn.settleProbeGeneration ||
+          turn.activeCompaction !== null ||
+          // The initial prompt ACK can arrive after an agent settles.
+          // A joined wake or command still needs that first response.
+          pendingPromptResponses.some(
+            (pending) =>
+              pending.providerTurnId === turn.providerTurn.id &&
+              (pending.kind === "steer" || turn.adoptedWake || !turn.sawAgentActivity),
+          ) ||
+          pendingCompactResponses.some((pending) => pending.providerTurnId === turn.providerTurn.id)
+        )
+          return;
+        turn.steerProbeGeneration = null;
+        yield* scheduleSettleProbe(turn, turn.settleWhenIdle);
+      });
+
       const stopPendingWake = Effect.fnUntraced(function* (wake: PiWake) {
         if (pendingWake !== wake || threadState !== wake.state || closed) return;
         pendingWake = null;
@@ -1916,6 +1941,9 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               const compactTurn =
                 pendingCompact?.providerTurnId === turn?.providerTurn.id ? turn : null;
               if (compactTurn !== null) compactTurn.manualCompactInFlight = false;
+              if (pendingCompact?.kind === "steer" && compactTurn !== null) {
+                yield* resumeSteerProbe(compactTurn);
+              }
               if (event["success"] === true) {
                 if (
                   pendingCompact?.kind === "turn_start" &&
@@ -1952,6 +1980,9 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             const pendingPrompt = command === "prompt" ? pendingPromptResponses.shift() : undefined;
             const responseTurn =
               pendingPrompt?.providerTurnId === turn?.providerTurn.id ? turn : null;
+            if (pendingPrompt?.kind === "steer" && responseTurn !== null) {
+              yield* resumeSteerProbe(responseTurn);
+            }
             if (event["success"] === true) {
               // Command-only prompts emit no agent_settled; probe idle and re-queue behind preceding native events.
               if (
@@ -2462,6 +2493,7 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
               latestCompactionAfterTokens: null,
               lastLiveUsedTokens: null,
               settleProbeGeneration: 0,
+              steerProbeGeneration: null,
               settleWhenIdle: false,
               sawCompaction: false,
               manualCompactInFlight: compactCommand !== null,
@@ -2604,6 +2636,12 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
                   });
                 }
                 turn.settleProbeGeneration += 1;
+                if (
+                  turn.settleWhenIdle ||
+                  (turn.promptMayBeCommandOnly && !turn.sawAgentActivity)
+                ) {
+                  turn.steerProbeGeneration = turn.settleProbeGeneration;
+                }
               }),
             );
           },
@@ -2657,6 +2695,17 @@ export const makePiAdapterV2 = Effect.fn("makePiAdapterV2")(function* (
             yield* request({ type: "abort" }).pipe(
               Effect.tapError(() => Effect.sync(() => (turn.interrupted = false))),
             );
+            // An idle abort may emit no events while an extension awaits input.
+            // Unblock only this command and let its prompt response settle it.
+            if (turn.promptMayBeCommandOnly && !turn.sawAgentActivity) {
+              yield* sessionEventPermit.withPermits(1)(
+                Effect.gen(function* () {
+                  if (threadState?.activeTurn === turn && !turn.sawAgentActivity) {
+                    yield* cancelPendingPrompts(yield* DateTime.now, turn);
+                  }
+                }),
+              );
+            }
           },
           (effect, interruptInput) =>
             effect.pipe(
