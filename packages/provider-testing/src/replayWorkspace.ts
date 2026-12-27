@@ -1,4 +1,5 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -29,7 +30,24 @@ function runGit(
 > {
   return Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    const exitCode = yield* spawner.exitCode(ChildProcess.make("git", args, { cwd }));
+    // A hook can export GIT_DIR, GIT_INDEX_FILE and other paths into the caller's repo.
+    // Give fixture commands only the environment needed to locate and run Git.
+    const host = yield* HostProcess.Environment;
+    const exitCode = yield* spawner.exitCode(
+      ChildProcess.make("git", args, {
+        cwd,
+        extendEnv: false,
+        env: {
+          PATH: host.PATH,
+          SystemRoot: host.SystemRoot,
+          TEMP: host.TEMP,
+          TMP: host.TMP,
+          TMPDIR: host.TMPDIR,
+          GIT_CONFIG_GLOBAL: "/dev/null",
+          GIT_CONFIG_NOSYSTEM: "1",
+        },
+      }),
+    );
     if (Number(exitCode) !== 0) {
       return yield* new ReplayFixtureGitCommandError({
         command: `git ${args.join(" ")}`,
@@ -41,15 +59,13 @@ function runGit(
 
 export type ReplayWorkspaceFiles = Readonly<Record<string, string>>;
 
-const makeCheckpointWorkspaceEffect = Effect.fn("makeCheckpointWorkspace")(function* (
+const populateCheckpointWorkspace = Effect.fn("populateCheckpointWorkspace")(function* (
+  cwd: string,
   fixtureName: string,
-  files: ReplayWorkspaceFiles = {},
+  files: ReplayWorkspaceFiles,
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const cwd = yield* fs.makeTempDirectory({
-    prefix: `t3-orchestrator-v2-${fixtureName}-`,
-  });
   yield* runGit(cwd, ["init"]);
   yield* runGit(cwd, ["config", "user.name", "T3 Code Test"]);
   yield* runGit(cwd, ["config", "user.email", "t3code-test@example.com"]);
@@ -61,6 +77,20 @@ const makeCheckpointWorkspaceEffect = Effect.fn("makeCheckpointWorkspace")(funct
   }
   yield* runGit(cwd, ["add", "README.md", ...Object.keys(files)]);
   yield* runGit(cwd, ["commit", "-m", "initial"]);
+});
+
+const makeCheckpointWorkspaceEffect = Effect.fn("makeCheckpointWorkspace")(function* (
+  fixtureName: string,
+  files: ReplayWorkspaceFiles = {},
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const cwd = yield* fs.makeTempDirectory({
+    prefix: `t3-orchestrator-v2-${fixtureName}-`,
+  });
+  // The caller only owns the directory once setup has succeeded.
+  yield* populateCheckpointWorkspace(cwd, fixtureName, files).pipe(
+    Effect.onError(() => fs.remove(cwd, { recursive: true }).pipe(Effect.ignore)),
+  );
   return cwd;
 });
 

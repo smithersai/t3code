@@ -16,16 +16,17 @@ export interface FakeCliOptions {
 export function writeFakeCli(options: FakeCliOptions): string {
   NodeFS.mkdirSync(options.directory, { recursive: true });
   const stubPath = NodePath.join(options.directory, `${options.name}-stub.mjs`);
-  // JSON sidecars avoid shell quoting failures for arbitrary environment values.
-  const envPath = NodePath.join(options.directory, `${options.name}-env.json`);
-  NodeFS.writeFileSync(envPath, JSON.stringify(options.env ?? {}), "utf8");
+  // Static dependencies execute before the stub body. Import the environment first,
+  // relative to the stub so the launcher's working directory does not matter.
+  const envModule = `${options.name}-env.mjs`;
+  NodeFS.writeFileSync(
+    NodePath.join(options.directory, envModule),
+    `Object.assign(process.env, JSON.parse(${JSON.stringify(JSON.stringify(options.env ?? {}))}));\n`,
+    "utf8",
+  );
   NodeFS.writeFileSync(
     stubPath,
-    [
-      'import { readFileSync as readFakeCliEnv } from "node:fs";',
-      `Object.assign(process.env, JSON.parse(readFakeCliEnv(${JSON.stringify(envPath)}, "utf8")));`,
-      options.source,
-    ].join("\n"),
+    [`import ${JSON.stringify(`./${encodeURIComponent(envModule)}`)};`, options.source].join("\n"),
     "utf8",
   );
 
