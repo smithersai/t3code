@@ -13,11 +13,20 @@ describe("composerContextClipboard", () => {
     const fragment = encodeComposerContextFragment({
       version: 1,
       source: { environmentId: "env" as never },
-      records: [],
+      records: [
+        {
+          version: 1,
+          contextId: "ctx-1" as never,
+          kind: "skill",
+          label: "Alice's skill",
+          name: "x",
+        },
+      ],
     })!;
     const rich = '<p><strong>Important</strong> <a href="https://example.com">link</a></p>';
     const html = encodeComposerContextClipboardHtml("Important link", fragment, rich);
     expect(html).toContain(rich);
+    expect(html).toContain("%27");
     expect(decodeComposerContextClipboardHtml(html)).toEqual(JSON.parse(fragment));
   });
   it("round-trips selections larger than two million characters", () => {
@@ -63,14 +72,19 @@ describe("composerContextClipboard", () => {
           terminalLabel: "Main",
           lineStart: 1,
           lineEnd: 1,
-          text: "<script> & café",
+          text: "don't <script> & café",
         },
       ],
     });
-    const html = encodeComposerContextClipboardHtml("<script> & café", raw);
+    const html = encodeComposerContextClipboardHtml("don't <script> & café", raw);
     expect(html).toContain("&lt;script&gt; &amp; café");
     expect(html).not.toContain("<script>");
     expect(decodeComposerContextClipboardHtml(html)).toEqual(JSON.parse(raw));
+    // Earlier clients left apostrophes unescaped inside double-quoted attributes.
+    const legacy = `<pre data-t3-context-fragment="${encodeURIComponent(raw)}">output</pre>`;
+    expect(decodeComposerContextClipboardHtml(legacy)).toEqual(JSON.parse(raw));
+    const singleQuoted = `<pre data-t3-context-fragment='${encodeURIComponent(raw).replaceAll("'", "%27")}'>output</pre>`;
+    expect(decodeComposerContextClipboardHtml(singleQuoted)).toEqual(JSON.parse(raw));
     expect(
       decodeComposerContextClipboardHtml('<pre data-t3-context-fragment="%ZZ">bad</pre>'),
     ).toBeNull();

@@ -20,12 +20,21 @@ export const makeKeyedCoalescingWorker = Effect.fn(
   readonly merge: (current: V, next: V) => V;
   readonly process: (key: K, value: V) => Effect.Effect<void, E, R>;
 }): Effect.fn.Return<KeyedCoalescingWorker<K, V>, never, Scope.Scope | R> {
-  const queue = yield* Effect.acquireRelease(TxQueue.unbounded<K>(), TxQueue.shutdown);
   const stateRef = yield* TxRef.make<KeyedCoalescingWorkerState<K, V>>({
     latestByKey: new Map(),
     queuedKeys: new Set(),
     activeKeys: new Set(),
   });
+
+  const queue = yield* Effect.acquireRelease(TxQueue.unbounded<K>(), (queue) =>
+    // Drop pending work on shutdown. Active keys drain when their processors finish cleanup,
+    // including when a parallel scope runs this finalizer before interrupting the worker.
+    TxRef.update(stateRef, (state) => ({
+      ...state,
+      latestByKey: new Map<K, V>(),
+      queuedKeys: new Set<K>(),
+    })).pipe(Effect.andThen(TxQueue.shutdown(queue)), Effect.tx),
+  );
 
   const completeKey = (key: K): Effect.Effect<void> =>
     TxRef.modify(stateRef, (state) => {
@@ -70,9 +79,10 @@ export const makeKeyedCoalescingWorker = Effect.fn(
     Effect.flatMap((item) =>
       item === null
         ? Effect.void
-        : options
-            .process(item.key, item.value)
-            .pipe(Effect.ignoreCause, Effect.ensuring(completeKey(item.key))),
+        : Effect.suspend(() => options.process(item.key, item.value)).pipe(
+            Effect.ignoreCause,
+            Effect.ensuring(completeKey(item.key)),
+          ),
     ),
     Effect.forever,
     Effect.forkScoped,
@@ -93,6 +103,7 @@ export const makeKeyedCoalescingWorker = Effect.fn(
       return [true, { ...state, latestByKey, queuedKeys }] as const;
     }).pipe(
       Effect.flatMap((shouldOffer) => (shouldOffer ? TxQueue.offer(queue, key) : Effect.void)),
+      Effect.when(TxQueue.isOpen(queue)),
       Effect.tx,
       Effect.asVoid,
     );

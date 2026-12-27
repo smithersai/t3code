@@ -24,10 +24,11 @@ export function encodeComposerContextClipboardHtml(
   fragment: string,
   html?: string,
 ): string {
-  if (html !== undefined)
-    return `<div data-t3-context-fragment="${encodeURIComponent(fragment)}">${html}</div>`;
+  // Older decoders treat a literal apostrophe as the end of the attribute.
+  const encoded = encodeURIComponent(fragment).replaceAll("'", "%27");
+  if (html !== undefined) return `<div data-t3-context-fragment="${encoded}">${html}</div>`;
   const escaped = text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return `<pre data-t3-context-fragment="${encodeURIComponent(fragment)}">${escaped}</pre>`;
+  return `<pre data-t3-context-fragment="${encoded}">${escaped}</pre>`;
 }
 
 export function decodeComposerContextClipboardHtml(
@@ -35,7 +36,8 @@ export function decodeComposerContextClipboardHtml(
 ): ComposerContextClipboardFragment | null {
   // Percent encoding can expand each UTF-16 code unit to nine characters.
   if (!html || html.length > MAX_FRAGMENT_CHARS * 9 + HTML_WRAPPER_SLACK_CHARS) return null;
-  const encoded = /data-t3-context-fragment=["']([^"']+)["']/.exec(html)?.[1];
+  const match = /data-t3-context-fragment=(?:"([^"]+)"|'([^']+)')/.exec(html);
+  const encoded = match?.[1] ?? match?.[2];
   if (!encoded) return null;
   try {
     return decodeComposerContextFragment(decodeURIComponent(encoded));
