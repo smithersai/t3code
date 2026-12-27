@@ -230,6 +230,13 @@
   ],
   "packageOverrides": [
     {
+      "name": "effect-acp",
+      "version": "unknown",
+      "license": "MIT",
+      "noticeFile": "LICENSE",
+      "sourceUrl": "https://github.com/smithersai/t3code/tree/main/packages/effect-acp"
+    },
+    {
       "name": "entities",
       "version": "8.1.0",
       "license": "BSD-2-Clause",

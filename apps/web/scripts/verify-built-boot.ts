@@ -5,6 +5,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import { chromium } from "playwright";
+import { assertBootBudget, measureBootAssets } from "./boot-assets.ts";
 
 const distDir = NodeURL.fileURLToPath(new URL("../dist/", import.meta.url));
 const origin = "http://t3-boot.test";
@@ -20,6 +21,7 @@ const browser = await chromium.launch();
 try {
   const page = await browser.newPage();
   const errors: string[] = [];
+  const requested: string[] = [];
   page.on("pageerror", (error) => errors.push(error.stack ?? error.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
@@ -32,7 +34,10 @@ try {
     const file = NodePath.join(distDir, decodeURIComponent(url.pathname));
     const isAsset =
       file.startsWith(distDir) && NodeFS.statSync(file, { throwIfNoEntry: false })?.isFile();
-    if (isAsset) return route.fulfill({ path: file });
+    if (isAsset) {
+      requested.push(NodePath.relative(distDir, file));
+      return route.fulfill({ path: file });
+    }
     if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/.well-known/")) {
       return route.fulfill({ status: 503 });
     }
@@ -45,12 +50,16 @@ try {
     timeout: timeoutMs,
   });
 
+  const throughMount = requested.slice();
   if (await settled.evaluate((node) => node.id === "boot-error-reload")) {
     console.error("The built web client failed to boot:");
     for (const error of errors) console.error(error);
     process.exitCode = 1;
   } else {
     console.log("The built web client booted and mounted React.");
+    const assets = measureBootAssets(distDir, throughMount);
+    console.log("Boot assets through mount (gzip estimated per file)", JSON.stringify(assets));
+    assertBootBudget(assets);
   }
 } finally {
   await browser.close();

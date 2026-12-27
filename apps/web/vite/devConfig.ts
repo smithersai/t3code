@@ -1,4 +1,4 @@
-// @effect-diagnostics-next-line nodeBuiltinImport:off -- Vite config runs before any Effect runtime.
+// @effect-diagnostics nodeBuiltinImport:off -- Vite config runs before any Effect runtime.
 import * as NodeURL from "node:url";
 
 export function sourceAliases(configUrl: string) {

@@ -4,6 +4,11 @@ import * as NodeURL from "node:url";
 import { expect, it } from "vite-plus/test";
 
 import { explicitHmrOptions, sourceAliases } from "../vite/devConfig";
+import { CJK_FONT_ASSET_URLS } from "./components/files/office/fonts-cjk";
+
+it("keeps the optional CJK font downloads out of the web build", () => {
+  expect(CJK_FONT_ASSET_URLS).toBeUndefined();
+});
 
 it("resolves the CJK shim to a native path in a checkout with spaces and Unicode", () => {
   const root = NodePath.resolve("My Projects", "中文", "100% ready");
