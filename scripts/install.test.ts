@@ -11,8 +11,13 @@ const nightlies = Array.from({ length: 100 }, (_, index) => ({
   tag_name: `v1.2.4-nightly.20261020.${200 - index}`,
 }));
 
-// regression: #22490
-describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("installer channel lookup", () => {
+describe.skipIf(HostProcess.Platform.defaultValue() !== "linux")("shell installer", () => {
+  it.each(["curl", "wget"])("reports missing releases and links a cached CLI via %s", (tool) => {
+    const fixture = NodePath.join(import.meta.dirname, "install.test.sh");
+    NodeChildProcess.execFileSync("sh", [fixture, tool]);
+  });
+
+  // regression: #22490
   it.each([
     ["stable", "1.2.3"],
     ["preview", "1.2.4-preview.20261019.50"],

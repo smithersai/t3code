@@ -20,6 +20,11 @@ set -eu
 repo="pingdotgg/t3code"
 base_url="${T3CODE_RELEASE_BASE_URL:-https://github.com/${repo}/releases/download}"
 t3_home="${T3CODE_HOME:-$HOME/.t3}"
+# A relative symlink target would resolve from the bin directory.
+case "$t3_home" in
+  /*) ;;
+  *) t3_home="$(pwd -P)/${t3_home}" ;;
+esac
 bin_dir="${T3CODE_INSTALL_BIN_DIR:-$HOME/.local/bin}"
 
 fail() {
@@ -151,21 +156,26 @@ if [ -z "$version" ]; then
     *) fail "T3CODE_CHANNEL must be stable, nightly, or preview" ;;
   esac
   tmp_index="$(mktemp)"
+  trap 'rm -f "$tmp_index"' EXIT
+  fetch_index() {
+    fetch "$@" || fail "could not look up the latest ${channel} release; set T3CODE_VERSION"
+  }
   if [ "$channel" = stable ]; then
     # release.yml marks only plain stable releases latest. This is a github.com
     # page, so it is not cut off by a page of newer nightlies or the API quota.
-    fetch "https://github.com/${repo}/releases/latest" "$tmp_index" application/json
+    fetch_index "https://github.com/${repo}/releases/latest" "$tmp_index" application/json
     version="$(sed -n "s/.*\"tag_name\": *\"${tag_pattern}\".*/\1/p" "$tmp_index" | head -n 1)"
   else
     page=1
     while [ -z "$version" ] && [ "$page" -le 10 ]; do
-      fetch "https://api.github.com/repos/${repo}/releases?per_page=100&page=${page}" "$tmp_index"
+      fetch_index "https://api.github.com/repos/${repo}/releases?per_page=100&page=${page}" "$tmp_index"
       version="$(sed -n "s/.*\"tag_name\": *\"${tag_pattern}\".*/\1/p" "$tmp_index" | head -n 1)"
       grep -q '"tag_name"' "$tmp_index" || break
       page=$((page + 1))
     done
   fi
   rm -f "$tmp_index"
+  trap - EXIT
   [ -n "$version" ] || fail "could not find a ${channel} release; set T3CODE_VERSION"
 fi
 case "$version" in
@@ -206,7 +216,7 @@ else
   elif [ "$fetch_status" -ne 0 ]; then
     fail "could not download the release checksums"
   fi
-  download "${base_url}/v${version}/${archive}" "${staging}/${archive}"
+  download "${base_url}/v${version}/${archive}" "${staging}/${archive}" || fail "could not download ${archive}"
 
   step "Verifying the download..."
   expected="$(grep " \*\{0,1\}${archive}\$" "${staging}/SHA256SUMS" | cut -d' ' -f1)"
