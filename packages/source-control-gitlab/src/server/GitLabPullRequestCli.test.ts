@@ -744,6 +744,107 @@ layer("GitLabPullRequestCli.layer", (it) => {
     }),
   );
 
+  it.effect("orders the entire commit history and pages past skipped rows", () =>
+    Effect.gen(function* () {
+      const row = (id: number) => ({ id: String(id), committed_date: "2026-07-01T00:00:00Z" });
+      mockedExecute
+        .mockReturnValueOnce(
+          Effect.succeed(
+            output(
+              JSON.stringify([...Array.from({ length: 99 }, (_, index) => row(101 - index)), {}]),
+            ),
+          ),
+        )
+        .mockReturnValueOnce(Effect.succeed(output(JSON.stringify([row(2), row(1)]))));
+      const cli = yield* GitLabPullRequestCli.GitLabPullRequestCli;
+      const commits = yield* cli.listCommits({ cwd: "/w", repository: "acme/web", number: 7 });
+      assert.deepStrictEqual(
+        commits.map((commit) => commit.oid),
+        Array.from({ length: 101 }, (_, i) => String(i + 1)),
+      );
+      assert.lengthOf(mockedExecute.mock.calls, 2);
+      for (const index of [0, 1]) {
+        const params = new URLSearchParams(argsOfCall(index)[1]!.split("?")[1]);
+        assert.strictEqual(params.get("per_page"), "100");
+        assert.strictEqual(params.get("page"), String(index + 1));
+        assert.strictEqual(params.get("with_stats"), "true");
+      }
+    }),
+  );
+
+  it.effect("continues commit history past the conversation limit", () =>
+    Effect.gen(function* () {
+      const rows = (count: number, latest: number) =>
+        Array.from({ length: count }, (_, i) => ({
+          id: String(latest - i),
+          committed_date: "2026-07-01T00:00:00Z",
+        }));
+      for (let page = 0; page < 10; page++) {
+        mockedExecute.mockReturnValueOnce(
+          Effect.succeed(output(JSON.stringify(rows(100, 1001 - page * 100)))),
+        );
+      }
+      mockedExecute.mockReturnValueOnce(Effect.succeed(output(JSON.stringify(rows(1, 1)))));
+      const cli = yield* GitLabPullRequestCli.GitLabPullRequestCli;
+      const commits = yield* cli.listCommits({ cwd: "/w", repository: "acme/web", number: 7 });
+      assert.lengthOf(commits, 1001);
+      assert.strictEqual(commits[0]?.oid, "1");
+      assert.strictEqual(commits.at(-1)?.oid, "1001");
+    }),
+  );
+
+  it.effect("reports an incomplete GitLab history when a continuation request fails", () =>
+    Effect.gen(function* () {
+      const rows = Array.from({ length: 100 }, (_, id) => ({
+        id: String(id),
+        committed_date: "2026-07-01T00:00:00Z",
+      }));
+      mockedExecute.mockReturnValueOnce(Effect.succeed(output(JSON.stringify(rows))));
+      mockedExecute.mockReturnValueOnce(
+        Effect.fail(
+          new GitLabCli.GitLabCliCommandError({
+            cwd: "/w",
+            command: "glab",
+            operation: "execute",
+            cause: null,
+          }),
+        ),
+      );
+      const cli = yield* GitLabPullRequestCli.GitLabPullRequestCli;
+      const error = yield* Effect.flip(
+        cli.listCommits({ cwd: "/w", repository: "acme/web", number: 7 }),
+      );
+      assert.strictEqual(error._tag, "GitLabMergeRequestReadError");
+    }),
+  );
+
+  it.effect("rejects a repeating full page of commit history", () =>
+    Effect.gen(function* () {
+      const rows = Array.from({ length: 100 }, (_, id) => ({
+        id: String(id),
+        committed_date: "2026-07-01T00:00:00Z",
+      }));
+      mockedExecute.mockReturnValue(Effect.succeed(output(JSON.stringify(rows))));
+      const cli = yield* GitLabPullRequestCli.GitLabPullRequestCli;
+      const error = yield* Effect.flip(
+        cli.listCommits({ cwd: "/w", repository: "acme/web", number: 7 }),
+      );
+      assert.strictEqual(error._tag, "GitLabMergeRequestReadError");
+      assert.lengthOf(mockedExecute.mock.calls, 2);
+    }),
+  );
+
+  it.effect("rejects byte-truncated commit history even if its prefix parses", () =>
+    Effect.gen(function* () {
+      mockedExecute.mockReturnValueOnce(Effect.succeed(output("[]", true)));
+      const cli = yield* GitLabPullRequestCli.GitLabPullRequestCli;
+      const error = yield* Effect.flip(
+        cli.listCommits({ cwd: "/w", repository: "acme/web", number: 7 }),
+      );
+      assert.strictEqual(error._tag, "GitLabMergeRequestReadError");
+    }),
+  );
+
   it.effect("walks the notes until GitLab answers with a short page", () =>
     Effect.gen(function* () {
       mockedExecute.mockReturnValueOnce(Effect.succeed(output(notes(100, 1))));
@@ -889,6 +990,81 @@ layer("GitLabPullRequestCli.layer", (it) => {
       });
       expect(argsOfCall(2)[1]).toContain("/notes");
       expect(argsOfCall(3)[1]).toContain("/approve");
+    }),
+  );
+
+  it.effect("continues an award lookup through full pages before removing a note reaction", () =>
+    Effect.gen(function* () {
+      const unrelated = Array.from({ length: 99 }, (_, id) => ({
+        id,
+        name: "thumbsup",
+        user: { username: "other" },
+      }));
+      mockedExecute
+        .mockReturnValueOnce(Effect.succeed(output(JSON.stringify({ username: "bilal" }))))
+        .mockReturnValueOnce(Effect.succeed(output(JSON.stringify([...unrelated, {}]))))
+        .mockReturnValueOnce(
+          Effect.succeed(
+            output(JSON.stringify([{ id: 101, name: "thumbsup", user: { username: "bilal" } }])),
+          ),
+        )
+        .mockReturnValueOnce(Effect.succeed(output("{}")));
+      const cli = yield* GitLabPullRequestCli.GitLabPullRequestCli;
+      yield* cli.setReaction({
+        cwd: "/w",
+        repository: "acme/web",
+        number: 7,
+        noteId: "42",
+        content: "thumbs-up",
+        reacted: false,
+      });
+      const path = "projects/acme%2Fweb/merge_requests/7/notes/42/award_emoji";
+      expect(argsOfCall(1)[1]).toBe(path + "?per_page=100&page=1");
+      expect(argsOfCall(2)[1]).toBe(path + "?per_page=100&page=2");
+      expect(argsOfCall(3)).toEqual(["api", path + "/101", "--method", "DELETE"]);
+      assert.lengthOf(mockedExecute.mock.calls, 4);
+    }),
+  );
+
+  it.effect("fails an award lookup that keeps cycling full pages without deleting anything", () =>
+    Effect.gen(function* () {
+      const rows = Array.from({ length: 100 }, (_, id) => ({ id, name: "heart" }));
+      const pages = [JSON.stringify(rows), JSON.stringify(rows.toReversed())];
+      mockedExecute.mockReturnValueOnce(
+        Effect.succeed(output(JSON.stringify({ username: "bilal" }))),
+      );
+      for (let page = 0; page < 100; page++) {
+        mockedExecute.mockReturnValueOnce(Effect.succeed(output(pages[page % 2]!)));
+      }
+      const cli = yield* GitLabPullRequestCli.GitLabPullRequestCli;
+      const error = yield* Effect.flip(
+        cli.setReaction({
+          cwd: "/w",
+          repository: "acme/web",
+          number: 7,
+          content: "thumbs-up",
+          reacted: false,
+        }),
+      );
+      assert.strictEqual(error._tag, "GitLabMergeRequestReadError");
+      assert.isFalse(mockedExecute.mock.calls.some(([call]) => call.args.includes("DELETE")));
+    }),
+  );
+
+  it.effect("keeps a completed award lookup with no match idempotent", () =>
+    Effect.gen(function* () {
+      mockedExecute
+        .mockReturnValueOnce(Effect.succeed(output(JSON.stringify({ username: "bilal" }))))
+        .mockReturnValueOnce(Effect.succeed(output("[]")));
+      const cli = yield* GitLabPullRequestCli.GitLabPullRequestCli;
+      yield* cli.setReaction({
+        cwd: "/w",
+        repository: "acme/web",
+        number: 7,
+        content: "thumbs-up",
+        reacted: false,
+      });
+      assert.lengthOf(mockedExecute.mock.calls, 2);
     }),
   );
 

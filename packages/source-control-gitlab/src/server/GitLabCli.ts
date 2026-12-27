@@ -410,11 +410,14 @@ function parseRepositoryPath(repository: string): {
   return { namespacePath, projectPath };
 }
 
-// glab prints a missing project or merge request as a bare 404.
+// glab may print a bare 404, a status line or a URL followed by the status.
+// Digits inside the URL or the merge request number are not a status.
+const NOT_FOUND_STATUS = /(?:^\s*|:\s+|\bhttp(?:\/\d(?:\.\d)?)?\s+|\bstatus\s+)404(?:\s|$|[).])/mu;
+
 const classifyGlabFailure = (stderr: string): VcsProcessExitFailureKind | null => {
   const normalized = stderr.toLowerCase();
   if (normalized.includes("glab auth login")) return "authentication";
-  if (normalized.includes("not found") || normalized.includes("404")) return "not-found";
+  if (normalized.includes("not found") || NOT_FOUND_STATUS.test(normalized)) return "not-found";
   return null;
 };
 

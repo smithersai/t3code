@@ -163,6 +163,14 @@ describe("optional activity reads", () => {
       error: new GitLabCli.GitLabCliUnavailableError(context),
       reason: "missing-tool",
     },
+    {
+      operation: "listCommits",
+      error: new GitLabPullRequestCli.GitLabMergeRequestReadError({
+        ...context,
+        operation: "listCommits",
+      }),
+      reason: "failed",
+    },
   ] as const)(
     "reports $reason instead of successful partial activity",
     ({ operation, error, reason }) =>

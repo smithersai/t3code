@@ -571,7 +571,10 @@ export function decodeNotesJson(
 
 export function decodeCommitsJson(
   raw: string,
-): Result.Result<ReadonlyArray<PullRequestCommit>, DecodeFailure> {
+): Result.Result<
+  { readonly commits: ReadonlyArray<PullRequestCommit>; readonly rawCount: number },
+  DecodeFailure
+> {
   const decoded = decodeUnknownList(raw);
   if (!Result.isSuccess(decoded)) {
     return Result.fail(decoded.failure);
@@ -600,7 +603,7 @@ export function decodeCommitsJson(
       })(),
     });
   }
-  return Result.succeed(commits.toReversed());
+  return Result.succeed({ commits, rawCount: decoded.success.length });
 }
 
 export function decodeCommitDiffRefsJson(
@@ -868,7 +871,7 @@ const decodeAward = Schema.decodeUnknownExit(RawAwardSchema);
 export function decodeOwnAwardIdJson(
   raw: string,
   input: { readonly content: PullRequestReactionContent; readonly viewer: string },
-): Result.Result<number | null, DecodeFailure> {
+): Result.Result<{ readonly id: number | null; readonly rawCount: number }, DecodeFailure> {
   const decoded = decodeUnknownList(raw);
   if (!Result.isSuccess(decoded)) {
     return Result.fail(decoded.failure);
@@ -880,9 +883,9 @@ export function decodeOwnAwardIdJson(
     const value = award.value;
     if (trimmed(value.name)?.toLowerCase() !== name) continue;
     if (trimmed(value.user?.username) !== input.viewer) continue;
-    return Result.succeed(value.id);
+    return Result.succeed({ id: value.id, rawCount: decoded.success.length });
   }
-  return Result.succeed(null);
+  return Result.succeed({ id: null, rawCount: decoded.success.length });
 }
 
 export const REPOSITORY_BLOBS_GRAPHQL_QUERY = `query($fullPath: ID!, $ref: String!, $paths: [String!]!) {

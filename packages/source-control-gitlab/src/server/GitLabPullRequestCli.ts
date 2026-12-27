@@ -184,7 +184,7 @@ export type GitLabPullRequestCliError =
 
 /** GitLab's `per_page` limit. */
 const MAX_PAGE_SIZE = 100;
-const COMMIT_PAGE_SIZE = 100;
+
 /**
  * GitLab 15.7 through 17.10 answer the merge request `/diffs` endpoint with a 500 for any
  * `per_page` above 30 (fixed in 17.11), so those pages stay at a size every version accepts.
@@ -194,6 +194,8 @@ const MERGE_REQUEST_DIFF_PAGE_SIZE = 30;
 const diffPageSize = (commit: string | undefined) =>
   commit === undefined ? MERGE_REQUEST_DIFF_PAGE_SIZE : MAX_PAGE_SIZE;
 const CONVERSATION_PAGES = 10;
+// A server ignoring offsets must not keep an activity read running indefinitely.
+const MAX_ACTIVITY_PAGES = 100;
 const DIFF_MAX_OUTPUT_BYTES = 8 * 1024 * 1024;
 const DIFF_TIMEOUT_MS = 60_000;
 const isVcsProcessExitError = Schema.is(VcsProcessExitError);
@@ -954,6 +956,43 @@ export const make = Effect.gen(function* () {
       }),
     );
 
+  // These reads cannot advertise a partial result. Refuse a truncated or repeated page
+  // instead of treating it as the end of the list or requesting it forever.
+  const activityPage = Effect.fn("GitLabPullRequestCli.activityPage")(function* (input: {
+    readonly cwd: string;
+    readonly path: string;
+    readonly operation: "listCommits" | "setReaction";
+    readonly page: number;
+    readonly previous: string | undefined;
+  }) {
+    const failure = (cause: unknown) =>
+      new GitLabMergeRequestReadError({
+        command: "glab",
+        cwd: input.cwd,
+        operation: input.operation,
+        cause,
+      });
+    if (input.page > MAX_ACTIVITY_PAGES)
+      return yield* failure(new Error("GitLab activity exceeded the page limit."));
+    const params = new URLSearchParams({
+      per_page: String(MAX_PAGE_SIZE),
+      page: String(input.page),
+    });
+    if (input.operation === "listCommits") params.set("with_stats", "true");
+    const result = yield* api({ cwd: input.cwd, path: `${input.path}?${params}` }).pipe(
+      // A failure after a successful page means the history is incomplete. Preserve
+      // specialized failures such as rate limits so the host can handle them.
+      Effect.mapError((error) =>
+        input.page > 1 && error._tag === "GitLabCliCommandError" ? failure(error) : error,
+      ),
+    );
+    const raw = result.stdout.trim();
+    if (result.stdoutTruncated)
+      return yield* failure(new Error("GitLab page exceeded the output limit."));
+    if (raw === input.previous) return yield* failure(new Error("GitLab repeated a page."));
+    return raw;
+  });
+
   const awardSubjectPath = (input: {
     readonly repository: string;
     readonly number: number;
@@ -1151,51 +1190,59 @@ export const make = Effect.gen(function* () {
       // GitLab deletes an award by its id and takes no emoji name there, so the reader's own
       // award of that name is looked up first.
       const viewer = yield* viewerUsername({ cwd: input.cwd });
-      const listed = yield* api({ cwd: input.cwd, path: subject });
-      const own = decodeOwnAwardIdJson(listed.stdout.trim(), {
-        content: input.content,
-        viewer,
-      });
-      if (!Result.isSuccess(own)) {
-        return yield* new GitLabMergeRequestReadError({
-          command: "glab",
+      let previous: string | undefined;
+      for (let page = 1; ; page++) {
+        const raw = yield* activityPage({
           cwd: input.cwd,
+          path: subject,
           operation: "setReaction",
-          cause: own.failure,
+          page,
+          previous,
         });
+        const own = decodeOwnAwardIdJson(raw, { content: input.content, viewer });
+        if (!Result.isSuccess(own)) {
+          return yield* new GitLabMergeRequestReadError({
+            command: "glab",
+            cwd: input.cwd,
+            operation: "setReaction",
+            cause: own.failure,
+          });
+        }
+        if (own.success.id !== null) {
+          yield* api({ cwd: input.cwd, path: `${subject}/${own.success.id}`, method: "DELETE" });
+          return;
+        }
+        if (own.success.rawCount < MAX_PAGE_SIZE) return;
+        previous = raw;
       }
-      if (own.success === null) return;
-      yield* api({
-        cwd: input.cwd,
-        path: `${subject}/${own.success}`,
-        method: "DELETE",
-      });
     }),
 
-    listCommits: Effect.fn("GitLabPullRequestCli.listCommits")(function (input) {
-      return api({
-        cwd: input.cwd,
-        path: `projects/${projectPath(input.repository)}/merge_requests/${input.number}/commits?${query(
-          [
-            ["per_page", String(COMMIT_PAGE_SIZE)],
-            ["with_stats", "true"],
-          ],
-        )}`,
-      }).pipe(
-        Effect.flatMap((result) => {
-          const decoded = decodeCommitsJson(result.stdout.trim());
-          return Result.isSuccess(decoded)
-            ? Effect.succeed(decoded.success)
-            : Effect.fail(
-                new GitLabMergeRequestReadError({
-                  command: "glab",
-                  cwd: input.cwd,
-                  operation: "listCommits",
-                  cause: decoded.failure,
-                }),
-              );
-        }),
-      );
+    listCommits: Effect.fn("GitLabPullRequestCli.listCommits")(function* (input) {
+      const path = `projects/${projectPath(input.repository)}/merge_requests/${input.number}/commits`;
+      const commits: PullRequestCommit[] = [];
+      let previous: string | undefined;
+      for (let page = 1; ; page++) {
+        const raw = yield* activityPage({
+          cwd: input.cwd,
+          path,
+          operation: "listCommits",
+          page,
+          previous,
+        });
+        const decoded = decodeCommitsJson(raw);
+        if (!Result.isSuccess(decoded)) {
+          return yield* new GitLabMergeRequestReadError({
+            command: "glab",
+            cwd: input.cwd,
+            operation: "listCommits",
+            cause: decoded.failure,
+          });
+        }
+        commits.push(...decoded.success.commits);
+        // GitLab orders commits newest first. Reverse the full history once, not each page.
+        if (decoded.success.rawCount < MAX_PAGE_SIZE) return commits.reverse();
+        previous = raw;
+      }
     }),
 
     getMergeRequestDiff: Effect.fn("GitLabPullRequestCli.getMergeRequestDiff")(function* (input) {

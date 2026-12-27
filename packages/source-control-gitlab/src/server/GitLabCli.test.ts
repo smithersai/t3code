@@ -153,6 +153,30 @@ layer("GitLabCli.layer", (it) => {
     }),
   );
 
+  it.effect("distinguishes a 404 status from digits in a merge request path", () =>
+    Effect.gen(function* () {
+      mockedRun.mockReturnValueOnce(Effect.succeed(processOutput("")));
+      const glab = yield* GitLabCli.GitLabCli;
+      yield* glab.execute({ cwd: "/repo", args: ["api", "projects/1/merge_requests/1404"] });
+      const classify = mockedRun.mock.calls[0]![0].classifyFailure!;
+      for (const stderr of [
+        "GET https://gl.test/api/v4/projects/1/merge_requests/1404: 500",
+        "GET https://gl.test/api/v4/projects/1/merge_requests/404: 500",
+        "GET https://gl.test/projects/404/merge_requests?page=404: 503",
+        "failed to get merge request 404: 500 Internal Server Error",
+      ])
+        assert.strictEqual(classify(stderr), null, stderr);
+      for (const stderr of [
+        "404",
+        "404 Not Found",
+        "HTTP/1.1 404",
+        "GET https://gl.test/projects/1: 404",
+      ]) {
+        assert.strictEqual(classify(stderr), "not-found", stderr);
+      }
+    }),
+  );
+
   it.effect("surfaces a friendly error when the merge request is not found", () =>
     Effect.gen(function* () {
       const cause = new VcsProcessExitError({

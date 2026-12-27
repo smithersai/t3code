@@ -102,6 +102,10 @@ export const make = Effect.gen(function* () {
   ) =>
     read.pipe(
       Effect.catch((error) => {
+        // Activity has no commit truncation flag. An incomplete history cannot be
+        // represented by an empty commit list.
+        if (error._tag === "GitLabMergeRequestReadError" && error.operation === "listCommits")
+          return Effect.fail(error);
         const { reason } = gitLabProviderFailure(error);
         return reason === "rate-limited" ||
           reason === "unauthenticated" ||

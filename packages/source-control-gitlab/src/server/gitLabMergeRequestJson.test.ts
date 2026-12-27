@@ -287,7 +287,7 @@ describe("decodeNotesJson", () => {
 
 describe("decodeCommitsJson", () => {
   it("falls back to the creation timestamp when there is no commit date", () => {
-    const commits = expectSuccess(
+    const { commits } = expectSuccess(
       decodeCommitsJson(
         JSON.stringify([
           {
@@ -536,7 +536,7 @@ describe("decodeOwnAwardIdJson", () => {
   it("finds the reader's own award of that name, which is the one a removal deletes", () => {
     expect(
       expectSuccess(decodeOwnAwardIdJson(awards, { content: "thumbs-up", viewer: "bilal" })),
-    ).toBe(102);
+    ).toEqual({ id: 102, rawCount: 2 });
   });
 });
 
