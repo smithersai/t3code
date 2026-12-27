@@ -51,6 +51,13 @@ describe("t3code/no-inline-schema-compile", () => {
 
       export const parseWith = <A, I>(schema: Schema.Codec<A, I>, input: unknown) =>
         Schema.decodeUnknownEffect(schema)(input);
+
+      export const parseMember = (options, input) => Schema.decodeUnknownEffect(options.schema)(input);
+      export const parseArray = (schema, input) => Schema.decodeUnknownSync(Schema.Array(schema))(input);
+      export const parseLazy = (schema, input) =>
+        Schema.decodeUnknownSync(Schema.suspend(() => schema))(input);
+      export const makeReader = (Field) => (input) =>
+        Schema.decodeUnknownSync(Schema.Struct({ field: Field }))(input);
     `,
   );
 
@@ -66,6 +73,16 @@ describe("t3code/no-inline-schema-compile", () => {
     (output) => {
       assert.match(output, /Hoist Schema\.decodeUnknownEffect/);
     },
+  );
+
+  rule.invalid(
+    "reports static members even inside a function with a similarly named parameter",
+    `
+      import { Schema } from "effect";
+
+      const options = { schema: Schema.String };
+      export const parse = (schema: unknown) => Schema.decodeUnknownSync(options.schema)(schema);
+    `,
   );
 
   rule.invalid(

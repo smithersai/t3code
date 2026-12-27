@@ -1,4 +1,4 @@
-import { defineRule } from "@oxlint/plugins";
+import { defineRule, type Reference } from "@oxlint/plugins";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
@@ -139,8 +139,24 @@ export default defineRule({
         if (!isImmediatelyInvoked(node)) return;
 
         const firstArg = node.arguments[0];
-        const high = firstArg && isNestedStaticSchemaCall(firstArg);
+        if (!firstArg) return;
+        const high = isNestedStaticSchemaCall(firstArg);
         if (!high && !isStaticSchemaReference(firstArg)) return;
+
+        // Limit scope checks to the schema so a local decoder input does not hide a static schema.
+        const scope = context.sourceCode.getScope(node);
+        const capturesLocal = ({ identifier, resolved }: Reference) =>
+          identifier.range[0] >= firstArg.range[0] &&
+          identifier.range[1] <= firstArg.range[1] &&
+          resolved !== null &&
+          resolved.scope.type !== "module" &&
+          resolved.scope.type !== "global";
+        if (
+          scope.references.some(capturesLocal) ||
+          scope.childScopes.some((child) => child.through.some(capturesLocal))
+        ) {
+          return;
+        }
 
         context.report({
           node: node.callee,

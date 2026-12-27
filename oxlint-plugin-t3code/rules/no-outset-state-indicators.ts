@@ -5,7 +5,15 @@ const STATE_VARIANT =
   /(?:^|[^\w])(?:focus(?:-visible|-within)?|selected|checked|pressed)(?=$|[^\w])/u;
 const RING_WIDTH = /^ring(?:-(?:[1-9]\d*|\[[^\]]+\]|\(length:[^)]+\)))?$/u;
 const OUTLINE_WIDTH = /^outline-(?:(\d+)|\[(?:length:)?(\d+(?:\.\d+)?)px\])$/u;
-const INWARD_OFFSET = /^-outline-offset-(\d+)$/u;
+const OFFSET_UTILITY = /^(-?)outline-offset-(?:(\d+)|\[(?:length:)?(-?\d+(?:\.\d+)?)px\])$/u;
+const OFFSET_PROPERTY = /^\[outline-offset:(-?\d+(?:\.\d+)?)px\]$/u;
+
+function offsetPixels(utility: string) {
+  const offset = OFFSET_UTILITY.exec(utility);
+  if (offset) return (offset[1] ? -1 : 1) * Number(offset[2] ?? offset[3]);
+  const property = OFFSET_PROPERTY.exec(utility);
+  return property ? Number(property[1]) : undefined;
+}
 
 function parseClass(token: string) {
   const variants: string[] = [];
@@ -66,7 +74,9 @@ function offenders(text: string, node: ESTree.Node) {
     const { utility, variants } = token;
     const label = [...variants, utility].join(":");
     if (/^outline-offset-|^\[outline-offset:/u.test(utility)) {
-      found.push(label);
+      const offset = offsetPixels(utility);
+      // An explicit zero also overrides the app's default 2px inset.
+      if (offset === undefined || offset >= 0) found.push(label);
       continue;
     }
     if (!STATE_VARIANT.test(variants.join(":"))) continue;
@@ -79,13 +89,15 @@ function offenders(text: string, node: ESTree.Node) {
     const outline = OUTLINE_WIDTH.exec(utility);
     if (outline) {
       const width = Number(outline[1] ?? outline[2]);
-      if (width <= 2) continue;
       scope ??= scopeClasses(node, own);
-      const inward = scope.some((other) => {
-        const offset = INWARD_OFFSET.exec(other.utility);
-        return offset !== null && Number(offset[1]) >= width && covers(other, token);
-      });
-      if (!inward) found.push(label);
+      let inset: number | undefined;
+      for (const other of scope) {
+        const offset = offsetPixels(other.utility);
+        if (offset !== undefined && offset < 0 && covers(other, token)) {
+          inset = Math.max(inset ?? 0, -offset);
+        }
+      }
+      if ((inset ?? 2) < width) found.push(label);
     }
   }
   return found;

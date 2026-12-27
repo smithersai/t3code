@@ -54,7 +54,10 @@ export default defineRule({
     const { sourceCode } = context;
     const isTypeScript = TS_FILE_PATTERN.test(context.filename);
 
-    // Consecutive `//` lines at one indent read as one comment.
+    const standalone = ({ loc }: ESTree.Comment) =>
+      (sourceCode.lines[loc.start.line - 1] ?? "").slice(0, loc.start.column).trim() === "";
+
+    // Consecutive standalone `//` lines at one indent read as one comment.
     const groups: Array<{ comments: Array<ESTree.Comment>; lines: Array<string> }> = [];
     for (const comment of sourceCode.getAllComments()) {
       const previous = groups.at(-1)?.comments.at(-1);
@@ -62,7 +65,9 @@ export default defineRule({
         comment.type === "Line" &&
         previous?.type === "Line" &&
         previous.loc.end.line === comment.loc.start.line - 1 &&
-        previous.loc.start.column === comment.loc.start.column;
+        previous.loc.start.column === comment.loc.start.column &&
+        standalone(previous) &&
+        standalone(comment);
       if (continues) {
         groups.at(-1)!.comments.push(comment);
         groups.at(-1)!.lines.push(...commentLines(comment));
