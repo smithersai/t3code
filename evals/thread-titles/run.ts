@@ -12,7 +12,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as CodexTextGeneration from "../../apps/server/src/textGeneration/CodexTextGeneration.ts";
-import { threadTitleEvaluationCases } from "./cases.ts";
+import { prepareTitles } from "./prepare.ts";
 import {
   formatThreadTitleContext,
   type ThreadTitleMessage,
@@ -40,17 +40,6 @@ if (!values.model || !values.out)
   throw new Error("Use --model <configured-model> --out <directory>.");
 const model = values.model;
 const outputDirectory = values.out;
-const Results = Schema.fromJsonString(
-  Schema.Array(
-    Schema.Struct({
-      id: Schema.String,
-      title: Schema.String,
-      latencyMs: Schema.Number,
-      linkedContextDigest: Schema.String,
-    }),
-  ),
-);
-const decodeResults = Schema.decodeUnknownEffect(Results);
 const decodeSettings = Schema.decodeUnknownEffect(CodexSettings);
 const encodeReport = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
@@ -58,19 +47,15 @@ await Effect.runPromise(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+    const cases = yield* prepareTitles(outputDirectory, values.baseline);
     const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-title-evaluation-" });
     const generation = yield* CodexTextGeneration.makeCodexTextGeneration(
       yield* decodeSettings({}),
     );
-    const baseline = values.baseline
-      ? yield* fs.readFileString(values.baseline).pipe(Effect.flatMap(decodeResults))
-      : [];
     const results = [];
     const review = [];
     const answerKey = [];
-    for (const fixture of threadTitleEvaluationCases) {
-      const previous = baseline.find((entry) => entry.id === fixture.id);
-      if (values.baseline && !previous) throw new Error(`Baseline is missing ${fixture.id}.`);
+    for (const { fixture, previous } of cases) {
       const firstMessage: ThreadTitleMessage | undefined = fixture.messages.find(
         (message) => message.role === "user",
       );
@@ -123,7 +108,6 @@ await Effect.runPromise(
       });
       answerKey.push({ id: fixture.id, candidate: newFirst ? "A" : "B" });
     }
-    yield* fs.makeDirectory(outputDirectory, { recursive: true });
     for (const [name, report] of [
       ["results", results],
       ["review", review],

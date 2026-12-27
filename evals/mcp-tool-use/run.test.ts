@@ -1,10 +1,17 @@
 import { assert, expect, it } from "@effect/vitest";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import { HttpClient, HttpClientResponse } from "effect/http";
 
 import {
   buildBase,
   buildMessages,
   failedEarly,
   executeCodex,
+  evaluateSample,
+  main,
+  t3ContextReport,
   gradeSample,
   makeSample,
   ranCalls,
@@ -368,3 +375,106 @@ it("stops a sample only once a must-not check has failed", () => {
   assert.isTrue(failedEarly(expect, run("watch_pull_request")));
   assert.isTrue(failedEarly({ textMustNot: ["paste"] }, run("Bash", "paste it here")));
 });
+
+it("returns a syntax error as tool output without running the cell", async () => {
+  assert.include(await executeCodex("const x = ;", [], async () => null), "SyntaxError");
+});
+
+it("grades each Codex web call using the tool and arguments it simulates", () => {
+  const sample = makeSample(
+    childCase,
+    buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false }),
+  );
+  sample.tools.push({ name: "web__run" });
+  const web = (input: unknown) => ({
+    type: "tool_use" as const,
+    name: "web__run",
+    id: "web",
+    input,
+  });
+  const calls = ranCalls(sample, 0, [
+    web({ search_query: [{ q: "T3" }] }),
+    web({ open: [{ ref_id: "https://example.test" }] }),
+  ]);
+  assert.deepEqual(calls, [
+    { step: 0, tool: "WebSearch", input: { query: "T3" } },
+    {
+      step: 0,
+      tool: "WebFetch",
+      input: { url: "https://example.test", prompt: "Return the page content." },
+    },
+  ]);
+});
+
+it("reports context size using the tools offered to a top-level thread", () => {
+  const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
+  assert.include(t3ContextReport(base.model), `across ${base.t3.length} tools.`);
+});
+
+it.effect("rejects an unusable output directory before starting any sample", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const dir = yield* fs.makeTempDirectoryScoped();
+    const path = `${dir}/cases.ndjson`;
+    const capture = `${dir}/template.json`;
+    yield* fs.writeFileString(path, JSON.stringify(childCase));
+    yield* fs.writeFileString(capture, JSON.stringify({ request: { provider_native: template } }));
+    const client = HttpClient.make(() => Effect.die("unexpected request"));
+    const result = yield* main(["--template", capture, "--cases", path, "--out", path]).pipe(
+      Effect.provideService(HttpClient.HttpClient, client),
+      Effect.exit,
+    );
+    assert.equal(result._tag, "Failure");
+    if (result._tag === "Failure") assert.include(String(result.cause), "AlreadyExists");
+  }).pipe(Effect.provide(NodeServices.layer)),
+);
+
+it.effect("preserves usage of completed agent and simulator steps when a later request fails", () =>
+  Effect.gen(function* () {
+    const model = "claude-sonnet-5-5";
+    const base = buildBase(template, { model, keepUserInstructions: false });
+    const replies = [
+      {
+        content: [
+          {
+            type: "tool_use",
+            name: "mcp__host__term_Bash",
+            id: "one",
+            input: { command: "fixture" },
+          },
+        ],
+        stop_reason: "tool_use",
+        usage: { input_tokens: 10, output_tokens: 2 },
+      },
+      {
+        content: [{ type: "text", text: "fixture output" }],
+        stop_reason: "end_turn",
+        usage: { input_tokens: 8, output_tokens: 3 },
+      },
+    ];
+    const client = HttpClient.make((request) =>
+      Effect.sync(() => {
+        const reply = replies.shift();
+        return HttpClientResponse.fromWeb(
+          request,
+          reply ? Response.json(reply) : new Response("fixture error", { status: 400 }),
+        );
+      }),
+    );
+    const row = yield* evaluateSample(
+      childCase,
+      {
+        model,
+        apiKey: "",
+        effort: "high",
+        maxSteps: 2,
+        shellModel: "claude-haiku-5-5",
+      },
+      base,
+    ).pipe(Effect.provideService(HttpClient.HttpClient, client));
+    assert.isFalse(row.pass);
+    assert.include("error" in row ? row.error : "", "fixture error");
+    assert.deepEqual(row.usage, { input: 10, output: 2, cacheWrite: 0, cacheRead: 0 });
+    assert.deepEqual(row.shellUsage, { input: 8, output: 3, cacheWrite: 0, cacheRead: 0 });
+  }),
+);

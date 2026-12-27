@@ -13,7 +13,7 @@ pnpm test-signal --out runs/cut --prompt /path/to/variant.md --case new-table-ro
 ```
 
 - Models go through the `vibeproxy` CLIProxyAPI provider in `~/.codex/config.toml`. Default models: `gpt-6.1-terra` and `gpt-6-luna`. Pass `--model` once per model to change them.
-- Flags: `--prompt <file>` (a variant of the check, default the real one), `--case <id>` (repeatable), `--samples <n>` (default 2, and a 3rd when the first 2 disagree), `--concurrency <n>` (default 6), `--reasoning <level>` (default `low`, as the check runs).
+- Flags: `--prompt <file>` (a variant of the check, default the real one), `--case <ids>` (repeatable or comma-separated, unknown IDs stop the run), `--samples <n>` (default 2, and a 3rd when the first 2 disagree), `--concurrency <n>` (default 6), `--reasoning <level>` (default `low`, as the check runs).
 - A bad case passes when a comment lands inside a target test. A guard case passes when the check posts nothing and replies exactly `All clear`.
 - `summary.md` gives the prompt hash and word count, then per model: bad cases caught, guards clean, errors, and tokens.
 - Cost: proxy quota only, about 0.5M tokens for a full run on both models.

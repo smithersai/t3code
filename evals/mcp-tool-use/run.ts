@@ -51,6 +51,7 @@ import {
   makeClaudeQueryOptions,
 } from "../../apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts";
 import { proxyConfig } from "../shared/proxy.ts";
+import { selectCases } from "../shared/selectCases.ts";
 import { changeRequestsCreatedBy } from "../../apps/server/src/orchestration-v2/PullRequestSyncReactor.ts";
 /** Agent models by id, with the display name a harness gives them. */
 const MODELS = {
@@ -288,6 +289,20 @@ export const normalizeToolInput = (name: string, input: unknown) =>
       ? { patch: input }
       : input;
 
+/** Keep grading and simulation aligned when one Codex tool handles several operations. */
+const normalizeCall = (name: string, input: unknown) => {
+  if (name !== "web__run") {
+    return { tool: normalizeToolName(name), input: normalizeToolInput(name, input) };
+  }
+  const args = isRecord(input) ? input : {};
+  const open = Array.isArray(args.open) ? args.open[0] : undefined;
+  const search = Array.isArray(args.search_query) ? args.search_query[0] : undefined;
+  if (isRecord(open)) {
+    return { tool: "WebFetch", input: { url: open.ref_id, prompt: "Return the page content." } };
+  }
+  return { tool: "WebSearch", input: isRecord(search) ? { query: search.q } : args };
+};
+
 // McpHttpServer advertises each tool's JSON schema, and Claude Code passes the MCP name,
 // description, and schema through unchanged.
 const t3SourceTools: ReadonlyArray<Tool.Any> = [
@@ -346,14 +361,15 @@ export const t3SystemAppend = (model: Model) => {
  * descriptions and schemas (loaded on demand here, sent up front by harnesses without
  * deferred tools). Tokens are estimated at 4 characters each.
  */
-const t3ContextReport = (model: Model) => {
+export const t3ContextReport = (model: Model) => {
+  const tools = visibleT3Tools(false);
   const size = (chars: number) => `${chars} chars (~${Math.round(chars / 4)} tokens)`;
-  const descriptions = t3Tools.reduce((sum, tool) => sum + valueText(tool.description).length, 0);
-  const schemas = JSON.stringify(t3Tools).length;
+  const descriptions = tools.reduce((sum, tool) => sum + valueText(tool.description).length, 0);
+  const schemas = JSON.stringify(tools).length;
   return [
     `- T3 context: system text ${size((isCodex(model) ? JSON.stringify(buildCodexAdditionalContext({ model }, { browser: true, device: true })) : t3SystemAppend(model)).length)}`,
     `tool descriptions ${size(descriptions)}`,
-    `full tool schemas ${size(schemas)} across ${t3Tools.length} tools.`,
+    `full tool schemas ${size(schemas)} across ${tools.length} tools.`,
   ].join(", ");
 };
 
@@ -600,7 +616,11 @@ type Sample = {
 
 const SHELL_TOOLS = new Set(["Bash", "Read", "Edit", "Write", "WebFetch"]);
 
-export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
+export const makeSample = (
+  testCase: McpToolUseCase,
+  base: Base,
+  shellUsage = emptyUsage(),
+): Sample => {
   const prior = testCase.setup.priorTurns ?? [];
   const priorCalls = prior.flatMap((turn) => turn.toolCalls ?? []);
   const repo = testCase.setup.world?.repo ?? "acme/app";
@@ -621,7 +641,7 @@ export const makeSample = (testCase: McpToolUseCase, base: Base): Sample => {
     tools: [...base.nativeTools],
     repo: testCase.setup.world?.repo ?? "acme/app",
     shell,
-    shellUsage: emptyUsage(),
+    shellUsage,
     linked: new Set([...urls, ...shell.flatMap(createdPullRequests)]),
     codeStore: {},
     nextTask: Math.max(0, ...taskNumbers) + 1,
@@ -1067,18 +1087,8 @@ const answerToolCall = Effect.fn("evaluateMcpToolUse.answerToolCall")(function* 
   call: typeof ToolUse.Type,
 ) {
   const { testCase, base, tools } = sample;
-  let name = normalizeToolName(call.name);
-  let input = isRecord(call.input) ? call.input : {};
-  if (call.name === "web__run") {
-    const open = Array.isArray(input.open) ? input.open[0] : undefined;
-    const search = Array.isArray(input.search_query) ? input.search_query[0] : undefined;
-    name = open ? "WebFetch" : "WebSearch";
-    input = isRecord(open)
-      ? { url: open.ref_id, prompt: "Return the page content." }
-      : isRecord(search)
-        ? { query: search.q }
-        : input;
-  }
+  const { tool: name, input: normalized } = normalizeCall(call.name, call.input);
+  const input = isRecord(normalized) ? normalized : {};
   const failed = (error: string): Block => ({ ...toolResult(call.id, error), is_error: true });
   if (!base.codex && !hasTool(tools, call.name)) {
     const error = `InputValidationError: ${call.name} is deferred. Load it with ToolSearch first.`;
@@ -1252,7 +1262,7 @@ export const executeCodex = async (
     { codeGeneration: { strings: false, wasm: false }, microtaskMode: "afterEvaluate" },
   );
   const run = (source: string) => NodeVM.runInContext(source, context, { timeout: 250 });
-  run(`((bridge, catalog) => {
+  const cell = `((bridge, catalog) => {
     delete globalThis.__bridge; delete globalThis.__catalog;
     globalThis.ALL_TOOLS = catalog;
     globalThis.tools = Object.fromEntries(catalog.map(({name}) => [name, (input) => new Promise(resolve => bridge(name, JSON.stringify(input ?? {}), value => resolve(JSON.parse(value))))]));
@@ -1261,7 +1271,15 @@ export const executeCodex = async (
     globalThis.__stored = JSON.parse(__storeJson); delete globalThis.__storeJson;
     globalThis.store = (k,v) => __stored[k] = v; globalThis.load = k => __stored[k];
   })(__bridge, JSON.parse(__catalog));
-  (async () => { ${code}\n })().then(() => { __done = true; }, e => { text(String(e)); __done = true; });`);
+  (async () => { ${code}\n })().then(() => { __done = true; }, e => { text(String(e)); __done = true; });`;
+  let script: NodeVM.Script;
+  try {
+    script = new NodeVM.Script(cell);
+  } catch (error) {
+    if (error instanceof SyntaxError) return String(error);
+    throw error;
+  }
+  script.runInContext(context, { timeout: 250 });
   // Unawaited calls still run, as they do in Codex, so they are answered and graded too.
   for (let count = 0; !context.__done || pending.length > 0; count++) {
     if (count === 128) throw new Error("Code cell exceeded 128 tool calls.");
@@ -1382,8 +1400,7 @@ const callModel = (apiKey: string, body: unknown, proxy?: Config["proxy"]) =>
 
 /** A tool call as graded. Claude Code runs an `Agent` in the background unless told otherwise. */
 const recordedCall = (step: number, use: typeof ToolUse.Type): Call => {
-  const tool = normalizeToolName(use.name);
-  const input = normalizeToolInput(use.name, use.input);
+  const { tool, input } = normalizeCall(use.name, use.input);
   const claudeAgent = tool === "Agent" && !use.name.endsWith("spawn_agent") && isRecord(input);
   return { step, tool, input: claudeAgent ? { run_in_background: true, ...input } : input };
 };
@@ -1406,8 +1423,9 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
   testCase: McpToolUseCase,
   config: Config,
   base: Base,
+  spent: { readonly usage: Usage; readonly shellUsage: Usage },
 ) {
-  const sample = makeSample(testCase, base);
+  const sample = makeSample(testCase, base, spent.shellUsage);
   const runPromise = Effect.runPromiseWith(yield* Effect.context<HttpClient.HttpClient>());
   const messages = buildMessages(sample);
   const input = base.codex ? codexMessages(messages) : undefined;
@@ -1415,7 +1433,6 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
   const start = messages.length;
   const calls: Array<Call> = [];
   const said: Array<string> = [];
-  const usage = emptyUsage();
   let stopReason = "max_steps";
   // Codex's code-mode cells take more model calls, so a case's own budget grows for it too.
   const extra = isCodex(config.model) ? 4 : 0;
@@ -1424,7 +1441,7 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
     const response = input
       ? yield* callCodex(config, codexRequest(base, input))
       : yield* callModel(config.apiKey, requestBody(sample, config.effort, messages));
-    addUsage(usage, response.usage);
+    addUsage(spent.usage, response.usage);
     if ("raw" in response) {
       input?.push(...response.raw);
       transcript.push(...response.raw);
@@ -1445,10 +1462,9 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
       Effect.gen(function* () {
         if (!input) return yield* answerToolCall(sample, config, use);
         const answer = (name: string, args: unknown, record = true) => {
-          const tool = normalizeToolName(name);
-          const normalized = normalizeToolInput(name, args);
+          const { tool, input: normalized } = normalizeCall(name, args);
           if (record) calls.push({ step, tool, input: normalized });
-          const call = { ...use, name, input: normalized };
+          const call = { ...use, name, input: args };
           return answerToolCall(sample, config, call).pipe(
             Effect.map((result) => {
               const output = valueText(result.content);
@@ -1505,10 +1521,40 @@ const runSample = Effect.fn("evaluateMcpToolUse.runSample")(function* (
     text: said.join("\n\n"),
     stopReason,
     linked: [...sample.linked],
-    usage,
-    shellUsage: sample.shellUsage,
+    ...spent,
     transcript: input ? transcript : messages.slice(start),
   };
+});
+
+export const evaluateSample = Effect.fn("evaluateMcpToolUse.evaluateSample")(function* (
+  testCase: McpToolUseCase,
+  config: Config,
+  base: Base,
+) {
+  const { id, kind, pattern } = testCase;
+  const identity = { id, kind, pattern, role: testCase.setup.role };
+  // Keep both counters outside the loop so failure rows include completed requests.
+  const spent = { usage: emptyUsage(), shellUsage: emptyUsage() };
+  const privateValues = [config.apiKey, ...Object.values(config.proxy?.headers ?? {})]
+    .flatMap((value) => [value, value.replace(/^Bearer /i, "")])
+    .filter(Boolean);
+  return yield* runSample(testCase, config, base, spent).pipe(
+    Effect.matchCause({
+      onFailure: (cause) => ({
+        ...identity,
+        ...spent,
+        pass: false,
+        error: privateValues.reduce(
+          (message, value) => message.replaceAll(value, "[redacted]"),
+          Cause.pretty(cause),
+        ),
+      }),
+      onSuccess: (sample) => {
+        const checks = gradeSample(testCase.expect, sample);
+        return { ...identity, pass: checks.every((check) => check.pass), checks, ...sample };
+      },
+    }),
+  );
 });
 
 type ResultRow = Pick<McpToolUseCase, "id" | "kind" | "pattern"> & {
@@ -1620,8 +1666,9 @@ const decodeBaselineRow = Schema.decodeUnknownEffect(
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 const string = { type: "string" } as const;
 
-const main = Effect.gen(function* () {
+export const main = Effect.fn("evaluateMcpToolUse.main")(function* (args: ReadonlyArray<string>) {
   const { values } = NodeUtil.parseArgs({
+    args: [...args],
     options: {
       model: { ...string, default: "claude-sonnet-5-5" },
       template: string,
@@ -1669,13 +1716,10 @@ const main = Effect.gen(function* () {
       .toSorted()
       .map((name) => path.join(casesDir, name));
   const cases = (yield* Effect.forEach(caseFiles, (file) => readNdjson(file, decodeCase))).flat();
-  const wanted = flags.case?.flatMap((ids) => ids.split(","));
   const codex = isCodex(flags.model);
   const harness = codex ? "codex" : "claude";
-  const selected = cases.filter(
-    ({ id, setup }) =>
-      (wanted === undefined || wanted.includes(id)) &&
-      (setup.harness === undefined || setup.harness === harness),
+  const selected = selectCases(cases, flags.case).filter(
+    ({ setup }) => setup.harness === undefined || setup.harness === harness,
   );
   if (selected.length === 0) return yield* Effect.die(new Error("No case matches --case."));
   // Trimmed captures without user data ship beside the cases. `--template` also takes a raw
@@ -1726,11 +1770,13 @@ const main = Effect.gen(function* () {
     }
     return;
   }
-  const apiKey = process.env.ANTHROPIC_API_KEY ?? "";
   const out = flags.out;
-  if ((!apiKey && !codex) || out === undefined) {
+  if (out === undefined) return yield* Effect.die(new Error("Pass --out <directory>."));
+  yield* fs.makeDirectory(out, { recursive: true });
+  const apiKey = process.env.ANTHROPIC_API_KEY ?? "";
+  if (!apiKey && !codex) {
     const message =
-      "Set ANTHROPIC_API_KEY and pass --out <directory>. ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL are never used.";
+      "Set ANTHROPIC_API_KEY. ANTHROPIC_AUTH_TOKEN and ANTHROPIC_BASE_URL are never used.";
     return yield* Effect.die(new Error(message));
   }
   const config: Config = {
@@ -1753,33 +1799,11 @@ const main = Effect.gen(function* () {
     }).trim(),
   ).pipe(Effect.orElseSucceed(() => "unknown"));
   const inFlight = yield* Semaphore.make(flags.concurrency);
-  const runOne = (testCase: McpToolUseCase) => {
-    const { id, kind, pattern } = testCase;
-    const identity = { id, kind, pattern, role: testCase.setup.role };
-    const usage = { usage: emptyUsage(), shellUsage: emptyUsage() };
-    const privateValues = [config.apiKey, ...Object.values(config.proxy?.headers ?? {})]
-      .flatMap((value) => [value, value.replace(/^Bearer /i, "")])
-      .filter(Boolean);
-    return runSample(testCase, config, baseFor(testCase)).pipe(
+  const runOne = (testCase: McpToolUseCase) =>
+    evaluateSample(testCase, config, baseFor(testCase)).pipe(
       inFlight.withPermits(1),
-      Effect.matchCause({
-        onFailure: (cause) => ({
-          ...identity,
-          ...usage,
-          pass: false,
-          error: privateValues.reduce(
-            (message, value) => message.replaceAll(value, "[redacted]"),
-            Cause.pretty(cause),
-          ),
-        }),
-        onSuccess: (sample) => {
-          const checks = gradeSample(testCase.expect, sample);
-          return { ...identity, pass: checks.every((check) => check.pass), checks, ...sample };
-        },
-      }),
       Effect.tap((row) => Effect.log(`${row.id}: ${row.pass ? "pass" : "FAIL"}`)),
     );
-  };
   // Without --samples, a case whose 2 samples disagree gets a 3rd to settle it.
   const runCase = Effect.fn("evaluateMcpToolUse.runCase")(function* (testCase: McpToolUseCase) {
     const samples = Array.from({ length: flags.samples ?? 2 }, () => testCase);
@@ -1830,7 +1854,6 @@ const main = Effect.gen(function* () {
     },
     flags.baseline === undefined ? undefined : baseline,
   );
-  yield* fs.makeDirectory(out, { recursive: true });
   const lines = yield* Effect.forEach(rows, (row) => encodeJson(row));
   yield* fs.writeFileString(path.join(out, "results.jsonl"), `${lines.join("\n")}\n`);
   yield* fs.writeFileString(path.join(out, "summary.md"), summary);
@@ -1838,7 +1861,7 @@ const main = Effect.gen(function* () {
 });
 
 if (import.meta.main) {
-  main.pipe(
+  main(process.argv.slice(2)).pipe(
     Effect.provide(Layer.mergeAll(NodeServices.layer, FetchHttpClient.layer)),
     NodeRuntime.runMain,
   );

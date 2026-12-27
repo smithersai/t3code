@@ -13,6 +13,7 @@ import * as Schema from "effect/Schema";
 import { FetchHttpClient, HttpClient, HttpClientRequest } from "effect/http";
 import { proxyConfig } from "../shared/proxy.ts";
 import { cases, type Case } from "./cases.ts";
+import { selectCases } from "../shared/selectCases.ts";
 import { grade, testRange, type Comment } from "./grade.ts";
 
 const { values } = NodeUtil.parseArgs({
@@ -27,6 +28,7 @@ const { values } = NodeUtil.parseArgs({
   },
 });
 if (!values.out) throw new Error("Use --out <directory> [--model <id>] [--prompt <file>].");
+const selected = selectCases(cases, values.case);
 const outDirectory = values.out;
 const models = values.model ?? ["gpt-6.1-terra", "gpt-6-luna"];
 const repo = NodePath.resolve(import.meta.dirname, "../..");
@@ -38,7 +40,6 @@ const instructions = NodeFS.readFileSync(checkFile, "utf8")
   .trim();
 const words = instructions.split(/\s+/).length;
 const promptHash = NodeCrypto.createHash("sha256").update(instructions).digest("hex").slice(0, 12);
-const selected = values.case ? cases.filter((entry) => values.case!.includes(entry.id)) : cases;
 const proxy = proxyConfig();
 
 const git = (args: ReadonlyArray<string>) => {
