@@ -1192,12 +1192,6 @@ describe("when the source branch can be deleted", () => {
 });
 
 describe("the compact row's single action slot", () => {
-  const check = (status: PullRequestCheck["status"]): PullRequestCheck => ({
-    name: "ci",
-    status,
-    description: null,
-    url: null,
-  });
   const openDetail = (
     overrides: Partial<Parameters<typeof resolveThreadPanelPullRequestAction>[0] & object> = {},
   ) =>
@@ -1213,37 +1207,25 @@ describe("the compact row's single action slot", () => {
         actions: ["merge", "ready", "draft", "close", "reopen"],
       } as unknown as PullRequestDetailView["viewerPermissions"],
       mergeCapabilities: { merge: true, squash: true, rebase: false },
-      checks: [check("success")],
       ...overrides,
     }) as NonNullable<Parameters<typeof resolveThreadPanelPullRequestAction>[0]>;
 
   it("holds the slot while checks run rather than offering a merge that races them", () => {
-    expect(
-      resolveThreadPanelPullRequestAction(
-        openDetail({ checks: [check("success"), check("pending")] }),
-      ),
-    ).toBeNull();
-    expect(
-      resolveThreadPanelPullRequestAction(openDetail({ checks: [check("action-required")] })),
-    ).toBeNull();
+    expect(resolveThreadPanelPullRequestAction(openDetail(), "pending")).toBeNull();
+    expect(resolveThreadPanelPullRequestAction(openDetail(), null)).toBe("merge");
   });
 
   it("ranks conflicts above everything, then draft, then failing checks", () => {
     expect(
       resolveThreadPanelPullRequestAction(
-        openDetail({ mergeability: "conflicting", isDraft: true, checks: [check("failure")] }),
+        openDetail({ mergeability: "conflicting", isDraft: true }),
+        "failing",
       ),
     ).toBe("resolve");
-    expect(
-      resolveThreadPanelPullRequestAction(
-        openDetail({ isDraft: true, checks: [check("failure")] }),
-      ),
-    ).toBe("ready");
-    expect(
-      resolveThreadPanelPullRequestAction(
-        openDetail({ checks: [check("failure"), check("pending")] }),
-      ),
-    ).toBe("fix");
+    expect(resolveThreadPanelPullRequestAction(openDetail({ isDraft: true }), "failing")).toBe(
+      "ready",
+    );
+    expect(resolveThreadPanelPullRequestAction(openDetail(), "failing")).toBe("fix");
   });
 
   it("offers nothing the viewer may not do, and nothing on settled pull requests", () => {
@@ -1254,10 +1236,13 @@ describe("the compact row's single action slot", () => {
             actions: [],
           } as unknown as PullRequestDetailView["viewerPermissions"],
         }),
+        "passing",
       ),
     ).toBeNull();
-    expect(resolveThreadPanelPullRequestAction(openDetail({ state: "merged" }))).toBeNull();
-    expect(resolveThreadPanelPullRequestAction(null)).toBeNull();
+    expect(
+      resolveThreadPanelPullRequestAction(openDetail({ state: "merged" }), "passing"),
+    ).toBeNull();
+    expect(resolveThreadPanelPullRequestAction(null, null)).toBeNull();
   });
 });
 

@@ -1,3 +1,4 @@
+import type { PullRequestChecksRollup } from "@t3tools/client-runtime/pull-request-checks";
 import { Spinner } from "~/components/ui/spinner";
 import type {
   PullRequestActor,
@@ -261,16 +262,6 @@ export function pullRequestChecksStatePresentation(state: PullRequestChecksState
   return CHECKS_STATE_PRESENTATION[state];
 }
 
-export function pullRequestChecksState(
-  checks: ReadonlyArray<PullRequestCheck>,
-): PullRequestChecksState | null {
-  if (checks.length === 0) return null;
-  const statuses = new Set(checks.map((check) => check.status));
-  if (statuses.has("failure") || statuses.has("cancelled")) return "failing";
-  if (statuses.has("pending") || statuses.has("action-required")) return "pending";
-  return statuses.has("success") ? "passing" : null;
-}
-
 const REVIEW_OUTCOME_PRESENTATION = {
   approved: {
     label: "Approved",
@@ -530,26 +521,45 @@ export function PullRequestMetaLine({
   );
 }
 
-export function summarizePullRequestChecks(checks: ReadonlyArray<PullRequestCheck>): string {
+export function pullRequestChecksIconStatus(
+  rollup: PullRequestChecksRollup,
+): PullRequestCheckStatus {
+  if (rollup.state === "failing") return "failure";
+  if (rollup.state === "pending") return "pending";
+  if (rollup.state === "passing") return "success";
+  return rollup.neutral > 0 ? "neutral" : "skipped";
+}
+
+export function describePullRequestChecks(rollup: PullRequestChecksRollup): string {
+  const { checks, failed, pending, actionRequired, passed, skipped, neutral } = rollup;
   if (checks.length === 0) return "No checks reported";
-  const actionRequired = checks.filter((check) => check.status === "action-required");
-  const workflowApprovalRequired = actionRequired.filter(isWorkflowApprovalCheck).length;
-  const otherActionRequired = actionRequired.length - workflowApprovalRequired;
-  const failed = checks.filter(
-    (check) => check.status === "failure" || check.status === "cancelled",
-  ).length;
-  const pending = checks.filter((check) => check.status === "pending").length;
-  const passed = checks.filter((check) => check.status === "success").length;
+  const parts: string[] = [];
+  if (pending > 0) parts.push(`${pending} of ${checks.length} running`);
+  if (actionRequired > 0) parts.push(`${actionRequired} of ${checks.length} awaiting action`);
+  if (failed > 0) {
+    parts.push(parts.length > 0 ? `${failed} failed` : `${failed} of ${checks.length} failing`);
+  }
+  if (rollup.state === null) {
+    if (skipped > 0) parts.push(`${skipped} skipped`);
+    if (neutral > 0) parts.push(`${neutral} neutral`);
+  }
+  if (parts.length === 0) {
+    return passed === checks.length ? "All checks passed" : `${passed} of ${checks.length} passing`;
+  }
+  return parts.join(" · ");
+}
+
+export function summarizePullRequestChecks(rollup: PullRequestChecksRollup): string {
+  const { checks, failed, actionRequired } = rollup;
   if (failed > 0) return `${failed} of ${checks.length} failing`;
+  if (actionRequired === 0) return describePullRequestChecks(rollup);
+  const workflowApprovalRequired = checks.filter(isWorkflowApprovalCheck).length;
+  const otherActionRequired = actionRequired - workflowApprovalRequired;
   if (workflowApprovalRequired > 0 && otherActionRequired > 0) {
     return `${workflowApprovalRequired} ${workflowApprovalRequired === 1 ? "workflow" : "workflows"} and ${otherActionRequired} ${otherActionRequired === 1 ? "check" : "checks"} awaiting action`;
   }
   if (workflowApprovalRequired > 0) {
     return `${workflowApprovalRequired} ${workflowApprovalRequired === 1 ? "workflow" : "workflows"} awaiting approval`;
   }
-  if (otherActionRequired > 0) {
-    return `${otherActionRequired} ${otherActionRequired === 1 ? "check" : "checks"} awaiting action`;
-  }
-  if (pending > 0) return `${pending} of ${checks.length} running`;
-  return passed === checks.length ? "All checks passed" : `${passed} of ${checks.length} passing`;
+  return `${otherActionRequired} ${otherActionRequired === 1 ? "check" : "checks"} awaiting action`;
 }

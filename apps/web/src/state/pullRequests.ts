@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { rollupPullRequestChecks } from "@t3tools/client-runtime/pull-request-checks";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
   createLinkedPullRequestSummaryAtomFamily,
@@ -36,7 +37,6 @@ import {
   type MergedPullRequestList,
 } from "../components/pullRequest/pullRequestList.logic";
 import { writePullRequestDetailSnapshot } from "../components/pullRequest/pullRequestDetail.logic";
-import { pullRequestChecksState } from "../components/pullRequest/pullRequestPresentation";
 import { useGuideRunStore } from "../components/pullRequest/guide/guideRunStore";
 import { formatEnvironmentQueryError } from "./query";
 import { environmentThreadShells } from "./threads";
@@ -389,7 +389,7 @@ export const pullRequestEnvironment = createPullRequestEnvironmentAtoms(connecti
       observePullRequestSummary(
         registry,
         pullRequestSummaryKey(environmentId, input),
-        { ...detail, checksState: pullRequestChecksState(detail.checks) },
+        { ...detail, checksState: rollupPullRequestChecks(detail.checks).state },
         at,
       );
     }),
@@ -398,7 +398,7 @@ export const pullRequestEnvironment = createPullRequestEnvironmentAtoms(connecti
       if (checks === null) return;
       recordObservation(registry, pullRequestSummaryKey(environmentId, input), (current) =>
         observePullRequestChecks(current, {
-          checksState: pullRequestChecksState(checks.checks),
+          checksState: rollupPullRequestChecks(checks.checks).state,
           readAt: checks.observedAt,
           observedAt,
         }),

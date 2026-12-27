@@ -1,3 +1,4 @@
+import type { PullRequestChecksRollup } from "@t3tools/client-runtime/pull-request-checks";
 import type * as React from "react";
 import type {
   EnvironmentId,
@@ -129,7 +130,7 @@ function ChecksBody({
 
 export function PullRequestChecksPopover({
   checksState,
-  checks,
+  rollup,
   stale = false,
   environmentId,
   reference,
@@ -139,7 +140,7 @@ export function PullRequestChecksPopover({
   render,
 }: {
   checksState: PullRequestChecksState;
-  checks?: ReadonlyArray<PullRequestCheck>;
+  rollup?: PullRequestChecksRollup;
   stale?: boolean;
   environmentId?: EnvironmentId;
   reference?: PullRequestRef;
@@ -149,13 +150,10 @@ export function PullRequestChecksPopover({
   render?: React.ReactElement;
 }) {
   const presentation = pullRequestChecksStatePresentation(checksState);
-  const incompleteCount =
-    checks?.filter((check) => check.status === "pending" || check.status === "action-required")
-      .length ?? 0;
-  const failedCount =
-    checks?.filter((check) => check.status === "failure" || check.status === "cancelled").length ??
-    0;
-  const summary = checks === undefined || stale ? null : summarizePullRequestChecks(checks);
+  const checks = rollup?.checks;
+  const incompleteCount = rollup ? rollup.pending + rollup.actionRequired : 0;
+  const failedCount = rollup?.failed ?? 0;
+  const summary = rollup === undefined || stale ? null : summarizePullRequestChecks(rollup);
   return (
     <Popover>
       <PopoverTrigger

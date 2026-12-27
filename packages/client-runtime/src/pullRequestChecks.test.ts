@@ -1,7 +1,7 @@
 import type { PullRequestCheck, PullRequestDetail } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolvePullRequestDetailChecks } from "./pullRequestChecks.ts";
+import { resolvePullRequestDetailChecks, rollupPullRequestChecks } from "./pullRequestChecks.ts";
 
 const detail = (overrides: Partial<PullRequestDetail> = {}): PullRequestDetail =>
   ({ title: "Cache the title", state: "open", checks: [], ...overrides }) as PullRequestDetail;
@@ -58,5 +58,37 @@ describe("resolvePullRequestDetailChecks", () => {
     expect(
       resolvePullRequestDetailChecks(merged, { state: "open", observedAt: 2_000, checks }, true),
     ).toEqual({ ...merged, checks });
+  });
+});
+
+describe("rollupPullRequestChecks", () => {
+  const rollup = (...statuses: PullRequestCheck["status"][]) =>
+    rollupPullRequestChecks(
+      statuses.map((status) => ({ name: status, status, url: null, description: null })),
+    );
+
+  it("requires a success for a passing rollup and counts skipped and neutral separately", () => {
+    expect(rollup().state).toBeNull();
+    expect(rollup("skipped").state).toBeNull();
+    expect(rollup("neutral", "skipped")).toMatchObject({
+      state: null,
+      passed: 0,
+      skipped: 1,
+      neutral: 1,
+    });
+    expect(rollup("success", "skipped", "neutral")).toMatchObject({ state: "passing", passed: 1 });
+  });
+
+  it("keeps action and running counts separate even when failures take priority", () => {
+    expect(rollup("success", "pending").state).toBe("pending");
+    expect(rollup("action-required", "success").state).toBe("pending");
+    expect(rollup("cancelled").state).toBe("failing");
+    expect(rollup("cancelled", "pending", "action-required", "failure", "success")).toMatchObject({
+      state: "failing",
+      failed: 2,
+      pending: 1,
+      actionRequired: 1,
+      passed: 1,
+    });
   });
 });

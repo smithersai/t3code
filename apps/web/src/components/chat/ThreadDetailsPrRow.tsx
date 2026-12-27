@@ -1,4 +1,7 @@
-import { resolvePullRequestDetailChecks } from "@t3tools/client-runtime/pull-request-checks";
+import {
+  resolvePullRequestDetailChecks,
+  rollupPullRequestChecks,
+} from "@t3tools/client-runtime/pull-request-checks";
 import {
   capitalizeTerm,
   sourceControlClients,
@@ -35,8 +38,6 @@ import {
 import {
   buildFixFindingsHandoff,
   buildResolveConflictsPrompt,
-  classifyPullRequestChecks,
-  describePullRequestChecks,
   isPullRequestConflicting,
   resolvePullRequestMergeMethod,
   allowedPullRequestMergeMethods,
@@ -44,7 +45,8 @@ import {
 } from "../pullRequest/pullRequestDetail.logic";
 import { PullRequestChecksPopover } from "../pullRequest/PullRequestChecksPopover";
 import {
-  pullRequestChecksState,
+  describePullRequestChecks,
+  pullRequestChecksIconStatus,
   PullRequestCheckStatusIcon,
   PullRequestDiffStat,
   resolvePullRequestState,
@@ -177,13 +179,13 @@ export function ThreadDetailsPrRow({
   );
   const [confirmingMerge, setConfirmingMerge] = useState(false);
 
-  const rowAction = resolveThreadPanelPullRequestAction(detail);
+  const checksRollup = rollupPullRequestChecks(detail?.checks ?? []);
+  const checksState = checksRollup.state;
+  const rowAction = resolveThreadPanelPullRequestAction(detail, checksState);
   if (confirmingMerge && rowAction !== "merge") {
     setConfirmingMerge(false);
   }
   const conflicting = isPullRequestConflicting(detail);
-  const checksState = detail === null ? "none" : classifyPullRequestChecks(detail.checks);
-  const checksRollup = detail === null ? null : pullRequestChecksState(detail.checks);
   const selectedMergeMethod = resolvePullRequestMergeMethod(
     allowedPullRequestMergeMethods(detail),
     null,
@@ -274,19 +276,11 @@ export function ThreadDetailsPrRow({
                 {detail.baseBranch} ← {detail.headBranch}
               </div>
             </div>
-            {detail.state === "open" && checksState !== "none" ? (
+            {detail.state === "open" && detail.checks.length > 0 ? (
               <div className="flex min-w-0 items-center gap-2">
-                <PullRequestCheckStatusIcon
-                  status={
-                    checksState === "failing"
-                      ? "failure"
-                      : checksState === "pending"
-                        ? "pending"
-                        : "success"
-                  }
-                />
+                <PullRequestCheckStatusIcon status={pullRequestChecksIconStatus(checksRollup)} />
                 <div className="min-w-0 truncate text-foreground/75">
-                  {describePullRequestChecks(detail.checks)}
+                  {describePullRequestChecks(checksRollup)}
                 </div>
               </div>
             ) : null}
@@ -432,7 +426,7 @@ export function ThreadDetailsPrRow({
     </Tooltip>
   );
 
-  const showChecks = detail !== null && checksRollup !== null && !conflicting && !detail.isDraft;
+  const showChecks = detail !== null && checksState !== null && !conflicting && !detail.isDraft;
 
   return (
     <>
@@ -441,10 +435,10 @@ export function ThreadDetailsPrRow({
           {openRow(detail.title, "row", true)}
           <div className="flex h-5 min-w-0 items-center gap-0.5 ps-9 pe-2.5 text-xs text-muted-foreground">
             <span className="me-1 shrink-0 tabular-nums">#{number}</span>
-            {showChecks && checksRollup !== null ? (
+            {showChecks && checksState !== null ? (
               <PullRequestChecksPopover
-                checksState={checksRollup}
-                checks={detail.checks}
+                checksState={checksState}
+                rollup={checksRollup}
                 variant="count"
                 render={<ThreadDetailsControl part="meta" />}
               />

@@ -1,3 +1,4 @@
+import { isFailingPullRequestCheck } from "@t3tools/client-runtime/pull-request-checks";
 import {
   capitalizeTerm,
   sourceControlClients,
@@ -808,7 +809,7 @@ export function PullRequestSummaryTab({
               index,
             ) => /* oxlint-disable react/no-array-index-key -- Check names and URLs can repeat; these status rows have no local state. */ {
                 const finding = { kind: "check", check } as const;
-                const failing = check.status === "failure" || check.status === "cancelled";
+                const failing = isFailingPullRequestCheck(check);
                 return (
                   <div
                     key={`${index}:${check.name}:${check.url ?? ""}`}

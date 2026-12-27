@@ -1,3 +1,4 @@
+import { rollupPullRequestChecks } from "@t3tools/client-runtime/pull-request-checks";
 import { projectChangeRequestUrl } from "@t3tools/client-runtime/change-request-links";
 import { normalizeThreadPullRequestKey } from "@t3tools/client-runtime/thread-pull-requests";
 import { changeRequestReferenceAutolinker } from "@t3tools/client-runtime/pull-request-markdown";
@@ -145,7 +146,6 @@ import {
   PullRequestActorLabel,
   PullRequestMetaLine,
   PullRequestReviewOutcomeIcon,
-  pullRequestChecksState,
   pullRequestChecksStatePresentation,
   pullRequestReviewOutcomeToneClassName,
   resolvePullRequestState,
@@ -1123,13 +1123,13 @@ export function PullRequestDetailPanel({
   const can = (action: PullRequestAction) =>
     detail?.capabilities.actions.includes(action) === true &&
     detail.viewerPermissions.actions.includes(action);
-  const detailChecksState = detail ? pullRequestChecksState(detail.checks) : null;
+  const checksRollup = rollupPullRequestChecks(detail?.checks ?? []);
+  const detailChecksState = checksRollup.state;
   const latestChecksState =
     sharedSummary?.checksState === undefined ? detailChecksState : sharedSummary.checksState;
   // List rollups can omit workflows awaiting approval. Only refreshed detail can clear those.
   const checksState =
-    latestChecksState !== "failing" &&
-    detail?.checks.some((check) => check.status === "action-required")
+    latestChecksState !== "failing" && checksRollup.actionRequired > 0
       ? "pending"
       : latestChecksState;
   const checksStale = checksState !== detailChecksState;
@@ -1200,7 +1200,7 @@ export function PullRequestDetailPanel({
       ? "No checks reported"
       : pullRequestChecksStatePresentation(checksState).label
     : detail
-      ? summarizePullRequestChecks(detail.checks)
+      ? summarizePullRequestChecks(checksRollup)
       : null;
   const approvalCount =
     detail && !detail.commentsTruncated
@@ -1594,7 +1594,7 @@ export function PullRequestDetailPanel({
                   icon={
                     checksState !== null ? (
                       <PullRequestChecksPopover
-                        checks={detail.checks}
+                        rollup={checksRollup}
                         stale={checksStale}
                         checksState={checksState}
                         threadRef={threadRef}

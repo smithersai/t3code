@@ -1,3 +1,4 @@
+import { rollupPullRequestChecks } from "@t3tools/client-runtime/pull-request-checks";
 import type {
   PullRequestActivity,
   PullRequestCheck,
@@ -89,37 +90,38 @@ export function checkStatus(check: PullRequestCheck) {
 }
 
 export function pullRequestChecksSummary(pr: Pick<PullRequestDetail, "checks">) {
-  const failed = pr.checks.filter((check) => check.status === "failure").length;
-  const required = pr.checks.filter((check) => check.status === "action-required").length;
-  const pending = pr.checks.filter((check) => check.status === "pending").length;
-  const passed = pr.checks.filter((check) => check.status === "success").length;
+  const { state, failed, actionRequired, pending, passed } = rollupPullRequestChecks(pr.checks);
   const count = pr.checks.length ? `${passed} of ${pr.checks.length}` : undefined;
-  if (failed)
+  if (state === "failing")
     return {
+      state,
       label: `${failed} ${failed === 1 ? "check" : "checks"} failing`,
       title: `${failed} ${failed === 1 ? "check" : "checks"} failing`,
       count,
       icon: "exclamationmark.circle",
       tint: "accent-danger-foreground",
     } as const;
-  if (required)
+  if (actionRequired)
     return {
-      label: `${required} need attention`,
+      state,
+      label: `${actionRequired} need attention`,
       title: "Checks need attention",
-      count: `${required} awaiting action`,
+      count: `${actionRequired} awaiting action`,
       icon: "exclamationmark.circle",
       tint: "accent-warning-foreground",
     } as const;
   if (pending)
     return {
+      state,
       label: `${pending} pending`,
       title: "Checks running",
       count: `${pending} pending`,
       icon: "clock",
       tint: "accent-warning-foreground",
     } as const;
-  if (passed)
+  if (state === "passing")
     return {
+      state,
       label: `${passed} of ${pr.checks.length} passed`,
       title: passed === pr.checks.length ? "All checks passed" : "Checks completed",
       count,
@@ -127,6 +129,7 @@ export function pullRequestChecksSummary(pr: Pick<PullRequestDetail, "checks">) 
       tint: "accent-adaptive-emerald-600-400",
     } as const;
   return {
+    state,
     label: pr.checks.length ? `${pr.checks.length} completed` : "No checks reported",
     title: pr.checks.length ? "Checks completed" : "No checks reported",
     count,
