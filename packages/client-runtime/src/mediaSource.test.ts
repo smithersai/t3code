@@ -37,6 +37,17 @@ describe("resolveMediaSource", () => {
         name: "render",
       });
     });
+
+    it.each(["data:image/png;base64,iVBORw0KGgo=", "data:image/png;base64,AAAA/BBBB"])(
+      "does not name %s after its payload",
+      (uri) => {
+        expect(resolveMediaSource(uri, { threadId, imageEmbed: true })).toMatchObject({
+          kind: "image",
+          name: "image",
+          access: "direct",
+        });
+      },
+    );
   });
 
   describe("host paths", () => {

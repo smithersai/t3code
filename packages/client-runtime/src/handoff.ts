@@ -55,6 +55,8 @@ export function resolveHandoffEndpoints(
     (handoffRun !== undefined && handoffRun.providerInstanceId === item.toProviderInstanceId
       ? handoffRun.modelSelection.model
       : undefined);
+  // Without the handoff run's ordinal, a loaded source run may be from after the handoff.
+  const sourceRuns = item.runId !== null && handoffRun === undefined ? [] : runs;
   const fromEndpoints: ReadonlyArray<{
     readonly instanceId: ProviderInstanceId;
     readonly model?: string | undefined;
@@ -63,7 +65,7 @@ export function resolveHandoffEndpoints(
       ? item.fromModelSelections
       : item.fromProviderInstanceIds.map((instanceId) => ({
           instanceId,
-          model: latestRunModelBefore(runs, instanceId, handoffRun?.ordinal),
+          model: latestRunModelBefore(sourceRuns, instanceId, handoffRun?.ordinal),
         }));
   return { from: fromEndpoints, to: { instanceId: item.toProviderInstanceId, model: toModel } };
 }

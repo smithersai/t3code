@@ -106,7 +106,8 @@ export function createProjectFaviconImageLoader(input: {
     const mimeType = contentType?.startsWith("image/") ? contentType : mediaMimeType(url);
     if (!mimeType) throw new Error("Project icon has no image type.");
     const bytes = await readBounded(response, PROJECT_FAVICON_MAX_SOURCE_BYTES);
-    signal.throwIfAborted();
+    // Some native AbortSignal implementations lack throwIfAborted.
+    if (signal.aborted) throw signal.reason ?? new Error("Project icon load cancelled.");
     const dataUrl = `data:${mimeType};base64,${Base64.encode(bytes)}`;
     if (isImageDataUrl(dataUrl)) return dataUrl;
     if (mimeType === "image/svg+xml") throw new Error("Project icon exceeds the cache limit.");

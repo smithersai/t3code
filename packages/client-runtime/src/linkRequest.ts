@@ -162,7 +162,7 @@ export function linkRequestInitialMachine(
   machines: ReadonlyArray<LinkableMachine>,
 ): EnvironmentId | null {
   if (item.environmentId !== undefined) return item.environmentId;
-  if (item.hint === undefined) return null;
+  if (item.hint === undefined || item.hint.trim().length === 0) return null;
   const [best] = rankMachinesByHint(machines, item.hint);
   return best !== undefined && hintRank(best.label, item.hint) < NO_MATCH
     ? best.environmentId

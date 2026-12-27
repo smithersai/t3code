@@ -67,6 +67,20 @@ describe("handoff endpoints shared by web and mobile", () => {
     });
   });
 
+  it("does not infer a source model when the handoff run is not loaded", () => {
+    expect(resolveHandoffEndpoints(item, [run("later", 4, from, "wrong-later-model")])).toEqual({
+      from: [{ instanceId: from, model: undefined }],
+      to: { instanceId: to, model: undefined },
+    });
+  });
+
+  it("keeps the latest source model for a handoff without a run ID", () => {
+    expect(
+      resolveHandoffEndpoints({ ...item, runId: null }, [run("source", 1, from, "source-model")])
+        .from,
+    ).toEqual([{ instanceId: from, model: "source-model" }]);
+  });
+
   it("does not borrow a target model from another provider", () => {
     expect(
       resolveHandoffEndpoints(item, [run("target", 2, from, "wrong-model")]).to.model,

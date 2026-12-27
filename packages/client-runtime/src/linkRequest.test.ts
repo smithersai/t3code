@@ -356,6 +356,8 @@ describe("rankMachinesByHint", () => {
     );
     expect(linkRequestInitialMachine({ hint: "desk" }, listed)).toBeNull();
     expect(linkRequestInitialMachine({ hint: "minimal" }, listed)).toBeNull();
+    expect(linkRequestInitialMachine({ hint: "" }, listed)).toBeNull();
+    expect(linkRequestInitialMachine({ hint: "  " }, listed)).toBeNull();
     expect(
       linkRequestInitialMachine(
         { environmentId: EnvironmentId.make("environment-x"), hint: "vps" },

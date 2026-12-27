@@ -172,6 +172,25 @@ describe("project favicon image loader", () => {
     expect(await load(url, signal())).toBe(`data:image/svg+xml;base64,${svgBase64}`);
   });
 
+  it("loads and caches icons when AbortSignal lacks throwIfAborted", async () => {
+    const nativeSignal = signal();
+    Object.defineProperty(nativeSignal, "throwIfAborted", { value: undefined });
+    const { load } = loader(new Response("icon", { headers: { "content-type": "image/png" } }));
+    const cache = createProjectFaviconCache({ storage: fixture().storage, load });
+    expect(await cache.resolve(target, url, nativeSignal)).toBe(image);
+    expect(cache.peek(target)).toBe(image);
+  });
+
+  it("propagates cancellation even when a native fetch returns a response", async () => {
+    const controller = new AbortController();
+    Object.defineProperty(controller.signal, "throwIfAborted", { value: undefined });
+    const reason = new Error("Project closed");
+    const { load } = loader(new Response("icon", { headers: { "content-type": "image/png" } }));
+    const pending = load(url, controller.signal);
+    controller.abort(reason);
+    await expect(pending).rejects.toBe(reason);
+  });
+
   it("downscales large bitmaps and refuses large vector icons", async () => {
     const bytes = new Uint8Array(PROJECT_FAVICON_MAX_DATA_URL_LENGTH);
     const bitmap = loader(new Response(bytes, { headers: { "content-type": "image/png" } }));
