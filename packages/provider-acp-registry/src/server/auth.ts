@@ -163,7 +163,7 @@ export const makeAcpRegistryAuth = Effect.fn("makeAcpRegistryAuth")(function* (o
         "Interactive provider login is unavailable on this environment.",
       );
     const exited = yield* Deferred.make<number>();
-    const output = yield* Queue.sliding<string>(64);
+    const outputChanged = yield* Queue.sliding<void>(1);
     const process = yield* pty.value
       .spawn({
         shell: resolved.spawn.command,
@@ -178,8 +178,13 @@ export const makeAcpRegistryAuth = Effect.fn("makeAcpRegistryAuth")(function* (o
           failure("start", "Could not open the provider sign-in terminal.", cause),
         ),
       );
+    let transcript = "";
+    let outputOffset = 0;
     const detachData = process.onData((data) => {
-      Queue.offerUnsafe(output, data.slice(-16_384));
+      // Keep the bounded transcript current even when several callbacks precede one update.
+      outputOffset += data.length;
+      transcript = (transcript + data).slice(-16_384);
+      Queue.offerUnsafe(outputChanged, undefined);
     });
     const detachExit = process.onExit(({ exitCode }) => {
       Deferred.doneUnsafe(exited, Effect.succeed(exitCode));
@@ -193,8 +198,6 @@ export const makeAcpRegistryAuth = Effect.fn("makeAcpRegistryAuth")(function* (o
         } catch {}
       }),
     );
-    let transcript = "";
-    let outputOffset = 0;
     const update = () =>
       context.setInteraction(
         { type: "terminal", id: "terminal", output: transcript, outputOffset },
@@ -211,12 +214,8 @@ export const makeAcpRegistryAuth = Effect.fn("makeAcpRegistryAuth")(function* (o
             : Effect.void,
       );
     yield* update();
-    yield* Queue.take(output).pipe(
-      Effect.flatMap((data) => {
-        outputOffset += data.length;
-        transcript = (transcript + data).slice(-16_384);
-        return update();
-      }),
+    yield* Queue.take(outputChanged).pipe(
+      Effect.flatMap(update),
       Effect.forever,
       Effect.forkScoped,
     );

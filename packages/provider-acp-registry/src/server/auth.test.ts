@@ -311,6 +311,30 @@ it.effect(
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+it.effect.each([
+  { name: "a synchronous burst", chunks: Array.from({ length: 200 }, (_, index) => `${index};`) },
+  { name: "a chunk larger than the transcript", chunks: ["x".repeat(17_000)] },
+])("keeps terminal output and the full offset for $name", ({ chunks }) =>
+  Effect.gen(function* () {
+    const h = yield* makeHarness(terminalMethod);
+    yield* h.controller.start("owner", Effect.void, "terminal");
+    yield* h.phase("waiting");
+    for (const chunk of chunks) h.data(chunk);
+    h.data("end");
+
+    const expected = chunks.join("") + "end";
+    const snapshot = yield* h.state(
+      (value) => value.interaction?.type === "terminal" && value.interaction.output.endsWith("end"),
+    );
+    assert.deepEqual(snapshot.interaction, {
+      type: "terminal",
+      id: "terminal",
+      output: expected.slice(-16_384),
+      outputOffset: expected.length,
+    });
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect("cancels the login PTY and rejects further terminal input", () =>
   Effect.gen(function* () {
     const h = yield* makeHarness(terminalMethod);
