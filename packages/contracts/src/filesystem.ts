@@ -1,15 +1,16 @@
 import * as Schema from "effect/Schema";
-import { NonNegativeInt, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { NonNegativeInt, TrimmedNonEmptyString, UntrimmedPath } from "./baseSchemas.ts";
 
-const FILESYSTEM_PATH_MAX_LENGTH = 512;
+const FilesystemInputPath = UntrimmedPath.check(Schema.isMaxLength(4_096));
 
 export const FILESYSTEM_METADATA_BATCH_LIMIT = 64;
 
 export const FilesystemGetMetadataInput = Schema.Struct({
   // Absolute host paths, including ~/; clients must anchor relative paths.
-  paths: Schema.Array(
-    TrimmedNonEmptyString.check(Schema.isMaxLength(FILESYSTEM_PATH_MAX_LENGTH)),
-  ).check(Schema.isMinLength(1), Schema.isMaxLength(FILESYSTEM_METADATA_BATCH_LIMIT)),
+  paths: Schema.Array(FilesystemInputPath).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(FILESYSTEM_METADATA_BATCH_LIMIT),
+  ),
 });
 export type FilesystemGetMetadataInput = typeof FilesystemGetMetadataInput.Type;
 
@@ -27,19 +28,20 @@ export const FilesystemGetMetadataResult = Schema.Struct({
 export type FilesystemGetMetadataResult = typeof FilesystemGetMetadataResult.Type;
 
 export const FilesystemBrowseInput = Schema.Struct({
-  partialPath: TrimmedNonEmptyString.check(Schema.isMaxLength(FILESYSTEM_PATH_MAX_LENGTH)),
-  cwd: Schema.optional(TrimmedNonEmptyString.check(Schema.isMaxLength(FILESYSTEM_PATH_MAX_LENGTH))),
+  partialPath: FilesystemInputPath,
+  cwd: Schema.optional(FilesystemInputPath),
 });
 export type FilesystemBrowseInput = typeof FilesystemBrowseInput.Type;
 
 export const FilesystemBrowseEntry = Schema.Struct({
-  name: TrimmedNonEmptyString,
-  fullPath: TrimmedNonEmptyString,
+  // A filename may be entirely whitespace; rejecting one would fail the whole listing.
+  name: Schema.String.check(Schema.isNonEmpty()),
+  fullPath: UntrimmedPath,
 });
 export type FilesystemBrowseEntry = typeof FilesystemBrowseEntry.Type;
 
 export const FilesystemBrowseResult = Schema.Struct({
-  parentPath: TrimmedNonEmptyString,
+  parentPath: UntrimmedPath,
   entries: Schema.Array(FilesystemBrowseEntry),
 });
 export type FilesystemBrowseResult = typeof FilesystemBrowseResult.Type;
@@ -59,10 +61,10 @@ function decodedFilesystemBrowseErrorMessage(props: object): string | undefined 
 export class FilesystemBrowseError extends Schema.TaggedError<FilesystemBrowseError>()(
   "FilesystemBrowseError",
   {
-    partialPath: Schema.optional(TrimmedNonEmptyString),
-    cwd: Schema.optional(TrimmedNonEmptyString),
+    partialPath: Schema.optional(UntrimmedPath),
+    cwd: Schema.optional(UntrimmedPath),
     failure: Schema.optional(FilesystemBrowseFailure),
-    parentPath: Schema.optional(TrimmedNonEmptyString),
+    parentPath: Schema.optional(UntrimmedPath),
     platform: Schema.optional(TrimmedNonEmptyString),
     message: TrimmedNonEmptyString,
     cause: Schema.optional(Schema.Defect()),
