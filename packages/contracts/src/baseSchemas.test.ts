@@ -7,6 +7,7 @@ import {
   ForwardCompatibleUnion,
   ForwardCompatibleUnionArray,
   isUnknownUnionMember,
+  OmittedWhenNull,
   TrimmedNonEmptyString,
   UnknownUnionMember,
 } from "./baseSchemas.ts";
@@ -43,11 +44,39 @@ describe("ForwardCompatibleArray", () => {
     expect(fromWire(Named)(wire)).toEqual([{ name: "a" }, { name: "b" }]);
   });
 
+  it("rejects a sparse array when validating decoded values", () => {
+    const isNamed = Schema.is(Named);
+    const sparse = [{ name: "a" }];
+    sparse[2] = { name: "b" };
+
+    expect(1 in sparse).toBe(false);
+    expect(isNamed(sparse)).toBe(false);
+    expect(isNamed([{ name: "a" }, { name: "b" }])).toBe(true);
+  });
+
   it("still drops the null holes a server on an earlier build sends", () => {
     expect(fromWire(Named)([{ name: "a" }, null, { name: "b" }])).toEqual([
       { name: "a" },
       { name: "b" },
     ]);
+  });
+});
+
+describe("OmittedWhenNull", () => {
+  const Tagged = Schema.Struct({ kind: OmittedWhenNull(Schema.Literal("square")) });
+
+  it("decodes an absent field to null", () => {
+    const decode = Schema.decodeUnknownSync(Tagged);
+
+    expect(decode({})).toEqual({ kind: null });
+    expect(decode({ kind: "square" })).toEqual({ kind: "square" });
+  });
+
+  it("encodes null as an omitted key", () => {
+    const encode = Schema.encodeUnknownSync(Tagged);
+
+    expect(encode({ kind: null })).not.toHaveProperty("kind");
+    expect(encode({ kind: "square" })).toEqual({ kind: "square" });
   });
 });
 

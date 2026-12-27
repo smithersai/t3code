@@ -61,6 +61,16 @@ describe("t3code/no-inline-schema-compile", () => {
     `,
   );
 
+  rule.valid(
+    "allows nested fromJsonString calls around a dynamic schema parameter",
+    `
+      import { Schema } from "effect";
+
+      export const parseNestedJson = (schema, input) =>
+        Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.fromJsonString(schema)))(input);
+    `,
+  );
+
   rule.invalid(
     "reports schema compilers inside function bodies",
     `
@@ -95,6 +105,36 @@ describe("t3code/no-inline-schema-compile", () => {
     `,
     (output) => {
       assert.match(output, /inline schema literal and the compiled function/);
+    },
+  );
+
+  rule.invalid(
+    "reports nested fromJsonString calls around a static schema as high confidence findings",
+    `
+      import { Schema } from "effect";
+
+      const User = Schema.Struct({ name: Schema.String });
+
+      export const parseNestedJson = (input: unknown) =>
+        Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.fromJsonString(User)))(input);
+    `,
+    (output) => {
+      assert.match(output, /both the inline schema literal and the compiled function are rebuilt/);
+    },
+  );
+
+  rule.invalid(
+    "reports a built-in schema compiled in a function declaration exactly once",
+    `
+      import { Schema } from "effect";
+
+      export function parseEmpty() {
+        return Schema.decodeUnknownEffect(Schema.String)("");
+      }
+    `,
+    (output) => {
+      assert.strictEqual(output.match(/Hoist Schema\.decodeUnknownEffect/g)?.length, 1);
+      assert.match(output, /the compiled function is rebuilt on every call/);
     },
   );
 });

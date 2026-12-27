@@ -25,6 +25,10 @@ describe("path helpers", () => {
     expect(normalizeProjectPathForDispatch("C:\\repo\\")).toBe("C:\\repo");
   });
 
+  it("keeps a literal trailing backslash when trimming a POSIX path's final slash", () => {
+    expect(normalizeProjectPathForDispatch("/a\\/")).toBe("/a\\");
+  });
+
   it("names a new project's folder from any typed name", () => {
     expect(newProjectFolderName("Pinball Stats")).toBe("pinball-stats");
     expect(newProjectFolderName("  Café & Crème!  ")).toBe("cafe-creme");
@@ -47,6 +51,8 @@ describe("workspaceRelativeFilePath", () => {
     ["/repo/project/../other/notes.md", "/repo/project", null],
     ["C:\\repo\\project\\src\\..\\..\\notes.md", "C:\\repo\\project", null],
     ["/repo/project/docs/a/../b.md", "/repo/project", "docs/a/../b.md"],
+    // browser file URLs prefix the drive with a slash; the suffix keeps its original casing
+    ["/C:/Users/Mike/Repo/Src/Main.ts", "c:\\users\\mike\\repo", "Src/Main.ts"],
   ])("relates %s to %s", (path, workspaceRoot, relativePath) => {
     expect(workspaceRelativeFilePath(path, workspaceRoot)).toBe(relativePath);
   });

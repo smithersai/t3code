@@ -9,6 +9,8 @@ describe("pinned ACP wire schemas", () => {
     const accepts = Schema.is(V2.ContentBlock);
     expect(accepts({ type: "text", text: "hello" })).toBe(true);
     expect(accepts({ type: "text" })).toBe(false);
+    expect(accepts({ type: "text", text: 42 })).toBe(false);
+    expect(accepts({ text: "hello" })).toBe(false);
     expect(accepts({ type: "image", data: "aGVsbG8=" })).toBe(false);
     expect(accepts({ type: "future_content", payload: { value: 1 } })).toBe(true);
   });

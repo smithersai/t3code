@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { sanitizeAcpStderrExcerpt } from "./stderr.ts";
+import { appendAcpStderrTail, sanitizeAcpStderrExcerpt } from "./stderr.ts";
 
 describe("AcpStderr", () => {
   it("redacts home paths, pairing URLs, and tokens from stderr excerpts", () => {
@@ -49,5 +49,44 @@ describe("AcpStderr", () => {
     expect(excerpt).not.toContain("abcdefghijklmnopqrstuvwxyz012345");
     expect(excerpt).not.toContain("dXNlcjpwYXNz");
     expect(excerpt).not.toContain("ant-api-key-value");
+  });
+
+  it("redacts home directories containing regex metacharacters literally", () => {
+    const excerpt = sanitizeAcpStderrExcerpt(
+      [
+        "Invalid config at /Users/a.d+a (work)[1]/cli.json",
+        "Other config at /Users/axd+a (work)[1]/cli.json",
+      ].join("\n"),
+      "/Users/a.d+a (work)[1]",
+      {},
+    );
+
+    expect(excerpt).toBe(
+      ["Invalid config at ~/cli.json", "Other config at /Users/axd+a (work)[1]/cli.json"].join(
+        "\n",
+      ),
+    );
+  });
+
+  it("appends stderr chunks to the current tail", () => {
+    expect(appendAcpStderrTail("a", "b")).toBe("ab");
+  });
+
+  it("keeps the full stderr tail through 4,096 combined characters", () => {
+    for (const combinedLength of [4_095, 4_096]) {
+      const current = `x${"a".repeat(combinedLength - 2)}`;
+      const result = appendAcpStderrTail(current, "b");
+
+      expect(result).toHaveLength(combinedLength);
+      expect(result).toBe(`${current}b`);
+    }
+  });
+
+  it("drops the oldest character when the combined stderr tail reaches 4,097 characters", () => {
+    const retained = `y${"a".repeat(4_094)}`;
+    const result = appendAcpStderrTail(`x${retained}`, "b");
+
+    expect(result).toHaveLength(4_096);
+    expect(result).toBe(`${retained}b`);
   });
 });

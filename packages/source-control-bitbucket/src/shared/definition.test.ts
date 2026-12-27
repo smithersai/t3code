@@ -23,6 +23,20 @@ describe("Bitbucket change request URLs", () => {
     expect(parse("https://scm.example.test/workspace/repo/pull-requests/5")).toBeNull();
   });
 
+  it("leaves hosts that only resemble bitbucket.org alone", () => {
+    expect(parse("https://notbitbucket.org/w/r/pull-requests/1")).toBeNull();
+  });
+
+  it.each([
+    ["a nonnumeric ID", "/w/r/pull-requests/abc"],
+    ["a nonnumeric suffix on the ID", "/w/r/pull-requests/1x"],
+    ["a missing ID", "/w/r/pull-requests"],
+    ["a missing ID after a trailing slash", "/w/r/pull-requests/"],
+    ["an extra leading path segment", "/extra/w/r/pull-requests/1"],
+  ])("rejects a pull request path with %s", (_label, pathname) => {
+    expect(parse(`https://bitbucket.org${pathname}`)).toBeNull();
+  });
+
   it("builds pull request URLs below the repository", () => {
     expect(
       definition.changeRequestUrl({ host: "bitbucket.org", repository: "w/repo", number: 5 }),
@@ -36,6 +50,35 @@ describe("Bitbucket change request URLs", () => {
       }),
     ).toBe("https://bitbucket.org/w/repo/pull-requests/5");
   });
+});
+
+describe("Bitbucket checkout commands", () => {
+  type CheckoutInput = Parameters<typeof definition.checkoutCommand>[0];
+  const checkout = (headBranch: string, headRepositoryNameWithOwner: string) => {
+    const input: Pick<CheckoutInput, "number" | "headBranch" | "headRepositoryNameWithOwner"> = {
+      number: 42,
+      headBranch,
+      headRepositoryNameWithOwner,
+    };
+    return definition.checkoutCommand(input as CheckoutInput);
+  };
+
+  it("clones the head branch of the head repository", () => {
+    expect(checkout("feature/source-control", "octocat/t3code")).toBe(
+      "git clone --single-branch --branch feature/source-control https://bitbucket.org/octocat/t3code.git t3code-pr-42",
+    );
+  });
+
+  it.each(["feature;id", "a$(id)"])("offers no command for the unsafe branch %s", (headBranch) => {
+    expect(checkout(headBranch, "octocat/t3code")).toBeNull();
+  });
+
+  it.each(["", "t3code", "octocat/t3code/extra"])(
+    "offers no command for the head repository '%s'",
+    (headRepositoryNameWithOwner) => {
+      expect(checkout("feature/source-control", headRepositoryNameWithOwner)).toBeNull();
+    },
+  );
 });
 
 describe("Bitbucket remotes", () => {

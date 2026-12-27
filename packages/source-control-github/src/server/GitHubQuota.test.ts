@@ -56,6 +56,26 @@ describe("GitHubQuota", () => {
     }).pipe(Effect.provide(GitHubQuota.layer)),
   );
 
+  it.effect("admits a background request when the balance exactly meets the reserve", () =>
+    Effect.gen(function* () {
+      const quota = yield* GitHubQuota.GitHubQuota;
+      yield* quota.observe("github.com", headers(500));
+      yield* quota.admit("github.com", "graphql");
+    }).pipe(Effect.provide(GitHubQuota.layer)),
+  );
+
+  it.effect("keeps the last valid balance when a later observation is invalid", () =>
+    Effect.gen(function* () {
+      const quota = yield* GitHubQuota.GitHubQuota;
+      yield* quota.observe("github.com", headers(0));
+      // Storing a zero limit would make the reserve zero and admit the request.
+      yield* quota.observe("github.com", { ...headers(0), "x-ratelimit-limit": "0" });
+      const refused = yield* Effect.flip(quota.admit("github.com", "graphql"));
+      assert.strictEqual(refused._tag, "SourceControlRateLimitPausedError");
+      assert.strictEqual(refused.retryAt, RESET);
+    }).pipe(Effect.provide(GitHubQuota.layer)),
+  );
+
   it.effect("spends nothing locally, so a free 304 cannot run the balance down", () =>
     Effect.gen(function* () {
       const quota = yield* GitHubQuota.GitHubQuota;

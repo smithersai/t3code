@@ -53,6 +53,32 @@ describe("cursorAccountCache", () => {
     });
   });
 
+  it("removes an unfetched record at the refetch start and keeps older retained records", () => {
+    const cache = {
+      accountKey: "a",
+      sinceMs: 0,
+      untilMs: 1,
+      fetchedAtMs: 1,
+      records: [record(0), record(1)],
+    };
+    const { cache: merged, changed } = mergeCursorFetch(
+      cache,
+      "a",
+      { sinceMs: 1, untilMs: 2 },
+      [],
+      2,
+      0,
+    );
+    assert.isTrue(changed);
+    assert.deepStrictEqual(merged, {
+      accountKey: "a",
+      sinceMs: 0,
+      untilMs: 2,
+      fetchedAtMs: 2,
+      records: [record(0)],
+    });
+  });
+
   it("reports an edge that only confirms the cache as unchanged", () => {
     const cache = {
       accountKey: "a",

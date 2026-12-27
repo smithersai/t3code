@@ -31,6 +31,10 @@ describe("GitLab change request URLs", () => {
     expect(parse("https://gitlab.com/t3code/-/merge_requests/12")).toBeNull();
   });
 
+  it.each(["42abc", "4.2", "-42", "1a"])("rejects the malformed merge request ID %s", (id) => {
+    expect(parse(`https://gitlab.com/g/p/-/merge_requests/${id}`)).toBeNull();
+  });
+
   it("builds merge request URLs below the repository", () => {
     expect(
       definition.changeRequestUrl({
@@ -47,6 +51,15 @@ describe("GitLab change request URLs", () => {
         webUrl: "https://gitlab.com/group/sub/project",
       }),
     ).toBe("https://gitlab.com/group/sub/project/-/merge_requests/4");
+  });
+});
+
+describe("GitLab checkout commands", () => {
+  it("ignores command case and trims whitespace around the argument", () => {
+    expect(definition.checkoutCommandArgument("GLAB Mr CheckOut   42  ")).toBe("42");
+    expect(definition.checkoutCommandArgument("glab  mr\tcheckout \t feature/Mixed-Case \t")).toBe(
+      "feature/Mixed-Case",
+    );
   });
 });
 
