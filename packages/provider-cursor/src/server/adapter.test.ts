@@ -270,6 +270,21 @@ describe("CursorAdapterV2", () => {
       failure: { class: "transport_error", message: "Provider turn failed." },
     },
     {
+      reason: "a diagnostic queued before send returned but processed after turn setup",
+      delayedUpdate: {
+        type: "text-delta",
+        text: "Error: RetriableError: WritableIterable is closed",
+      } satisfies InteractionUpdate,
+      wait: Effect.succeed({
+        id: "native-cursor-run",
+        requestId: "native-request",
+        status: "finished" as const,
+        model: { id: "claude-fable-5" },
+        durationMs: 1,
+      }),
+      failure: { class: "transport_error", message: "Provider turn failed." },
+    },
+    {
       reason: "no failure when Cursor's resume after the turn ended made no progress",
       // Cursor's SDK resumed from an older checkpoint after the answer was
       // delivered, regenerated the closing, then gave up on the run.
@@ -324,7 +339,7 @@ describe("CursorAdapterV2", () => {
       failure: null,
       answers: [],
     },
-  ])("ends the turn with $reason", ({ updates = [], wait, failure, answers }) =>
+  ])("ends the turn with $reason", ({ updates = [], delayedUpdate, wait, failure, answers }) =>
     Effect.gen(function* () {
       const fileSystem = yield* FileSystem.FileSystem;
       const workspace = yield* fileSystem.makeTempDirectoryScoped({ prefix: "cursor-v2-failure-" });
@@ -353,10 +368,18 @@ describe("CursorAdapterV2", () => {
                   for (const update of updates) {
                     yield* input.onDelta!(update).pipe(Effect.orDie);
                   }
+                  // A live callback can be constructed while the protocol log is still being written.
+                  const delayed =
+                    delayedUpdate === undefined
+                      ? Effect.void
+                      : input.onDelta!(delayedUpdate).pipe(Effect.orDie);
                   return {
                     agentId: "native-cursor-failure",
                     runId: "native-cursor-run",
-                    wait,
+                    wait: Effect.gen(function* () {
+                      yield* delayed;
+                      return yield* wait;
+                    }),
                     cancel: Effect.void,
                   };
                 }),

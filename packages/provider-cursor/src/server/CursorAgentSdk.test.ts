@@ -132,6 +132,59 @@ const layerTest = CursorAgentSdk.layer.pipe(
 );
 
 describe("CursorAgentSdkRunner", () => {
+  it.effect("preserves the order of buffered and live interaction updates", () =>
+    Effect.gen(function* () {
+      const logged: string[] = [];
+      const received: string[] = [];
+      let emitLive!: () => Promise<void>;
+      cursorSdkMock.send.mockImplementationOnce(async (_message, { onDelta }) => {
+        const emit = (text: string) => onDelta!({ update: { type: "text-delta", text } });
+        await emit("A");
+        await emit("B");
+        emitLive = () => emit("C");
+        return {
+          id: "run-order",
+          agentId: "agent-cursor-agent-sdk-test",
+          wait: cursorSdkMock.runWait,
+          cancel: cursorSdkMock.runCancel,
+        };
+      });
+      const runner = yield* CursorAgentSdk.makeCursorAgentSdkRunner(
+        () =>
+          ({ payload }) =>
+            Effect.sync(() => {
+              if (payload.type === "interaction.update" && payload.update.type === "text-delta") {
+                logged.push(payload.update.text);
+              }
+            }),
+      );
+      const session = yield* runner.open({
+        operation: "create",
+        options: { model: { id: "default" }, mode: "agent", local: { cwd: process.cwd() } },
+        threadId: ThreadId.make("thread-order"),
+        providerSessionId: ProviderSessionId.make("session-order"),
+      });
+      const run = yield* session.send({
+        message: "continue",
+        onDelta: (update) =>
+          Effect.sync(() => {
+            if (update.type !== "text-delta") return;
+            received.push(update.text);
+            // C arrives during A, while B is still waiting to be delivered.
+            if (update.text === "A") void emitLive();
+          }),
+      });
+      yield* run.wait;
+      assert.deepStrictEqual(
+        { logged, received },
+        {
+          logged: ["A", "B", "C"],
+          received: ["A", "B", "C"],
+        },
+      );
+    }).pipe(Effect.provide(CursorSdk.layer)),
+  );
+
   it.effect("retries a resumed send after cancelling its abandoned local run", () =>
     Effect.gen(function* () {
       cursorSdkMock.runOperations.length = 0;

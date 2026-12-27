@@ -2296,14 +2296,13 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                   model: cursorSdkModelSelection(turnInput.modelSelection),
                   mode: turnInput.runtimePolicy.interactionMode === "plan" ? "plan" : "agent",
                 },
-                onDelta: (update) => {
-                  if (context === null) {
-                    return Effect.sync(() => {
-                      pendingUpdates.push(update);
-                    });
-                  }
-                  return handleInteractionUpdate(context, update);
-                },
+                onDelta: (update) =>
+                  Effect.suspend(() => {
+                    // The protocol log may finish after the turn has drained its backlog.
+                    if (context !== null) return handleInteractionUpdate(context, update);
+                    pendingUpdates.push(update);
+                    return Effect.void;
+                  }),
               })
               .pipe(Effect.mapError(classifyCursorModelRejection(turnInput.modelSelection)));
             const startedAt = yield* DateTime.now;
@@ -2312,7 +2311,7 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               driver: CursorAgentSdk.CURSOR_PROVIDER,
               nativeTurnId: sdkRun.runId,
             });
-            context = {
+            const turn: ActiveCursorTurn = {
               input: turnInput,
               run: sdkRun,
               providerTurnId,
@@ -2334,12 +2333,12 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
               finalized: false,
               turnEnded: false,
             };
-            yield* Ref.set(activeTurn, context);
+            yield* Ref.set(activeTurn, turn);
             yield* emitProviderEvent({
               type: "provider_turn.updated",
               driver: CursorAgentSdk.CURSOR_PROVIDER,
               providerTurn: providerTurnPayload({
-                context,
+                context: turn,
                 status: "running",
                 completedAt: null,
               }),
@@ -2354,9 +2353,12 @@ export const makeCursorAdapterV2 = Effect.fn("makeCursorAdapterV2")(function* (
                 updatedAt: startedAt,
               },
             });
+            // Keep buffering until all earlier updates, including arrivals during replay, are handled.
             for (const update of pendingUpdates) {
-              yield* handleInteractionUpdate(context, update);
+              yield* handleInteractionUpdate(turn, update);
             }
+            pendingUpdates.length = 0;
+            context = turn;
 
             yield* sdkRun.wait.pipe(
               Effect.flatMap((result) =>

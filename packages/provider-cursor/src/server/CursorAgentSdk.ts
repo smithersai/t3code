@@ -497,12 +497,14 @@ export const makeCursorAgentSdkRunner = Effect.fn("makeCursorAgentSdkRunner")(fu
               agentId: run.agentId,
             },
           });
-          callbacksReady = true;
+          // Queue the entire backlog before yielding so a live delta cannot overtake it.
           for (const update of pendingUpdates) {
-            yield* Effect.tryPromise({
-              try: () => dispatchUpdate(update),
-              catch: (cause) => runnerError(cause, "run.onDelta"),
-            });
+            void dispatchUpdate(update);
+          }
+          callbacksReady = true;
+          if (pendingUpdates.length > 0) {
+            pendingUpdates.length = 0;
+            yield* Effect.promise(() => callbackChain);
           }
 
           return {
