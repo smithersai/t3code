@@ -7,6 +7,9 @@ import type { MuseItem } from "./protocol.ts";
 const decodeToolArgs = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.Record(Schema.String, Schema.Unknown)),
 );
+// Only complete web tool names have the search result shape. Other tools need their arguments.
+const webTool =
+  /^(?:web[_-]?(?:search|fetch|browse|open)|(?:browse|search)[_-]?web|fetch[_-]?url|fetch|browse)$/i;
 const decodeWebSearchOutput = Schema.decodeUnknownOption(
   Schema.fromJsonString(
     Schema.Struct({
@@ -100,7 +103,11 @@ export function museToolPresentation(
     if (fileName) {
       const oldStr = stringArg("old_string", "old_str", "oldStr", "oldText");
       const newStr = stringArg("new_string", "new_str", "newStr", "newText", "content");
-      const diffStr = stringArg("diff", "patch", "diffStr");
+      // The shared work log reads diffStr as the error message on failed edits.
+      const diffStr =
+        status === "failed"
+          ? item.failureReason?.trim() || text.trim() || item.fallbackText?.trim() || detail
+          : stringArg("diff", "patch", "diffStr");
       return {
         ...shared,
         type: "file_change",
@@ -111,7 +118,7 @@ export function museToolPresentation(
       };
     }
   }
-  if (item.kind === "toolCall" && /web|browse|fetch/i.test(toolName)) {
+  if (item.kind === "toolCall" && webTool.test(toolName)) {
     const query = stringArg("query", "url", "pattern")?.trim();
     const pageUrl = stringArg("url")?.trim();
     const hits =

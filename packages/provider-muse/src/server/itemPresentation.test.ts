@@ -60,6 +60,80 @@ describe("Muse item presentation", () => {
     },
   );
 
+  it.each(["rejected", "timedOut", "handedOff"])(
+    "keeps the native %s explanation in the failed edit detail",
+    (status) => {
+      for (const tool of ["edit_file", "write_file"]) {
+        const edit = item({
+          tool,
+          status,
+          args: JSON.stringify({ path: "a.ts", content: "proposed text" }),
+          visibleOutput: "",
+          fallbackText: "Native explanation",
+        });
+        expect(museToolPresentation(edit)).toMatchObject({
+          type: "file_change",
+          fileName: "a.ts",
+          status: "failed",
+          diffStr: "Native explanation",
+        });
+      }
+    },
+  );
+
+  it("shows why a patch failed instead of presenting the proposed patch as its error", () => {
+    const patch = item({
+      tool: "apply_patch",
+      status: "failed",
+      args: JSON.stringify({ path: "a.ts", patch: "@@ -1 +1 @@\n-old\n+new" }),
+      visibleOutput: "Context did not match",
+      fallbackText: "Generic message",
+    });
+    expect(museToolPresentation(patch)).toMatchObject({
+      type: "file_change",
+      status: "failed",
+      diffStr: "Context did not match",
+    });
+    expect(museToolPresentation({ ...patch, failureReason: "File changed" })).toMatchObject({
+      title: "apply_patch: File changed",
+      diffStr: "File changed",
+    });
+    expect(museToolPresentation({ ...patch, visibleOutput: "", fallbackText: "" })).toMatchObject({
+      diffStr: "Muse reported failed.",
+    });
+  });
+
+  it.each(["fetch_issue", "create_webhook", "browse_tasks", "web_search_history"])(
+    "keeps the arguments for the unrelated %s tool",
+    (tool) => {
+      const input = { number: 12 };
+      expect(
+        museToolPresentation(
+          item({ tool, args: JSON.stringify(input), visibleOutput: "Issue 12" }),
+        ),
+      ).toMatchObject({
+        type: "dynamic_tool",
+        toolName: tool,
+        input,
+        output: "Issue 12",
+      });
+    },
+  );
+
+  it.each(["fetch", "browse", "fetch_url", "browse_web", "WebFetch"])(
+    "still links a page for the %s web tool",
+    (tool) => {
+      const url = "https://example.test/page";
+      expect(
+        museToolPresentation(item({ tool, args: JSON.stringify({ url }), visibleOutput: "Page" })),
+      ).toMatchObject({
+        type: "web_search",
+        patterns: [url],
+        results: [{ url, snippet: "Page" }],
+      });
+    },
+  );
+
   it("lists each web search hit and links a fetched page", () => {
     const search = item({
       tool: "web_search",
