@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "forms": {
+    "ptyBridge": {
+      "fields": {
+        "operation": "word"
+      },
+      "key": "operation",
+      "emit": "extern \"env\" fn t3_$operation(terminal: u32, userdata: u32, data: u32, len: u32) void;\n\nexport fn ghostty_$operation(terminal: u32, userdata: u32, data: u32, len: u32) void {\n    t3_$operation(terminal, userdata, data, len);\n}\n"
+    }
+  },
+  "regions": [
+    {
+      "form": "ptyBridge",
+      "file": "apps/web/scripts/ghostty-write-pty.zig",
+      "start": 1,
+      "lines": 5,
+      "source": "vibelang-zig/ptyBridge.vzig"
+    }
+  ]
+}
