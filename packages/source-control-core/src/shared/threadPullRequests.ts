@@ -238,7 +238,8 @@ export function makeThreadPullRequests(
     };
     const byHead = new Map<string, ThreadPullRequestLink | null>();
     for (const link of remaining) {
-      if (link.snapshot === null) continue;
+      // A same-name head comes from a fork and cannot own this repository's base branch.
+      if (link.snapshot === null || link.snapshot.headBranch === link.snapshot.baseBranch) continue;
       const key = branchKey(link, link.snapshot.headBranch);
       byHead.set(key, byHead.has(key) ? null : link);
     }

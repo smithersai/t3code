@@ -33,10 +33,20 @@ describe("parseDiffFileRevisions", () => {
         "+++ /dev/null",
         "@@ -1 +0,0 @@",
         "-x",
+        "diff --git a/old.png b/old.png",
+        "deleted file mode 100644",
+        "index 2222222..0000000",
+        "Binary files a/old.png and /dev/null differ",
       ),
     );
 
-    assert.deepStrictEqual([...revisions], [["gone.ts", "0000000"]]);
+    assert.deepStrictEqual(
+      [...revisions],
+      [
+        ["gone.ts", "0000000"],
+        ["old.png", "0000000"],
+      ],
+    );
   });
 
   it("names a rename by where it moved to", () => {
@@ -242,6 +252,20 @@ describe("parseDiffFilePaths", () => {
         "deleted file mode 100644",
         "--- a/gone.md",
         "+++ /dev/null",
+        "diff --git a/empty b/empty",
+        "new file mode 100644",
+        "index 0000000..e69de29",
+        "diff --git a/removed b/removed",
+        "deleted file mode 100644",
+        "index e69de29..0000000",
+        "diff --git a/logo.png b/logo.png",
+        "new file mode 100644",
+        "index 0000000..1111111",
+        "Binary files /dev/null and b/logo.png differ",
+        "diff --git a/old.png b/old.png",
+        "deleted file mode 100644",
+        "index 2222222..0000000",
+        "Binary files a/old.png and /dev/null differ",
         'diff --git "a/tab\\tname" b/moved.ts',
         'rename from "tab\\tname"',
         "rename to moved.ts",
@@ -253,6 +277,10 @@ describe("parseDiffFilePaths", () => {
       { oldPath: "src/a.ts", newPath: "src/a.ts" },
       { oldPath: null, newPath: "added.md" },
       { oldPath: "gone.md", newPath: null },
+      { oldPath: null, newPath: "empty" },
+      { oldPath: "removed", newPath: null },
+      { oldPath: null, newPath: "logo.png" },
+      { oldPath: "old.png", newPath: null },
       { oldPath: "tab\tname", newPath: "moved.ts" },
     ]);
   });

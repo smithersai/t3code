@@ -91,8 +91,12 @@ function parseEntries(patch: string): ReadonlyArray<Omit<Entry, "inBody">> {
       entry.inBody = true;
     } else if (line.startsWith("index ")) {
       entry.revision = headRevision(line.slice("index ".length));
-    } else if (line.startsWith("deleted file mode")) {
+    } else if (line.startsWith("new file mode ")) {
+      // Empty and binary files can omit the ---/+++ headers that name /dev/null.
+      entry.oldPath = null;
+    } else if (line.startsWith("deleted file mode ")) {
       entry.deleted = true;
+      entry.newPath = null;
     } else if (line.startsWith("rename from ")) {
       entry.oldPath = unquoteGitPatchPath(line.slice("rename from ".length));
     } else if (line.startsWith("rename to ")) {
