@@ -269,6 +269,92 @@ layer("BitbucketPullRequestApi.layer", (it) => {
     }),
   );
 
+  it.effect.each(["listCommits", "listChecks", "getDiffStat"] as const)(
+    "rejects a pagination loop in %s before requesting a cursor twice",
+    (operation) =>
+      Effect.gen(function* () {
+        const next = "https://api.bitbucket.org/2.0/items?page=2";
+        mockedRequest
+          .mockReturnValueOnce(Effect.succeed(response(valuePage([], next))))
+          .mockReturnValueOnce(Effect.succeed(response(valuePage([], next))))
+          .mockReturnValueOnce(Effect.succeed(response(valuePage([]))));
+        const api = yield* BitbucketPullRequestApi.BitbucketPullRequestApi;
+        const read: Effect.Effect<unknown, BitbucketPullRequestApi.BitbucketPullRequestApiError> =
+          api[operation]({ repository: "acme/web", number: 7 });
+        const result = yield* Effect.result(read);
+        expect(result).toMatchObject({
+          _tag: "Failure",
+          failure: { _tag: "BitbucketPullRequestReadError", operation },
+        });
+        expect(mockedRequest).toHaveBeenCalledTimes(2);
+      }),
+  );
+
+  it.effect("includes all pages of check results and diff stats", () =>
+    Effect.gen(function* () {
+      const next = "https://api.bitbucket.org/2.0/items?page=2";
+      mockedRequest
+        .mockReturnValueOnce(Effect.succeed(response(valuePage([{ name: "build" }], next))))
+        .mockReturnValueOnce(Effect.succeed(response(valuePage([{ name: "test" }]))))
+        .mockReturnValueOnce(Effect.succeed(response(valuePage([{ lines_added: 2 }], next))))
+        .mockReturnValueOnce(Effect.succeed(response(valuePage([{ lines_removed: 3 }]))));
+      const api = yield* BitbucketPullRequestApi.BitbucketPullRequestApi;
+      const target = { repository: "acme/web", number: 7 };
+      expect((yield* api.listChecks(target)).map((check) => check.name).toSorted()).toEqual([
+        "build",
+        "test",
+      ]);
+      expect(yield* api.getDiffStat(target)).toEqual({
+        additions: 2,
+        deletions: 3,
+        changedFiles: 2,
+      });
+    }),
+  );
+
+  it.effect("rejects a cut-off page of commit history even when the prefix decodes", () =>
+    Effect.gen(function* () {
+      mockedRequest.mockReturnValueOnce(Effect.succeed({ body: valuePage([]), truncated: true }));
+      const api = yield* BitbucketPullRequestApi.BitbucketPullRequestApi;
+      const error = yield* Effect.flip(api.listCommits({ repository: "acme/web", number: 7 }));
+      expect(error).toMatchObject({
+        _tag: "BitbucketPullRequestReadError",
+        operation: "listCommits",
+      });
+    }),
+  );
+
+  it.effect("identifies the PR author by UUID even when display names collide or change", () =>
+    Effect.gen(function* () {
+      const other = { uuid: "{other}", nickname: bilal.nickname };
+      mockedRequest
+        .mockReturnValueOnce(Effect.succeed(response(pullRequestJson({ reviewers: [other] }))))
+        .mockReturnValueOnce(
+          Effect.succeed(
+            response(valuePage([{ user: { ...bilal, nickname: "renamed" } }, { user: other }])),
+          ),
+        );
+      const api = yield* BitbucketPullRequestApi.BitbucketPullRequestApi;
+      const list = yield* api.listReviewerCandidates({ repository: "acme/web", number: 7 });
+      expect(list.candidates).toMatchObject([{ id: other.uuid, isRequested: true }]);
+    }),
+  );
+
+  it.effect("uses the PR author login when the PR omits their UUID", () =>
+    Effect.gen(function* () {
+      mockedRequest
+        .mockReturnValueOnce(
+          Effect.succeed(response(pullRequestJson({ author: { nickname: bilal.nickname } }))),
+        )
+        .mockReturnValueOnce(
+          Effect.succeed(response(valuePage([{ user: bilal }, { user: octocat }]))),
+        );
+      const api = yield* BitbucketPullRequestApi.BitbucketPullRequestApi;
+      const list = yield* api.listReviewerCandidates({ repository: "acme/web", number: 7 });
+      expect(list.candidates).toMatchObject([{ id: octocat.uuid }]);
+    }),
+  );
+
   it.effect("returns the complete commit timeline oldest first across pages", () =>
     Effect.gen(function* () {
       const next = "https://api.bitbucket.org/2.0/commits?page=2";

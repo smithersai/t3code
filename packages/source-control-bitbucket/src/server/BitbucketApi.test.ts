@@ -803,3 +803,35 @@ it.effect("keeps a sweep over many branches to a few Bitbucket requests at a tim
     assert.strictEqual(peak, 4);
   }),
 );
+
+it.effect.each([408, 429, 500])(
+  "propagates HTTP %s from the branching model instead of guessing a PR target",
+  (status) => {
+    const { layer } = makeLayer({
+      response: (request) =>
+        request.url.endsWith("/branching-model")
+          ? new Response("unavailable", { status })
+          : Response.json(repositoryJson),
+    });
+    return Effect.gen(function* () {
+      const api = yield* BitbucketApi.BitbucketApi;
+      const error = yield* Effect.flip(api.getDefaultBranch({ cwd: "/repo" }));
+      assert.instanceOf(error, BitbucketApi.BitbucketResponseError);
+      assert.strictEqual(error.operation, "getBranchingModel");
+      assert.strictEqual(error.status, status);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
+it.effect("falls back to main when the branching model is absent", () => {
+  const { layer } = makeLayer({
+    response: (request) =>
+      request.url.endsWith("/branching-model")
+        ? new Response(null, { status: 404 })
+        : Response.json(repositoryJson),
+  });
+  return Effect.gen(function* () {
+    const api = yield* BitbucketApi.BitbucketApi;
+    assert.strictEqual(yield* api.getDefaultBranch({ cwd: "/repo" }), "main");
+  }).pipe(Effect.provide(layer));
+});

@@ -138,7 +138,9 @@ export const make = Effect.gen(function* () {
       BitbucketRepositoryRemoteNotFoundError: recover,
       BitbucketPullRequestBodyReadError: recover,
       BitbucketCheckoutError: recover,
-      BitbucketPullRequestReadError: recover,
+      // The activity contract has no way to label an incomplete commit timeline.
+      BitbucketPullRequestReadError: (error) =>
+        error.operation === "listCommits" ? Effect.fail(error) : recover(),
       BitbucketViewerUnavailableError: recover,
       BitbucketRepositoryUnsupportedError: recover,
       BitbucketDiffCommitError: recover,

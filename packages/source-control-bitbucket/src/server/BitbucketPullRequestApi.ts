@@ -18,6 +18,7 @@ import type {
   PullRequestReviewPosition,
   PullRequestReviewThread,
   PullRequestReviewVerdict,
+  PullRequestReviewerCandidate,
   PullRequestReviewerCandidateList,
 } from "@t3tools/contracts";
 
@@ -407,6 +408,14 @@ export const make = Effect.gen(function* () {
   }): Effect.Effect<A, BitbucketPullRequestApiError> =>
     bitbucket.request({ method: "GET", url: input.url }).pipe(
       Effect.flatMap((response) => {
+        if (response.truncated) {
+          return Effect.fail(
+            new BitbucketPullRequestReadError({
+              operation: input.operation,
+              cause: new Error("Incomplete Bitbucket response"),
+            }),
+          );
+        }
         const decoded = input.decode(response.body);
         return Result.isSuccess(decoded)
           ? Effect.succeed(decoded.success)
@@ -448,43 +457,34 @@ export const make = Effect.gen(function* () {
       }),
     );
 
-  const itemPages = <A>(input: {
+  /** These reads promise complete results and cannot return a truncation flag. */
+  const walkPages = Effect.fn("BitbucketPullRequestApi.walkPages")(function* <
+    A extends { readonly next: string | null },
+    B,
+  >(input: {
     readonly operation: string;
     readonly url: string;
-    readonly decode: (
-      body: string,
-    ) => Result.Result<{ readonly items: ReadonlyArray<A>; readonly next: string | null }, unknown>;
-    readonly items: ReadonlyArray<A>;
-    /** Each commit page is oldest-first. */
-    readonly prepend: boolean;
-  }): Effect.Effect<ReadonlyArray<A>, BitbucketPullRequestApiError> =>
-    readPage({ operation: input.operation, url: input.url, decode: input.decode }).pipe(
-      Effect.flatMap((page) => {
-        const items = input.prepend
-          ? [...page.items, ...input.items]
-          : [...input.items, ...page.items];
-        return page.next === null
-          ? Effect.succeed(items)
-          : itemPages({ ...input, url: page.next, items });
-      }),
-    );
-
-  const diffStatPages = (input: {
-    readonly url: string;
-    readonly totals: BitbucketDiffStat;
-  }): Effect.Effect<BitbucketDiffStat, BitbucketPullRequestApiError> =>
-    readPage({ operation: "getDiffStat", url: input.url, decode: decodeDiffstatJson }).pipe(
-      Effect.flatMap((page) => {
-        const totals = {
-          additions: input.totals.additions + page.additions,
-          deletions: input.totals.deletions + page.deletions,
-          changedFiles: input.totals.changedFiles + page.changedFiles,
-        };
-        return page.next === null
-          ? Effect.succeed(totals)
-          : diffStatPages({ url: page.next, totals });
-      }),
-    );
+    readonly decode: (body: string) => Result.Result<A, unknown>;
+    readonly initial: B;
+    readonly append: (result: B, page: A) => B;
+  }) {
+    const visited = new Set<string>();
+    let url: string | null = input.url;
+    let result = input.initial;
+    while (url !== null) {
+      if (visited.has(url)) {
+        return yield* new BitbucketPullRequestReadError({
+          operation: input.operation,
+          cause: new Error("Repeated Bitbucket page cursor"),
+        });
+      }
+      visited.add(url);
+      const page: A = yield* readPage({ operation: input.operation, url, decode: input.decode });
+      result = input.append(result, page);
+      url = page.next;
+    }
+    return result;
+  });
 
   const pullRequestDiff = (input: {
     readonly repository: string;
@@ -620,9 +620,16 @@ export const make = Effect.gen(function* () {
 
     getDiffStat: Effect.fn("BitbucketPullRequestApi.getDiffStat")(function (input) {
       return withRepository(input.repository, (path) =>
-        diffStatPages({
+        walkPages({
+          operation: "getDiffStat",
           url: `${path}/pullrequests/${input.number}/diffstat?pagelen=${MAX_PAGE_SIZE}`,
-          totals: { additions: 0, deletions: 0, changedFiles: 0 },
+          decode: decodeDiffstatJson,
+          initial: { additions: 0, deletions: 0, changedFiles: 0 },
+          append: (totals, page) => ({
+            additions: totals.additions + page.additions,
+            deletions: totals.deletions + page.deletions,
+            changedFiles: totals.changedFiles + page.changedFiles,
+          }),
         }),
       );
     }),
@@ -650,24 +657,25 @@ export const make = Effect.gen(function* () {
 
     listCommits: Effect.fn("BitbucketPullRequestApi.listCommits")(function (input) {
       return withRepository(input.repository, (path) =>
-        itemPages({
+        walkPages({
           operation: "listCommits",
           url: `${path}/pullrequests/${input.number}/commits?pagelen=${CONVERSATION_PAGE_SIZE}`,
           decode: decodeCommitsJson,
-          items: [],
-          prepend: true,
+          // Each page is oldest-first, but pages arrive newest-first.
+          initial: [] as ReadonlyArray<PullRequestCommit>,
+          append: (items, page) => [...page.items, ...items],
         }),
       );
     }),
 
     listChecks: Effect.fn("BitbucketPullRequestApi.listChecks")(function (input) {
       return withRepository(input.repository, (path) =>
-        itemPages({
+        walkPages({
           operation: "listChecks",
           url: `${path}/pullrequests/${input.number}/statuses?pagelen=${CONVERSATION_PAGE_SIZE}`,
           decode: decodeStatusesJson,
-          items: [],
-          prepend: false,
+          initial: [] as ReadonlyArray<PullRequestCheck>,
+          append: (items, page) => [...items, ...page.items],
         }).pipe(Effect.map(sortChecks)),
       );
     }),
@@ -692,11 +700,14 @@ export const make = Effect.gen(function* () {
           ).pipe(
             Effect.map(([pullRequest, members]) => {
               const requested = new Set(pullRequest.reviewerIds);
-              const author = pullRequest.author?.login;
+              const isAuthor = (candidate: PullRequestReviewerCandidate) =>
+                pullRequest.authorId === null
+                  ? candidate.login === pullRequest.author?.login
+                  : candidate.id === pullRequest.authorId;
               return {
                 // Bitbucket forbids requesting a review from the PR author.
                 candidates: members.items.flatMap((candidate) =>
-                  candidate.login === author
+                  isAuthor(candidate)
                     ? []
                     : [{ ...candidate, isRequested: requested.has(candidate.id) }],
                 ),

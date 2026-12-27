@@ -476,6 +476,12 @@ function normalizeRepositoryCloneUrls(
   };
 }
 
+function recoverBranchingModel(error: BitbucketResponseError | BitbucketResponseBodyReadError) {
+  return error.status >= 400 && error.status < 500 && error.status !== 408 && error.status !== 429
+    ? Effect.succeed(null)
+    : Effect.fail(error);
+}
+
 function defaultChangeRequestTargetBranch(input: {
   readonly repository: typeof RawBitbucketRepositorySchema.Type;
   readonly branchingModel: typeof RawBitbucketBranchingModelSchema.Type | null;
@@ -814,7 +820,9 @@ export const make = Effect.gen(function* () {
     readonly repository?: string;
   }) => resolveRepository(input).pipe(Effect.flatMap(getRepositoryFromLocator));
 
-  const getBranchingModelFromLocator = (repository: BitbucketRepositoryLocator) =>
+  const getBranchingModelFromLocator = (
+    repository: BitbucketRepositoryLocator,
+  ): Effect.Effect<typeof RawBitbucketBranchingModelSchema.Type | null, BitbucketApiError> =>
     executeJson(
       "getBranchingModel",
       HttpClientRequest.get(
@@ -823,6 +831,12 @@ export const make = Effect.gen(function* () {
         ),
       ),
       RawBitbucketBranchingModelSchema,
+    ).pipe(
+      // A temporary failure does not mean the repository targets its main branch.
+      Effect.catchTags({
+        BitbucketResponseError: recoverBranchingModel,
+        BitbucketResponseBodyReadError: recoverBranchingModel,
+      }),
     );
 
   const getRawPullRequestFromRepository = (
@@ -1105,11 +1119,7 @@ export const make = Effect.gen(function* () {
           Effect.all(
             {
               repository: getRepositoryFromLocator(locator),
-              branchingModel: getBranchingModelFromLocator(locator).pipe(
-                Effect.orElseSucceed(
-                  (): typeof RawBitbucketBranchingModelSchema.Type | null => null,
-                ),
-              ),
+              branchingModel: getBranchingModelFromLocator(locator),
             },
             { concurrency: "unbounded" },
           ),

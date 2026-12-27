@@ -223,3 +223,45 @@ describe("bitbucketViewerPermissions", () => {
     });
   });
 });
+
+it.effect("does not present incomplete commit history as an empty timeline", () =>
+  Effect.gen(function* () {
+    const pullRequest = Result.getOrThrow(
+      decodePullRequestJson(
+        JSON.stringify({
+          id: 1,
+          title: "History",
+          source: { branch: { name: "feature" } },
+          destination: { branch: { name: "main" } },
+          created_on: "2026-09-16T00:00:00Z",
+          updated_on: "2026-09-16T00:00:00Z",
+          links: { html: { href: "https://bitbucket.org/acme/web/pull-requests/1" } },
+        }),
+      ),
+    );
+    const provider = yield* make.pipe(
+      Effect.provide(
+        Layer.mock(BitbucketPullRequestApi.BitbucketPullRequestApi)({
+          getPullRequest: () => Effect.succeed(pullRequest),
+          listComments: () => Effect.succeed({ comments: [], threads: [], truncated: false }),
+          listCommits: () =>
+            Effect.fail(
+              new BitbucketPullRequestApi.BitbucketPullRequestReadError({
+                operation: "listCommits",
+                cause: new Error("Missing page"),
+              }),
+            ),
+        }),
+      ),
+    );
+    const error = yield* Effect.flip(
+      provider.getChangeRequestActivity({
+        cwd: "/repo",
+        repository: "acme/web",
+        host: "bitbucket.org",
+        number: 1,
+      }),
+    );
+    expect(error.reason).toBe("failed");
+  }),
+);
