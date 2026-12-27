@@ -27,11 +27,11 @@ export function measureBootAssets(distDir: string, requested: string[]) {
 }
 
 // Three fresh Chromium boots of the production build on 2026-12-27 requested
-// 3,995,703 / 1,312,057 JS bytes and 535,261 / 72,226 CSS bytes (raw / gzip).
-// Keep about 5% headroom. Inspect the largest files before accepting growth.
+// 3,924,146 / 1,290,762 JS bytes and 535,261 / 72,226 CSS bytes (raw / gzip).
+// Keep JS below the eager calendar baseline (3,995,703 raw / 1,312,057 gzip).
 // Reproduce with the web build followed by node apps/web/scripts/verify-built-boot.ts.
 const limits = {
-  js: { rawBytes: 4_200_000, gzipBytes: 1_380_000 },
+  js: { rawBytes: 3_980_000, gzipBytes: 1_310_000 },
   css: { rawBytes: 562_000, gzipBytes: 76_000 },
 };
 

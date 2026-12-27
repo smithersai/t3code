@@ -48,7 +48,7 @@ test("rejects a boot measurement with no scripts", () => {
 });
 
 test("allows the boundary and reports all over-budget metrics", () => {
-  const js = { count: 1, largest: [], rawBytes: 4_200_000, gzipBytes: 1_380_000 };
+  const js = { count: 1, largest: [], rawBytes: 3_980_000, gzipBytes: 1_310_000 };
   const css = { count: 1, largest: [], rawBytes: 562_000, gzipBytes: 76_000 };
   assertBootBudget({ js, css });
   NodeAssert.throws(
