@@ -351,15 +351,9 @@ const DIFF_FILE_MAX_OUTPUT_BYTES = 1024 * 1024;
 const LIST_STATES: Record<PullRequestListState, ReadonlyArray<"OPEN" | "CLOSED" | "MERGED">> = {
   all: ["OPEN", "CLOSED", "MERGED"],
   open: ["OPEN"],
-  closed: ["CLOSED", "MERGED"],
+  closed: ["CLOSED"],
   merged: ["MERGED"],
 };
-
-interface GitHubPullRequestListPage {
-  readonly items: ReadonlyArray<GitHubPullRequestListItem>;
-  readonly rawCount: number;
-  readonly endCursor: string | null;
-}
 
 const PULL_REQUEST_FALLBACK_MAX_ROWS = 1_000;
 
@@ -886,6 +880,12 @@ const decodeRevisionRefs = Schema.decodeUnknownOption(
   ),
 );
 
+const decodeComparison = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({ merge_base_commit: Schema.Struct({ sha: Schema.String }) }),
+  ),
+);
+
 const GRAPHQL_MERGE_METHODS = {
   merge: "MERGE",
   squash: "SQUASH",
@@ -1314,6 +1314,29 @@ export const make = Effect.gen(function* () {
         });
       }
 
+      // The PR patch starts at the merge base. The base branch can have moved since then.
+      let oldRef = baseRef ?? "";
+      if (input.commit === undefined && input.changeType !== "new") {
+        const response = yield* api.rest({
+          host: input.host,
+          operation: "getPullRequestDiffFileContents",
+          path: `repos/${owner}/${name}/compare/${oldRef}...${headRef}?per_page=1`,
+          timeout: DIFF_TIMEOUT,
+        });
+        const comparison = decodeComparison(response.body);
+        if (
+          response.truncated ||
+          Option.isNone(comparison) ||
+          !isCommitSha(comparison.value.merge_base_commit.sha)
+        ) {
+          return yield* new GitHubDiffRevisionsUnavailableError({
+            cwd: input.cwd,
+            number: input.number,
+          });
+        }
+        oldRef = comparison.value.merge_base_commit.sha;
+      }
+
       const readFile = (revision: string, filePath: string) =>
         api
           .rest({
@@ -1343,7 +1366,7 @@ export const make = Effect.gen(function* () {
 
       const [oldContents, newContents] = yield* Effect.all(
         [
-          input.changeType === "new" ? Effect.succeed("") : readFile(baseRef ?? "", input.oldPath),
+          input.changeType === "new" ? Effect.succeed("") : readFile(oldRef, input.oldPath),
           input.changeType === "deleted" ? Effect.succeed("") : readFile(headRef, input.newPath),
         ],
         { concurrency: 2 },
@@ -1712,125 +1735,80 @@ export const make = Effect.gen(function* () {
       return getRoutingIdentity(input).pipe(Effect.map((identity) => identity.viewer));
     }),
 
-    listPullRequests: Effect.fn("GitHubPullRequestApi.listPullRequests")(function (input) {
+    listPullRequests: Effect.fn("GitHubPullRequestApi.listPullRequests")(function* (input) {
       const fallbackMaxRows = Math.max(input.limit + 1, PULL_REQUEST_FALLBACK_MAX_ROWS);
       const { owner, name } = parseRepositorySelector(input.repository);
       const query = searchQuery({ ...input, repositories: [input.repository] });
       if (query === null) {
-        return Effect.fail(
-          new GitHubRepositorySelectorError({
-            cwd: input.cwd,
-            operation: "listPullRequests",
-          }),
-        );
+        return yield* new GitHubRepositorySelectorError({
+          cwd: input.cwd,
+          operation: "listPullRequests",
+        });
       }
       const target = { cwd: input.cwd, host: input.host, operation: "listPullRequests" };
-      const toPage = (
-        page: ReturnType<typeof toPullRequestRows>,
-      ): GitHubPullRequestListPage & { readonly pageInfo: GraphQLClient.PageInfo } => ({
-        items: page.rows.map((row) => row.item),
-        rawCount: page.rawCount,
-        endCursor: page.endCursor,
-        pageInfo: { hasNextPage: page.endCursor !== null, endCursor: page.endCursor },
-      });
-      /**
-       * Pages of up to a hundred until `rows` have arrived or GitHub has no more. Each page asks
-       * for only the rows still missing, so the last one does not overshoot.
-       */
-      const collect = Effect.fn("GitHubPullRequestApi.collect")(function* (
-        rows: number,
-        page: (
-          after: string | null,
-          rows: number,
-        ) => Effect.Effect<GitHubPullRequestListPage, GitHubPullRequestApiError>,
-      ) {
-        const countRows = (pages: ReadonlyArray<GitHubPullRequestListPage>) =>
-          pages.reduce((total, read) => total + read.rawCount, 0);
-        const pages: GitHubPullRequestListPage[] = [];
+      const stacks = input.host.toLowerCase() === "github.com";
+      const read = Effect.fn("GitHubPullRequestApi.collect")(function* (continues: boolean) {
+        const items: GitHubPullRequestListItem[] = [];
         const seen = new Set<string>();
         let after: string | null = null;
+        let rawCount = 0;
+        let requestedRows = input.limit + 1;
         let truncated = false;
         while (true) {
-          const read: GitHubPullRequestListPage = yield* page(after, rows - countRows(pages));
-          pages.push(read);
-          const next = read.endCursor;
-          if (next === null) break;
-          // `truncated` also covers a cursor GitHub repeated before `rows` arrived.
-          if (seen.has(next) || countRows(pages) >= rows) {
+          const first = pageRows(requestedRows - rawCount);
+          const page: ReturnType<typeof toPullRequestRows> = yield* (
+            continues
+              ? client
+                  .PullRequestSearch({
+                    q: query,
+                    first,
+                    after,
+                    // Stack badges come from their own batched read below, for the rows that stay.
+                    stacks: false,
+                    stats: true,
+                  })
+                  .pipe(Effect.map((result) => toPullRequestRows(result.search)))
+              : client
+                  .PullRequestList({
+                    owner,
+                    name,
+                    states: LIST_STATES[input.state],
+                    first,
+                    after,
+                    stacks: false,
+                    stats: true,
+                  })
+                  .pipe(Effect.map((result) => toPullRequestRows(result.repository?.pullRequests)))
+          ).pipe(graphql(target));
+          // Count malformed rows toward the scan budget, but only keep matching items.
+          rawCount += page.rawCount;
+          for (const { item } of page.rows) {
+            if (continues || matchesUnsortedListing(item, input)) items.push(item);
+          }
+          after = page.endCursor;
+          if (!page.hasNextPage) break;
+          if (after === null || seen.has(after) || page.rawCount === 0) {
             truncated = true;
             break;
           }
-          seen.add(next);
-          after = next;
+          seen.add(after);
+          if (rawCount < requestedRows) continue;
+          if (continues || items.length >= input.limit || requestedRows >= fallbackMaxRows) {
+            truncated = true;
+            break;
+          }
+          // Expand a filtered fallback in place so previously read pages are never requested again.
+          requestedRows = Math.min(requestedRows + pageRows(requestedRows), fallbackMaxRows);
         }
         return {
-          items: pages.flatMap((read) => read.items),
-          rawCount: countRows(pages),
-          truncated,
+          items: items.slice(0, input.limit),
+          truncated: truncated || (continues ? rawCount : items.length) > input.limit,
+          continues,
         };
       });
-      const stacks = input.host.toLowerCase() === "github.com";
-      const read = (
-        continues: boolean,
-        requestedRows = input.limit + 1,
-      ): Effect.Effect<GitHubPullRequestListBatch, GitHubPullRequestApiError> =>
-        collect(requestedRows, (after, rows) =>
-          (continues
-            ? client
-                .PullRequestSearch({
-                  q: query,
-                  first: pageRows(rows),
-                  after,
-                  // Stack badges come from their own batched read below, for the rows that stay.
-                  stacks: false,
-                  stats: true,
-                })
-                .pipe(Effect.map((result) => toPage(toPullRequestRows(result.search))))
-            : client
-                .PullRequestList({
-                  owner,
-                  name,
-                  states: LIST_STATES[input.state],
-                  first: pageRows(rows),
-                  after,
-                  stacks: false,
-                  stats: true,
-                })
-                .pipe(
-                  Effect.map((result) =>
-                    toPage(toPullRequestRows(result.repository?.pullRequests)),
-                  ),
-                )
-          ).pipe(graphql(target)),
-        ).pipe(
-          Effect.flatMap(({ items: rawItems, rawCount, truncated: cutShort }) => {
-            const items = continues
-              ? rawItems
-              : rawItems.filter((item) => matchesUnsortedListing(item, input));
-            if (
-              !continues &&
-              items.length < input.limit &&
-              rawCount >= requestedRows &&
-              requestedRows < fallbackMaxRows
-            ) {
-              const nextRows = Math.min(requestedRows * 2, fallbackMaxRows);
-              if (nextRows > requestedRows) return read(false, nextRows);
-            }
-            return Effect.succeed({
-              items: items.slice(0, input.limit),
-              // Probe one raw row past the limit; malformed rows must not prematurely end paging.
-              truncated:
-                cutShort ||
-                (continues
-                  ? rawCount > input.limit
-                  : items.length > input.limit || rawCount >= requestedRows),
-              continues,
-            });
-          }),
-        );
       // Unindexed repositories silently return no search rows; fall back to the repository listing.
       const hasQuery = (input.query?.trim().length ?? 0) > 0;
-      return read(true).pipe(
+      return yield* read(true).pipe(
         Effect.filterOrElse(
           (batch) => batch.items.length > 0 || input.cursor !== undefined || hasQuery,
           () => read(false),

@@ -276,12 +276,13 @@ function listedPullRequests(
   count: number,
   firstNumber: number,
   overrides?: (number: number) => Readonly<Record<string, unknown>>,
+  endCursor: string | null = null,
 ): string {
   return encodeJson({
     data: {
       repository: {
         pullRequests: {
-          pageInfo: lastPage,
+          pageInfo: { hasNextPage: endCursor !== null, endCursor },
           nodes: rows(count, firstNumber, overrides),
         },
       },
@@ -542,6 +543,7 @@ const checkContextsPage = (
   });
 
 const pullRequestRefs = encodeJson({ base: { sha: "a1b2c3d" }, head: { sha: "b1c2d3e" } });
+const comparison = encodeJson({ merge_base_commit: { sha: "c1d2e3f" } });
 
 const crossRepositoryDetail = (headRefOid = "abc123") =>
   coreResponse({
@@ -1391,10 +1393,10 @@ layer("GitHubPullRequestApi.layer", (it) => {
     Effect.gen(function* () {
       mockedExecute.mockReturnValueOnce(Effect.succeed(emptySearch()));
       mockedExecute.mockReturnValueOnce(
-        Effect.succeed(output(listedPullRequests(3, 1, () => ({ isDraft: true })))),
+        Effect.succeed(output(listedPullRequests(3, 1, () => ({ isDraft: true }), "cursor-3"))),
       );
       mockedExecute.mockReturnValueOnce(
-        Effect.succeed(output(listedPullRequests(6, 1, (number) => ({ isDraft: number < 4 })))),
+        Effect.succeed(output(listedPullRequests(3, 4, () => ({ isDraft: false })))),
       );
       mockedStackMemberships.mockReturnValueOnce(
         Effect.succeed(
@@ -1424,6 +1426,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
         limit: 2,
         filters: { draft: "hide" },
       });
+      expect(varsAt(2)["after"]).toBe("cursor-3");
       expect(batch.items.map((item) => item.number)).toEqual([4, 5]);
       expect(batch.items[0]?.stack).toEqual({ number: 3, size: 2, base: "main", position: 1 });
       expect(batch.items[1]?.stack).toBeUndefined();
@@ -1785,6 +1788,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
 
       expect(batch.items.map((item) => item.number)).toEqual([1, 2]);
       expect(searchOfCall(1)).toBeUndefined();
+      expect(varsAt(1)["states"]).toEqual(["CLOSED"]);
       assert.isFalse(batch.continues);
     }),
   );
@@ -1794,12 +1798,12 @@ layer("GitHubPullRequestApi.layer", (it) => {
       const unrelated = () => ({ reviewRequests: [{ login: "somebody-else" }] });
       mockedExecute.mockReturnValueOnce(Effect.succeed(emptySearch()));
       mockedExecute.mockReturnValueOnce(
-        Effect.succeed(output(listedPullRequests(3, 1, unrelated))),
+        Effect.succeed(output(listedPullRequests(3, 1, unrelated, "cursor-3"))),
       );
       mockedExecute.mockReturnValueOnce(
         Effect.succeed(
           output(
-            listedPullRequests(4, 1, (number) =>
+            listedPullRequests(2, 4, (number) =>
               number === 4 ? { reviewRequests: [{ login: "bilal" }] } : unrelated(),
             ),
           ),
@@ -1819,8 +1823,109 @@ layer("GitHubPullRequestApi.layer", (it) => {
 
       expect(batch.items.map((item) => item.number)).toEqual([4]);
       expect(varsAt(1)["first"]).toBe(3);
-      expect(varsAt(2)["first"]).toBe(6);
+      expect(varsAt(2)["first"]).toBe(3);
+      expect(varsAt(2)["after"]).toBe("cursor-3");
       assert.isFalse(batch.truncated);
+    }),
+  );
+
+  it.effect("stops at the end of the repository listing even on an exact page boundary", () =>
+    Effect.gen(function* () {
+      mockedExecute.mockReturnValueOnce(Effect.succeed(emptySearch()));
+      mockedExecute.mockReturnValue(Effect.succeed(output(listedPullRequests(3, 1))));
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const batch = yield* cli.listPullRequests({
+        ...pullRequestInput,
+        state: "open",
+        involvement: "authored",
+        viewer: "nobody",
+        limit: 2,
+      });
+      expect(batch.items).toEqual([]);
+      assert.isFalse(batch.truncated);
+      assert.strictEqual(mockedExecute.mock.calls.length, 2);
+    }),
+  );
+
+  it.effect("reports truncation when a repository listing has more rows but no usable cursor", () =>
+    Effect.gen(function* () {
+      mockedExecute.mockReturnValueOnce(Effect.succeed(emptySearch()));
+      mockedExecute.mockReturnValueOnce(
+        Effect.succeed(output(listedPullRequests(1, 1, undefined, " "))),
+      );
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const batch = yield* cli.listPullRequests({
+        ...pullRequestInput,
+        state: "open",
+        involvement: "all",
+        viewer: "bilal",
+        limit: 2,
+      });
+      expect(batch.items.map((item) => item.number)).toEqual([1]);
+      assert.isTrue(batch.truncated);
+      assert.strictEqual(mockedExecute.mock.calls.length, 2);
+    }),
+  );
+
+  it.effect("stops when the fallback cursor repeats across filtered pages", () =>
+    Effect.gen(function* () {
+      mockedExecute.mockReturnValueOnce(Effect.succeed(emptySearch()));
+      mockedExecute.mockReturnValue(
+        Effect.succeed(output(listedPullRequests(3, 1, undefined, "same"))),
+      );
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const batch = yield* cli.listPullRequests({
+        ...pullRequestInput,
+        state: "open",
+        involvement: "authored",
+        viewer: "nobody",
+        limit: 2,
+      });
+      expect(batch.items).toEqual([]);
+      assert.isTrue(batch.truncated);
+      assert.strictEqual(mockedExecute.mock.calls.length, 3);
+      expect(varsAt(2)["after"]).toBe("same");
+    }),
+  );
+
+  it.effect("counts malformed rows once against the listing budget", () =>
+    Effect.gen(function* () {
+      mockedExecute.mockReturnValueOnce(Effect.succeed(emptySearch()));
+      const offsets: number[] = [];
+      mockedExecute.mockImplementation((call) => {
+        if (call.kind !== "graphql") throw new Error("Unexpected REST request");
+        const first = Number(call.variables?.["first"]);
+        const start = Number(call.variables?.["after"] ?? 0);
+        offsets.push(start);
+        return Effect.succeed(
+          output(
+            encodeJson({
+              data: {
+                repository: {
+                  pullRequests: {
+                    pageInfo: { hasNextPage: true, endCursor: String(start + first) },
+                    nodes: Array.from({ length: first }, () => ({})),
+                  },
+                },
+              },
+            }),
+          ),
+        );
+      });
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const batch = yield* cli.listPullRequests({
+        ...pullRequestInput,
+        state: "open",
+        involvement: "all",
+        viewer: "bilal",
+        limit: 25,
+      });
+      assert.isTrue(batch.truncated);
+      expect(batch.items).toEqual([]);
+      assert.strictEqual(new Set(offsets).size, offsets.length);
+      expect(offsets.length).toBeLessThanOrEqual(12);
+      const last = offsets.length;
+      assert.strictEqual(offsets[last - 1]! + Number(varsAt(last)["first"]), 1_000);
     }),
   );
 
@@ -2680,6 +2785,85 @@ layer("GitHubPullRequestApi.layer", (it) => {
     }),
   );
 
+  it.effect("expands a rename at the PR merge base, even when the base tip lost the old path", () =>
+    Effect.gen(function* () {
+      mockedExecute.mockImplementation((call) => {
+        if (call.kind !== "rest") throw new Error("Unexpected GraphQL request");
+        if (call.path === "repos/acme/web/pulls/7") return Effect.succeed(output(pullRequestRefs));
+        if (call.path.startsWith("repos/acme/web/compare/a1b2c3d...b1c2d3e"))
+          return Effect.succeed(output(comparison));
+        if (call.path === "repos/acme/web/contents/src/old.ts?ref=c1d2e3f")
+          return Effect.succeed(output("before"));
+        if (call.path === "repos/acme/web/contents/src/new.ts?ref=b1c2d3e")
+          return Effect.succeed(output("after"));
+        return Effect.die(new Error(`No such path: ${call.path}`));
+      });
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const contents = yield* cli.getPullRequestDiffFileContents({
+        ...pullRequestInput,
+        changeType: "rename-changed",
+        oldPath: "src/old.ts",
+        newPath: "src/new.ts",
+      });
+      expect(contents).toEqual({ oldContents: "before", newContents: "after" });
+    }),
+  );
+
+  it.effect("rejects an unusable PR comparison without reading either file", () =>
+    Effect.gen(function* () {
+      mockedExecute.mockReturnValueOnce(Effect.succeed(output(pullRequestRefs)));
+      mockedExecute.mockReturnValue(
+        Effect.succeed(output(encodeJson({ merge_base_commit: { sha: "bad" } }))),
+      );
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const error = yield* Effect.flip(
+        cli.getPullRequestDiffFileContents({
+          ...pullRequestInput,
+          changeType: "change",
+          oldPath: "src/a.ts",
+          newPath: "src/a.ts",
+        }),
+      );
+      assert.strictEqual(error._tag, "GitHubDiffRevisionsUnavailableError");
+      assert.strictEqual(mockedExecute.mock.calls.length, 2);
+    }),
+  );
+
+  it.effect("loads a PR addition only from the head without comparing revisions", () =>
+    Effect.gen(function* () {
+      mockedExecute.mockReturnValueOnce(Effect.succeed(output(pullRequestRefs)));
+      mockedExecute.mockReturnValueOnce(Effect.succeed(output("added")));
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const contents = yield* cli.getPullRequestDiffFileContents({
+        ...pullRequestInput,
+        changeType: "new",
+        oldPath: "added",
+        newPath: "added",
+      });
+      expect(contents).toEqual({ oldContents: "", newContents: "added" });
+      assert.strictEqual(pathAt(1), "repos/acme/web/contents/added?ref=b1c2d3e");
+    }),
+  );
+
+  it.effect("reads a deletion at the first commit parent without comparing a PR", () =>
+    Effect.gen(function* () {
+      mockedExecute.mockReturnValueOnce(
+        Effect.succeed(output(encodeJson({ sha: "b1c2d3e", parents: [{ sha: "d1e2f3a" }] }))),
+      );
+      mockedExecute.mockReturnValueOnce(Effect.succeed(output("deleted")));
+      const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
+      const contents = yield* cli.getPullRequestDiffFileContents({
+        ...pullRequestInput,
+        commit: "b1c2d3e",
+        changeType: "deleted",
+        oldPath: "gone",
+        newPath: "gone",
+      });
+      expect(contents).toEqual({ oldContents: "deleted", newContents: "" });
+      assert.strictEqual(pathAt(1), "repos/acme/web/contents/gone?ref=d1e2f3a");
+    }),
+  );
+
   it.effect("expands a new file from a root commit without requiring a parent", () =>
     Effect.gen(function* () {
       mockedExecute.mockReturnValueOnce(
@@ -2735,6 +2919,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
   it.effect("reports undecodable diff file contents as binary", () =>
     Effect.gen(function* () {
       mockedExecute.mockReturnValueOnce(Effect.succeed(output(pullRequestRefs)));
+      mockedExecute.mockReturnValueOnce(Effect.succeed(output(comparison)));
       mockedExecute.mockReturnValueOnce(Effect.succeed(output("binary�contents", false, true)));
       const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
 
@@ -2761,6 +2946,7 @@ layer("GitHubPullRequestApi.layer", (it) => {
   it.effect("returns valid text containing a literal replacement character", () =>
     Effect.gen(function* () {
       mockedExecute.mockReturnValueOnce(Effect.succeed(output(pullRequestRefs)));
+      mockedExecute.mockReturnValueOnce(Effect.succeed(output(comparison)));
       mockedExecute.mockReturnValueOnce(Effect.succeed(output("before�after")));
       const cli = yield* GitHubPullRequestApi.GitHubPullRequestApi;
 
