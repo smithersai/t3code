@@ -165,7 +165,10 @@ const cloneUrls = (target: Target) => ({
 });
 
 const isSshRemote = (remoteUrl: string | undefined) =>
-  remoteUrl !== undefined && (/^ssh:\/\//iu.test(remoteUrl) || /^[^/:]+@[^/:]+:/u.test(remoteUrl));
+  remoteUrl !== undefined &&
+  (/^ssh:\/\//iu.test(remoteUrl) ||
+    /^[^/:]+@[^/:]+:/u.test(remoteUrl) ||
+    (!remoteUrl.includes("://") && GitCafeHosts.parseGitCafeRemote(remoteUrl) !== null));
 
 export const make = Effect.gen(function* () {
   const api = yield* GitCafeApi.GitCafeApi;

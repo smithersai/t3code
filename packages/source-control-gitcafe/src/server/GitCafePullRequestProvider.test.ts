@@ -496,6 +496,20 @@ describe("GitCafePullRequestProvider", () => {
     }).pipe(Effect.provide(server.layer));
   });
 
+  it.effect("uses the title for a blank problem detail", () => {
+    const server = fakeGitCafe({
+      "GET /repos/owner/repo/pulls/7/stack": new Response(
+        encodeJson({ title: "  Stack unavailable  ", detail: " " }),
+        { status: 503 },
+      ),
+    });
+    return Effect.gen(function* () {
+      const provider = yield* GitCafePullRequestProvider.make;
+      const error = yield* Effect.flip(provider.getChangeRequestStack!(target));
+      assert.strictEqual(error.detail, "Stack unavailable");
+    }).pipe(Effect.provide(server.layer));
+  });
+
   it.effect("reports a refused token as unauthenticated and a limit as rate-limited", () =>
     Effect.gen(function* () {
       for (const [status, reason] of [
@@ -827,6 +841,37 @@ describe("GitCafePullRequestProvider", () => {
       // continuation would count against a different listing.
       const missing = yield* list("nobody");
       assert.deepStrictEqual(missing, { items: [], truncated: false, continues: false });
+    }).pipe(Effect.provide(server.layer));
+  });
+
+  it.effect.each([
+    ["an outage", new Response("", { status: 503 }), "GitCafe answered HTTP 503."],
+    ["an unreadable profile", {}, "GitCafe returned an unreadable response."],
+  ] as const)("fails an author filter on %s", ([, profile, detail]) => {
+    const server = fakeGitCafe({
+      "GET /users/bob": profile,
+      "GET /repos/owner/repo/pulls": {
+        items: [{ ...pull, author: { ...actor, handle: "bob" } }],
+        next: null,
+      },
+    });
+    return Effect.gen(function* () {
+      const provider = yield* GitCafePullRequestProvider.make;
+      const error = yield* Effect.flip(
+        provider.listChangeRequests({
+          ...target,
+          state: "open",
+          involvement: "all",
+          viewer: "alice",
+          limit: 10,
+          filters: { author: "bob" },
+        }),
+      );
+      assert.strictEqual(error.detail, detail);
+      assert.deepStrictEqual(
+        server.sent.map((request) => request.path),
+        ["/users/bob"],
+      );
     }).pipe(Effect.provide(server.layer));
   });
 
@@ -1279,6 +1324,64 @@ describe("GitCafePullRequestProvider", () => {
       const branchRead = server.sent.find((request) => request.path === "/repos/owner/repo/commit");
       assert.strictEqual(branchRead?.query.get("ref"), "refs/heads/main");
       assert.deepInclude(server.sent.at(-1)?.body as object, { baseOid: branchOid, headOid });
+    }).pipe(Effect.provide(server.layer));
+  });
+
+  it.effect("reports an incomplete reaction listing when removal cannot be confirmed", () => {
+    const server = fakeGitCafe({
+      "GET /repos/owner/repo/pulls/7/reactions/": (request: SentRequest) => {
+        const page = Number(request.query.get("after") ?? 0);
+        return {
+          items: [
+            {
+              subject: { kind: "pull_request_comment", id: "other-" + page },
+              emoji: { kind: "unicode", value: "🚀" },
+              count: 1,
+              viewerReactionId: "reaction-" + page,
+              reactors: [actor],
+            },
+          ],
+          next: String(page + 1),
+        };
+      },
+    });
+    return Effect.gen(function* () {
+      const provider = yield* GitCafePullRequestProvider.make;
+      const error = yield* Effect.flip(
+        provider.setReaction({ ...target, subjectId: "root", content: "rocket", reacted: false }),
+      );
+      assert.strictEqual(error.operation, "setReaction");
+      assert.match(error.detail, /incomplete/iu);
+      assert.strictEqual(server.sent.length, 10);
+      assert.deepStrictEqual(server.writes(), []);
+    }).pipe(Effect.provide(server.layer));
+  });
+
+  it.effect("removes a reaction found on the next page and tolerates a completed miss", () => {
+    const server = fakeGitCafe({
+      "GET /repos/owner/repo/pulls/7/reactions/": (request: SentRequest) => {
+        const last = request.query.get("after") === "more";
+        return {
+          items: [
+            {
+              subject: { kind: "pull_request_comment", id: last ? "root" : "other" },
+              emoji: { kind: "unicode", value: "🚀" },
+              count: 1,
+              viewerReactionId: last ? "mine" : "another",
+              reactors: [actor],
+            },
+          ],
+          next: last ? null : "more",
+        };
+      },
+      "DELETE /repos/owner/repo/pulls/7/reactions/mine": {},
+    });
+    return Effect.gen(function* () {
+      const provider = yield* GitCafePullRequestProvider.make;
+      for (const subjectId of ["root", "absent"]) {
+        yield* provider.setReaction({ ...target, subjectId, content: "rocket", reacted: false });
+      }
+      assert.deepStrictEqual(server.writes(), ["DELETE /repos/owner/repo/pulls/7/reactions/mine"]);
     }).pipe(Effect.provide(server.layer));
   });
 

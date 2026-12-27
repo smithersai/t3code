@@ -197,7 +197,9 @@ export const make = Effect.gen(function* () {
       status,
       reason: reasonForStatus(status),
       detail:
-        boundedProblemText(problem?.detail ?? problem?.title) ?? `GitCafe answered HTTP ${status}.`,
+        boundedProblemText(problem?.detail) ??
+        boundedProblemText(problem?.title) ??
+        `GitCafe answered HTTP ${status}.`,
     });
   });
 

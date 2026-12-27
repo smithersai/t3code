@@ -414,12 +414,10 @@ export const make = Effect.gen(function* () {
         User,
       ).pipe(
         Effect.asSome,
-        Effect.catchTags({
-          PullRequestProviderError: (error) =>
-            error.reason === "unauthenticated" || error.reason === "rate-limited"
-              ? Effect.fail(error)
-              : Effect.succeedNone,
-        }),
+        Effect.catchIf(
+          (error) => error.reason === "not-found",
+          () => Effect.succeedNone,
+        ),
       );
       const actorId = Option.isSome(user)
         ? user.value.actorId
@@ -1298,8 +1296,8 @@ export const make = Effect.gen(function* () {
           item.emoji.kind === "unicode" &&
           Json.reactionContent(item.emoji.value) === input.content,
       )?.viewerReactionId;
-      if (input.reacted === (mine != null)) return;
       if (input.reacted) {
+        if (mine != null) return;
         yield* send("setReaction", input, {
           method: "POST",
           path,
@@ -1307,6 +1305,9 @@ export const make = Effect.gen(function* () {
         });
         return;
       }
+      // A matching group with a null viewer id confirms absence. An unread page does not.
+      if (mine === undefined && reactions.next !== null)
+        return yield* failure("setReaction", "GitCafe's reaction listing is incomplete.");
       if (mine == null) return;
       if (!isId(mine))
         return yield* failure("setReaction", "GitCafe returned an unreadable reaction id.");
