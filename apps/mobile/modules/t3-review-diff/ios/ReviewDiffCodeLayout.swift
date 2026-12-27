@@ -76,6 +76,18 @@ final class ReviewDiffCodeLayout: NSObject {
     text.utf8.allSatisfy { $0 >= 32 && $0 <= 126 }
   }
 
+  // TextKit treats separators as line breaks. Keep interior UTF-16 offsets for colors and highlights.
+  static func singleLineText(_ text: String) -> String {
+    let scalars = text.unicodeScalars
+    guard let first = scalars.firstIndex(where: { Character($0).isNewline }) else { return text }
+    var line = String(scalars[..<first])
+    guard let last = scalars[first...].lastIndex(where: { !Character($0).isNewline }) else { return line }
+    for scalar in scalars[first...last] {
+      line.unicodeScalars.append(Character(scalar).isNewline ? " " : scalar)
+    }
+    return line
+  }
+
   private func nativeLayout() -> ReviewDiffTextLayout {
     if let cached = Self.drawnLayouts.object(forKey: self) { return cached }
     let layout = ReviewDiffTextLayout()
@@ -140,7 +152,7 @@ private final class ReviewDiffTextLayout {
     paragraph.tabStops = []
     paragraph.defaultTabInterval = characterWidth * 4
     container.size = CGSize(width: max(1, width), height: .greatestFiniteMagnitude)
-    storage.setAttributedString(NSAttributedString(string: text, attributes: [
+    storage.setAttributedString(NSAttributedString(string: ReviewDiffCodeLayout.singleLineText(text), attributes: [
       .font: font, .ligature: 0, .paragraphStyle: paragraph,
     ]))
     manager.ensureLayout(for: container)

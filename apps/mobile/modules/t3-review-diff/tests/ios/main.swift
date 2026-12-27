@@ -71,6 +71,27 @@ for text in ["\t\t\"extends\": \"@riptech/tsconfig/tsconfig.test.json\",", "漢�
   check(CGFloat(inkMaxX) >= layout.usedWidth - characterWidth * 2, "Row end was not drawn: \(text) x=\(inkMaxX)")
   cases += 1
 }
+
+let singleLineFixtures = [
+  ("value\r", "value"), ("\tvalue\r\n", "\tvalue"), ("\r", ""),
+  ("a\u{2028}b", "a b"), ("👋\r\n漢", "👋  漢"), ("a\u{2029}b\n", "a b"),
+  ("a\u{85}b", "a b"), ("\r\nvalue \r", "  value "), ("\t漢 e\u{301} ", "\t漢 e\u{301} "),
+]
+for (text, expected) in singleLineFixtures {
+  let line = ReviewDiffCodeLayout.singleLineText(text)
+  check(line.utf16.elementsEqual(expected.utf16), "Unexpected layout text for \(text.debugDescription)")
+  let layout = ReviewDiffCodeLayout(
+    text: text, font: font, width: ReviewDiffCodeLayout.unboundedWidth, characterWidth: characterWidth
+  )
+  check(layout.extraHeight == 0, "Separators added lines to \(text.debugDescription)")
+  cases += 1
+}
+let wrapped = String(repeating: "\t漢字", count: 40)
+let plain = ReviewDiffCodeLayout(text: wrapped, font: font, width: 280, characterWidth: characterWidth)
+let ended = ReviewDiffCodeLayout(text: wrapped + "\r", font: font, width: 280, characterWidth: characterWidth)
+check(plain.firstLineHeight + plain.extraHeight == ended.firstLineHeight + ended.extraHeight,
+      "A trailing CR must not change wrapped height")
+
 let unwrappedAscii = ReviewDiffCodeLayout(
   text: "const value = 123;", font: font, width: ReviewDiffCodeLayout.unboundedWidth, characterWidth: characterWidth
 )
