@@ -16,6 +16,18 @@ export const decodeUtf8 = (
   invalidUtf8: !NodeBuffer.isUtf8(bytes),
 });
 
+// Streaming decode leaves only an incomplete trailing character buffered at the byte cap.
+// Preserve a leading BOM just like Buffer.toString, and still report malformed earlier bytes.
+function decodePrefix(bytes: Uint8Array) {
+  const decode = (fatal: boolean) =>
+    new TextDecoder("utf-8", { fatal, ignoreBOM: true }).decode(bytes, { stream: true });
+  try {
+    return { text: decode(true), invalidUtf8: false };
+  } catch {
+    return { text: decode(false), invalidUtf8: true };
+  }
+}
+
 interface CollectState {
   chunks: Uint8Array[];
   readonly bytes: number;
@@ -39,7 +51,7 @@ export const collectUint8StreamText = <E>(input: {
       }),
       (state, chunk): CollectState => {
         // Keep draining after truncation; killing a child on Windows can invoke expensive taskkill.
-        if (state.truncated) {
+        if (state.truncated || chunk.byteLength === 0) {
           return state;
         }
 
@@ -65,7 +77,8 @@ export const collectUint8StreamText = <E>(input: {
       },
     ),
     Effect.map((state): CollectedUint8StreamText => {
-      const decoded = decodeUtf8(Buffer.concat(state.chunks, state.bytes));
+      const bytes = Buffer.concat(state.chunks, state.bytes);
+      const decoded = state.truncated ? decodePrefix(bytes) : decodeUtf8(bytes);
       return {
         text:
           state.truncated && truncatedMarker.length > 0

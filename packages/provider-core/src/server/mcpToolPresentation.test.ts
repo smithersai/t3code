@@ -20,4 +20,19 @@ describe("mcpToolPresentation", () => {
       toolSource: { key: "mcp:weather", name: "weather", kind: "integration" },
     });
   });
+
+  it.each(["", "   "])("uses other server names when serverName is %j", (serverName) => {
+    expect(
+      mcpToolPresentation({ serverName, toolName: "mcp__weather__get_weather" }),
+    ).toMatchObject({
+      title: "get weather",
+      toolSource: { key: "mcp:weather", name: "weather" },
+    });
+    expect(
+      mcpToolPresentation({ serverName, serverDisplayName: "Weather", toolName: "get_weather" }),
+    ).toMatchObject({
+      title: "get weather",
+      toolSource: { key: "mcp:weather", name: "Weather" },
+    });
+  });
 });

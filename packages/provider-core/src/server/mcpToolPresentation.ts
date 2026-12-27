@@ -36,7 +36,10 @@ export function mcpToolPresentation(input: {
     typeof input.source === "object" && input.source !== null ? input.source : undefined;
   const qualified =
     typeof input.toolName === "string" ? /^mcp__(.+?)__(.+)$/i.exec(input.toolName) : null;
-  const server = normalizeMcpText(input.serverName ?? qualified?.[1] ?? input.serverDisplayName);
+  const server =
+    normalizeMcpText(input.serverName) ??
+    normalizeMcpText(qualified?.[1]) ??
+    normalizeMcpText(input.serverDisplayName);
   const tool = normalizeMcpText(qualified?.[2] ?? input.toolName);
   if (server && tool && resolveT3McpToolDefinition(`${server}.${tool}`)) return {};
   const title =

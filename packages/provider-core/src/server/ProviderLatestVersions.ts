@@ -39,8 +39,11 @@ export const make = Effect.fn("ProviderLatestVersions.make")(function* (
       const existing = (yield* Ref.get(entries)).get(key);
       if (!options?.fresh && existing && existing.expiresAt > now) return existing.version;
       // Replacing or invalidating this entry retires any lookup still in flight.
-      const pending = { version: null, expiresAt: 0 };
-      yield* Ref.update(entries, (current) => new Map(current).set(key, pending));
+      // Keep the previous TTL while refreshing. Failure or interruption must not evict a valid version.
+      const pending = yield* Ref.modify(entries, (current) => {
+        const marker = { ...(current.get(key) ?? { version: null, expiresAt: 0 }) };
+        return [marker, new Map(current).set(key, marker)] as const;
+      });
       const version = yield* lookup;
       const ttl = version === null ? MISSING_TTL : FOUND_TTL;
       yield* Ref.update(entries, (current) =>
