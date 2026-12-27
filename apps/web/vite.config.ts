@@ -20,6 +20,7 @@ import {
 
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
+import { explicitHmrOptions, sourceAliases } from "./vite/devConfig";
 import { tailwindPlugins } from "./vite/tailwind";
 import { warmBundledDevPlugin } from "./vite/warmBundledDev";
 
@@ -321,12 +322,7 @@ export default defineConfig(() => {
     },
     resolve: {
       tsconfigPaths: true,
-      alias: {
-        "@betteroffice/fonts-cjk": new URL(
-          "./src/components/files/office/fonts-cjk.ts",
-          import.meta.url,
-        ).pathname,
-      },
+      alias: sourceAliases(import.meta.url),
       dedupe: ["react", "react-dom"],
     },
     experimental: {
@@ -357,16 +353,7 @@ export default defineConfig(() => {
             ),
           }
         : {}),
-      // Electron needs an explicit HMR host; elsewhere derive it from page origin for Tailscale/LAN.
-      ...(explicitHost
-        ? {
-            hmr: {
-              protocol: "ws",
-              host: explicitHost,
-              clientPort: port,
-            },
-          }
-        : {}),
+      ...explicitHmrOptions(explicitHost, port),
     },
     // Tailwind needs devSourcemap to avoid Rolldown SOURCEMAP_BROKEN on sourcemapped builds.
     css: {
