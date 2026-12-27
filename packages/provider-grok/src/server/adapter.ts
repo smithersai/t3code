@@ -5,6 +5,8 @@ import {
   xAiRateLimitedErrorCode,
 } from "./xaiAcpExtension.ts";
 import { discoverGrokSkills, leadingGrokSkillMention } from "./skills.ts";
+import { grokReasoningOptionsFromModel } from "./status.ts";
+import { getModelSelectionStringOptionValue } from "@t3tools/shared/model";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { resolveSelfInvocation, type SelfInvocation } from "@t3tools/shared/nodeRuntime";
 import {
@@ -27,6 +29,7 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { makeAcpNativeLoggerFactory } from "@t3tools/provider-acp/server/nativeLogging";
 import {
+  GROK_DEFAULT_MODEL_SLUG,
   applyGrokAcpModelSelection,
   currentGrokModelIdFromSessionSetup,
   grokApprovalOptions,
@@ -219,6 +222,17 @@ export function grokLaunchRuntimeMode(
     : "approval-required";
 }
 
+function grokSessionModel(
+  session: AcpSessionRuntime.AcpSessionRuntimeStartResult,
+  requestedModelId: string,
+) {
+  const models =
+    session.sessionSetupResult.models ?? sessionModelStateFromInitialize(session.initializeResult);
+  const modelId =
+    requestedModelId === GROK_DEFAULT_MODEL_SLUG ? models?.currentModelId : requestedModelId;
+  return models?.availableModels.find((model) => model.modelId === modelId);
+}
+
 export function makeGrokAcpAdapterFlavor(
   options: GrokAdapterV2Options,
   homeDirectory: string,
@@ -258,11 +272,7 @@ export function makeGrokAcpAdapterFlavor(
     getModelContextWindow: (selection, session) => {
       if (selection.instanceId !== options.instanceId) return undefined;
       const modelId = resolveGrokAcpBaseModelId(selection.model);
-      const models =
-        session.sessionSetupResult.models ??
-        sessionModelStateFromInitialize(session.initializeResult);
-      const window = models?.availableModels.find((model) => model.modelId === modelId)?._meta
-        ?.totalContextTokens;
+      const window = grokSessionModel(session, modelId)?._meta?.totalContextTokens;
       // contextWindows includes selectable larger windows; totalContextTokens is the default.
       return typeof window === "number" && Number.isSafeInteger(window) && window > 0
         ? window
@@ -274,16 +284,29 @@ export function makeGrokAcpAdapterFlavor(
       modelSelection,
     }) {
       const legacy = startResult.initializeResult.protocolVersion === 1;
-      const options = legacy ? [] : yield* runtime.getConfigOptions;
-      const configuredModel = findModelConfigOption(options)?.currentValue;
+      const options = yield* runtime.getConfigOptions;
+      const requestedModelId = resolveGrokAcpBaseModelId(modelSelection.model);
+      const effort = getModelSelectionStringOptionValue(modelSelection, "reasoningEffort");
+      // Shared ACP applies native options and refreshes the model ID, but legacy effort metadata stays at startup values.
+      let requestedReasoningEffort: string | undefined;
+      if (legacy && effort && !options.some((option) => option.id === "reasoningEffort")) {
+        const target = grokSessionModel(startResult, requestedModelId);
+        if (
+          target &&
+          grokReasoningOptionsFromModel(target).options.some((option) => option.value === effort)
+        ) {
+          requestedReasoningEffort = effort;
+        }
+      }
       return yield* applyGrokAcpModelSelection({
         runtime: legacy
           ? runtime
           : { setSessionModel: (model) => runtime.setModel(model).pipe(Effect.as({})) },
         currentModelId: legacy
           ? currentGrokModelIdFromSessionSetup(startResult.sessionSetupResult)
-          : configuredModel,
-        requestedModelId: resolveGrokAcpBaseModelId(modelSelection.model),
+          : findModelConfigOption(options)?.currentValue,
+        requestedModelId,
+        requestedReasoningEffort,
         mapError: (cause) => cause,
       });
     }),
