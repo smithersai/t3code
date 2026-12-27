@@ -50,6 +50,13 @@ function resolveRelative(
     return null;
   }
   const base = NodePath.resolve(NodePath.dirname(fromFile), specifier);
+  if (
+    /\.tsx?$/.test(base) &&
+    base.startsWith(SOURCE_ROOT + NodePath.sep) &&
+    NodeFS.statSync(base, { throwIfNoEntry: false })?.isFile()
+  ) {
+    return base;
+  }
   for (const ext of extensionOrder) {
     for (const candidate of [base + ext, NodePath.join(base, `index${ext}`)]) {
       try {
@@ -201,6 +208,12 @@ function findCycles(graph: PlatformGraph): ReadonlyArray<ReadonlyArray<string>> 
 const graphs = PLATFORMS.map(buildPlatformGraph);
 
 describe("mobile dependency graph", () => {
+  it("keeps an explicit TypeScript extension when resolving a relative edge", () => {
+    expect(resolveRelative(__filename, "./test-fixtures.ts", PLATFORM_EXTENSION_ORDER.ios)).toBe(
+      NodePath.join(SOURCE_ROOT, "test-fixtures.ts"),
+    );
+  });
+
   it.each(PLATFORMS)("has no circular imports under %s resolution", (platform) => {
     const graph = graphs.find((candidate) => candidate.platform === platform)!;
     expect(graph.files.length).toBeGreaterThan(500);

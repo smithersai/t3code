@@ -13,6 +13,14 @@ import * as DateTime from "effect/DateTime";
 
 const DEFAULT_TIMESTAMP = "2026-01-01T00:00:00.000Z";
 
+function definedOverrides<T extends object>(input: Partial<T>): Partial<T> {
+  const defined = { ...input };
+  for (const key in defined) {
+    if (defined[key] === undefined) delete defined[key];
+  }
+  return defined;
+}
+
 export function makeRawThreadShell(
   input: Partial<OrchestrationV2ThreadShell> = {},
 ): OrchestrationV2ThreadShell {
@@ -49,7 +57,7 @@ export function makeRawThreadShell(
     settledOverride: null,
     settledAt: null,
     deletedAt: null,
-    ...input,
+    ...definedOverrides(input),
   };
 }
 
@@ -68,5 +76,5 @@ export function makeThreadShellFixture(
     branch: overrides.branch,
     worktreePath: overrides.worktreePath,
   });
-  return { ...presentThreadShell(environmentId, raw), ...overrides };
+  return { ...presentThreadShell(environmentId, raw), ...definedOverrides(overrides) };
 }
