@@ -1,7 +1,9 @@
 import ExpoModulesCore
 
 public final class T3HighlightsModule: Module {
-  private let lock = NSLock()
+  // All module instances use the same C lexer. Keep its records locked
+  // through the copy because the next call reuses the buffer.
+  private static let lock = NSLock()
 
   public func definition() -> ModuleDefinition {
     Name("T3Highlights")
@@ -9,7 +11,7 @@ public final class T3HighlightsModule: Module {
     Function("tokenize") { (source: String, language: Int) -> ArrayBuffer? in
       var source = source
       return source.withUTF8 { utf8 in
-        self.lock.withLock { Self.tokenize(utf8, language: language) }
+        Self.lock.withLock { Self.tokenize(utf8, language: language) }
       }
     }
   }
