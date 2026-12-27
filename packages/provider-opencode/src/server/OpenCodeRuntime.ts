@@ -300,8 +300,12 @@ export class OpenCodeRuntime extends Context.Service<
   }
 >()("@t3tools/provider-opencode/server/OpenCodeRuntime") {}
 
-function parseServerUrlFromOutput(output: string): string | null {
-  for (const line of output.split("\n")) {
+/** @internal */
+export function parseServerUrlFromOutput(output: string, endOfStream = false): string | null {
+  // A stdout chunk may end in the middle of the port number.
+  const lines = output.split("\n");
+  if (!endOfStream) lines.pop();
+  for (const line of lines) {
     const match = line.match(/server listening on\s+(https?:\/\/[^\s]+)/i);
     if (match?.[1]) return match[1];
   }
@@ -745,14 +749,14 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
     const stderrRef = yield* Ref.make<string | null>("");
     const readyDeferred = yield* Deferred.make<string, OpenCodeRuntimeError>();
 
-    const setReadyFromStdoutChunk = (chunk: string) =>
+    const setReadyFromStdoutChunk = (chunk: string, endOfStream = false) =>
       Ref.modify(stdoutRef, (stdout) => {
         if (stdout === null) {
           return [null, null] as const;
         }
         const nextStdout = `${stdout}${chunk}`;
         return [
-          parseServerUrlFromOutput(nextStdout),
+          parseServerUrlFromOutput(nextStdout, endOfStream),
           nextStdout.slice(-OPENCODE_SERVER_STARTUP_MAX_OUTPUT_CHARS),
         ] as const;
       }).pipe(
@@ -764,6 +768,7 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
     const stdoutFiber = yield* child.stdout.pipe(
       Stream.decodeText(),
       Stream.runForEach(setReadyFromStdoutChunk),
+      Effect.andThen(setReadyFromStdoutChunk("", true)),
       Effect.ignore,
       Effect.forkIn(runtimeScope),
     );

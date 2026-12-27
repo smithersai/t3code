@@ -4,6 +4,24 @@ import { describe, it } from "vite-plus/test";
 
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
 
+describe("parseServerUrlFromOutput", () => {
+  it("waits for a full listening line when stdout splits the port", () => {
+    const prefix = "starting up\nserver listening on http://127.0.0.1:40";
+    NodeAssert.equal(OpenCodeRuntime.parseServerUrlFromOutput(prefix), null);
+    NodeAssert.equal(
+      OpenCodeRuntime.parseServerUrlFromOutput(prefix + "96\r\nnext log"),
+      "http://127.0.0.1:4096",
+    );
+  });
+
+  it("accepts an unterminated final listening line at EOF", () => {
+    NodeAssert.equal(
+      OpenCodeRuntime.parseServerUrlFromOutput("server listening on http://localhost:4096", true),
+      "http://localhost:4096",
+    );
+  });
+});
+
 describe("parseModelsCliOutput", () => {
   it("parses multiple models from multiple providers", () => {
     const stdout = [
