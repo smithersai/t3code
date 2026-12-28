@@ -529,6 +529,86 @@ it.layer(NodeServices.layer)("effect-acp protocol", (it) => {
       }),
   );
 
+  it.effect("reads peer replies while serving extension requests in order", () =>
+    Effect.gen(function* () {
+      const { stdio, input, output } = yield* makeInMemoryStdio();
+      const ready = yield* Deferred.make<AcpProtocol.AcpPatchedProtocol>();
+      const transport = yield* AcpProtocol.makeAcpPatchedProtocol({
+        stdio,
+        serverRequestMethods: new Set(),
+        onExtRequest: (_method, _params, context) =>
+          context.requestId === AcpProtocol.acpRequestIdentity(9)
+            ? Deferred.await(ready).pipe(
+                Effect.flatMap((peer) => peer.request("x/test", { hello: "nested" })),
+              )
+            : Effect.fail(AcpError.AcpRequestError.invalidParams("bad params")),
+      });
+      yield* Deferred.succeed(ready, transport);
+
+      for (const id of [9, 10]) {
+        yield* Queue.offer(
+          input,
+          yield* encodeJsonl(ExtRequest, {
+            jsonrpc: "2.0",
+            id,
+            method: "x/test",
+            params: { hello: "world" },
+            headers: [],
+          }),
+        );
+      }
+      const nested = yield* decodeExtRequest(yield* Queue.take(output));
+      assert.equal(nested.params.hello, "nested");
+      yield* Queue.offer(
+        input,
+        yield* encodeJsonl(ExtResponse, {
+          jsonrpc: "2.0",
+          id: nested.id,
+          result: { ok: true },
+        }),
+      );
+      const first = yield* decodeExtResponse(yield* Queue.take(output));
+      assert.equal(first.id, 9);
+      assert.isTrue(first.result.ok);
+      const second = yield* decodeJsonRpcErrorResponse(yield* Queue.take(output));
+      assert.equal(second.id, 10);
+      assert.equal(second.error.code, -32602);
+    }),
+  );
+
+  it.effect("interrupts an active extension handler when input ends", () =>
+    Effect.gen(function* () {
+      const { stdio, input } = yield* makeInMemoryStdio();
+      const started = yield* Deferred.make<void>();
+      const interrupted = yield* Deferred.make<void>();
+      const terminated = yield* Deferred.make<AcpError.AcpError>();
+      yield* AcpProtocol.makeAcpPatchedProtocol({
+        stdio,
+        serverRequestMethods: new Set(),
+        onExtRequest: () =>
+          Deferred.succeed(started, undefined).pipe(
+            Effect.andThen(Effect.never),
+            Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)),
+          ),
+        onTermination: (error) => Deferred.succeed(terminated, error).pipe(Effect.asVoid),
+      });
+      yield* Queue.offer(
+        input,
+        yield* encodeJsonl(ExtRequest, {
+          jsonrpc: "2.0",
+          id: 9,
+          method: "x/test",
+          params: { hello: "world" },
+          headers: [],
+        }),
+      );
+      yield* Deferred.await(started);
+      yield* Queue.end(input);
+      yield* Deferred.await(interrupted);
+      assert.instanceOf(yield* Deferred.await(terminated), AcpError.AcpInputStreamEndedError);
+    }),
+  );
+
   it.effect("answers an extension request whose handler also dies as an internal error", () =>
     Effect.gen(function* () {
       const { stdio, input, output } = yield* makeInMemoryStdio();

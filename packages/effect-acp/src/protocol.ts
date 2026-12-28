@@ -241,6 +241,7 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
   const parser = makeStrictNdJsonRpcParser();
   const serverQueue = yield* Queue.unbounded<RpcMessage.FromClientEncoded>();
   const clientQueue = yield* Queue.unbounded<RpcMessage.FromServerEncoded>();
+  const extensionResponses = yield* Queue.unbounded<Effect.Effect<void, AcpError.AcpError>>();
   const notificationQueue = yield* Queue.sliding<AcpIncomingNotification>(
     MAX_BUFFERED_RAW_NOTIFICATIONS,
   );
@@ -593,8 +594,7 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
       Effect.void;
 
     if (!options.serverRequestMethods.has(message.tag)) {
-      return observeIncoming.pipe(
-        Effect.andThen(handleExtRequest(message)),
+      const respond = handleExtRequest(message).pipe(
         Effect.catchTags({
           AcpProtocolParseError: (error) =>
             Effect.logWarning(error).pipe(
@@ -615,6 +615,10 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
               ),
             ),
         }),
+        Effect.asVoid,
+      );
+      return observeIncoming.pipe(
+        Effect.andThen(Queue.offer(extensionResponses, respond)),
         Effect.asVoid,
       );
     }
@@ -742,6 +746,8 @@ export const makeAcpPatchedProtocol = Effect.fn("makeAcpPatchedProtocol")(functi
         ),
       ),
     ),
+    // An extension handler can await a peer reply. Serve requests serially off the reader.
+    Effect.raceFirst(Queue.take(extensionResponses).pipe(Effect.flatten, Effect.forever)),
     // Anything that ends the reader, including a defect in a callback it runs,
     // terminates the connection so pending requests fail instead of hanging.
     Effect.matchCauseEffect({
