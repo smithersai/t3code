@@ -95,19 +95,29 @@ export const readBootstrapEnvelope = Effect.fn("readBootstrapEnvelope")(function
     });
 
     const cleanup = () => {
-      stream.removeListener("error", handleError);
       input.removeListener("line", handleLine);
       input.removeListener("close", handleClose);
       input.close();
       stream.destroy();
     };
 
+    // Effect.callback runs its finalizer only on interruption, so every result also cleans up.
+    const finish = (
+      result: Effect.Effect<
+        Option.Option<A>,
+        BootstrapEnvelopeReadError | BootstrapEnvelopeDecodeError
+      >,
+    ) => {
+      cleanup();
+      resume(result);
+    };
+
     const handleError = (error: Error) => {
       if (isUnavailableBootstrapFdError(error)) {
-        resume(Effect.succeedNone);
+        finish(Effect.succeedNone);
         return;
       }
-      resume(
+      finish(
         Effect.fail(
           new BootstrapEnvelopeReadError({
             fd,
@@ -120,9 +130,9 @@ export const readBootstrapEnvelope = Effect.fn("readBootstrapEnvelope")(function
     const handleLine = (line: string) => {
       const parsed = decodeJsonResult(schema)(line);
       if (Result.isSuccess(parsed)) {
-        resume(Effect.succeedSome(parsed.success));
+        finish(Effect.succeedSome(parsed.success));
       } else {
-        resume(
+        finish(
           Effect.fail(
             new BootstrapEnvelopeDecodeError({
               fd,
@@ -134,10 +144,13 @@ export const readBootstrapEnvelope = Effect.fn("readBootstrapEnvelope")(function
     };
 
     const handleClose = () => {
-      resume(Effect.succeedNone);
+      finish(Effect.succeedNone);
     };
 
-    stream.once("error", handleError);
+    // readline re-emits stream errors on the interface, which throws if nothing listens there.
+    // Keep both listeners after cleanup: closing the fd can still fail once a result is settled.
+    input.on("error", handleError);
+    stream.on("error", handleError);
     input.once("line", handleLine);
     input.once("close", handleClose);
 

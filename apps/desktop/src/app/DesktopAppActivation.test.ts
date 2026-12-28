@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off -- This adapter test binds a real local socket or Windows named pipe and verifies its cleanup.
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
 import * as NodeOS from "node:os";
@@ -14,7 +15,7 @@ import { resolveDesktopAppControlAddress } from "@t3tools/shared/desktopAppContr
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
-import { afterEach, describe, expect } from "vite-plus/test";
+import { afterEach, describe, expect, vi } from "vite-plus/test";
 
 import { startDesktopAppControlServer } from "./DesktopAppActivation.ts";
 
@@ -159,6 +160,43 @@ describe("desktop app control server", () => {
           ok: true,
           requestId: "reclaimed",
         });
+        await NodeFSP.rm(root, { recursive: true, force: true });
+      });
+    }),
+  );
+
+  it.effect("keeps watching for removals after its directory is replaced", () =>
+    Effect.gen(function* () {
+      const platform = yield* HostProcess.Platform;
+      const userId = yield* HostProcess.UserId;
+      if (platform === "win32") return;
+      yield* Effect.promise(async () => {
+        const root = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "t3-app-"));
+        // The default directory can hold a running app's socket, so replace a private one.
+        const directory = NodePath.join(root, "run");
+        const target = {
+          ...makeTarget(NodePath.join(root, "userdata"), platform, userId),
+          directory,
+          address: NodePath.join(directory, "t3.sock"),
+        };
+        const server = await startOkServer(target, userId);
+        await server.reclaim();
+
+        // Synchronous, so the server cannot recreate the directory itself in between.
+        NodeFS.rmSync(directory, { recursive: true });
+        NodeFS.mkdirSync(directory, { mode: 0o700 });
+        await server.reclaim();
+        await expect(
+          exchange(target.address, request("replaced", platform)),
+        ).resolves.toMatchObject({ ok: true, requestId: "replaced" });
+
+        await NodeFSP.unlink(target.address);
+        const response = await vi.waitFor(
+          () => exchange(target.address, request("removed-again", platform)),
+          { timeout: 5_000, interval: 25 },
+        );
+        expect(response).toMatchObject({ ok: true, requestId: "removed-again" });
+        await server.close();
         await NodeFSP.rm(root, { recursive: true, force: true });
       });
     }),

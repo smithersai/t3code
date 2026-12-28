@@ -1,13 +1,21 @@
 import { assert, describe, it } from "@effect/vitest";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import { ChildProcess, ChildProcessSpawner } from "effect/process";
 
-import { parseSshResolveOutput, remoteStateKey, runSshCommand } from "./command.ts";
+import {
+  buildSshHostSpecEffect,
+  parseSshResolveOutput,
+  remoteStateKey,
+  resolveSshTarget,
+  runSshCommand,
+} from "./command.ts";
 import { SshCommandError } from "./errors.ts";
 
 const encoder = new TextEncoder();
@@ -62,6 +70,58 @@ describe("ssh command", () => {
       Effect.map(() => {
         assert.deepEqual(spawned[0]?.slice(-4), ["--", "-oProxyCommand=false", "sh", "-s"]);
       }),
+      Effect.provide(
+        Layer.merge(
+          NodeServices.layer,
+          Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        ),
+      ),
+    );
+  });
+
+  const makeSuccessfulProcess = (stdout: string) => ({
+    ...makeFailedProcess({ stdout }),
+    exitCode: Effect.succeed(ChildProcessSpawner.ExitCode(0)),
+  });
+
+  it.effect("does not repeat the username of a user@host alias", () => {
+    const spawner = ChildProcessSpawner.make(() =>
+      Effect.succeed(makeSuccessfulProcess("hostname devbox.example.com\nuser julius\nport 22\n")),
+    );
+    return Effect.gen(function* () {
+      const target = yield* resolveSshTarget("julius@devbox");
+      assert.equal(target.username, "julius");
+      assert.equal(yield* buildSshHostSpecEffect(target), "julius@devbox");
+    }).pipe(
+      Effect.provide(
+        Layer.merge(
+          NodeServices.layer,
+          Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
+        ),
+      ),
+    );
+  });
+
+  it.effect("removes default askpass helpers when the command finishes", () => {
+    const askpassPaths: Array<string> = [];
+    const spawner = ChildProcessSpawner.make((command) => {
+      if (ChildProcess.isStandardCommand(command)) {
+        askpassPaths.push(command.options.env?.SSH_ASKPASS ?? "");
+      }
+      return Effect.succeed(makeSuccessfulProcess(""));
+    });
+    return Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const target = { alias: "devbox", hostname: "devbox", username: null, port: null };
+      yield* runSshCommand(target, { interactiveAuth: true });
+      yield* runSshCommand(target, { interactiveAuth: true });
+      assert.equal(askpassPaths.length, 2);
+      for (const askpassPath of askpassPaths) {
+        assert.notEqual(askpassPath, "");
+        assert.isFalse(yield* fs.exists(path.dirname(path.dirname(askpassPath))));
+      }
+    }).pipe(
       Effect.provide(
         Layer.merge(
           NodeServices.layer,

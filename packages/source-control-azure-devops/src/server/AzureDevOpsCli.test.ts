@@ -198,6 +198,156 @@ describe("AzureDevOpsCli.layer", () => {
     }).pipe(Effect.provide(layer)),
   );
 
+  it.effect("looks up clone URLs by the project-qualified name it returns", () =>
+    Effect.gen(function* () {
+      mockRun.mockReturnValueOnce(
+        Effect.succeed(
+          processOutput(
+            JSON.stringify({
+              name: "repo",
+              webUrl: "https://dev.azure.com/acme/project/_git/repo",
+              remoteUrl: "https://dev.azure.com/acme/project/_git/repo",
+              sshUrl: "git@ssh.dev.azure.com:v3/acme/project/repo",
+              project: { name: "project" },
+            }),
+          ),
+        ),
+      );
+
+      const az = yield* AzureDevOpsCli.AzureDevOpsCli;
+      const result = yield* az.getRepositoryCloneUrls({
+        cwd: "/repo",
+        repository: "project/repo",
+      });
+
+      assert.strictEqual(result.nameWithOwner, "project/repo");
+      assert.deepStrictEqual(mockRun.mock.calls[0]?.[0].args, [
+        "repos",
+        "show",
+        "--detect",
+        "true",
+        "--repository",
+        "repo",
+        "--project",
+        "project",
+        "--only-show-errors",
+        "--output",
+        "json",
+      ]);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect.each([
+    "https://acme@dev.azure.com/acme/My%20Project/_git/My%20Repo",
+    "https://acme.visualstudio.com/My%20Project/_git/My%20Repo/",
+    "git@ssh.dev.azure.com:v3/acme/My%20Project/My%20Repo",
+  ])("reads the default branch of the repository at %s", (remoteUrl) =>
+    Effect.gen(function* () {
+      mockRun.mockReturnValueOnce(Effect.succeed(processOutput(`${remoteUrl}\n`)));
+      mockRun.mockReturnValueOnce(
+        Effect.succeed(
+          processOutput(
+            JSON.stringify({
+              name: "My Repo",
+              webUrl: "https://dev.azure.com/acme/My%20Project/_git/My%20Repo",
+              remoteUrl: "https://dev.azure.com/acme/My%20Project/_git/My%20Repo",
+              sshUrl: "git@ssh.dev.azure.com:v3/acme/My%20Project/My%20Repo",
+              defaultBranch: "refs/heads/main",
+            }),
+          ),
+        ),
+      );
+
+      const az = yield* AzureDevOpsCli.AzureDevOpsCli;
+      const branch = yield* az.getDefaultBranch({ cwd: "/repo" });
+
+      assert.strictEqual(branch, "main");
+      assert.strictEqual(mockRun.mock.calls[0]?.[0].command, "git");
+      assert.deepStrictEqual(mockRun.mock.calls[0]?.[0].args, ["remote", "get-url", "origin"]);
+      assert.strictEqual(mockRun.mock.calls[1]?.[0].command, "az");
+      assert.deepStrictEqual(mockRun.mock.calls[1]?.[0].args, [
+        "repos",
+        "show",
+        "--detect",
+        "true",
+        "--repository",
+        "My Repo",
+        "--only-show-errors",
+        "--output",
+        "json",
+      ]);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("does not report a missing git as a missing Azure CLI", () =>
+    Effect.gen(function* () {
+      const cause = new VcsProcessSpawnError({
+        operation: "AzureDevOpsCli.originRepositoryName",
+        command: "git",
+        cwd: "/repo",
+        argumentCount: 3,
+        cause: PlatformError.systemError({
+          _tag: "NotFound",
+          module: "ChildProcess",
+          method: "spawn",
+          pathOrDescriptor: "git",
+        }),
+      });
+      mockRun.mockReturnValueOnce(Effect.fail(cause));
+
+      const az = yield* AzureDevOpsCli.AzureDevOpsCli;
+      const error = yield* az.getDefaultBranch({ cwd: "/repo" }).pipe(Effect.flip);
+
+      assert.instanceOf(error, AzureDevOpsCli.AzureDevOpsCommandFailedError);
+      assert.strictEqual(error.cause, cause);
+      assert.strictEqual(mockRun.mock.calls.length, 1);
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("checks out a pull request with only the flags az accepts", () =>
+    Effect.gen(function* () {
+      mockRun.mockReturnValue(Effect.succeed(processOutput("")));
+
+      const az = yield* AzureDevOpsCli.AzureDevOpsCli;
+      yield* az.checkoutPullRequest({ cwd: "/repo", reference: "42" });
+      yield* az.checkoutPullRequest({ cwd: "/repo", reference: "#42", remoteName: "upstream" });
+
+      const checkoutArgs = (remoteName: string) => [
+        "repos",
+        "pr",
+        "checkout",
+        "--only-show-errors",
+        "--id",
+        "42",
+        "--remote-name",
+        remoteName,
+      ];
+      assert.deepStrictEqual(
+        mockRun.mock.calls.map(([input]) => input.args),
+        [checkoutArgs("origin"), checkoutArgs("upstream")],
+      );
+    }).pipe(Effect.provide(layer)),
+  );
+
+  it.effect("creates a pull request whose title starts with dashes", () =>
+    Effect.gen(function* () {
+      mockRun.mockReturnValueOnce(Effect.succeed(processOutput("")));
+
+      const az = yield* AzureDevOpsCli.AzureDevOpsCli;
+      yield* az.createPullRequest({
+        cwd: "/repo",
+        baseBranch: "main",
+        headSelector: "feature/dashes",
+        title: "--wip",
+        bodyFile: "/tmp/body.md",
+      });
+
+      const args = mockRun.mock.calls[0]?.[0].args ?? [];
+      assert.isTrue(args.includes("--title=--wip"));
+      assert.isFalse(args.includes("--title"));
+    }).pipe(Effect.provide(layer)),
+  );
+
   it.effect("preserves VCS causes without copying upstream details into messages", () =>
     Effect.gen(function* () {
       const cause = new VcsProcessExitError({

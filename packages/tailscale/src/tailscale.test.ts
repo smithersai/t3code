@@ -4,14 +4,18 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
+import { HttpClient } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 import {
+  disableTailscaleServe,
   ensureTailscaleServe,
+  isTailscaleIpv4Address,
   parseTailscaleExitNode,
   parseTailscaleSshEnabled,
   parseTailscaleStatus,
+  probeTailscaleHttpsEndpoint,
   readTailscaleSshEnabled,
   readTailscaleStatus,
   TailscaleCommandExitError,
@@ -129,6 +133,23 @@ describe("tailscale", () => {
     }),
   );
 
+  it.effect("accepts a null peer map", () =>
+    Effect.gen(function* () {
+      assert.equal(yield* parseTailscaleExitNode(`{"Self":{},"Peer":null}`), null);
+      assert.deepEqual(
+        yield* parseTailscaleExitNode(`{"ExitNodeStatus":{"Online":true},"Peer":null}`),
+        { name: null, online: true },
+      );
+    }),
+  );
+
+  it("accepts only complete IPv4 addresses in the tailnet range", () => {
+    assert.isTrue(isTailscaleIpv4Address("100.64.0.0"));
+    assert.isTrue(isTailscaleIpv4Address("100.127.255.255"));
+    assert.isFalse(isTailscaleIpv4Address("100.64.0.1abc"));
+    assert.isFalse(isTailscaleIpv4Address("100.64.0.1/32"));
+  });
+
   it.effect("reads the HTTPS serve capability from the status capability map", () =>
     Effect.gen(function* () {
       const enabled = yield* parseTailscaleStatus(
@@ -223,7 +244,7 @@ describe("tailscale", () => {
 
   // regression: #21609 - without forceKillAfter a timed-out probe only gets
   // SIGTERM, so a group member that ignores it outlives the call.
-  it.effect("escalates timed-out probes to SIGKILL", () => {
+  it.effect("escalates timed-out commands to SIGKILL", () => {
     const killGraces: Array<number | undefined> = [];
     const layer = layerSpawner(
       ChildProcessSpawner.make((command) => {
@@ -242,7 +263,47 @@ describe("tailscale", () => {
     return Effect.gen(function* () {
       yield* readTailscaleStatus.pipe(Effect.provide(layer));
       yield* readTailscaleSshEnabled.pipe(Effect.provide(layer));
-      assert.deepEqual(killGraces, [500, 500]);
+      yield* ensureTailscaleServe({ localPort: 3000 }).pipe(Effect.provide(layer));
+      yield* disableTailscaleServe().pipe(Effect.provide(layer));
+      assert.deepEqual(killGraces, [500, 500, 500, 500]);
+    });
+  });
+
+  it.effect("brackets IPv6 hosts in the serve target", () => {
+    const targets: Array<string | undefined> = [];
+    const layer = layerMockSpawner((_command, args) => {
+      targets.push(args.at(-1));
+      return {};
+    });
+
+    return Effect.gen(function* () {
+      for (const localHost of ["127.0.0.1", "::1", "[::1]"]) {
+        yield* ensureTailscaleServe({ localPort: 3000, localHost }).pipe(Effect.provide(layer));
+      }
+      assert.deepEqual(targets, [
+        "http://127.0.0.1:3000",
+        "http://[::1]:3000",
+        "http://[::1]:3000",
+      ]);
+    });
+  });
+
+  it.effect("reports a malformed probe URL as unreachable", () => {
+    let requests = 0;
+    const layer = Layer.succeed(
+      HttpClient.HttpClient,
+      HttpClient.make(() => {
+        requests += 1;
+        return Effect.die("unexpected request");
+      }),
+    );
+
+    return Effect.gen(function* () {
+      const reachable = yield* probeTailscaleHttpsEndpoint({ baseUrl: "not a url" }).pipe(
+        Effect.provide(layer),
+      );
+      assert.isFalse(reachable);
+      assert.equal(requests, 0);
     });
   });
 });

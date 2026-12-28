@@ -21,6 +21,8 @@ The production database’s `scopes` and `deployment` records control repository
 
 The CI read identity is named `ci-reader`. Its raw token belongs in the GitHub repository secret `T3_TASK_CACHE_READ_TOKEN`; `readers.json` maps that name to the token’s SHA-256 hex digest. To rotate it, replace that digest, deploy, then replace the GitHub secret. Keep the optional private `ci-reader.json` file as `{ "name": "ci-reader", "token": "…" }` for the smoke test to verify read-only restoration; without it, smoke uses the operator’s saved credential. Never commit these files. The read credential cannot upload artifacts or telemetry. Release jobs lack OIDC and their telemetry is not recorded.
 
+Deployment also fails when `readers.json` is not a JSON object mapping names to string digests, so a typo during rotation cannot silently disable CI reads.
+
 ## Add a contributor or machine
 
 ```sh
@@ -41,6 +43,8 @@ Explicit environment settings take precedence: `VP_REMOTE_CACHE_URL` may contain
 
 Our repository’s CI explicitly installs the Vite+ hook. Same-repository PRs targeting `main` and default-branch push jobs read and write. PRs targeting other branches read only; fork PRs receive no cache credentials and run normally without remote caching. All artifact reads require authentication, including downloads by blob ID. Trusted maintainers automatically upload artifacts that other authenticated maintainers and CI consume. Deployment credentials are never needed on contributor machines or CI runners.
 
+`revoke-writer` fails without changing the registry when the named writer is not registered.
+
 ## Verify
 
 ```sh
@@ -54,6 +58,8 @@ The smoke check uploads a unique fixture, restores its output into a cold second
 ## Native clients
 
 `/projects/t3code/native-clients/<platform>/<variant>/<expo-fingerprint>` stores simulator and emulator development clients for `scripts/mobile-native-client.ts` in a separate `-native-clients` R2 bucket with 30-day retention. Unlike Vite Task entries, the Expo fingerprint is portable, so a client built on any Mac or Linux machine serves every other one. Readers download; writers upload through R2 multipart in 64 MB parts, because Workers cap request bodies. The uploader's bundle digest is stored as object metadata and checked by the client before it installs anything.
+
+An upload may contain at most 64 parts, numbered 1 to 64, which limits a bundle to about 4 GB. Higher part numbers are rejected before transfer.
 
 ## Current limits
 

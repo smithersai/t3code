@@ -99,4 +99,38 @@ describe("mergeLegacyLocalStorage", () => {
     assert.equal(storage.getItem("t3code:last-editor"), "zed");
     assert.isFalse(complete);
   });
+
+  it("retries only failed keys, without bringing back deleted prompts and drafts", () => {
+    const storage = memoryStorage();
+    const setItem = storage.setItem;
+    storage.setItem = (key, value) => {
+      if (key === "t3code:theme") throw new DOMException("full", "QuotaExceededError");
+      setItem(key, value);
+    };
+    const legacy = {
+      "t3code:prompt-stash:v2": stash("old"),
+      "t3code:composer-drafts:v1": drafts(9, "env:old", "v1 text"),
+      "t3code:theme": "dark",
+    };
+    assert.isFalse(mergeLegacyLocalStorage(storage, legacy));
+
+    setItem("t3code:prompt-stash:v2", stash());
+    setItem("t3code:composer-drafts:v1", drafts(9, "env:new", "v2 text"));
+    storage.setItem = setItem;
+    assert.isTrue(mergeLegacyLocalStorage(storage, legacy));
+    assert.equal(storage.getItem("t3code:prompt-stash:v2"), stash());
+    assert.equal(storage.getItem("t3code:composer-drafts:v1"), drafts(9, "env:new", "v2 text"));
+    assert.equal(storage.getItem("t3code:theme"), "dark");
+  });
+
+  it("imports nothing when there is no room to record progress", () => {
+    const storage = memoryStorage();
+    const setItem = storage.setItem;
+    storage.setItem = (key, value) => {
+      if (key === "t3code:legacy-import-keys:v1") throw new DOMException("full");
+      setItem(key, value);
+    };
+    assert.isFalse(mergeLegacyLocalStorage(storage, { "t3code:prompt-stash:v2": stash("old") }));
+    assert.equal(storage.items.size, 0);
+  });
 });

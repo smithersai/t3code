@@ -105,6 +105,8 @@ const make = Effect.gen(function* () {
               "Writer registry is missing. Copy the existing private registry from its administrator; use --new-registry only when creating a new cache.",
           });
         const writers = { ...(exists || revoke ? yield* readWriters() : {}) };
+        if (revoke && !Object.hasOwn(writers, name))
+          return yield* new ManagementError({ message: "Writer not found." });
         const token = hex(yield* crypto.randomBytes(32));
         if (revoke) delete writers[name];
         else {

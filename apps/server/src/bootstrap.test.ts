@@ -1,7 +1,8 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeFS from "node:fs";
+import * as NodeStream from "node:stream";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { it } from "@effect/vitest";
+import { assert, it } from "@effect/vitest";
 import * as FileSystem from "effect/FileSystem";
 import * as Schema from "effect/Schema";
 import * as Effect from "effect/Effect";
@@ -16,11 +17,16 @@ const openSyncInterceptor = vi.hoisted(() => ({
   errorCode: "ENXIO",
 }));
 const fstatSyncInterceptor = vi.hoisted(() => ({ failFd: null as number | null }));
+const createReadStreamInterceptor = vi.hoisted(() => ({
+  stream: null as NodeStream.Readable | null,
+}));
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:fs")>();
   return {
     ...actual,
+    createReadStream: (...args: Parameters<typeof actual.createReadStream>) =>
+      createReadStreamInterceptor.stream ?? actual.createReadStream(...args),
     openSync: (...args: Parameters<typeof actual.openSync>) => {
       const [filePath, flags] = args;
       if (
@@ -64,6 +70,23 @@ const openBootstrapInputFd = (filePath: string) =>
 
 const TestEnvelopeSchema = Schema.Struct({ mode: Schema.String });
 const encodeTestEnvelopeSchema = Schema.encodeEffect(Schema.fromJsonString(TestEnvelopeSchema));
+
+// The win32 branch reads the given fd directly instead of reopening it by path.
+const readFromStream = Effect.fn(function* (stream: NodeStream.Readable) {
+  const fd = yield* Effect.acquireRelease(
+    Effect.sync(() => NodeFS.openSync(nullDevice, "r")),
+    (openFd) => Effect.sync(() => closeIfOpen(openFd)),
+  );
+  createReadStreamInterceptor.stream = stream;
+  return yield* readBootstrapEnvelope(TestEnvelopeSchema, fd).pipe(
+    Effect.provideService(HostProcess.Platform, "win32"),
+    Effect.ensuring(
+      Effect.sync(() => {
+        createReadStreamInterceptor.stream = null;
+      }),
+    ),
+  );
+});
 
 it.layer(NodeServices.layer)("readBootstrapEnvelope", (it) => {
   it.effect("reads a bootstrap envelope from a provided fd", () =>
@@ -119,6 +142,55 @@ it.layer(NodeServices.layer)("readBootstrapEnvelope", (it) => {
 
       const payload = yield* readBootstrapEnvelope(TestEnvelopeSchema, fd, { timeoutMs: 100 });
       assertNone(payload);
+    }),
+  );
+
+  it.effect.skipIf(windowsHost)("fails with a typed error when reading the fd fails", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const directory = yield* fs.makeTempDirectoryScoped({ prefix: "t3-bootstrap-" });
+      // A directory opens and stats normally but fails on read. The stream closes this fd itself.
+      const fd = NodeFS.openSync(directory, "r");
+
+      const error = yield* readBootstrapEnvelope(TestEnvelopeSchema, fd).pipe(
+        Effect.provideService(HostProcess.Platform, "win32"),
+        Effect.flip,
+      );
+      assert.equal(error._tag, "BootstrapEnvelopeReadError");
+    }),
+  );
+
+  it.effect("returns none when reading reports an unavailable fd", () =>
+    Effect.gen(function* () {
+      const stream = new NodeStream.Readable({
+        read() {
+          this.destroy(Object.assign(new Error("bad file descriptor"), { code: "EBADF" }));
+        },
+      });
+      assertNone(yield* readFromStream(stream));
+    }),
+  );
+
+  it.effect("releases the stream after an envelope without waiting for EOF", () =>
+    Effect.gen(function* () {
+      const stream = new NodeStream.PassThrough();
+      stream.write(`${yield* encodeTestEnvelopeSchema({ mode: "desktop" })}\n`);
+
+      assertSome(yield* readFromStream(stream), { mode: "desktop" });
+      assert.isTrue(stream.destroyed);
+      // A late close failure must not surface as an unhandled error.
+      stream.emit("error", Object.assign(new Error("close failed"), { code: "EIO" }));
+    }),
+  );
+
+  it.effect("releases the stream after a malformed envelope", () =>
+    Effect.gen(function* () {
+      const stream = new NodeStream.PassThrough();
+      stream.write("{ not json\n");
+
+      const error = yield* Effect.flip(readFromStream(stream));
+      assert.equal(error._tag, "BootstrapEnvelopeDecodeError");
+      assert.isTrue(stream.destroyed);
     }),
   );
 });

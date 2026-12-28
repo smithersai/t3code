@@ -16,7 +16,7 @@ export const DEFAULT_TAILSCALE_SERVE_PORT = 443;
  */
 const TAILSCALE_STATUS_TIMEOUT = Duration.millis(3_500);
 /**
- * How long a probe killed on timeout gets to exit after SIGTERM before its
+ * How long a command killed on timeout gets to exit after SIGTERM before its
  * process group is SIGKILLed. Without it the spawner never escalates, so a group
  * member that ignores SIGTERM outlives the call. Short because the timeout error
  * only surfaces once cleanup finishes, and a healthy `tailscale` exits at once.
@@ -180,7 +180,9 @@ export function isTailscaleIpv4Address(address: string): boolean {
   if (parts.length !== 4) {
     return false;
   }
-  const [first, second, third, fourth] = parts.map((part) => Number.parseInt(part, 10));
+  const [first, second, third, fourth] = parts.map((part) =>
+    /^\d{1,3}$/u.test(part) ? Number(part) : Number.NaN,
+  );
   if (
     first === undefined ||
     second === undefined ||
@@ -290,14 +292,17 @@ export const readTailscaleStatus = readTailscaleOutput("status", ["status", "--j
 
 const TailscaleExitNodeJson = Schema.Struct({
   ExitNodeStatus: Schema.optional(Schema.Struct({ Online: Schema.optional(Schema.Unknown) })),
+  // The CLI is written in Go, which serializes a nil peer map as `null`.
   Peer: Schema.optional(
-    Schema.Record(
-      Schema.String,
-      Schema.Struct({
-        ExitNode: Schema.optional(Schema.Unknown),
-        HostName: Schema.optional(Schema.Unknown),
-        DNSName: Schema.optional(Schema.Unknown),
-      }),
+    Schema.NullOr(
+      Schema.Record(
+        Schema.String,
+        Schema.Struct({
+          ExitNode: Schema.optional(Schema.Unknown),
+          HostName: Schema.optional(Schema.Unknown),
+          DNSName: Schema.optional(Schema.Unknown),
+        }),
+      ),
     ),
   ),
 });
@@ -388,8 +393,9 @@ const runTailscaleCommand = Effect.fn("tailscale.runTailscaleCommand")(function*
     argumentCount: args.length,
   };
   const timeout = Duration.fromInputUnsafe(timeoutInput);
+  const command = ChildProcess.make(executable, args, { forceKillAfter: TAILSCALE_KILL_GRACE });
   return yield* Effect.gen(function* () {
-    const child = yield* spawner.spawn(ChildProcess.make(executable, args)).pipe(
+    const child = yield* spawner.spawn(command).pipe(
       Effect.mapError((cause) => new TailscaleCommandSpawnError({ ...commandContext, cause })),
       Effect.catchDefect((cause) =>
         Effect.fail(new TailscaleCommandSpawnError({ ...commandContext, cause })),
@@ -434,7 +440,10 @@ export const ensureTailscaleServe = (input: {
 }): Effect.Effect<void, TailscaleCommandError, ChildProcessSpawner.ChildProcessSpawner> => {
   const servePort = input.servePort ?? DEFAULT_TAILSCALE_SERVE_PORT;
   const localHost = input.localHost ?? "127.0.0.1";
-  const args = ["serve", "--bg", `--https=${servePort}`, `http://${localHost}:${input.localPort}`];
+  // IPv6 literals must be bracketed in a URL.
+  const urlHost =
+    localHost.includes(":") && !localHost.startsWith("[") ? `[${localHost}]` : localHost;
+  const args = ["serve", "--bg", `--https=${servePort}`, `http://${urlHost}:${input.localPort}`];
   return runTailscaleCommand(args, TAILSCALE_SERVE_TIMEOUT);
 };
 
@@ -452,9 +461,14 @@ export const disableTailscaleServe = Effect.fn("tailscale.disableTailscaleServe"
 
 export const probeTailscaleHttpsEndpoint = Effect.fn("tailscale.probeTailscaleHttpsEndpoint")(
   function* (input: { readonly baseUrl: string; readonly timeout?: Duration.Input }) {
+    const path = "/.well-known/t3/environment";
+    // `new URL` throws on a malformed base, which would escape as a defect.
+    if (!URL.canParse(path, input.baseUrl)) {
+      return false;
+    }
     const client = yield* HttpClient.HttpClient;
     const response = yield* Effect.gen(function* () {
-      const url = new URL("/.well-known/t3/environment", input.baseUrl);
+      const url = new URL(path, input.baseUrl);
       const request = HttpClientRequest.get(url.toString());
       return yield* client.execute(request);
     }).pipe(Effect.timeoutOption(input.timeout ?? TAILSCALE_PROBE_TIMEOUT));

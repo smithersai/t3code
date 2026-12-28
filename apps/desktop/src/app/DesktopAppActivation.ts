@@ -77,8 +77,8 @@ function requestIdFromUnknown(value: unknown): string {
 async function prepareUnixDirectory(input: {
   readonly directory: string;
   readonly userId: number | undefined;
-}): Promise<boolean> {
-  const created = await NodeFSP.mkdir(input.directory, { recursive: true, mode: 0o700 });
+}): Promise<void> {
+  await NodeFSP.mkdir(input.directory, { recursive: true, mode: 0o700 });
   const stat = await NodeFSP.lstat(input.directory);
   if (!stat.isDirectory() || stat.isSymbolicLink()) {
     throw new Error(`${input.directory} is not a directory.`);
@@ -87,7 +87,6 @@ async function prepareUnixDirectory(input: {
     throw new Error(`${input.directory} is owned by another user.`);
   }
   await NodeFSP.chmod(input.directory, 0o700);
-  return created !== undefined;
 }
 
 async function inodeAt(path: string): Promise<number | null> {
@@ -220,10 +219,9 @@ export async function startDesktopAppControlServer(input: {
   const reclaimOnce = async () => {
     // Replacing an existing socket would let two apps trade the path indefinitely.
     if (closed || input.directory === null || (await inodeAt(input.address)) !== null) return;
-    if (await prepareUnixDirectory({ directory: input.directory, userId: input.userId })) {
-      // Directory watches follow inodes, so recreate the watch after directory replacement.
-      watchDirectory(input.directory);
-    }
+    await prepareUnixDirectory({ directory: input.directory, userId: input.userId });
+    // Directory watches follow inodes, and another process may have replaced the directory.
+    watchDirectory(input.directory);
     const next = await bindUnix(input.directory, "claim-free").catch(
       (error: NodeJS.ErrnoException) => {
         if (error.code === "EEXIST") return null;

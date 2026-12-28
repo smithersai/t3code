@@ -331,6 +331,16 @@ function parseRepositorySpecifier(repository: string): {
   };
 }
 
+/** Every Azure Repos remote format ends in the repository name. */
+function repositoryNameFromRemoteUrl(remoteUrl: string): string {
+  const name = remoteUrl.trim().replace(/\/+$/, "").split("/").at(-1) ?? "";
+  try {
+    return decodeURIComponent(name);
+  } catch {
+    return name;
+  }
+}
+
 function decodeAzureDevOpsJson<S extends Schema.Top>(
   raw: string,
   schema: S,
@@ -397,6 +407,34 @@ export const make = Effect.gen(function* () {
       ...input,
       args: [...input.args, "--only-show-errors", "--output", "json"],
     });
+
+  /** `az repos show` detects the organization and project, but not the repository. */
+  const originRepositoryName = (cwd: string) => {
+    const args = ["remote", "get-url", "origin"];
+    return process
+      .run({
+        operation: "AzureDevOpsCli.originRepositoryName",
+        command: "git",
+        args,
+        cwd,
+        classifyFailure: () => null,
+        notFoundDetail: "Git remote not found.",
+        timeoutMs: DEFAULT_TIMEOUT_MS,
+      })
+      .pipe(
+        Effect.map((result) => repositoryNameFromRemoteUrl(result.stdout)),
+        Effect.mapError(
+          (cause) =>
+            new AzureDevOpsCommandFailedError({
+              operation: "execute",
+              command: "az",
+              cwd,
+              argumentCount: args.length,
+              cause,
+            }),
+        ),
+      );
+  };
 
   return AzureDevOpsCli.of({
     execute,
@@ -477,9 +515,18 @@ export const make = Effect.gen(function* () {
       );
     }),
     getRepositoryCloneUrls: Effect.fn("AzureDevOpsCli.getRepositoryCloneUrls")(function (input) {
+      const repository = parseRepositorySpecifier(input.repository);
       return executeJson({
         cwd: input.cwd,
-        args: ["repos", "show", "--detect", "true", "--repository", input.repository],
+        args: [
+          "repos",
+          "show",
+          "--detect",
+          "true",
+          "--repository",
+          repository.name,
+          ...(repository.project ? ["--project", repository.project] : []),
+        ],
       }).pipe(
         Effect.map((result) => result.stdout.trim()),
         Effect.flatMap((raw) =>
@@ -529,18 +576,21 @@ export const make = Effect.gen(function* () {
           input.target?.refName ?? input.baseBranch,
           "--source-branch",
           SourceControlProvider.sourceBranch(input),
-          "--title",
-          input.title,
+          // One argv entry preserves leading dashes.
+          `--title=${input.title}`,
           "--description",
           `@${input.bodyFile}`,
         ],
       }).pipe(Effect.asVoid);
     }),
     getDefaultBranch: Effect.fn("AzureDevOpsCli.getDefaultBranch")(function (input) {
-      return executeJson({
-        cwd: input.cwd,
-        args: ["repos", "show", "--detect", "true"],
-      }).pipe(
+      return originRepositoryName(input.cwd).pipe(
+        Effect.flatMap((repository) =>
+          executeJson({
+            cwd: input.cwd,
+            args: ["repos", "show", "--detect", "true", "--repository", repository],
+          }),
+        ),
         Effect.map((result) => result.stdout.trim()),
         Effect.flatMap((raw) =>
           decodeAzureDevOpsJson(raw, RawAzureDevOpsRepositorySchema, "getDefaultBranch", input.cwd),
@@ -556,8 +606,6 @@ export const make = Effect.gen(function* () {
           "pr",
           "checkout",
           "--only-show-errors",
-          "--detect",
-          "true",
           "--id",
           normalizeChangeRequestId(input.reference),
           "--remote-name",
