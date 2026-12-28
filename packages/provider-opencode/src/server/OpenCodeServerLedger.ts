@@ -136,17 +136,32 @@ export const make = Effect.fn("OpenCodeServerLedger.make")(function* (input: {
       )
       .pipe(Effect.timeout("5 seconds"), Effect.map(parseDarwinPs));
 
-  const observe = (pid: number): Effect.Effect<ObservedProcess | undefined> => {
-    if (platform === "linux") return observeLinux(pid).pipe(Effect.orElseSucceed(() => undefined));
+  type LookupError =
+    | Effect.Error<ReturnType<typeof observeLinux>>
+    | Effect.Error<ReturnType<typeof psDarwin>>;
+
+  // Fails when the lookup is inconclusive, so the reaper can keep the entry for a later start.
+  const lookup = (pid: number): Effect.Effect<ObservedProcess | undefined, LookupError> => {
+    if (platform === "linux") {
+      return observeLinux(pid).pipe(
+        Effect.catch((cause) =>
+          fs.exists(`/proc/${pid}`).pipe(
+            // @effect-diagnostics-next-line effectSucceedWithVoid:off - Missing process observations are undefined, not void.
+            Effect.flatMap((exists) => (exists ? Effect.fail(cause) : Effect.succeed(undefined))),
+          ),
+        ),
+      );
+    }
     if (platform === "darwin") {
       return psDarwin(["-p", String(pid)]).pipe(
         Effect.map((found) => found.find((candidate) => candidate.pid === pid)),
-        Effect.orElseSucceed(() => undefined),
       );
     }
     // @effect-diagnostics-next-line effectSucceedWithVoid:off - Missing process observations are undefined, not void.
     return Effect.succeed(undefined);
   };
+
+  const observe = (pid: number) => lookup(pid).pipe(Effect.orElseSucceed(() => undefined));
 
   const observeGroup = (pgid: number): Effect.Effect<ReadonlyArray<ObservedProcess>> => {
     if (platform === "linux") {
@@ -172,7 +187,7 @@ export const make = Effect.fn("OpenCodeServerLedger.make")(function* (input: {
   };
 
   const isRunning = (identity: ProcessIdentity) =>
-    observe(identity.pid).pipe(
+    lookup(identity.pid).pipe(
       Effect.map(
         (observed) =>
           observed !== undefined && !observed.zombie && observed.startTime === identity.startTime,
@@ -244,7 +259,7 @@ export const make = Effect.fn("OpenCodeServerLedger.make")(function* (input: {
   const stopOrphan = Effect.fn("OpenCodeServerLedger.stopOrphan")(function* (
     entry: OpenCodeServerEntry,
   ) {
-    const observed = yield* observe(entry.pid);
+    const observed = yield* lookup(entry.pid);
     if (
       observed === undefined ||
       observed.zombie ||

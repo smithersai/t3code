@@ -742,8 +742,10 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
     // Registered before recording, so an interrupt while the ledger writes
     // still stops the group.
     yield* Scope.addFinalizer(runtimeScope, terminateChild);
-    const forgetServer = yield* serverLedger.track({ pid: Number(child.pid), port, args });
-    yield* Scope.addFinalizer(ledgerScope, forgetServer);
+    const recordServer = serverLedger
+      .track({ pid: Number(child.pid), port, args })
+      .pipe(Effect.flatMap((forgetServer) => Scope.addFinalizer(ledgerScope, forgetServer)));
+    yield* recordServer;
 
     const stdoutRef = yield* Ref.make<string | null>("");
     const stderrRef = yield* Ref.make<string | null>("");
@@ -850,6 +852,10 @@ const makeOpenCodeRuntime = Effect.gen(function* () {
     // is no longer needed, so discard later output instead of retaining it.
     yield* Ref.set(stdoutRef, null);
     yield* Ref.set(stderrRef, null);
+
+    // A launcher may have exec'd since the first record, which changes its
+    // command line. The reaper needs the command line of the running server.
+    yield* recordServer;
 
     const url = readyOption.value;
     const version = yield* (

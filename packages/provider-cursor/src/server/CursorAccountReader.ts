@@ -34,6 +34,7 @@ export const layer = Layer.effect(
           sinceMs,
           untilMs,
           keychain.accessToken,
+          keychain.invalidate,
         ).pipe(Effect.provideContext(context));
       }),
     });
