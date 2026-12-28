@@ -389,9 +389,9 @@ export const makeTraceSink = Effect.fn("makeTraceSink")(function* (options: Trac
   const maxBufferBytes = Math.max(options.maxBytes, 4 * 1024 * 1024);
   const flushRequests = yield* Queue.sliding<void>(1);
   const flushSemaphore = yield* Semaphore.make(1);
-  let writeFailing = false;
-  let droppedCount = 0;
-  let failureReported = false;
+  const emptyDrops = () => ({ oversized: 0, serialization: 0, overflow: 0, write: 0 });
+  let drops = emptyDrops();
+  let previousDroppedCount = 0;
   let pendingFlushStats: TraceSinkFlushStats = {
     logicalWriteBytes: 0,
     count: 0,
@@ -427,11 +427,9 @@ export const makeTraceSink = Effect.fn("makeTraceSink")(function* (options: Trac
       const written = yield* sink.write(chunk).pipe(Effect.result);
       if (Result.isFailure(written)) {
         // Drop the batch after disk failure to avoid an ever-growing retry backlog.
-        writeFailing = true;
-        droppedCount += records.length - persistedCount;
+        drops.write += records.length - persistedCount;
         return;
       }
-      writeFailing = false;
       pendingFlushStats = {
         logicalWriteBytes: pendingFlushStats.logicalWriteBytes + chunkBytes,
         count: pendingFlushStats.count + nextIndex - persistedCount,
@@ -444,7 +442,6 @@ export const makeTraceSink = Effect.fn("makeTraceSink")(function* (options: Trac
   const flush = flushSemaphore
     .withPermits(1)(
       Effect.gen(function* () {
-        const droppedAtStart = droppedCount;
         yield* flushBuffered;
         const stats = pendingFlushStats;
         pendingFlushStats = {
@@ -455,21 +452,25 @@ export const makeTraceSink = Effect.fn("makeTraceSink")(function* (options: Trac
         if (stats.count > 0 && options.onFlush) {
           yield* options.onFlush(stats).pipe(Effect.ignore);
         }
-        if (droppedCount > 0 && !failureReported) {
-          failureReported = true;
-          yield* Effect.logWarning(
-            "Trace writer could not keep up, dropping records until it recovers",
-            {
-              filePath: options.filePath,
-            },
-          );
-        } else if (failureReported && !writeFailing && droppedCount === droppedAtStart) {
+        const droppedCount = drops.oversized + drops.serialization + drops.overflow + drops.write;
+        if (droppedCount === 0) return;
+        const lastCount = previousDroppedCount;
+        previousDroppedCount = droppedCount;
+        if (lastCount === 0) {
+          yield* Effect.logWarning("Trace writer dropped records", {
+            filePath: options.filePath,
+            droppedCount,
+            droppedByReason: { ...drops },
+          });
+        } else if (stats.count > 0 && droppedCount === lastCount) {
+          const droppedByReason = drops;
+          drops = emptyDrops();
+          previousDroppedCount = 0;
           yield* Effect.logInfo("Trace writes recovered", {
             filePath: options.filePath,
             droppedCount,
+            droppedByReason,
           });
-          failureReported = false;
-          droppedCount = 0;
         }
       }),
     )
@@ -493,21 +494,30 @@ export const makeTraceSink = Effect.fn("makeTraceSink")(function* (options: Trac
   return {
     filePath: options.filePath,
     push(record) {
+      let json: string | undefined;
       try {
-        const text = `${JSON.stringify(record)}\n`;
-        const bytes = Buffer.byteLength(text);
-        if (bytes > options.maxBytes) return;
-        if (bufferBytes + bytes > maxBufferBytes) {
-          droppedCount++;
-          return;
-        }
-        buffer.push({ text, bytes });
-        bufferBytes += bytes;
-        if (buffer.length >= FLUSH_BUFFER_THRESHOLD) {
-          Queue.offerUnsafe(flushRequests, undefined);
-        }
+        json = JSON.stringify(record);
       } catch {
+        json = undefined;
+      }
+      if (json === undefined) {
+        drops.serialization++;
         return;
+      }
+      const text = `${json}\n`;
+      const bytes = Buffer.byteLength(text);
+      if (bytes > options.maxBytes) {
+        drops.oversized++;
+        return;
+      }
+      if (bufferBytes + bytes > maxBufferBytes) {
+        drops.overflow++;
+        return;
+      }
+      buffer.push({ text, bytes });
+      bufferBytes += bytes;
+      if (buffer.length >= FLUSH_BUFFER_THRESHOLD) {
+        Queue.offerUnsafe(flushRequests, undefined);
       }
     },
     flush,

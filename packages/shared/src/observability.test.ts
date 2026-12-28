@@ -334,40 +334,59 @@ describe("observability", () => {
       ),
     );
 
-    it.effect("drops only the invalid trace record when serialization fails", () =>
+    it.effect("reports trace loss by reason until the next flush that writes without loss", () =>
       Effect.scoped(
         Effect.gen(function* () {
           const fileSystem = yield* FileSystem.FileSystem;
           const path = yield* Path.Path;
           const tempDir = yield* fileSystem.makeTempDirectoryScoped({ prefix: "t3-trace-sink-" });
           const tracePath = path.join(tempDir, "shared.trace.ndjson");
-
+          const maxBytes = 1_024;
           const sink = yield* makeTraceSink({
             filePath: tracePath,
-            maxBytes: 1024,
+            maxBytes,
             maxFiles: 2,
             batchWindowMs: 10_000,
           });
+          const logs: Array<unknown> = [];
+          const logger = Logger.make(({ logLevel, message }) => logs.push([logLevel, message]));
+          const flush = sink.flush.pipe(
+            Effect.provideService(Logger.CurrentLoggers, new Set([logger])),
+            Effect.provideService(References.MinimumLogLevel, "Info"),
+          );
 
+          sink.push(makeRecord("oversized", "x".repeat(maxBytes * 2)));
+          yield* flush;
+          yield* flush;
           const circular: Array<unknown> = [];
           circular.push(circular);
-
           sink.push(makeRecord("alpha"));
-          sink.push({
-            ...makeRecord("invalid"),
-            attributes: {
-              circular,
-            },
-          } as TraceRecord);
+          sink.push({ ...makeRecord("invalid"), attributes: { circular } });
           sink.push(makeRecord("beta"));
+          yield* flush;
+          assert.lengthOf(logs, 1);
+
+          sink.push(makeRecord("retained"));
+          yield* flush;
+          const omitted = { ...makeRecord("omitted"), toJSON: () => undefined };
+          sink.push(omitted);
+          yield* flush;
           yield* sink.close();
-
-          const lines = yield* readTraceRecords(tracePath);
-
+          const records = yield* readTraceRecords(tracePath);
           assert.deepStrictEqual(
-            lines.map((line) => line.name),
-            ["alpha", "beta"],
+            records.map((record) => record.name),
+            ["alpha", "beta", "retained"],
           );
+          const summary = (oversized: number, serialization: number) => ({
+            filePath: tracePath,
+            droppedCount: oversized + serialization,
+            droppedByReason: { oversized, serialization, overflow: 0, write: 0 },
+          });
+          assert.deepStrictEqual(logs, [
+            ["Warn", ["Trace writer dropped records", summary(1, 0)]],
+            ["Info", ["Trace writes recovered", summary(1, 1)]],
+            ["Warn", ["Trace writer dropped records", summary(0, 1)]],
+          ]);
         }),
       ),
     );

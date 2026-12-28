@@ -56,6 +56,13 @@ records instead carry OTLP resource, scope, and optional status fields.
 The `TraceRecord`, `EffectTraceRecord`, and `OtlpTraceRecord` schemas live in
 `packages/shared/src/observability.ts`.
 
+If spans are missing, check for `Trace writer dropped records`. The first flush with losses
+warns once. The next flush that writes records without further losses logs `Trace writes recovered`
+with cumulative totals. Both messages include `droppedCount` and `droppedByReason`. Check
+`oversized` for records larger than the file limit, `serialization` for invalid JSON inputs,
+`overflow` for a full buffer, and `write` for records lost to a failed disk write. Neither message
+includes rejected span contents.
+
 SQL statement spans (named `sqlite`) and `sql.transaction` spans carry `db.connection` and
 `db.lock_wait_ms`. `db.connection` is `writer` for the main connection, which runs on the event loop,
 or `reader` for the read-only connection in a worker thread. `db.lock_wait_ms` is the part of the
