@@ -46,3 +46,12 @@ export function assertBootBudget(assets: ReturnType<typeof measureBootAssets>) {
   }
   if (failures.length > 0) throw new Error(`Web boot budget exceeded: ${failures.join(", ")}`);
 }
+
+// The offline smoke test includes a roughly 15 s session retry. Allow one more
+// retry interval for local asset transfer, compilation, rendering and CI jitter.
+export function assertBootTime(elapsedMs: number) {
+  const limitMs = 30_000;
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0 || elapsedMs > limitMs) {
+    throw new Error(`Web boot time outside budget: ${elapsedMs} ms (limit ${limitMs} ms)`);
+  }
+}

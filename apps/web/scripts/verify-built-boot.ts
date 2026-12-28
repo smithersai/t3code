@@ -5,7 +5,7 @@ import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import { chromium } from "playwright";
-import { assertBootBudget, measureBootAssets } from "./boot-assets.ts";
+import { assertBootBudget, assertBootTime, measureBootAssets } from "./boot-assets.ts";
 
 const distDir = NodeURL.fileURLToPath(new URL("../dist/", import.meta.url));
 const origin = "http://t3-boot.test";
@@ -44,12 +44,14 @@ try {
     return route.fulfill({ path: NodePath.join(distDir, "index.html") });
   });
 
+  const startedAt = performance.now();
   await page.goto(`${origin}/`);
   // React replaces the static #boot-shell splash when it mounts; showBootError fills it instead.
   const settled = await page.waitForSelector("#root > :not(#boot-shell), #boot-error-reload", {
     timeout: timeoutMs,
   });
 
+  const elapsedMs = performance.now() - startedAt;
   const throughMount = requested.slice();
   if (await settled.evaluate((node) => node.id === "boot-error-reload")) {
     console.error("The built web client failed to boot:");
@@ -59,7 +61,9 @@ try {
     console.log("The built web client booted and mounted React.");
     const assets = measureBootAssets(distDir, throughMount);
     console.log("Boot assets through mount (gzip estimated per file)", JSON.stringify(assets));
+    console.log(`Offline navigation to React mount: ${elapsedMs.toFixed(1)} ms`);
     assertBootBudget(assets);
+    assertBootTime(elapsedMs);
   }
 } finally {
   await browser.close();
