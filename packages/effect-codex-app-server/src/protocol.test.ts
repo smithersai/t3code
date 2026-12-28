@@ -498,7 +498,7 @@ describe("effect-codex-app-server protocol", () => {
       }),
   );
 
-  it.effect.each(["throws", "dies", "fails", "returns void"])(
+  it.effect.each(["throws", "dies", "fails", "self-interrupts", "returns void"])(
     "replies exactly once when a server request handler %s",
     (mode) =>
       Effect.gen(function* () {
@@ -506,6 +506,7 @@ describe("effect-codex-app-server protocol", () => {
         const client = yield* CodexClient.make(stdio);
         yield* client.handleUnknownServerRequest(() => {
           if (mode === "throws") throw new Error("callback");
+          if (mode === "self-interrupts") return Effect.interrupt;
           if (mode === "fails")
             return Effect.fail(CodexError.CodexAppServerRequestError.overloaded("busy"));
           return mode === "dies" ? Effect.die(new Error("callback")) : Effect.void;
@@ -763,6 +764,56 @@ describe("effect-codex-app-server protocol", () => {
         requestId: "1",
         operation: "receive-response",
       });
+    }),
+  );
+
+  it.effect("routes replies when the outgoing logger dies and the incoming logger throws", () =>
+    Effect.gen(function* () {
+      const { stdio, input, output } = yield* makeInMemoryStdio();
+      const transport = yield* CodexProtocol.makeCodexAppServerPatchedProtocol({
+        stdio,
+        logIncoming: true,
+        logOutgoing: true,
+        logger: ({ direction }) => {
+          if (direction === "incoming") throw new Error("incoming");
+          return Effect.die(new Error("outgoing"));
+        },
+      });
+      const peer = yield* Queue.take(output).pipe(
+        Effect.andThen(Queue.offer(input, encodeJsonl({ id: 1, result: "ok" }))),
+        Effect.forkScoped,
+      );
+      assert.equal(yield* transport.request("example"), "ok");
+      yield* Fiber.join(peer);
+    }),
+  );
+
+  it.effect("fails pending and future requests when the input stream dies", () =>
+    Effect.gen(function* () {
+      const { stdio, input, output } = yield* makeInMemoryStdio();
+      const cause = new Error("reader failed");
+      const terminated = yield* Deferred.make<CodexError.CodexAppServerError>();
+      const transport = yield* CodexProtocol.makeCodexAppServerPatchedProtocol({
+        stdio: Stdio.make({ ...stdio, stdin: Stream.concat(stdio.stdin, Stream.die(cause)) }),
+        onTermination: (error) => Deferred.succeed(terminated, error).pipe(Effect.asVoid),
+      });
+      const pending = yield* transport.request("example").pipe(Effect.forkScoped);
+      yield* Queue.take(output);
+      yield* Queue.end(input);
+
+      const error = yield* Deferred.await(terminated);
+      assert.instanceOf(error, CodexError.CodexAppServerTransportError);
+      assert.equal(error.operation, "read-input-stream");
+      assert.strictEqual(error.cause, cause);
+      for (const request of [Fiber.join(pending), transport.request("example")]) {
+        const failure = yield* request.pipe(
+          Effect.match({
+            onFailure: (cause) => cause,
+            onSuccess: () => assert.fail("Expected a terminated protocol request to fail"),
+          }),
+        );
+        assert.strictEqual(failure, error);
+      }
     }),
   );
 

@@ -194,10 +194,11 @@ export const makeCodexAppServerPatchedProtocol = Effect.fn("makeCodexAppServerPa
       if (event.direction === "outgoing" && !options.logOutgoing) {
         return Effect.void;
       }
-      return (
-        options.logger?.(event) ??
-        Effect.logDebug("Codex App Server protocol event").pipe(Effect.annotateLogs({ event }))
-      );
+      return Effect.suspend(
+        () =>
+          options.logger?.(event) ??
+          Effect.logDebug("Codex App Server protocol event").pipe(Effect.annotateLogs({ event })),
+      ).pipe(Effect.ignoreCause);
     };
 
     const failAllPending = (error: CodexError.CodexAppServerError) =>
@@ -341,18 +342,19 @@ export const makeCodexAppServerPatchedProtocol = Effect.fn("makeCodexAppServerPa
               }
 
               return Effect.suspend(() => handler(request)).pipe(
-                Effect.catchDefect(() =>
-                  Effect.fail(CodexError.CodexAppServerRequestError.internalError()),
-                ),
-                Effect.matchEffect({
-                  onFailure: (error) =>
-                    respondError(
+                Effect.matchCauseEffect({
+                  onFailure: (cause) => {
+                    const failure = Cause.findErrorOption(cause);
+                    return respondError(
                       request.id,
-                      CodexError.CodexAppServerRequestError.fromAppServerError(
-                        error,
-                        request.method,
-                      ),
-                    ),
+                      !Cause.hasDies(cause) && Option.isSome(failure)
+                        ? CodexError.CodexAppServerRequestError.fromAppServerError(
+                            failure.value,
+                            request.method,
+                          )
+                        : CodexError.CodexAppServerRequestError.internalError(),
+                    );
+                  },
                   onSuccess: (result) => respond(request.id, result),
                 }),
                 Effect.ensuring(
@@ -454,10 +456,10 @@ export const makeCodexAppServerPatchedProtocol = Effect.fn("makeCodexAppServerPa
           }
         }),
       ),
-      Effect.matchEffect({
-        onFailure: (error) =>
+      Effect.matchCauseEffect({
+        onFailure: (cause) =>
           handleTermination(() =>
-            Effect.succeed(normalizeIncomingError(error, "read-input-stream")),
+            Effect.succeed(normalizeIncomingError(Cause.squash(cause), "read-input-stream")),
           ),
         onSuccess: () =>
           Effect.sync(() => {
