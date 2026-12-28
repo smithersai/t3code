@@ -8,6 +8,8 @@
 
 #include <ghostty/vt.h>
 
+#include "terminal_utf8.h"
+
 namespace {
 
 constexpr uint32_t kSnapshotMagic = 0x54563354;  // "T3VT" in little endian.
@@ -99,24 +101,6 @@ GhosttyColorRgb Blend(GhosttyColorRgb foreground, GhosttyColorRgb background,
       .g = blend(foreground.g, background.g),
       .b = blend(foreground.b, background.b),
   };
-}
-
-void AppendUtf8(std::vector<uint8_t>* output, uint32_t codepoint) {
-  if (codepoint <= 0x7F) {
-    output->push_back(static_cast<uint8_t>(codepoint));
-  } else if (codepoint <= 0x7FF) {
-    output->push_back(static_cast<uint8_t>(0xC0 | (codepoint >> 6)));
-    output->push_back(static_cast<uint8_t>(0x80 | (codepoint & 0x3F)));
-  } else if (codepoint <= 0xFFFF && !(codepoint >= 0xD800 && codepoint <= 0xDFFF)) {
-    output->push_back(static_cast<uint8_t>(0xE0 | (codepoint >> 12)));
-    output->push_back(static_cast<uint8_t>(0x80 | ((codepoint >> 6) & 0x3F)));
-    output->push_back(static_cast<uint8_t>(0x80 | (codepoint & 0x3F)));
-  } else if (codepoint <= 0x10FFFF) {
-    output->push_back(static_cast<uint8_t>(0xF0 | (codepoint >> 18)));
-    output->push_back(static_cast<uint8_t>(0x80 | ((codepoint >> 12) & 0x3F)));
-    output->push_back(static_cast<uint8_t>(0x80 | ((codepoint >> 6) & 0x3F)));
-    output->push_back(static_cast<uint8_t>(0x80 | (codepoint & 0x3F)));
-  }
 }
 
 void OnWritePty(GhosttyTerminal, void* userdata, const uint8_t* data, size_t len) {
@@ -480,7 +464,7 @@ Java_expo_modules_t3terminal_GhosttyBridge_nativeSnapshot(JNIEnv* env, jclass,
                 session->row_cells, GHOSTTY_RENDER_STATE_ROW_CELLS_DATA_GRAPHEMES_BUF,
                 codepoints.data()) == GHOSTTY_SUCCESS) {
           utf8.reserve(grapheme_count * 4);
-          for (const auto codepoint : codepoints) AppendUtf8(&utf8, codepoint);
+          for (const auto codepoint : codepoints) t3terminal::AppendUtf8(&utf8, codepoint);
         }
       }
 
