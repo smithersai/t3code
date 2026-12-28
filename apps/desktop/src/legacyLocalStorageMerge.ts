@@ -38,11 +38,17 @@ function mergePromptStash(current: JsonObject, legacy: JsonObject): JsonObject |
   if (!Array.isArray(currentEntries) || !Array.isArray(legacyEntries)) return null;
   if (current.version !== legacy.version) return null;
   const ids = new Set(currentEntries.map((entry) => (isObject(entry) ? entry.id : undefined)));
-  const added = legacyEntries.filter((entry) => isObject(entry) && !ids.has(entry.id));
+  const entries = currentEntries.slice(0, MAX_STASH_ENTRIES);
+  for (const entry of legacyEntries) {
+    if (entries.length === MAX_STASH_ENTRIES) break;
+    if (!isObject(entry) || ids.has(entry.id)) continue;
+    ids.add(entry.id);
+    entries.push(entry);
+  }
   const state = isObject(current.state) ? current.state : {};
   return {
     ...current,
-    state: { ...state, entries: [...currentEntries, ...added].slice(0, MAX_STASH_ENTRIES) },
+    state: { ...state, entries },
   };
 }
 

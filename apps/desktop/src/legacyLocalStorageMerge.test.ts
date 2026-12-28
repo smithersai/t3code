@@ -48,7 +48,7 @@ describe("mergeLegacyLocalStorage", () => {
 
   it("appends V1 stash entries after V2's without duplicating ids", () => {
     const storage = memoryStorage({ "t3code:prompt-stash:v2": stash("new", "shared") });
-    mergeLegacyLocalStorage(storage, { "t3code:prompt-stash:v2": stash("shared", "old") });
+    mergeLegacyLocalStorage(storage, { "t3code:prompt-stash:v2": stash("shared", "old", "old") });
     const ids = JSON.parse(storage.getItem("t3code:prompt-stash:v2")!).state.entries.map(
       (entry: { id: string }) => entry.id,
     );
