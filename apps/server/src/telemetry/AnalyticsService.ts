@@ -96,18 +96,13 @@ export class AnalyticsService extends Context.Service<
     ) => Effect.Effect<void>;
   }
 >()("t3/telemetry/AnalyticsService") {
-  static readonly layerTest = Layer.succeed(
-    AnalyticsService,
-    AnalyticsService.of({
-      record: Effect.fn("AnalyticsService.record")(function () {
-        return Effect.void;
-      }),
-      flush: Effect.void,
-      recordOwners: Effect.fn("AnalyticsService.recordOwners")(function () {
-        return Effect.void;
-      }),
-    }),
-  );
+  static readonly disabled = AnalyticsService.of({
+    record: () => Effect.void,
+    flush: Effect.void,
+    recordOwners: () => Effect.void,
+  });
+
+  static readonly layerTest = Layer.succeed(AnalyticsService, AnalyticsService.disabled);
 }
 
 function serverOsFromNodePlatform(platform: string): ClientOs {
@@ -129,6 +124,8 @@ function serverOsFromNodePlatform(platform: string): ClientOs {
 /** @public */
 export const make = Effect.gen(function* () {
   const telemetryConfig = yield* TelemetryEnvConfig;
+  if (!telemetryConfig.enabled) return AnalyticsService.disabled;
+
   const httpClient = yield* HttpClient.HttpClient;
   const serverConfig = yield* ServerConfig.ServerConfig;
   const { distinctId, installId } = yield* getTelemetryIdentity;
@@ -185,7 +182,7 @@ export const make = Effect.gen(function* () {
   const sendBatch = Effect.fn("AnalyticsService.sendBatch")(function* (
     events: ReadonlyArray<BufferedAnalyticsEvent>,
   ) {
-    if (!telemetryConfig.enabled || !distinctId) return;
+    if (!distinctId) return;
 
     const payload = {
       api_key: telemetryConfig.posthogKey,
@@ -297,7 +294,7 @@ export const make = Effect.gen(function* () {
 
   const record: AnalyticsService["Service"]["record"] = Effect.fn("AnalyticsService.record")(
     function* (event, properties) {
-      if (!telemetryConfig.enabled || !distinctId) return;
+      if (!distinctId) return;
 
       // Catch Node UUID defects too; best-effort telemetry drops events without UUIDs.
       const uuid = yield* Effect.exit(crypto.randomUUIDv7());

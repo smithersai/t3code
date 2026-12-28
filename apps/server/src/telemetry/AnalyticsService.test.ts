@@ -4,6 +4,7 @@ import { assert, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
@@ -99,6 +100,12 @@ const failingFor = (minutes: number) => {
   return { respond, answers };
 };
 
+const layerTestHome = (prefix: string) =>
+  Layer.effect(
+    HostProcess.HomeDirectory,
+    Effect.map(ServerConfig.ServerConfig, (config) => config.baseDir),
+  ).pipe(Layer.provideMerge(ServerConfig.layerTest(process.cwd(), { prefix })));
+
 const recordTwentyEvents = Effect.gen(function* () {
   const analytics = yield* AnalyticsService.AnalyticsService;
   for (let index = 0; index < 20; index += 1) {
@@ -134,9 +141,7 @@ const sendFor = (
       }),
     );
     const runtimeLayer = AnalyticsService.layer.pipe(
-      Layer.provideMerge(
-        ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-telemetry-retry-" }),
-      ),
+      Layer.provideMerge(layerTestHome("t3-telemetry-retry-")),
       Layer.provide(
         ConfigProvider.layer(
           ConfigProvider.fromUnknown({
@@ -224,11 +229,9 @@ it.layer(NodeServices.layer)("AnalyticsService test", (it) => {
   it.effect("flush drains all buffered events across multiple batches", () =>
     Effect.gen(function* () {
       const capturedRequests: Array<RecordedBatchRequest> = [];
-      const layerServerConfig = ServerConfig.ServerConfig.layerTest(process.cwd(), {
-        prefix: "t3-telemetry-base-",
-      });
-
-      const layerTelemetry = AnalyticsService.layer.pipe(Layer.provideMerge(layerServerConfig));
+      const layerTelemetry = AnalyticsService.layer.pipe(
+        Layer.provideMerge(layerTestHome("t3-telemetry-base-")),
+      );
       const layerConfig = ConfigProvider.layer(
         ConfigProvider.fromUnknown({
           T3CODE_TELEMETRY_ENABLED: true,
@@ -323,46 +326,50 @@ it.layer(NodeServices.layer)("AnalyticsService test", (it) => {
     }),
   );
 
-  it.effect("does not send batch requests when telemetry is disabled", () =>
+  it.effect("skips identity lookups and delivery when telemetry is disabled", () =>
     Effect.gen(function* () {
-      const capturedPaths: Array<string> = [];
-      const layerServerConfig = ServerConfig.ServerConfig.layerTest(process.cwd(), {
-        prefix: "t3-telemetry-disabled-",
+      const fs = yield* FileSystem.FileSystem;
+      const { anonymousIdPath } = yield* ServerConfig.ServerConfig;
+      const reads: Array<string> = [];
+      const trackedFs = FileSystem.FileSystem.of({
+        ...fs,
+        readFileString: (path, encoding) => {
+          reads.push(path);
+          return fs.readFileString(path, encoding);
+        },
       });
-      const layerTelemetry = AnalyticsService.layer.pipe(Layer.provideMerge(layerServerConfig));
-      const layerConfig = ConfigProvider.layer(
-        ConfigProvider.fromUnknown({
-          T3CODE_TELEMETRY_ENABLED: false,
-          T3CODE_POSTHOG_KEY: "phc_test_key",
-          T3CODE_POSTHOG_HOST: "http://localhost",
-        }),
-      );
-      const layerBatchServer = HttpServer.serve(
-        Effect.gen(function* () {
-          const request = yield* HttpServerRequest.HttpServerRequest;
-          capturedPaths.push(request.url);
-          return HttpServerResponse.jsonUnsafe({});
-        }),
-      );
-      const layerRuntime = layerTelemetry.pipe(
-        Layer.provide(layerConfig),
+      const capturedPaths: Array<string> = [];
+      const client = HttpClient.make((request) => {
+        capturedPaths.push(request.url);
+        return respondWithStatus(204)(request);
+      });
+      const layerRuntime = AnalyticsService.layer.pipe(
+        Layer.provide(Layer.succeed(FileSystem.FileSystem, trackedFs)),
+        Layer.provide(Layer.succeed(HttpClient.HttpClient, client)),
         Layer.provide(
-          Layer.mergeAll(
-            Layer.succeed(HostProcess.Platform, "linux"),
-            Layer.succeed(HostProcess.Architecture, "arm64"),
+          ConfigProvider.layer(
+            ConfigProvider.fromUnknown({
+              T3CODE_TELEMETRY_ENABLED: false,
+              T3CODE_POSTHOG_KEY: "phc_test_key",
+              T3CODE_POSTHOG_HOST: "http://localhost",
+            }),
           ),
         ),
-        Layer.provideMerge(NodeHttpServer.layerTest),
       );
 
-      yield* Effect.gen(function* () {
-        yield* Layer.launch(layerBatchServer).pipe(Effect.forkScoped);
+      const service = yield* Effect.gen(function* () {
         const analytics = yield* AnalyticsService.AnalyticsService;
         yield* analytics.record("test.disabled", { index: 1 });
+        yield* analytics.recordOwners([{ source: "device", ownerId: "a".repeat(64) }], "client");
+        yield* TestClock.adjust("11 seconds");
         yield* analytics.flush;
+        return analytics;
       }).pipe(Effect.provide(layerRuntime));
 
+      assert.isFalse(yield* fs.exists(anonymousIdPath));
+      assert.deepEqual(reads, []);
       assert.deepEqual(capturedPaths, []);
-    }),
+      assert.equal(service, AnalyticsService.AnalyticsService.disabled);
+    }).pipe(Effect.provide(layerTestHome("t3-telemetry-disabled-"))),
   );
 });
