@@ -99,6 +99,7 @@ impl Command {
 enum Input {
     Command(Command),
     Invalid(String),
+    ReadFailed(io::Error),
 }
 
 #[derive(Debug, Serialize)]
@@ -677,40 +678,32 @@ fn clamp_sample_interval(sample_interval_ms: u64) -> Option<Duration> {
     })
 }
 
+fn read_inputs(reader: impl BufRead, sender: mpsc::SyncSender<Input>) {
+    for line in reader.split(b'\n') {
+        let bytes = match line {
+            Ok(bytes) => bytes,
+            Err(error) => {
+                let _ = sender.send(Input::ReadFailed(error));
+                return;
+            }
+        };
+        let input = match std::str::from_utf8(&bytes) {
+            Ok(line) if line.trim().is_empty() => continue,
+            Ok(line) => match serde_json::from_str(line) {
+                Ok(command) => Input::Command(command),
+                Err(error) => Input::Invalid(format!("invalid command: {error}")),
+            },
+            Err(error) => Input::Invalid(format!("invalid command: {error}")),
+        };
+        if sender.send(input).is_err() {
+            return;
+        }
+    }
+}
+
 fn spawn_input_reader() -> Receiver<Input> {
     let (sender, receiver) = mpsc::sync_channel(INPUT_QUEUE_CAPACITY);
-    thread::spawn(move || {
-        let stdin = io::stdin();
-        for line in stdin.lock().lines() {
-            let line = match line {
-                Ok(line) => line,
-                Err(error) => {
-                    let _ = sender.send(Input::Invalid(format!(
-                        "failed reading command stream: {error}"
-                    )));
-                    return;
-                }
-            };
-            if line.trim().is_empty() {
-                continue;
-            }
-            match serde_json::from_str::<Command>(&line) {
-                Ok(command) => {
-                    if sender.send(Input::Command(command)).is_err() {
-                        return;
-                    }
-                }
-                Err(error) => {
-                    if sender
-                        .send(Input::Invalid(format!("invalid command: {error}")))
-                        .is_err()
-                    {
-                        return;
-                    }
-                }
-            }
-        }
-    });
+    thread::spawn(move || read_inputs(io::stdin().lock(), sender));
     receiver
 }
 
@@ -837,6 +830,14 @@ fn main() -> io::Result<()> {
             Ok(Input::Invalid(message)) => {
                 write_error(&mut writer, "invalid-command", message, true)?;
             }
+            Ok(Input::ReadFailed(error)) => {
+                return write_error(
+                    &mut writer,
+                    "invalid-command",
+                    format!("failed reading command stream: {error}"),
+                    false,
+                );
+            }
             Ok(Input::Command(command)) => {
                 if command.version() != PROTOCOL_VERSION {
                     write_error(
@@ -962,6 +963,44 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn continues_after_non_utf8_command() {
+        let input = b"\xff\n \r\n{\"version\":3,\"type\":\"sampleNow\",\"requestId\":\"next\"}";
+        let (sender, receiver) = mpsc::sync_channel(INPUT_QUEUE_CAPACITY);
+        read_inputs(&input[..], sender);
+
+        let mut inputs = receiver.into_iter();
+        assert!(matches!(inputs.next(), Some(Input::Invalid(_))));
+        assert!(matches!(
+            inputs.next(),
+            Some(Input::Command(Command::SampleNow { request_id, .. })) if request_id == "next"
+        ));
+        assert!(inputs.next().is_none());
+    }
+
+    #[test]
+    fn distinguishes_stream_failure_from_malformed_input() {
+        #[derive(Default)]
+        struct FailedStream {
+            attempted: bool,
+        }
+
+        impl io::Read for FailedStream {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                assert!(!self.attempted, "retried a terminal stream error");
+                self.attempted = true;
+                Err(io::ErrorKind::InvalidData.into())
+            }
+        }
+
+        let (sender, receiver) = mpsc::sync_channel(INPUT_QUEUE_CAPACITY);
+        read_inputs(io::BufReader::new(FailedStream::default()), sender);
+
+        let mut inputs = receiver.into_iter();
+        assert!(matches!(inputs.next(), Some(Input::ReadFailed(_))));
+        assert!(inputs.next().is_none());
+    }
 
     #[test]
     fn selects_roots_and_all_descendants() {
