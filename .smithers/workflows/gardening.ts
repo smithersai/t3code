@@ -1,7 +1,7 @@
-import { Flow } from "@smthrs/flow"
-import { Node } from "@smthrs/plan"
-import { CiJob } from "@smthrs/sandbox"
-import { Schema } from "effect"
+import { Flow } from "@smthrs/flow";
+import { Node } from "@smthrs/plan";
+import { CiJob } from "@smthrs/sandbox";
+import { Schema } from "effect";
 
 const promptCheck = CiJob.make("gardening-prompt", {
   steps: [
@@ -10,7 +10,7 @@ const promptCheck = CiJob.make("gardening-prompt", {
       run: "test -s .smithers/prompts/gardening.md && head -n 5 .smithers/prompts/gardening.md",
     },
   ],
-})
+});
 
 const factoryAndHomeParity = CiJob.make("factory-and-home-parity", {
   steps: [
@@ -19,16 +19,16 @@ const factoryAndHomeParity = CiJob.make("factory-and-home-parity", {
       run: [
         "PYTHONDONTWRITEBYTECODE=1 python3 -B -c '",
         "import json, os;",
-        "f = json.load(open(\".smithers/factory.json\", encoding=\"utf-8\"));",
-        "h = json.load(open(\".smithers/home.json\", encoding=\"utf-8\"));",
-        "assert f.get(\"apiVersion\") == 1, \"apiVersion must be 1\";",
-        "assert isinstance(f.get(\"on\"), list), \"on must be a list\";",
-        "assert isinstance(f.get(\"github\"), dict), \"github policy required\";",
-        "assert isinstance(f.get(\"flows\"), list) and len(f[\"flows\"]) > 0;",
-        "for fl in f[\"flows\"]:",
-        "  assert os.path.exists(fl[\"path\"]), f\"Missing flow path: {fl[\\\"path\\\"]}\";",
+        'f = json.load(open(".smithers/factory.json", encoding="utf-8"));',
+        'h = json.load(open(".smithers/home.json", encoding="utf-8"));',
+        'assert f.get("apiVersion") == 1, "apiVersion must be 1";',
+        'assert isinstance(f.get("on"), list), "on must be a list";',
+        'assert isinstance(f.get("github"), dict), "github policy required";',
+        'assert isinstance(f.get("flows"), list) and len(f["flows"]) > 0;',
+        'for fl in f["flows"]:',
+        '  assert os.path.exists(fl["path"]), f"Missing flow path: {fl[\\"path\\"]}";',
         "assert isinstance(h, dict) and h;",
-        "print(f\"t3code factory.json ({len(f[\\\"flows\\\"])} flows) and home.json OK\")'",
+        'print(f"t3code factory.json ({len(f[\\"flows\\"])} flows) and home.json OK")\'',
       ].join("\n"),
     },
     {
@@ -36,20 +36,21 @@ const factoryAndHomeParity = CiJob.make("factory-and-home-parity", {
       run: [
         "PYTHONDONTWRITEBYTECODE=1 python3 -B -c '",
         "import json, os;",
-        "pkg = json.load(open(\"package.json\", encoding=\"utf-8\"));",
-        "scripts = pkg.get(\"scripts\", {});",
-        "for s in (\"typecheck\", \"test\", \"lint\"):",
-        "  assert s in scripts, f\"Missing expected script {s} in package.json\";",
-        "assert os.path.isdir(\"apps/server/src/orchestration-v2\"), \"Missing apps/server/src/orchestration-v2\";",
-        "assert os.path.isfile(\"packages/client-runtime/src/state/threadHistoryMerge.test.ts\"), \"Missing threadHistoryMerge.test.ts\";",
-        "print(\"Upstream referenced scripts and files present\")'",
+        'pkg = json.load(open("package.json", encoding="utf-8"));',
+        'scripts = pkg.get("scripts", {});',
+        'for s in ("typecheck", "test", "lint"):',
+        '  assert s in scripts, f"Missing expected script {s} in package.json";',
+        'assert os.path.isdir("apps/server/src/orchestration-v2"), "Missing apps/server/src/orchestration-v2";',
+        'assert os.path.isfile("packages/client-runtime/src/state/threadHistoryMerge.test.ts"), "Missing threadHistoryMerge.test.ts";',
+        'print("Upstream referenced scripts and files present")\'',
       ].join("\n"),
     },
   ],
-})
+});
 
 export default Flow.make("gardening", {
-  description: "Daily smithersai/t3code Tier-2 fork gardening: validates .smithers/factory.json, home.json, flow paths, and upstream file/script alignment.",
+  description:
+    "Daily smithersai/t3code Tier-2 fork gardening: validates .smithers/factory.json, home.json, flow paths, and upstream file/script alignment.",
   capabilities: ["sandbox:job"],
   modelInvocable: true,
   payload: {
@@ -68,4 +69,4 @@ export default Flow.make("gardening", {
       promptCheck: promptCheck.call(run),
       factoryAndHomeParity: factoryAndHomeParity.call(run),
     }),
-})
+});

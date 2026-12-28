@@ -53,10 +53,7 @@
       "featured": true,
       "kind": "mdx",
       "path": ".smithers/flows/pr-triage/flow.mdx",
-      "capabilities": [
-        "fs:read:**",
-        "proc:spawn:rg *"
-      ],
+      "capabilities": ["fs:read:**", "proc:spawn:rg *"],
       "model": null,
       "modelInvocable": true,
       "flows": [],
