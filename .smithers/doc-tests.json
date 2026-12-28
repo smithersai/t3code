@@ -1,0 +1,4 @@
+{
+  "README.md": ["scripts/install.test.ts", "scripts/install.test.sh"],
+  "docs/user/telemetry.md": ["apps/server/src/telemetry/AnalyticsService.test.ts"]
+}

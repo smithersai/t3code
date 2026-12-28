@@ -28,7 +28,9 @@ We wanted something performant, remote-ready, and truly open. If we ever go the 
 curl -fsSL https://t3.codes/install.sh | sh
 ```
 
-On Windows, in PowerShell:
+The shell installer selects the stable channel by default. For a specific release, set `T3CODE_VERSION` in the installer's environment. On Linux, a matching completed installation under `T3CODE_HOME/runtime/versions` lets the installer link the cached CLI again without downloading the archive. The [installer tests](scripts/install.test.ts) cover release lookup, and the [shell fixture](scripts/install.test.sh) checks the cached launcher with both curl and wget.
+
+On Windows, use PowerShell.
 
 ```powershell
 irm https://t3.codes/install.ps1 | iex

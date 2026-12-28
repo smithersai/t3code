@@ -8,6 +8,7 @@ import * as Crypto from "effect/Crypto";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import { constant } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Random from "effect/Random";
@@ -98,9 +99,9 @@ export class AnalyticsService extends Context.Service<
   }
 >()("t3/telemetry/AnalyticsService") {
   static readonly disabled = AnalyticsService.of({
-    record: () => Effect.void,
+    record: constant(Effect.void),
     flush: Effect.void,
-    recordOwners: () => Effect.void,
+    recordOwners: constant(Effect.void),
   });
 
   static readonly layerTest = Layer.succeed(AnalyticsService, AnalyticsService.disabled);

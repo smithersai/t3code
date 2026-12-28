@@ -11,8 +11,9 @@ available.
 Events do not include prompts, responses, file contents, authentication tokens, conversation IDs,
 raw provider events, or child-agent output. Child-agent token use is excluded from the totals.
 
-When the server shuts down, it gives pending product events up to two seconds to finish sending.
-Any events still waiting after that are discarded.
+When the server shuts down, all pending product events share a two-second deadline.
+That includes time spent waiting for a background send to finish. Each additional batch gets
+only the time left before the same deadline. The server discards any remaining events.
 
 T3 Code also sends relay connection traces to Axiom to diagnose T3 Connect connectivity.
 
