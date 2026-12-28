@@ -39,8 +39,9 @@ interface DeliveryState {
 
 // Retry delays shorter than this still wait for the next background check.
 const FLUSH_INTERVAL_MS = 10_000;
-// A hung send would hold the flush lock, and with it the shutdown flush.
 const SEND_TIMEOUT = "10 seconds";
+// Desktop gives the server five seconds to stop. Leave time for other finalizers.
+const SHUTDOWN_FLUSH_TIMEOUT = "2 seconds";
 // A failed batch is tried again until it has failed for this long. Ingest answers 503 when it
 // cannot store a batch, and a broken Cloudflare location can take about 5 minutes to fail over.
 // The waiting batch holds newer events back; `maxBufferedEvents` bounds them meanwhile.
@@ -337,7 +338,10 @@ export const make = Effect.gen(function* () {
     disableYield: true,
   }).pipe(Effect.forkScoped);
 
-  yield* Effect.addFinalizer(() => flush);
+  // Shutdown delivery is best effort. Waiting for the lock and sending all batches share one deadline.
+  yield* Effect.addFinalizer(() =>
+    flush.pipe(Effect.timeoutOption(SHUTDOWN_FLUSH_TIMEOUT), Effect.asVoid),
+  );
 
   return AnalyticsService.of({ record, flush, recordOwners });
 });

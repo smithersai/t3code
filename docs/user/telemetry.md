@@ -11,6 +11,9 @@ available.
 Events do not include prompts, responses, file contents, authentication tokens, conversation IDs,
 raw provider events, or child-agent output. Child-agent token use is excluded from the totals.
 
+When the server shuts down, it gives pending product events up to two seconds to finish sending.
+Any events still waiting after that are discarded.
+
 T3 Code also sends relay connection traces to Axiom to diagnose T3 Connect connectivity.
 
 To disable product events and relay tracing, set `T3CODE_TELEMETRY_ENABLED=false` in the server's

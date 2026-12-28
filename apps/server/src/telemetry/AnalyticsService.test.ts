@@ -3,7 +3,9 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import * as Clock from "effect/Clock";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -224,6 +226,48 @@ it.layer(NodeServices.layer)("AnalyticsService test", (it) => {
       const batches = yield* sendFor(10, respondWithStatus(400));
       assert.equal(batches.length, 1);
     }),
+  );
+
+  it.effect.each(["waiting for a background flush", "sending multiple batches"] as const)(
+    "limits shutdown to two seconds when %s",
+    (scenario) =>
+      Effect.gen(function* () {
+        let attempts = 0;
+        const closing = yield* Deferred.make<number>();
+        const interrupted = yield* Deferred.make<void>();
+        const background = scenario === "waiting for a background flush";
+        const record = Effect.gen(function* () {
+          yield* recordTwentyEvents;
+          if (background) {
+            yield* TestClock.adjust("10 seconds");
+          } else {
+            yield* recordTwentyEvents;
+          }
+          yield* Deferred.succeed(closing, attempts);
+        });
+        const respond: Respond = (request) =>
+          Effect.gen(function* () {
+            attempts += 1;
+            // A successful first batch consumes half the shutdown budget.
+            yield* Effect.sleep(!background && attempts === 1 ? "1 second" : "6 seconds");
+            return yield* respondWithStatus(204)(request);
+          }).pipe(Effect.onInterrupt(() => Deferred.succeed(interrupted, undefined)));
+
+        const run = yield* sendFor(0, respond, record).pipe(Effect.forkChild);
+        const attemptsAtClose = yield* Deferred.await(closing);
+        yield* TestClock.adjust("1999 millis");
+        const early = yield* Deferred.isDone(interrupted);
+        yield* TestClock.adjust("1 millis");
+        const atDeadline = yield* Deferred.isDone(interrupted);
+        // Let a late send finish even when the deadline assertion will fail.
+        yield* TestClock.adjust("6 seconds");
+        const batches = yield* Fiber.join(run);
+
+        assert.equal(attemptsAtClose, background ? 1 : 0);
+        assert.isFalse(early);
+        assert.isTrue(atDeadline);
+        assert.equal(batches.length, background ? 1 : 2);
+      }),
   );
 
   it.effect("flush drains all buffered events across multiple batches", () =>
