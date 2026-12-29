@@ -73,6 +73,8 @@ const listeners = new Set<() => void>();
 const REVIEW_COMMENT_BLOCK_PATTERN = /<review_comment\b([^>]*)>\s*([\s\S]*?)<\/review_comment>/g;
 const REVIEW_COMMENT_ATTRIBUTE_PATTERN = /([a-zA-Z][a-zA-Z0-9_-]*)="([^"]*)"/g;
 const REVIEW_COMMENT_FENCE_PATTERN = /(`{3,})([^\s`]*)[^\n]*\n([\s\S]*?)\n\1/g;
+const SAVED_REVIEW_DIFF =
+  /\n(`{3,})(diff)\n(@@ -\d+,\d+ \+\d+,\d+ @@(?:\n(?:[-+ ][^\n]*|@@ -\d+,\d+ \+\d+,\d+ @@))+)\n\1\n$/;
 
 function setSelection(next: ReviewCommentSelection) {
   selection = next;
@@ -304,8 +306,9 @@ function extractReviewCommentBody(rawBody: string): {
   language: string;
   contents: string;
 } {
-  const matches = Array.from(rawBody.matchAll(REVIEW_COMMENT_FENCE_PATTERN));
-  const match = matches.at(-1);
+  const match =
+    SAVED_REVIEW_DIFF.exec(rawBody) ??
+    Array.from(rawBody.matchAll(REVIEW_COMMENT_FENCE_PATTERN)).at(-1);
   const fenceIndex = match?.index;
   return {
     text: rawBody.slice(0, fenceIndex ?? rawBody.length).trim(),
@@ -411,9 +414,21 @@ export function parseReviewCommentMessageSegments(
     " ".repeat(reference.source.length),
   );
   const blocks = masked.includes("<review_comment")
-    ? masked.replace(REVIEW_COMMENT_FENCE_PATTERN, (fence, _ticks, language) =>
-        language === "diff" ? " ".repeat(fence.length) : fence,
-      )
+    ? masked
+        // Legacy writers leave prose unescaped. Only protect inline tags when the block ends in a saved diff.
+        .replace(
+          /(<review_comment\b[^>]*>)(\n(?:[^\n]*\n)*?)(?=<\/review_comment>)/g,
+          (block, opening, body) =>
+            opening.includes(' sectionTitle="') &&
+            opening.includes(' rangeLabel="') &&
+            !body.includes("<review_comment") &&
+            SAVED_REVIEW_DIFF.test(body)
+              ? opening + " ".repeat(body.length)
+              : block,
+        )
+        .replace(REVIEW_COMMENT_FENCE_PATTERN, (fence, _ticks, language) =>
+          language === "diff" ? " ".repeat(fence.length) : fence,
+        )
     : masked;
   for (const match of blocks.matchAll(REVIEW_COMMENT_BLOCK_PATTERN)) {
     const matchIndex = match.index;

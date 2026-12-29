@@ -66,6 +66,8 @@ describe("review comment serialization", () => {
     "keeps the comment %j separate from the selected diff",
     (text) => {
       const record = buildReviewCommentRecord(makeTarget(), text, ComposerContextId.make("review"));
+      const legacy = formatReviewCommentContext(makeTarget(), text);
+      expect(parseReviewInlineComments(legacy)).toMatchObject([{ text, diff: record.diff }]);
       expect(record).toMatchObject({
         text,
         diff: "@@ -7,1 +7,1 @@\n-const retryLimit = 2;\n+const retryLimit = 4;",
@@ -199,6 +201,19 @@ describe("review comment serialization", () => {
     const lines = target.lines.map((line) => (line.change === "add" ? { ...line, content } : line));
     const legacy = formatReviewCommentContext({ ...target, lines }, "Saved");
     expect(parseReviewInlineComments(legacy)[0]?.diff).toContain("+" + content);
+  });
+
+  it("does not extend a legacy comment into prose or a later review", () => {
+    const saved = formatReviewCommentContext(makeTarget(), "Next");
+    const opening = saved.slice(0, saved.indexOf("\n"));
+    const first = opening + "\nFirst\n</review_comment>";
+    const prose = " Check the diff below.\n";
+    const segments = parseReviewCommentMessageSegments(first + prose + saved);
+    expect(segments).toMatchObject([
+      { kind: "review-comment", comment: { text: "First", diff: "" } },
+      { kind: "text", text: prose },
+      { kind: "review-comment", comment: { text: "Next" } },
+    ]);
   });
 
   it("shows each linked review record once alongside legacy comments", () => {
