@@ -28,6 +28,8 @@ const REVIEW_OR_CONTEXT_BLOCK =
   /<review_comment\b([^>]*)>|^<(terminal_context|element_context|preview_annotation)>\n[\s\S]*?\n<\/\2>/gm;
 const REVIEW_ATTRIBUTE = /([a-zA-Z][a-zA-Z0-9_-]*)="([^"]*)"/g;
 const REVIEW_FENCE = /(`{3,})([^\s`]*)[^\n]*\n([\s\S]*?)\n\1/g;
+const SAVED_REVIEW_DIFF =
+  /\n(`{3,})(diff)\n(@@ -\d+,\d+ \+\d+,\d+ @@(?:\n(?:[-+ ][^\n]*|@@ -\d+,\d+ \+\d+,\d+ @@))+)\n\1\n$/;
 const REVIEW_TOKEN = "\uE000";
 const LEGACY_MARKERS =
   /<(?:terminal_context|element_context|preview_annotation|review_comment)\b|￼/;
@@ -220,6 +222,30 @@ function unescapeAttribute(value: string): string {
     .replace(/&amp;/g, "&");
 }
 
+export function maskLegacyReviewCommentBodies(text: string): string {
+  // Legacy writers leave prose unescaped. Only protect inline tags when the block ends in a saved diff.
+  return text.replace(
+    /(<review_comment\b[^>]*>)(\n(?:[^\n]*\n)*?)(?=<\/review_comment>)/g,
+    (block, opening, body) =>
+      opening.includes(' sectionTitle="') &&
+      opening.includes(' rangeLabel="') &&
+      !body.includes("<review_comment") &&
+      SAVED_REVIEW_DIFF.test(body)
+        ? opening + " ".repeat(body.length)
+        : block,
+  );
+}
+
+export function parseLegacyReviewCommentBody(rawBody: string) {
+  const match =
+    SAVED_REVIEW_DIFF.exec(rawBody) ?? Array.from(rawBody.matchAll(REVIEW_FENCE)).at(-1);
+  return {
+    text: rawBody.slice(0, match?.index ?? rawBody.length).trim(),
+    fenceLanguage: match?.[2]?.trim() || "diff",
+    diff: match?.[3] ?? "",
+  };
+}
+
 function reviewRecord(
   rawAttributes: string,
   rawBody: string,
@@ -236,8 +262,6 @@ function reviewRecord(
   if (!filePath || !sectionId || !/^\d+$/.test(startIndex ?? "") || !/^\d+$/.test(endIndex ?? "")) {
     return null;
   }
-  const fences = Array.from(rawBody.matchAll(REVIEW_FENCE));
-  const fence = fences.at(-1);
   const rangeLabel = attributes.rangeLabel?.trim() || "line";
   const basename = filePath.split(/[\\/]/).at(-1) ?? filePath;
   return {
@@ -251,9 +275,7 @@ function reviewRecord(
     startIndex: Math.min(Number(startIndex), Number(endIndex)),
     endIndex: Math.max(Number(startIndex), Number(endIndex)),
     rangeLabel,
-    text: rawBody.slice(0, fence?.index ?? rawBody.length).trim(),
-    diff: fence?.[3] ?? "",
-    fenceLanguage: fence?.[2]?.trim() || "diff",
+    ...parseLegacyReviewCommentBody(rawBody),
   };
 }
 
@@ -273,6 +295,7 @@ function replaceReviewBlocks(
 ): string {
   const parts: string[] = [];
   const openings = new RegExp(REVIEW_OR_CONTEXT_BLOCK);
+  const masked = maskLegacyReviewCommentBodies(text);
   let consumed = 0;
   for (let opening = openings.exec(text); opening; opening = openings.exec(text)) {
     // Other context blocks own their payload, including any review-shaped source text.
@@ -281,7 +304,7 @@ function replaceReviewBlocks(
     const boundaries = /^(`{3,})([^\n]*)$|<\/review_comment>/gm;
     boundaries.lastIndex = bodyStart;
     let fenceLength = 0;
-    for (let boundary = boundaries.exec(text); boundary; boundary = boundaries.exec(text)) {
+    for (let boundary = boundaries.exec(masked); boundary; boundary = boundaries.exec(masked)) {
       if (boundary[1]) {
         if (fenceLength === 0) fenceLength = boundary[1].length;
         else if (boundary[1].length >= fenceLength && !boundary[2]?.trim()) fenceLength = 0;

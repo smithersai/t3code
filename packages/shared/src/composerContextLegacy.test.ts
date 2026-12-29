@@ -58,6 +58,27 @@ describe("upgradeLegacyContextMessage", () => {
     expect(result.records[0]).toMatchObject({ text: "Comment", diff, fenceLanguage: "diff" });
   });
 
+  it.each(["Keep </review_comment> literal.", "Check this:\n```diff\n+example"])(
+    "keeps %j inside its review and preserves the prose between comments",
+    (comment) => {
+      const diff = "@@ -1,1 +1,1 @@\n-old\n+new ";
+      const block = [
+        '<review_comment sectionId="s" sectionTitle="Changes" filePath="f.ts" rangeLabel="1" startIndex="0" endIndex="1">',
+        comment,
+        "",
+        "```diff",
+        diff,
+        "```",
+        "</review_comment>",
+      ].join("\n");
+      const upgraded = upgradeLegacyContextMessage(`Before ${block} between ${review} after`);
+      expect(upgraded.text).toBe(
+        "Before [f.ts 1](t3-context://v1/review-comment/legacy_review-comment_1) between [f.ts line](t3-context://v1/review-comment/legacy_review-comment_2) after",
+      );
+      expect(upgraded.records[0]).toMatchObject({ text: comment, diff, fenceLanguage: "diff" });
+    },
+  );
+
   it("does not close a review fence at a shorter backtick run", () => {
     const diff = "```\n</review_comment>\n+ remaining source";
     const text = `<review_comment sectionId="s" filePath="f.ts" startIndex="1" endIndex="1">\nNote\n\`\`\`\`diff\n${diff}\n\`\`\`\`\n</review_comment>`;

@@ -5,6 +5,10 @@ import type {
   ReviewCommentContextRecord,
 } from "@t3tools/contracts";
 import {
+  maskLegacyReviewCommentBodies,
+  parseLegacyReviewCommentBody,
+} from "@t3tools/shared/composerContextLegacy";
+import {
   collectComposerContextReferences,
   replaceComposerContextReferences,
   sanitizeComposerContextLabel,
@@ -73,8 +77,6 @@ const listeners = new Set<() => void>();
 const REVIEW_COMMENT_BLOCK_PATTERN = /<review_comment\b([^>]*)>\s*([\s\S]*?)<\/review_comment>/g;
 const REVIEW_COMMENT_ATTRIBUTE_PATTERN = /([a-zA-Z][a-zA-Z0-9_-]*)="([^"]*)"/g;
 const REVIEW_COMMENT_FENCE_PATTERN = /(`{3,})([^\s`]*)[^\n]*\n([\s\S]*?)\n\1/g;
-const SAVED_REVIEW_DIFF =
-  /\n(`{3,})(diff)\n(@@ -\d+,\d+ \+\d+,\d+ @@(?:\n(?:[-+ ][^\n]*|@@ -\d+,\d+ \+\d+,\d+ @@))+)\n\1\n$/;
 
 function setSelection(next: ReviewCommentSelection) {
   selection = next;
@@ -301,22 +303,6 @@ function readNonNegativeInteger(value: string | undefined): number | null {
   return Number(value);
 }
 
-function extractReviewCommentBody(rawBody: string): {
-  text: string;
-  language: string;
-  contents: string;
-} {
-  const match =
-    SAVED_REVIEW_DIFF.exec(rawBody) ??
-    Array.from(rawBody.matchAll(REVIEW_COMMENT_FENCE_PATTERN)).at(-1);
-  const fenceIndex = match?.index;
-  return {
-    text: rawBody.slice(0, fenceIndex ?? rawBody.length).trim(),
-    language: match?.[2]?.trim() || "diff",
-    contents: match?.[3] ?? "",
-  };
-}
-
 function parseReviewInlineComment(
   rawAttributes: string,
   rawBody: string,
@@ -330,7 +316,6 @@ function parseReviewInlineComment(
   if (!filePath || !sectionId || startIndex === null || endIndex === null) {
     return null;
   }
-  const body = extractReviewCommentBody(rawBody);
 
   return {
     id: `review-comment:${index}:${sectionId}:${filePath}:${startIndex}:${endIndex}`,
@@ -340,9 +325,7 @@ function parseReviewInlineComment(
     startIndex: Math.min(startIndex, endIndex),
     endIndex: Math.max(startIndex, endIndex),
     rangeLabel: attributes.rangeLabel?.trim() || "line",
-    text: body.text,
-    diff: body.contents,
-    fenceLanguage: body.language,
+    ...parseLegacyReviewCommentBody(rawBody),
   };
 }
 
@@ -414,21 +397,10 @@ export function parseReviewCommentMessageSegments(
     " ".repeat(reference.source.length),
   );
   const blocks = masked.includes("<review_comment")
-    ? masked
-        // Legacy writers leave prose unescaped. Only protect inline tags when the block ends in a saved diff.
-        .replace(
-          /(<review_comment\b[^>]*>)(\n(?:[^\n]*\n)*?)(?=<\/review_comment>)/g,
-          (block, opening, body) =>
-            opening.includes(' sectionTitle="') &&
-            opening.includes(' rangeLabel="') &&
-            !body.includes("<review_comment") &&
-            SAVED_REVIEW_DIFF.test(body)
-              ? opening + " ".repeat(body.length)
-              : block,
-        )
-        .replace(REVIEW_COMMENT_FENCE_PATTERN, (fence, _ticks, language) =>
-          language === "diff" ? " ".repeat(fence.length) : fence,
-        )
+    ? maskLegacyReviewCommentBodies(masked).replace(
+        REVIEW_COMMENT_FENCE_PATTERN,
+        (fence, _ticks, language) => (language === "diff" ? " ".repeat(fence.length) : fence),
+      )
     : masked;
   for (const match of blocks.matchAll(REVIEW_COMMENT_BLOCK_PATTERN)) {
     const matchIndex = match.index;
