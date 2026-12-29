@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   buildDiffReviewComment,
   buildFileReviewComment,
+  buildReviewCommentRenderablePatch,
   formatReviewCommentFence,
   resolveDiffReviewAnchor,
   resolveDiffReviewPosition,
@@ -60,6 +61,9 @@ describe("review comment context parsing", () => {
       text: "Keep this compatible.",
     });
 
+    if (!comment) throw new Error("Expected a diff comment");
+    const preview = buildReviewCommentRenderablePatch({ ...comment, diff: `${comment.diff} \t` });
+    expect(parsePatchFiles(preview)[0]?.files[0]?.additionLines).toEqual(["TWO \t"]);
     expect(comment).toEqual(
       expect.objectContaining({
         sectionId: "turn:2",

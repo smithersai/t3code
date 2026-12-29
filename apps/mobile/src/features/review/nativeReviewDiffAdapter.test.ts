@@ -8,6 +8,7 @@ import { combinePullRequestDiffPages } from "../pull-requests/pullRequestDiffPag
 import { createPullRequestDiffHighlightFiles } from "../pull-requests/pullRequestDiffHighlightFiles";
 import {
   buildNativeReviewDiffData,
+  buildReviewCommentPreview,
   getCachedNativeReviewDiffData,
 } from "./nativeReviewDiffAdapter";
 import type { ReviewInlineComment } from "./reviewCommentSelection";
@@ -25,7 +26,7 @@ function makeComment(text: string): ReviewInlineComment {
     endIndex: 0,
     rangeLabel: "-1",
     text,
-    diff: "@@ -1,1 +1,0 @@\n-const before = 1;",
+    diff: '@@ -1,1 +0,0 @@\n-const first = renderPanel({ label: "before", enabled: true });',
   };
 }
 
@@ -45,6 +46,20 @@ function filesPatch(paths: ReadonlyArray<string>) {
     )
     .join("\n");
 }
+
+describe("buildReviewCommentPreview", () => {
+  it.each([
+    ["@@ -1 +1 @@\n-label\n+label   ", ["label", "label   "]],
+    ["@@ -0,0 +1 @@\n+\t", ["\t"]],
+    ["@@ -1,2 +1,2 @@\n-a\n+b\n ", ["a", "b", ""]],
+  ])("preserves the last row in native and fallback previews of %j", (diff, expected) => {
+    const preview = buildReviewCommentPreview({ filePath: "example.ts", diff });
+    const parsed = buildReviewParsedDiff(preview.patch, "comment");
+    const { rows } = buildNativeReviewDiffData(parsed);
+    expect(rows.filter((row) => row.kind === "line").map((row) => row.content)).toEqual(expected);
+    expect(preview.snippet).toBe(diff);
+  });
+});
 
 describe("buildNativeReviewDiffData languages", () => {
   it.each([
@@ -83,6 +98,20 @@ describe("buildNativeReviewDiffData languages", () => {
 });
 
 describe("getCachedNativeReviewDiffData", () => {
+  it("only anchors in-bounds comments whose saved lines still match", () => {
+    const parsedDiff = buildReviewParsedDiff(filesPatch(["example.ts"]), "review");
+    const comment = makeComment("Feedback");
+    const visible = (entry: ReviewInlineComment) =>
+      getCachedNativeReviewDiffData({ parsedDiff, comments: [entry] }).rows.some(
+        (row) => row.kind === "comment",
+      );
+    expect(visible(comment)).toBe(true);
+    expect(visible({ ...comment, diff: comment.diff.replace("first", "unrelated") })).toBe(false);
+    expect(visible({ ...comment, startIndex: 4, endIndex: 4 })).toBe(false);
+    expect(visible({ ...comment, endIndex: 4 })).toBe(false);
+    expect(visible({ ...comment, diff: comment.diff + "\n" })).toBe(true);
+  });
+
   it("keeps compact identities aligned through page append, filtering, comments, and source lookup", async () => {
     const scope = JSON.stringify({ remote: 'long-target\\"'.repeat(100) });
     const cache = new WeakMap<PullRequestDiffResult, ReviewParsedDiff>();

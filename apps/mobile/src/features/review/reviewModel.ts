@@ -33,6 +33,7 @@ export interface ReviewRenderableHunkRow {
 }
 
 export interface ReviewRenderableLineRow {
+  readonly hunkIndex: number;
   readonly kind: "line";
   readonly id: string;
   readonly change: "context" | "add" | "delete";
@@ -318,6 +319,7 @@ function buildRenderableRows(
           rows.push({
             kind: "line",
             id: `${fileId}:row:${rowIndex++}`,
+            hunkIndex,
             change: "context",
             oldLineNumber: deletionLineNumber,
             newLineNumber: additionLineNumber,
@@ -346,6 +348,7 @@ function buildRenderableRows(
         rows.push({
           kind: "line",
           id: `${fileId}:row:${rowIndex++}`,
+          hunkIndex,
           change: "delete",
           oldLineNumber: deletionLineNumber,
           newLineNumber: null,
@@ -368,6 +371,7 @@ function buildRenderableRows(
         rows.push({
           kind: "line",
           id: `${fileId}:row:${rowIndex++}`,
+          hunkIndex,
           change: "add",
           oldLineNumber: null,
           newLineNumber: additionLineNumber,

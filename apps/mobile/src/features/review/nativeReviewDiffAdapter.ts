@@ -2,19 +2,18 @@ import type { NativeReviewDiffRow, NativeReviewDiffTheme } from "../diffs/native
 import type { NativeReviewDiffFile } from "../diffs/nativeReviewDiffTypes";
 import * as Arr from "effect/Array";
 import { pipe } from "effect/Function";
-import { graphemeSegments } from "unicode-segmenter/grapheme";
 import type { ResolvedMobileCodeSurface } from "../../lib/appearancePreferences";
 import { resolveHighlightLanguage } from "../../lib/highlightLanguage";
 import { type MobileThemeId, type MobileThemeVariables } from "../../lib/mobileTheme";
 import { getMobileTerminalTheme, type TerminalAppearanceScheme } from "../terminal/terminalTheme";
-import { computeWordAltDiffRanges } from "./reviewWordDiffs";
+import { computeWordAltDiffRanges, filterWholeGraphemeRanges } from "./reviewWordDiffs";
 import {
   getReviewFilePreviewState,
   type ReviewParsedDiff,
   type ReviewRenderableFile,
   type ReviewRenderableLineRow,
 } from "./reviewModel";
-import type { ReviewInlineComment } from "./reviewCommentSelection";
+import { matchesReviewCommentSelection, type ReviewInlineComment } from "./reviewCommentSelection";
 
 const NATIVE_REVIEW_MAX_WORD_DIFF_RANGE_COUNT = 4;
 const NATIVE_REVIEW_MAX_WORD_DIFF_COVERAGE = 0.45;
@@ -28,6 +27,26 @@ const NATIVE_RGBA_COLOR =
   /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)$/;
 
 export const NATIVE_REVIEW_DIFF_CONTENT_WIDTH = 2_800;
+
+export function buildReviewCommentPreview(
+  comment: Pick<ReviewInlineComment, "diff" | "filePath" | "fenceLanguage">,
+) {
+  if ((comment.fenceLanguage ?? "diff") !== "diff")
+    return { patch: "", snippet: comment.diff.trim() };
+  const snippet = comment.diff;
+  const diff = snippet.trimStart();
+  if (!diff) return { patch: "", snippet: "" };
+  if (diff.startsWith("diff --git ")) return { patch: diff, snippet };
+
+  const normalizedPath = comment.filePath.replaceAll("\\", "/");
+  const patch = [
+    `diff --git a/${normalizedPath} b/${normalizedPath}`,
+    `--- a/${normalizedPath}`,
+    `+++ b/${normalizedPath}`,
+    diff,
+  ].join("\n");
+  return { patch, snippet };
+}
 
 export function buildNativeReviewSnippetRows(
   comment: Pick<ReviewInlineComment, "id" | "diff" | "fenceLanguage">,
@@ -134,8 +153,7 @@ interface CachedNativeReviewDiffData {
 interface PreparedNativeReviewFileRows {
   readonly fileId: string;
   readonly filePath: string;
-  readonly lineCount: number;
-  readonly truncated: boolean;
+  readonly lines: ReadonlyArray<ReviewRenderableLineRow>;
   readonly rows: ReadonlyArray<NativeReviewDiffRow>;
   readonly commentTargetsByRowId: ReadonlyMap<string, NativeReviewDiffCommentTarget>;
   readonly rowIdByCommentLineId: ReadonlyMap<string, string>;
@@ -167,6 +185,7 @@ function buildReviewCommentsCacheKey(comments: ReadonlyArray<ReviewInlineComment
       comment.endIndex,
       comment.rangeLabel,
       comment.text,
+      comment.diff,
     ]),
   );
 }
@@ -309,12 +328,7 @@ function nativeWordDiffRanges(
     0,
   );
   if (highlightedLength / meaningfulLength > NATIVE_REVIEW_MAX_WORD_DIFF_COVERAGE) return [];
-  if (!/\P{ASCII}/u.test(content)) return ranges;
-
-  // jsdiff can split a grapheme. Keep other edits on the same line at their original UTF-16 offsets.
-  const boundaries = new Set([content.length]);
-  for (const { index } of graphemeSegments(content)) boundaries.add(index);
-  return ranges.filter(({ start, end }) => boundaries.has(start) && boundaries.has(end));
+  return filterWholeGraphemeRanges(content, ranges);
 }
 
 function addNativeWordDiffRanges(
@@ -443,8 +457,7 @@ function prepareFileRows(file: ReviewRenderableFile): PreparedNativeReviewFileRo
   const prepared: PreparedNativeReviewFileRows = {
     fileId: file.id,
     filePath: file.path,
-    lineCount: lineRows.length,
-    truncated: sourceRows !== file.rows,
+    lines: lineRows,
     // Pair source lines before inserting comments so comment rows cannot affect matching.
     rows: addNativeWordDiffRanges(rows, lineRows),
     commentTargetsByRowId,
@@ -470,9 +483,8 @@ function insertFileComments(
 
   const commentsByEndIndex = new Map<number, ReviewInlineComment[]>();
   for (const comment of comments) {
-    if (file.truncated && comment.startIndex >= file.lineCount) continue;
-    const endIndex = Math.min(comment.endIndex, file.lineCount - 1);
-    if (endIndex < 0) continue;
+    if (!matchesReviewCommentSelection(comment, file.lines)) continue;
+    const { endIndex } = comment;
     const existing = commentsByEndIndex.get(endIndex);
     if (existing) {
       existing.push(comment);

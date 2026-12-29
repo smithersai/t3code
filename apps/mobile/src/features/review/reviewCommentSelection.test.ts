@@ -1,6 +1,8 @@
+import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buildReviewCommentTarget,
   clearReviewCommentTarget,
   completeReviewCommentRange,
   formatReviewCommentContext,
@@ -13,6 +15,7 @@ import {
   parseReviewInlineComments,
   type ReviewCommentTarget,
 } from "./reviewCommentSelection";
+import { buildReviewParsedDiff } from "./reviewModel";
 import { setReviewSelectedSectionId } from "./reviewState";
 
 function makeTarget(): ReviewCommentTarget {
@@ -25,6 +28,7 @@ function makeTarget(): ReviewCommentTarget {
     lines: [
       {
         kind: "line",
+        hunkIndex: 0,
         id: "line-1",
         change: "delete",
         oldLineNumber: 7,
@@ -36,6 +40,7 @@ function makeTarget(): ReviewCommentTarget {
       },
       {
         kind: "line",
+        hunkIndex: 0,
         id: "line-2",
         change: "add",
         oldLineNumber: null,
@@ -50,6 +55,36 @@ function makeTarget(): ReviewCommentTarget {
 }
 
 describe("review comment serialization", () => {
+  it.each([6, 50])("clips a backwards selection across hunks at lines 5 and %i", (second) => {
+    const parsed = buildReviewParsedDiff(
+      [
+        "diff --git a/main.ts b/main.ts",
+        "--- a/main.ts",
+        "+++ b/main.ts",
+        "@@ -4,2 +4,2 @@",
+        " before",
+        "-old A",
+        "+new A",
+        `@@ -${second},2 +${second},2 @@`,
+        "-old B",
+        "+new B",
+        " after",
+      ].join("\n"),
+      "selection",
+    );
+    if (parsed.kind !== "files") throw new Error("Expected a structured diff");
+    const lines = parsed.files[0]!.rows.filter((row) => row.kind === "line");
+    const target = buildReviewCommentTarget({ ...makeTarget(), lines }, 4, 1);
+    const [comment] = parseReviewInlineComments(formatReviewCommentContext(target, "Check both."));
+
+    expect(comment).toMatchObject({
+      startIndex: 1,
+      endIndex: 4,
+      rangeLabel: `5 to ${second}`,
+      diff: `@@ -5,1 +5,1 @@\n-old A\n+new A\n@@ -${second},1 +${second},1 @@\n-old B\n+new B`,
+    });
+  });
+
   it("keeps closing-tag text inside a chip label within a real review body", () => {
     const body = "Before [</review_comment>](t3-context://v1/mention/context-1) after";
     const serialized = `<review_comment sectionId="s" filePath="app.ts" startIndex="0" endIndex="0">${body}</review_comment>`;
@@ -138,6 +173,34 @@ describe("review comment serialization", () => {
         }),
       }),
     );
+  });
+
+  it("keeps a literal closing tag in the diff used to locate a legacy comment", () => {
+    const target = makeTarget();
+    const content = 'const end = "</review_comment>";';
+    const lines = target.lines.map((line) => (line.change === "add" ? { ...line, content } : line));
+    const legacy = formatReviewCommentContext({ ...target, lines }, "Saved");
+    expect(parseReviewInlineComments(legacy)[0]?.diff).toContain("+" + content);
+  });
+
+  it("shows each linked review record once alongside legacy comments", () => {
+    const legacy = formatReviewCommentContext(makeTarget(), "Legacy");
+    const { text, records } = upgradeLegacyContextMessage(
+      formatReviewCommentContext(makeTarget(), "Saved"),
+    );
+    const context = { version: 1 as const, records };
+    expect(
+      parseReviewInlineComments([text, text, legacy].join("\n"), context).map(
+        (comment) => comment.text,
+      ),
+    ).toEqual(["Saved", "Legacy"]);
+    expect(parseReviewInlineComments(legacy, context).map((comment) => comment.text)).toEqual([
+      "Legacy",
+    ]);
+    expect(
+      parseReviewInlineComments(text.replace("/review-comment/", "/mention/"), context),
+    ).toEqual([]);
+    expect(parseReviewInlineComments(text)).toEqual([]);
   });
 
   it("round-trips greater-than signs in review attributes", () => {

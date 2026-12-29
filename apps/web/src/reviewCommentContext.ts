@@ -512,7 +512,7 @@ export function buildReviewCommentRenderablePatch(comment: ReviewCommentContext)
   if ((comment.fenceLanguage ?? "diff") !== "diff") {
     return "";
   }
-  const diff = comment.diff.trim();
+  const diff = comment.diff.trimStart();
   if (diff.length === 0) {
     return "";
   }

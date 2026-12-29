@@ -1,5 +1,9 @@
 import { useSyncExternalStore } from "react";
-import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
+import type { OrchestrationMessageContext } from "@t3tools/contracts";
+import {
+  collectComposerContextReferences,
+  replaceComposerContextReferences,
+} from "@t3tools/shared/composerContextReferences";
 
 import type { ReviewRenderableLineRow } from "./reviewModel";
 
@@ -241,8 +245,7 @@ function getDiffHunkRange(
   };
 }
 
-function formatReviewSelectedDiff(target: ReviewCommentTarget): string {
-  const selectedLines = getSelectedReviewCommentLines(target);
+function formatReviewSelectedHunk(selectedLines: ReadonlyArray<ReviewRenderableLineRow>): string {
   const oldRange = getDiffHunkRange(selectedLines, "oldLineNumber");
   const newRange = getDiffHunkRange(selectedLines, "newLineNumber");
   const diffBody = selectedLines
@@ -253,6 +256,19 @@ function formatReviewSelectedDiff(target: ReviewCommentTarget): string {
     `@@ -${oldRange.start},${oldRange.count} +${newRange.start},${newRange.count} @@`,
     diffBody.length > 0 ? diffBody : " ",
   ].join("\n");
+}
+
+function formatReviewSelectedDiff(target: ReviewCommentTarget): string {
+  const { lines, startIndex, endIndex } = target;
+  const hunks: string[] = [];
+  let start = startIndex;
+  for (let index = startIndex; index <= endIndex; index += 1) {
+    if (index === endIndex || lines[index]!.hunkIndex !== lines[index + 1]!.hunkIndex) {
+      hunks.push(formatReviewSelectedHunk(lines.slice(start, index + 1)));
+      start = index + 1;
+    }
+  }
+  return hunks.join("\n");
 }
 
 function escapeReviewCommentAttribute(value: string): string {
@@ -357,33 +373,36 @@ export function formatReviewCommentContext(target: ReviewCommentTarget, comment:
   ].join("\n");
 }
 
-export function countReviewCommentContexts(value: string): number {
-  return Array.from(value.matchAll(/<review_comment\b/g)).length;
+export function matchesReviewCommentSelection(
+  comment: ReviewInlineComment,
+  lines: ReadonlyArray<ReviewRenderableLineRow>,
+): boolean {
+  const { startIndex, endIndex } = comment;
+  if (startIndex < 0 || startIndex > endIndex || endIndex >= lines.length) return false;
+  const excerpt = comment.diff.replace(/\r\n/g, "\n").replace(/\n$/, "");
+  return excerpt === formatReviewSelectedDiff({ ...comment, lines });
 }
 
-export function parseReviewInlineComments(value: string): ReadonlyArray<ReviewInlineComment> {
+export function parseReviewInlineComments(
+  value: string,
+  context?: OrchestrationMessageContext,
+): ReadonlyArray<ReviewInlineComment> {
+  const records = new Map(context?.records.map((record) => [record.contextId, record]));
   const comments: ReviewInlineComment[] = [];
-  // Mask chip delimiters: labels containing </review_comment> would otherwise truncate the block.
-  const masked = replaceComposerContextReferences(value, (reference) =>
-    " ".repeat(reference.source.length),
-  );
-  for (const [index, match] of Array.from(
-    masked.matchAll(REVIEW_COMMENT_BLOCK_PATTERN),
-  ).entries()) {
-    const matchIndex = match.index;
-    const raw = value.slice(matchIndex, matchIndex + match[0].length);
-    const attributeStart = "<review_comment".length;
-    const attributeEnd = attributeStart + (match[1]?.length ?? 0);
-    const comment = parseReviewInlineComment(
-      raw.slice(attributeStart, attributeEnd),
-      raw.slice(attributeEnd + 1, -"</review_comment>".length),
-      index,
-    );
-    if (!comment) {
+  for (const segment of parseReviewCommentMessageSegments(value)) {
+    if (segment.kind === "review-comment") {
+      comments.push(segment.comment);
       continue;
     }
-
-    comments.push(comment);
+    if (records.size === 0) continue;
+    for (const reference of collectComposerContextReferences(segment.text)) {
+      if (reference.kind !== "review-comment") continue;
+      const record = records.get(reference.contextId);
+      if (record?.kind === "review-comment" && "diff" in record && !record.pullRequest) {
+        comments.push({ ...record, id: record.contextId });
+        records.delete(reference.contextId);
+      }
+    }
   }
   return comments;
 }
@@ -397,7 +416,12 @@ export function parseReviewCommentMessageSegments(
   const masked = replaceComposerContextReferences(value, (reference) =>
     " ".repeat(reference.source.length),
   );
-  for (const match of masked.matchAll(REVIEW_COMMENT_BLOCK_PATTERN)) {
+  const blocks = masked.includes("<review_comment")
+    ? masked.replace(REVIEW_COMMENT_FENCE_PATTERN, (fence, _ticks, language) =>
+        language === "diff" ? " ".repeat(fence.length) : fence,
+      )
+    : masked;
+  for (const match of blocks.matchAll(REVIEW_COMMENT_BLOCK_PATTERN)) {
     const matchIndex = match.index;
     const beforeText = value.slice(cursor, matchIndex);
     if (beforeText.length > 0) {

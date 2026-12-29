@@ -1,4 +1,5 @@
 import { diffWordsWithSpace } from "diff";
+import { graphemeSegments } from "unicode-segmenter/grapheme";
 
 import type { ReviewHighlightedToken } from "./reviewHighlightedToken.types";
 
@@ -198,6 +199,18 @@ export function computeWordAltDiffRanges(input: {
     deletion: mergeNearbyRanges(spansToRanges(deletionSpans)),
     addition: mergeNearbyRanges(spansToRanges(additionSpans)),
   };
+}
+
+export function filterWholeGraphemeRanges(
+  content: string,
+  ranges: ReadonlyArray<ReviewDiffHighlightRange>,
+) {
+  if (!/\P{ASCII}/u.test(content)) return ranges;
+
+  // jsdiff can split a grapheme. Keep other edits on the same line at their original UTF-16 offsets.
+  const boundaries = new Set([content.length]);
+  for (const { index } of graphemeSegments(content)) boundaries.add(index);
+  return ranges.filter(({ start, end }) => boundaries.has(start) && boundaries.has(end));
 }
 
 export function applyDiffRangesToTokens(

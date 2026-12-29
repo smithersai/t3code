@@ -120,6 +120,34 @@ describe("getRenderablePatch", () => {
     expect(getDiffLineStat(filtered.files)).toEqual({ additions, deletions });
   });
 
+  it("keeps the final row intact when switching whitespace visibility", () => {
+    const prefix = "diff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1 +1 @@\n-value\n+value";
+    const endings = ["\n", " \n", "  \n", "\t\n", " \r\n", "\t"];
+    for (const ignoreWhitespace of [false, true]) {
+      const keys = endings.map((ending) => {
+        const parsed = getRenderablePatch(prefix + ending, "pr", { ignoreWhitespace });
+        if (parsed?.kind !== "files") throw new Error("Expected a structured diff");
+        expect(parsed.sourceFiles[0]?.additionLines).toEqual([`value${ending}`]);
+        expect(parsed.files[0]?.additionLines).toEqual([`value${ending}`]);
+        const count = ignoreWhitespace ? 0 : 1;
+        expect(getDiffLineStat(parsed.files)).toEqual({ additions: count, deletions: count });
+        return buildFileDiffRenderKey(parsed.files[0]!);
+      });
+      expect(new Set(keys).size).toBe(endings.length);
+    }
+  });
+
+  it("distinguishes a final blank context line from an empty patch", () => {
+    expect(getRenderablePatch("\t \r\n")).toBeNull();
+    const patch =
+      "\uFEFFdiff --git a/a.ts b/a.ts\n--- a/a.ts\n+++ b/a.ts\n@@ -1,2 +1,2 @@\n-a\n+b\n \n";
+    const parsed = getRenderablePatch(patch);
+    if (parsed?.kind !== "files") throw new Error("Expected a structured diff");
+    expect(parsed.files[0]?.name).toBe("a.ts");
+    expect(parsed.files[0]?.additionLines).toEqual(["b\n", "\n"]);
+    expect(parsed.files[0]?.deletionLines).toEqual(["a\n", "\n"]);
+  });
+
   it.each(["+", "-"])("keeps %s blank lines without a final newline", (sign) => {
     const parsed = getRenderablePatch(
       [

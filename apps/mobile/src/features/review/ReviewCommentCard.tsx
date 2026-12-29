@@ -12,6 +12,7 @@ import { resolveNativeReviewDiffView } from "../diffs/nativeReviewDiffSurface";
 import {
   buildNativeReviewDiffData,
   buildNativeReviewSnippetRows,
+  buildReviewCommentPreview,
   createNativeReviewDiffTheme,
   NATIVE_REVIEW_DIFF_CONTENT_WIDTH,
 } from "./nativeReviewDiffAdapter";
@@ -54,7 +55,10 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
   const { themeAppearance: appearanceScheme, themeId } = useAppearancePreferences();
   const appTheme = useUniwindTheme();
   const [NativeReviewDiffView] = useState(() => resolveNativeReviewDiffView());
-  const patch = useMemo(() => buildReviewCommentPatch(props.comment), [props.comment]);
+  const { patch, snippet } = useMemo(
+    () => buildReviewCommentPreview(props.comment),
+    [props.comment],
+  );
   const parsedDiff = useMemo(
     () => buildReviewParsedDiff(patch, `thread-review-comment:${props.comment.id}`),
     [patch, props.comment.id],
@@ -89,7 +93,7 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
     theme: appearanceScheme,
   });
   const snippetTokens = useMarkdownCodeHighlight({
-    code: props.comment.diff.trim(),
+    code: snippet,
     language: props.comment.fenceLanguage ?? language,
     enabled: compactNativeRows.length === 0,
     theme: appearanceScheme,
@@ -197,7 +201,7 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
             themeJson={nativeThemeJson}
           />
         </View>
-      ) : props.comment.diff.trim().length > 0 ? (
+      ) : snippet.length > 0 ? (
         <ScrollView
           horizontal
           nestedScrollEnabled
@@ -240,32 +244,10 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
                     </NativeText>
                   ) /* oxlint-enable react/no-array-index-key */,
                 )
-              : props.comment.diff.trim()}
+              : snippet}
           </NativeText>
         </ScrollView>
       ) : null}
     </View>
   );
 });
-
-function buildReviewCommentPatch(comment: ReviewInlineComment): string {
-  if ((comment.fenceLanguage ?? "diff") !== "diff") {
-    return "";
-  }
-  const diff = comment.diff.trim();
-  if (!diff) {
-    return "";
-  }
-
-  if (diff.startsWith("diff --git ")) {
-    return diff;
-  }
-
-  const normalizedPath = comment.filePath.replaceAll("\\", "/");
-  return [
-    `diff --git a/${normalizedPath} b/${normalizedPath}`,
-    `--- a/${normalizedPath}`,
-    `+++ b/${normalizedPath}`,
-    diff,
-  ].join("\n");
-}

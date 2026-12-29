@@ -2,7 +2,11 @@ import { resolveHighlightLanguage } from "../../lib/highlightLanguage";
 import { highlightCode, type HighlightScheme } from "../../lib/highlights";
 import type { ReviewHighlightedToken } from "./reviewHighlightedToken.types";
 import type { ReviewRenderableLineRow } from "./reviewModel";
-import { applyDiffRangesToTokens, computeWordAltDiffRanges } from "./reviewWordDiffs";
+import {
+  applyDiffRangesToTokens,
+  computeWordAltDiffRanges,
+  filterWholeGraphemeRanges,
+} from "./reviewWordDiffs";
 
 function applyWordAltDiffHighlightsToSelectedLines(input: {
   readonly lines: ReadonlyArray<ReviewRenderableLineRow>;
@@ -64,13 +68,13 @@ function applyWordAltDiffHighlightsToSelectedLines(input: {
     if (ranges.deletion.length > 0) {
       nextTokenMap[pairedDeletionLine.id] = applyDiffRangesToTokens(
         nextTokenMap[pairedDeletionLine.id] ?? [],
-        ranges.deletion,
+        filterWholeGraphemeRanges(pairedDeletionLine.content, ranges.deletion),
       );
     }
     if (ranges.addition.length > 0) {
       nextTokenMap[pairedAdditionLine.id] = applyDiffRangesToTokens(
         nextTokenMap[pairedAdditionLine.id] ?? [],
-        ranges.addition,
+        filterWholeGraphemeRanges(pairedAdditionLine.content, ranges.addition),
       );
     }
   });

@@ -117,12 +117,13 @@ export function ReviewCommentComposerSheet(props: ReviewCommentComposerSheetProp
       return;
     }
 
-    appendReviewCommentToDraft({
+    const inserted = appendReviewCommentToDraft({
       environmentId,
       threadId,
       text: formatReviewCommentContext(target, commentText),
       attachments,
     });
+    if (!inserted) return;
     setAttachments([]);
     dismissComposer();
   }, [attachments, commentText, dismissComposer, environmentId, target, threadId]);
