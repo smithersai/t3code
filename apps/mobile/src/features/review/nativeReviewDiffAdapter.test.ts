@@ -330,6 +330,54 @@ describe("buildNativeReviewDiffData word comparison bound", () => {
     ].join("\n");
   }
 
+  it.each([
+    ["const total = a + b", "const total = a  +  b", [], []],
+    ["const total = a\t+\tb", "const total = a + b", [], []],
+    ["const total = a - b", "const total = a-b", [], []],
+    ["const value = foo(bar ,baz)", "const value = foo(bar, baz)", [], []],
+    ["const total = a + b", "const total = a - b", ["+"], ["-"]],
+    ["const old = a + b", "const next = a  +  b", ["old"], ["next"]],
+    ["const value = foo(bar, baz)", "const value = foo(bar ,baz)", [], []],
+    ["const total = a+ b", "const total = a +b", [], []],
+    ["const total = a+ b", "const total = a -b", ["+"], ["-"]],
+    ["const total = a+ b * c", "const total = a +b - c", ["*"], ["-"]],
+    ["const names = 1234567890", "const names = 987654321", [], ["987654321"]],
+    [
+      "const values = [a, b, c, d]",
+      "const values = [p, q, r, s]",
+      ["a", "b", "c", "d"],
+      ["p", "q", "r", "s"],
+    ],
+    ["const values = [a, b, c, d, e]", "const values = [p, q, r, s, t]", [], []],
+    [`${"a".repeat(996)}🙂 x`, `${"a".repeat(996)}🙂 y`, ["x"], ["y"]],
+    [`${"a".repeat(997)}🙂 x`, `${"a".repeat(997)}🙂 y`, [], []],
+    ["const total = a+ b(x)", "const total = a +b(y)", ["x"], ["y"]],
+    ["const total = abc - second", "const total = new + second", ["abc -"], ["new +"]],
+  ] as const)("highlights edited text in %j → %j", (before, after, removed, added) => {
+    const parsed = buildReviewParsedDiff(
+      [
+        "diff --git a/example.ts b/example.ts",
+        "--- a/example.ts",
+        "+++ b/example.ts",
+        "@@ -1 +1 @@",
+        `-${before}`,
+        `+${after}`,
+        "",
+      ].join("\n"),
+      "native-word-spacing",
+    );
+    const lines = buildNativeReviewDiffData(parsed).rows.filter((row) => row.kind === "line");
+    expect(lines).toMatchObject([
+      { change: "delete", content: before },
+      { change: "add", content: after },
+    ]);
+    expect(
+      lines.map((row) =>
+        (row.wordDiffRanges ?? []).map(({ start, end }) => row.content!.slice(start, end)),
+      ),
+    ).toEqual([removed, added]);
+  });
+
   it("bounds eager word comparisons without truncating a large modified file", () => {
     const parsedDiff = buildReviewParsedDiff(modifiedFilePatch(20_000), "native-word-bound");
     const comparisons = vi.mocked(diffWordsWithSpace).mockClear();

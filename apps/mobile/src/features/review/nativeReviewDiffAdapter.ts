@@ -342,6 +342,7 @@ function addNativeWordDiffRanges(
     const ranges = computeWordAltDiffRanges({
       deletionLine: deletedRow.content,
       additionLine: addedRow.content,
+      ignoreWhitespaceOnlyChanges: true,
     });
     const deletionRanges = trimWordDiffRanges(deletedRow.content, ranges.deletion);
     const additionRanges = trimWordDiffRanges(addedRow.content, ranges.addition);

@@ -19,6 +19,25 @@ function cleanLineEnding(value: string): string {
   return value.endsWith("\n") ? value.slice(0, -1) : value;
 }
 
+function isSpacingChange(operations: ReadonlyArray<ReviewDiffOperation>, index: number): boolean {
+  const operation = operations[index]!;
+  const text = operation.value.trim();
+  if (!text) return true;
+
+  // In "a+ b" → "a +b", jsdiff can align the space and report the same "+" on either side.
+  const step = operation.removed ? 1 : -1;
+  const gap = operations[index + step];
+  const other = operations[index + step * 2];
+  return (
+    gap?.value.trim() === "" &&
+    !gap.added &&
+    !gap.removed &&
+    other?.value.trim() === text &&
+    (operation.removed ? other.added === true : other.removed === true) &&
+    /^[\p{P}\p{S}]$/u.test(text)
+  );
+}
+
 function pushOrJoinSpan(input: {
   readonly operation: ReviewDiffOperation;
   readonly spans: Array<[0 | 1, string]>;
@@ -116,6 +135,7 @@ function appendTokenSegment(
 export function computeWordAltDiffRanges(input: {
   readonly deletionLine: string;
   readonly additionLine: string;
+  readonly ignoreWhitespaceOnlyChanges?: boolean;
 }): {
   readonly deletion: ReadonlyArray<ReviewDiffHighlightRange>;
   readonly addition: ReadonlyArray<ReviewDiffHighlightRange>;
@@ -142,7 +162,7 @@ export function computeWordAltDiffRanges(input: {
   const additionSpans: Array<[0 | 1, string]> = [];
   const lastOperation = operations.at(-1);
 
-  operations.forEach((operation) => {
+  operations.forEach((operation, index) => {
     const isLastOperation = operation === lastOperation;
     if (!operation.added && !operation.removed) {
       pushOrJoinSpan({
@@ -162,20 +182,14 @@ export function computeWordAltDiffRanges(input: {
       return;
     }
 
-    if (operation.removed) {
-      pushOrJoinSpan({
-        operation,
-        spans: deletionSpans,
-        enableJoin: true,
-        isLastOperation,
-      });
-      return;
-    }
-
+    // Joining punctuation to a whitespace-only edit can leave only the punctuation after trimming.
+    const whitespaceOnly =
+      input.ignoreWhitespaceOnlyChanges === true && isSpacingChange(operations, index);
     pushOrJoinSpan({
       operation,
-      spans: additionSpans,
-      enableJoin: true,
+      spans: operation.removed ? deletionSpans : additionSpans,
+      enableJoin: !whitespaceOnly,
+      isNeutral: whitespaceOnly,
       isLastOperation,
     });
   });
