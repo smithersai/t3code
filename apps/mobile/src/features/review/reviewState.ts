@@ -154,19 +154,6 @@ export function updateReviewViewedFileIds(
   });
 }
 
-export function getReviewParsedDiffSourceCharacterCount(input: {
-  readonly threadKey: string;
-  readonly sectionId: string;
-  readonly diff: string | null;
-}): number {
-  const sourceCharacterCount = input.diff?.length ?? 0;
-  const cache = appAtomRegistry.get(reviewParsedDiffCacheAtom);
-  const cached = cache.entries.get(buildSectionCacheKey(input.threadKey, input.sectionId));
-  return cached && cached.diff === (input.diff?.trim() ?? null)
-    ? Math.max(sourceCharacterCount, cached.sourceCharacterCount)
-    : sourceCharacterCount;
-}
-
 export function getCachedReviewParsedDiff(input: {
   readonly threadKey: string | null;
   readonly sectionId: string | null;
@@ -177,21 +164,21 @@ export function getCachedReviewParsedDiff(input: {
   }
 
   const cacheKey = buildSectionCacheKey(input.threadKey, input.sectionId);
-  const normalizedDiff = input.diff?.trim() ?? null;
+  const diff = input.diff ?? null;
   const cache = appAtomRegistry.get(reviewParsedDiffCacheAtom);
   const cached = cache.entries.get(cacheKey);
-  if (cached && cached.diff === normalizedDiff) {
+  if (cached && cached.diff === diff) {
     cache.entries.delete(cacheKey);
     cache.entries.set(cacheKey, cached);
     return cached.parsed;
   }
 
-  const parsed = buildReviewParsedDiff(input.diff, input.sectionId);
+  const parsed = buildReviewParsedDiff(diff, input.sectionId);
   if (cached) {
     cache.entries.delete(cacheKey);
     cache.sourceCharacterCount -= cached.sourceCharacterCount;
   }
-  const sourceCharacterCount = input.diff?.length ?? 0;
+  const sourceCharacterCount = diff?.length ?? 0;
   if (sourceCharacterCount > MAX_CACHED_REVIEW_SOURCE_CHARACTERS) {
     return parsed;
   }
@@ -207,7 +194,7 @@ export function getCachedReviewParsedDiff(input: {
     cache.sourceCharacterCount -= oldest.sourceCharacterCount;
   }
   cache.entries.set(cacheKey, {
-    diff: normalizedDiff,
+    diff,
     parsed,
     sourceCharacterCount,
   });

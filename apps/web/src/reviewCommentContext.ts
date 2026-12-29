@@ -43,6 +43,7 @@ export interface ReviewCommentContext {
 }
 
 interface DiffReviewLine {
+  readonly hunkIndex?: number;
   readonly change: "context" | "add" | "delete";
   readonly oldLineNumber: number | null;
   readonly newLineNumber: number | null;
@@ -130,7 +131,7 @@ function buildDiffReviewLines(
     rowIndex += count;
   };
 
-  for (const hunk of fileDiff.hunks) {
+  for (const [hunkIndex, hunk] of fileDiff.hunks.entries()) {
     if (includeExpandedContext) {
       const oldHunkStart = hunk.deletionStart + (hunk.deletionCount === 0 ? 1 : 0);
       const newHunkStart = hunk.additionStart + (hunk.additionCount === 0 ? 1 : 0);
@@ -147,6 +148,7 @@ function buildDiffReviewLines(
       if (segment.type === "context") {
         for (let index = 0; index < segment.lines; index += 1) {
           pushRow({
+            hunkIndex,
             change: "context",
             oldLineNumber,
             newLineNumber,
@@ -166,6 +168,7 @@ function buildDiffReviewLines(
 
       for (let index = 0; index < segment.deletions; index += 1) {
         pushRow({
+          hunkIndex,
           change: "delete",
           oldLineNumber,
           newLineNumber: null,
@@ -177,6 +180,7 @@ function buildDiffReviewLines(
 
       for (let index = 0; index < segment.additions; index += 1) {
         pushRow({
+          hunkIndex,
           change: "add",
           oldLineNumber: null,
           newLineNumber,
@@ -452,6 +456,32 @@ function formatDiffReviewRangeLabel(lines: ReadonlyArray<DiffReviewLine>): strin
     : `${marker}${firstNumber} to ${marker}${lastNumber}`;
 }
 
+function formatDiffReviewHunk(lines: ReadonlyArray<DiffReviewLine>): string {
+  const oldRange = getDiffRange(lines, "oldLineNumber");
+  const newRange = getDiffRange(lines, "newLineNumber");
+  return [
+    `@@ -${oldRange.start},${oldRange.count} +${newRange.start},${newRange.count} @@`,
+    ...lines.map((line) => `${getDiffChangeMarker(line.change)}${line.content}`),
+  ].join("\n");
+}
+
+function formatDiffReviewSelection(
+  lines: ReadonlyArray<DiffReviewLine>,
+  includeExpandedContext: boolean,
+): string {
+  if (includeExpandedContext) return formatDiffReviewHunk(lines);
+
+  const hunks: string[] = [];
+  let start = 0;
+  for (let index = 1; index < lines.length; index += 1) {
+    if (lines[index]!.hunkIndex === lines[start]!.hunkIndex) continue;
+    hunks.push(formatDiffReviewHunk(lines.slice(start, index)));
+    start = index;
+  }
+  hunks.push(formatDiffReviewHunk(start === 0 ? lines : lines.slice(start)));
+  return hunks.join("\n");
+}
+
 export function buildDiffReviewComment(input: {
   id: string;
   sectionId: string;
@@ -482,8 +512,6 @@ export function buildDiffReviewComment(input: {
     startIndex: normalizedStartIndex,
     endIndex: normalizedEndIndex,
   });
-  const oldRange = getDiffRange(selectedLines, "oldLineNumber");
-  const newRange = getDiffRange(selectedLines, "newLineNumber");
 
   return {
     id: input.id,
@@ -494,10 +522,7 @@ export function buildDiffReviewComment(input: {
     endIndex: normalizedEndIndex,
     rangeLabel: formatDiffReviewRangeLabel(selectedLines),
     text: input.text.trim(),
-    diff: [
-      `@@ -${oldRange.start},${oldRange.count} +${newRange.start},${newRange.count} @@`,
-      ...selectedLines.map((line) => `${getDiffChangeMarker(line.change)}${line.content}`),
-    ].join("\n"),
+    diff: formatDiffReviewSelection(selectedLines, includeExpandedContext),
     fenceLanguage: "diff",
     selection: {
       start: input.range.start,

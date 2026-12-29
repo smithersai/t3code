@@ -1,11 +1,13 @@
+import { ComposerContextId } from "@t3tools/contracts";
+import { serializeLegacyContextMessage } from "@t3tools/shared/composerContextLegacySend";
 import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  buildReviewCommentRecord,
   buildReviewCommentTarget,
   clearReviewCommentTarget,
   completeReviewCommentRange,
-  formatReviewCommentContext,
   getReviewCommentSelection,
   reviewCommentSelectionScope,
   selectReviewCommentSelection,
@@ -17,6 +19,11 @@ import {
 } from "./reviewCommentSelection";
 import { buildReviewParsedDiff } from "./reviewModel";
 import { setReviewSelectedSectionId } from "./reviewState";
+
+function formatReviewCommentContext(target: ReviewCommentTarget, text: string): string {
+  const record = buildReviewCommentRecord(target, text, ComposerContextId.make("review"));
+  return serializeLegacyContextMessage({ text: "", records: [record] });
+}
 
 function makeTarget(): ReviewCommentTarget {
   return {
@@ -55,6 +62,17 @@ function makeTarget(): ReviewCommentTarget {
 }
 
 describe("review comment serialization", () => {
+  it.each(["Keep </review_comment> literal.", "Check this:\n```diff\n+example"])(
+    "keeps the comment %j separate from the selected diff",
+    (text) => {
+      const record = buildReviewCommentRecord(makeTarget(), text, ComposerContextId.make("review"));
+      expect(record).toMatchObject({
+        text,
+        diff: "@@ -7,1 +7,1 @@\n-const retryLimit = 2;\n+const retryLimit = 4;",
+      });
+    },
+  );
+
   it.each([6, 50])("clips a backwards selection across hunks at lines 5 and %i", (second) => {
     const parsed = buildReviewParsedDiff(
       [

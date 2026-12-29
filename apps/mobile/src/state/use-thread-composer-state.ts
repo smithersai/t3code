@@ -24,6 +24,7 @@ import {
   type EnvironmentId,
   type ModelSelection,
   type ProviderInteractionMode,
+  type ReviewCommentContextRecord,
   type ServerProvider,
   type ThreadId,
 } from "@t3tools/contracts";
@@ -35,9 +36,8 @@ import {
   type CodexFeedbackSubmission,
 } from "@t3tools/client-runtime/state/threads";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
-import { upgradeLegacyContextMessage } from "@t3tools/shared/composerContextLegacy";
-import { composerContextSendBlockReason, reidentifyComposerContext } from "../lib/composerContext";
-import { uuidv4 } from "../lib/uuid";
+import { formatComposerContextReference } from "@t3tools/shared/composerContextReferences";
+import { composerContextSendBlockReason } from "../lib/composerContext";
 
 import { makeQueuedMessageMetadata } from "../lib/commandMetadata";
 import {
@@ -123,16 +123,23 @@ const EMPTY_CHECKPOINT_SUMMARIES_ATOM = Atom.make<ReadonlyArray<ThreadCheckpoint
 export function appendReviewCommentToDraft(input: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
-  readonly text: string;
+  readonly record: ReviewCommentContextRecord;
   readonly attachments?: ReadonlyArray<DraftComposerImageAttachment>;
 }): boolean {
   const threadKey = scopedThreadKey(input.environmentId, input.threadId);
-  const upgraded = upgradeLegacyContextMessage(input.text);
+  const context = { version: 1 as const, records: [input.record] };
+  if (composerContextSendBlockReason(context)) {
+    Dialog.alert(
+      "Review comment too large",
+      "Shorten the comment or select fewer lines and try again.",
+    );
+    return false;
+  }
   if (
-    !insertComposerDraftContext(
-      threadKey,
-      reidentifyComposerContext(upgraded.text, upgraded.records, uuidv4),
-    )
+    !insertComposerDraftContext(threadKey, {
+      text: formatComposerContextReference(input.record),
+      context,
+    })
   ) {
     Dialog.alert("Too many context items", "Remove some context from the draft and try again.");
     return false;

@@ -1,8 +1,13 @@
 import { useSyncExternalStore } from "react";
-import type { OrchestrationMessageContext } from "@t3tools/contracts";
+import type {
+  ComposerContextId,
+  OrchestrationMessageContext,
+  ReviewCommentContextRecord,
+} from "@t3tools/contracts";
 import {
   collectComposerContextReferences,
   replaceComposerContextReferences,
+  sanitizeComposerContextLabel,
 } from "@t3tools/shared/composerContextReferences";
 
 import type { ReviewRenderableLineRow } from "./reviewModel";
@@ -271,14 +276,6 @@ function formatReviewSelectedDiff(target: ReviewCommentTarget): string {
   return hunks.join("\n");
 }
 
-function escapeReviewCommentAttribute(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/"/g, "&quot;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;");
-}
-
 function unescapeReviewCommentAttribute(value: string): string {
   return value
     .replace(/&lt;/g, "<")
@@ -346,31 +343,28 @@ function parseReviewInlineComment(
   };
 }
 
-export function formatReviewCommentContext(target: ReviewCommentTarget, comment: string): string {
+export function buildReviewCommentRecord(
+  target: ReviewCommentTarget,
+  comment: string,
+  contextId: ComposerContextId,
+): ReviewCommentContextRecord {
   const rangeLabel = formatReviewSelectedRangeLabel(target);
-  const diff = formatReviewSelectedDiff(target);
-  const longestBacktickRun = Math.max(
-    0,
-    ...Array.from(diff.matchAll(/`+/g), (match) => match[0].length),
-  );
-  const fence = "`".repeat(Math.max(3, longestBacktickRun + 1));
-  return [
-    [
-      "<review_comment",
-      ` sectionId="${escapeReviewCommentAttribute(target.sectionId)}"`,
-      ` sectionTitle="${escapeReviewCommentAttribute(target.sectionTitle)}"`,
-      ` filePath="${escapeReviewCommentAttribute(target.filePath)}"`,
-      ` startIndex="${target.startIndex}"`,
-      ` endIndex="${target.endIndex}"`,
-      ` rangeLabel="${escapeReviewCommentAttribute(rangeLabel)}"`,
-      ">",
-    ].join(""),
-    comment.trim(),
-    `${fence}diff`,
-    diff,
-    fence,
-    "</review_comment>",
-  ].join("\n");
+  const basename = target.filePath.split(/[\\/]/).at(-1) ?? target.filePath;
+  return {
+    version: 1,
+    kind: "review-comment",
+    contextId,
+    label: sanitizeComposerContextLabel(`${basename} ${rangeLabel}`, "review-comment"),
+    sectionId: target.sectionId,
+    sectionTitle: target.sectionTitle,
+    filePath: target.filePath,
+    startIndex: target.startIndex,
+    endIndex: target.endIndex,
+    rangeLabel,
+    text: comment.trim(),
+    diff: formatReviewSelectedDiff(target),
+    fenceLanguage: "diff",
+  };
 }
 
 export function matchesReviewCommentSelection(
