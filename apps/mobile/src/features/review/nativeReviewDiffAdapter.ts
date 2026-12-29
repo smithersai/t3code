@@ -2,6 +2,7 @@ import type { NativeReviewDiffRow, NativeReviewDiffTheme } from "../diffs/native
 import type { NativeReviewDiffFile } from "../diffs/nativeReviewDiffTypes";
 import * as Arr from "effect/Array";
 import { pipe } from "effect/Function";
+import { graphemeSegments } from "unicode-segmenter/grapheme";
 import type { ResolvedMobileCodeSurface } from "../../lib/appearancePreferences";
 import { resolveHighlightLanguage } from "../../lib/highlightLanguage";
 import { type MobileThemeId, type MobileThemeVariables } from "../../lib/mobileTheme";
@@ -289,24 +290,31 @@ function nonWhitespaceLength(value: string) {
   return value.replace(/\s/g, "").length;
 }
 
-function shouldUseWordDiffRanges(
+function nativeWordDiffRanges(
   content: string,
-  ranges: NonNullable<NativeReviewDiffRow["wordDiffRanges"]>,
+  input: NonNullable<NativeReviewDiffRow["wordDiffRanges"]>,
 ) {
+  const ranges = trimWordDiffRanges(content, input);
   if (ranges.length === 0 || ranges.length > NATIVE_REVIEW_MAX_WORD_DIFF_RANGE_COUNT) {
-    return false;
+    return [];
   }
 
   const meaningfulLength = nonWhitespaceLength(content);
   if (meaningfulLength === 0) {
-    return false;
+    return [];
   }
 
   const highlightedLength = ranges.reduce(
     (total, range) => total + nonWhitespaceLength(content.slice(range.start, range.end)),
     0,
   );
-  return highlightedLength / meaningfulLength <= NATIVE_REVIEW_MAX_WORD_DIFF_COVERAGE;
+  if (highlightedLength / meaningfulLength > NATIVE_REVIEW_MAX_WORD_DIFF_COVERAGE) return [];
+  if (!/\P{ASCII}/u.test(content)) return ranges;
+
+  // jsdiff can split a grapheme. Keep other edits on the same line at their original UTF-16 offsets.
+  const boundaries = new Set([content.length]);
+  for (const { index } of graphemeSegments(content)) boundaries.add(index);
+  return ranges.filter(({ start, end }) => boundaries.has(start) && boundaries.has(end));
 }
 
 function addNativeWordDiffRanges(
@@ -344,13 +352,13 @@ function addNativeWordDiffRanges(
       additionLine: addedRow.content,
       ignoreWhitespaceOnlyChanges: true,
     });
-    const deletionRanges = trimWordDiffRanges(deletedRow.content, ranges.deletion);
-    const additionRanges = trimWordDiffRanges(addedRow.content, ranges.addition);
+    const deletionRanges = nativeWordDiffRanges(deletedRow.content, ranges.deletion);
+    const additionRanges = nativeWordDiffRanges(addedRow.content, ranges.addition);
 
-    if (shouldUseWordDiffRanges(deletedRow.content, deletionRanges)) {
+    if (deletionRanges.length > 0) {
       nextRows[deletionRowIndex] = { ...deletedRow, wordDiffRanges: deletionRanges };
     }
-    if (shouldUseWordDiffRanges(addedRow.content, additionRanges)) {
+    if (additionRanges.length > 0) {
       nextRows[addedRowIndex] = { ...addedRow, wordDiffRanges: additionRanges };
     }
   }

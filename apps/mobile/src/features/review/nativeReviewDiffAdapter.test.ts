@@ -353,6 +353,10 @@ describe("buildNativeReviewDiffData word comparison bound", () => {
     [`${"a".repeat(997)}🙂 x`, `${"a".repeat(997)}🙂 y`, [], []],
     ["const total = a+ b(x)", "const total = a +b(y)", ["x"], ["y"]],
     ["const total = abc - second", "const total = new + second", ["abc -"], ["new +"]],
+    ['const old = "e\u0300"', 'const next = "e\u0301"', ["old"], ["next"]],
+    ['const pilot = "👩‍🚀"', 'const pilot = "👨‍🚀"', [], []],
+    ['const flag = "🇨🇦"', 'const flag = "🇨🇳"', [], []],
+    ['const flags = "🇨🇦🇫🇷"', 'const flags = "🇨🇦🇯🇵"', ["🇫🇷"], ["🇯🇵"]],
   ] as const)("highlights edited text in %j → %j", (before, after, removed, added) => {
     const parsed = buildReviewParsedDiff(
       [

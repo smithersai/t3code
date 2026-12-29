@@ -136,6 +136,7 @@
     "remark-gfm": "catalog:",
     "remark-parse": "catalog:",
     "tailwind-merge": "^3.5.0",
+    "unicode-segmenter": "0.17.3",
     "unified": "catalog:",
     "uniwind": "1.13.0"
   },
