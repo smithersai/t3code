@@ -5,10 +5,13 @@ interface MergeStorage {
 
 const PROMPT_STASH_KEY = "t3code:prompt-stash:v2";
 const COMPOSER_DRAFTS_KEY = "t3code:composer-drafts:v1";
+/** V1 keys already handled, so a retried import does not bring back what the user deleted. */
+const IMPORTED_KEYS_KEY = "t3code:legacy-import-keys:v1";
 const NOT_IMPORTED_KEYS = new Set([
   // Identifies one running install to the server; two apps must not share it.
   "t3.backgroundActivity.clientId",
   "t3code:snap-shot-setup-resume:v1",
+  IMPORTED_KEYS_KEY,
 ]);
 /** Matches MAX_STASH_ENTRIES in apps/web/src/promptStashStore.ts. */
 const MAX_STASH_ENTRIES = 20;
@@ -76,26 +79,44 @@ function mergeValue(key: string, current: string, legacy: string): string | null
   return merged === null ? null : JSON.stringify(merged);
 }
 
+function readImportedKeys(storage: MergeStorage): Set<string> {
+  try {
+    const parsed: unknown = JSON.parse(storage.getItem(IMPORTED_KEYS_KEY) ?? "[]");
+    return new Set(Array.isArray(parsed) ? parsed.filter((key) => typeof key === "string") : []);
+  } catch {
+    return new Set();
+  }
+}
+
 export function mergeLegacyLocalStorage(
   storage: MergeStorage,
   legacyItems: Readonly<Record<string, string>>,
 ): boolean {
   let complete = true;
+  const imported = readImportedKeys(storage);
   // Stash and drafts first, so a full quota costs layout state rather than prompts.
-  const keys = Object.keys(legacyItems).sort(
-    (left, right) => Number(isMergedKey(right)) - Number(isMergedKey(left)),
-  );
+  const keys = Object.keys(legacyItems)
+    .filter((key) => !NOT_IMPORTED_KEYS.has(key) && !imported.has(key))
+    .sort((left, right) => Number(isMergedKey(right)) - Number(isMergedKey(left)));
+  if (keys.length === 0) return true;
+  // Pad the record to its largest final size now, so updating it cannot exceed the quota later.
+  const reservedLength = JSON.stringify([...imported, ...keys]).length;
+  try {
+    storage.setItem(IMPORTED_KEYS_KEY, JSON.stringify([...imported]).padEnd(reservedLength));
+  } catch {
+    return false;
+  }
   for (const key of keys) {
-    if (NOT_IMPORTED_KEYS.has(key)) continue;
     const legacy = legacyItems[key]!;
     const current = storage.getItem(key);
     const next = current === null ? legacy : mergeValue(key, current, legacy);
-    if (next === null || next === current) continue;
     try {
-      storage.setItem(key, next);
+      if (next !== null && next !== current) storage.setItem(key, next);
+      imported.add(key);
     } catch {
       complete = false;
     }
   }
+  storage.setItem(IMPORTED_KEYS_KEY, JSON.stringify([...imported]));
   return complete;
 }

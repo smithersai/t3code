@@ -8,9 +8,9 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as WriterRegistry from "./WriterRegistry.ts";
 
-const encodeWriters = Schema.encodeEffect(
-  Schema.fromJsonString(Schema.Record(Schema.String, Schema.String)),
-);
+const Keys = Schema.fromJsonString(Schema.Record(Schema.String, Schema.String));
+const decodeKeys = Schema.decodeEffect(Keys);
+const encodeWriters = Schema.encodeEffect(Keys);
 
 // An absent registry must fail deployment rather than revoke every existing writer.
 export const WriterSecrets = ConfigProvider.layerAdd(
@@ -21,9 +21,9 @@ export const WriterSecrets = ConfigProvider.layerAdd(
     const readerKeys = Option.isSome(readers)
       ? {}
       : {
-          READER_KEYS: yield* fs.readFileString(
-            `${yield* Config.String("HOME")}/.config/t3-task-cache/readers.json`,
-          ),
+          READER_KEYS: yield* fs
+            .readFileString(`${yield* Config.String("HOME")}/.config/t3-task-cache/readers.json`)
+            .pipe(Effect.tap(decodeKeys)),
         };
     if (Option.isSome(configured)) return ConfigProvider.fromUnknown(readerKeys);
     return ConfigProvider.fromUnknown({

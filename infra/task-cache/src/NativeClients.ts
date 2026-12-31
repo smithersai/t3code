@@ -28,12 +28,20 @@ export class NativeClients extends Context.Service<
   { readonly handle: (request: Request) => Effect.Effect<Response> }
 >()("@t3tools/task-cache/NativeClients") {}
 
+// Part uploads and completion must agree, or a transferred bundle could never be completed.
+const maxParts = 64;
+
 const CompleteBody = Schema.fromJsonString(
   Schema.Struct({
-    parts: Schema.Array(Schema.Struct({ partNumber: Schema.Number, etag: Schema.String })).check(
-      Schema.isMinLength(1),
-      Schema.isMaxLength(64),
-    ),
+    parts: Schema.Array(
+      Schema.Struct({
+        partNumber: Schema.Number.check(
+          Schema.isInt(),
+          Schema.isBetween({ minimum: 1, maximum: maxParts }),
+        ),
+        etag: Schema.String,
+      }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(maxParts)),
   }),
 );
 const decodeComplete = Schema.decodeUnknownEffect(CompleteBody);
@@ -159,6 +167,8 @@ const make = Effect.gen(function* () {
         return new Response(null, { status: 204 });
       }
       if (operation === "part") {
+        if (Number(part) > maxParts)
+          return yield* new NativeClientsError({ status: 400, reason: "invalid_part" });
         if (!request.body || !request.headers.has("content-length"))
           return yield* new NativeClientsError({ status: 411, reason: "length_required" });
         const uploaded = yield* r2(() =>

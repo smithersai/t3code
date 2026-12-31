@@ -45,6 +45,64 @@ it.effect("uses explicit deployment credentials without requiring a local regist
   }).pipe(Effect.provide(NodeServices.layer)),
 );
 
+const loadReaders = (contents: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const home = yield* fs.makeTempDirectoryScoped();
+    yield* fs.makeDirectory(`${home}/.config/t3-task-cache`, { recursive: true });
+    yield* fs.writeFileString(`${home}/.config/t3-task-cache/writers.json`, '{"maria":"digest"}');
+    yield* fs.writeFileString(`${home}/.config/t3-task-cache/readers.json`, contents);
+    return yield* Config.Redacted("READER_KEYS").pipe(
+      Effect.provide(
+        WriterSecrets.pipe(
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+        ),
+      ),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer));
+
+it.effect("loads a valid reader registry unchanged", () =>
+  Effect.gen(function* () {
+    const contents = '{"ci-reader":"digest"}\n';
+    expect(Redacted.value(yield* loadReaders(contents))).toBe(contents);
+  }),
+);
+
+it.effect.each(['{"ci-reader":"digest",}', '{"ci-reader":42}'])(
+  "fails deployment configuration for malformed readers: %s",
+  (contents) =>
+    Effect.gen(function* () {
+      expect(Exit.isFailure(yield* loadReaders(contents).pipe(Effect.exit))).toBe(true);
+    }),
+);
+
+it.effect("rejects revoking an unknown writer and removes only a registered one", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const home = yield* fs.makeTempDirectoryScoped();
+    const state = `${home}/.config/t3-task-cache`;
+    yield* fs.makeDirectory(state, { recursive: true });
+    const original = '{"maria":"digest","theo":"digest"}';
+    yield* fs.writeFileString(`${state}/writers.json`, original);
+    yield* Effect.gen(function* () {
+      const registry = yield* WriterRegistry.WriterRegistry;
+      const error = yield* registry.update("mria", true).pipe(Effect.flip);
+      expect(error.message).toBe("Writer not found.");
+      expect(yield* fs.readFileString(`${state}/writers.json`)).toBe(original);
+      expect(yield* registry.update("maria", true)).toBeUndefined();
+      expect(JSON.parse(yield* fs.readFileString(`${state}/writers.json`))).toEqual({
+        theo: "digest",
+      });
+    }).pipe(
+      Effect.provide(
+        WriterRegistry.layer.pipe(
+          Layer.provide(ConfigProvider.layer(ConfigProvider.fromUnknown({ HOME: home }))),
+        ),
+      ),
+    );
+  }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
 it.effect("fails instead of deploying an empty registry when credentials are missing", () =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;

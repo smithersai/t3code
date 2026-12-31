@@ -7,6 +7,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
+import * as Scope from "effect/Scope";
 
 import { SshPasswordPromptError } from "./errors.ts";
 
@@ -60,6 +61,8 @@ export interface SshChildEnvironmentOptions {
   readonly baseEnv?: NodeJS.ProcessEnv;
   readonly askpassDirectory?: string;
   readonly authSecret?: string | null;
+  /** Removes the default askpass directory when this scope closes. */
+  readonly scope?: Scope.Scope;
 }
 
 const SSH_ASKPASS_DIR_NAME = "t3code-ssh-askpass";
@@ -102,10 +105,20 @@ exit 1\r
 `;
 
 const getDefaultSshAskpassDirectory = Effect.fn("ssh/auth.getDefaultSshAskpassDirectory")(
-  function* () {
+  function* (scope: Scope.Scope | undefined) {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const parentDirectory = yield* fs.makeTempDirectory({ prefix: "t3code-ssh-runtime-" });
+    const parentDirectory = yield* fs.makeTempDirectory({ prefix: "t3code-ssh-runtime-" }).pipe(
+      Effect.tap((directory) =>
+        scope === undefined
+          ? Effect.void
+          : Scope.addFinalizer(
+              scope,
+              fs.remove(directory, { recursive: true }).pipe(Effect.ignore),
+            ),
+      ),
+      Effect.uninterruptible,
+    );
     return path.join(parentDirectory, SSH_ASKPASS_DIR_NAME);
   },
 );
@@ -192,7 +205,7 @@ export const buildSshChildEnvironment = Effect.fn("ssh/auth.buildSshChildEnviron
         Effect.orElseSucceed(() => Option.none<string>()),
         Effect.map(Option.getOrUndefined),
       );
-  const directory = input.askpassDirectory ?? (yield* getDefaultSshAskpassDirectory());
+  const directory = input.askpassDirectory ?? (yield* getDefaultSshAskpassDirectory(input.scope));
   const sshAskpass = yield* ensureSshAskpassHelpers({ directory });
 
   return {
@@ -208,7 +221,7 @@ export function isSshAuthFailure(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   const normalized = message.toLowerCase();
   return (
-    /permission denied \((?:publickey|password|keyboard-interactive|hostbased|gssapi-with-mic)[^)]*\)/u.test(
+    /permission denied \((?:publickey|password|keyboard-interactive|hostbased|gssapi-keyex|gssapi-with-mic)[^)]*\)/u.test(
       normalized,
     ) ||
     /authentication failed/u.test(normalized) ||

@@ -112,7 +112,8 @@ const expandGlob = Effect.fnUntraced(function* (pattern: string) {
   const entries = yield* fs.readDirectory(directory);
   const matchedPaths: string[] = [];
   for (const entry of entries) {
-    if (!matcher.test(entry)) {
+    // Like glob(3), wildcards do not match a leading dot.
+    if (!matcher.test(entry) || (entry.startsWith(".") && !basePattern.startsWith("."))) {
       continue;
     }
     const entryPath = path.join(directory, entry);
@@ -177,6 +178,8 @@ const collectSshConfigAliasesFromFile = Effect.fnUntraced(function* (
     return;
   }
   if (!(yield* fs.exists(resolvedPath))) return;
+  // An Include wildcard can match a directory, which holds no directives itself.
+  if ((yield* fs.stat(resolvedPath)).type === "Directory") return;
   visited.add(resolvedPath);
 
   const directory = path.dirname(resolvedPath);

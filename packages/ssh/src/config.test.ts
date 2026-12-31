@@ -144,6 +144,25 @@ describe("ssh config", () => {
     }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
   );
 
+  it.effect("skips directories and dotfiles matched by an Include wildcard", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const homeDir = yield* makeTempHomeDir();
+      const includeDir = path.join(homeDir, ".ssh", "config.d");
+      yield* fs.makeDirectory(path.join(includeDir, "archive"), { recursive: true });
+      yield* fs.writeFileString(path.join(homeDir, ".ssh", "config"), "Include config.d/*\n");
+      yield* fs.writeFileString(path.join(includeDir, "team.conf"), "Host staging\n");
+      yield* fs.writeFileString(path.join(includeDir, ".old.conf"), "Host retired\n");
+
+      const hosts = yield* discoverSshHosts({ homeDir });
+      assert.deepEqual(
+        hosts.map((host) => host.alias),
+        ["staging"],
+      );
+    }).pipe(Effect.provide(NodeServices.layer), Effect.scoped),
+  );
+
   it.effect("retains raw targets when included hostnames are inactive or uncertain", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

@@ -89,7 +89,9 @@ function buildSshHostSpec(target: DesktopSshEnvironmentTarget): string {
   if (destination.length === 0) {
     throw new Error("SSH target is missing its alias/hostname.");
   }
-  return target.username ? `${target.username}@${destination}` : destination;
+  if (!target.username) return destination;
+  // A `user@host` alias already names a user; the resolved username replaces it.
+  return `${target.username}@${destination.slice(destination.lastIndexOf("@") + 1)}`;
 }
 
 export const buildSshHostSpecEffect = (
@@ -186,6 +188,7 @@ const runSshCommandInScope = Effect.fn("ssh/command.runSshCommand.inScope")(func
   const environment = yield* buildSshChildEnvironment({
     ...(input.interactiveAuth === undefined ? {} : { interactiveAuth: input.interactiveAuth }),
     ...(input.authSecret === undefined ? {} : { authSecret: input.authSecret }),
+    scope: commandScope,
   }).pipe(
     Effect.mapError(
       (cause) =>
