@@ -42,6 +42,8 @@ export class CursorKeychain extends Context.Service<
       string | null,
       CursorKeychainTimeoutError | CursorKeychainReadError
     >;
+    /** Forgets a token Cursor rejected, unless a newer one has already replaced it. */
+    readonly invalidate: (token: string) => Effect.Effect<void>;
   }
 >()("@t3tools/provider-cursor/server/CursorKeychain") {}
 
@@ -55,7 +57,7 @@ const readKeychainEntry = Effect.tryPromise({
   catch: (cause) => new CursorKeychainReadError({ cause }),
 });
 
-const make = (
+export const make = (
   read: Effect.Effect<string | null, CursorKeychainReadError> = readKeychainEntry,
   timeout: Duration.Input = DEFAULT_TIMEOUT,
 ): CursorKeychain["Service"] => {
@@ -96,7 +98,12 @@ const make = (
     return token.value;
   });
 
-  return CursorKeychain.of({ accessToken });
+  const invalidate = (token: string) =>
+    Effect.sync(() => {
+      if (cached?.token === token) cached = null;
+    });
+
+  return CursorKeychain.of({ accessToken, invalidate });
 };
 
 export const layer = Layer.sync(CursorKeychain, () => make());

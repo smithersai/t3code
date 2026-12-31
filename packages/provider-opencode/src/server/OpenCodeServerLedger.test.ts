@@ -13,6 +13,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
+import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 import * as OpenCodeRuntime from "./OpenCodeRuntime.ts";
@@ -230,7 +231,139 @@ describe.each(observedPlatforms)("OpenCodeServerLedger observing as %s", (platfo
   );
 });
 
+describe.skipIf(observedPlatforms.length === 0)("OpenCodeServerLedger process lookups", () => {
+  it.live("keeps a server and its entry when the owner lookup fails", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const stateDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-opencode-ledger-" });
+      const running = yield* OpenCodeServerLedger.make({ stateDir });
+      const server = yield* spawnGroup(SERVE_ARGS);
+      yield* Effect.asVoid(running.track({ pid: server.pid, port: 4096, args: SERVE_ARGS }));
+
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      let failNextLookup = false;
+      const other = yield* OpenCodeServerLedger.make({ stateDir }).pipe(
+        Effect.provideService(
+          ChildProcessSpawner.ChildProcessSpawner,
+          ChildProcessSpawner.make((command) => {
+            if (!failNextLookup) return spawner.spawn(command);
+            failNextLookup = false;
+            return spawner.spawn(ChildProcess.make(path.join(stateDir, "missing-ps"), []));
+          }),
+        ),
+      );
+      failNextLookup = true;
+      yield* other.reapOrphans;
+
+      expect(failNextLookup).toBe(false);
+      expect(groupExists(server.pid)).toBe(true);
+      expect(yield* fs.exists(path.join(stateDir, "opencode-servers", `${server.pid}.json`))).toBe(
+        true,
+      );
+    }).pipe(
+      Effect.provideService(HostProcess.Platform, "darwin"),
+      Effect.provide(NodeServices.layer),
+    ),
+  );
+});
+
 describe.skipIf(observedPlatforms.length === 0)("OpenCode server startup", () => {
+  it.live("reaps a server whose launcher exec'd after it was first recorded", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-opencode-startup-" });
+      const binaryPath = path.join(tempDir, "opencode");
+      yield* fs.writeFileString(
+        binaryPath,
+        '#!/bin/sh\nwhile [ ! -e "$0.release" ]; do sleep 0.05; done\nexec /bin/sh "$0.server" "$@"\n',
+      );
+      yield* fs.chmod(binaryPath, 0o755);
+      yield* fs.writeFileString(
+        `${binaryPath}.server`,
+        "echo 'server listening on http://127.0.0.1:4096'\nsleep 600 & wait\n",
+      );
+
+      const previousServer = yield* spawnGroup([]);
+      const previousLedger = yield* OpenCodeServerLedger.make({
+        stateDir: tempDir,
+        ownerPid: previousServer.pid,
+      });
+      const recorded = yield* Deferred.make<number>();
+      const layerRuntime = OpenCodeRuntime.layer.pipe(
+        Layer.provide(
+          Layer.succeed(
+            OpenCodeServerLedger.OpenCodeServerLedger,
+            OpenCodeServerLedger.OpenCodeServerLedger.of({
+              track: (server) =>
+                previousLedger.track(server).pipe(
+                  Effect.tap(() => Deferred.succeed(recorded, server.pid)),
+                  Effect.tap(() =>
+                    fs.writeFileString(`${binaryPath}.release`, "").pipe(Effect.ignore),
+                  ),
+                ),
+            }),
+          ),
+        ),
+      );
+      yield* OpenCodeRuntime.OpenCodeRuntime.pipe(
+        Effect.flatMap((runtime) =>
+          runtime.startOpenCodeServerProcess({
+            binaryPath,
+            directory: tempDir,
+            port: 4096,
+            verify: () => Effect.succeed("1.14.19"),
+          }),
+        ),
+        Effect.provide(layerRuntime),
+      );
+      const pgid = yield* Deferred.await(recorded);
+      expect(groupExists(pgid)).toBe(true);
+
+      yield* killGroup(previousServer.pid);
+      yield* previousServer.exited;
+      const restarted = yield* OpenCodeServerLedger.make({ stateDir: tempDir });
+      yield* restarted.reapOrphans;
+
+      expect(groupExists(pgid)).toBe(false);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.live.each([
+    {
+      name: "split across stdout chunks",
+      output: "printf 'server listening on http://127.0.0.1:40'; sleep 0.5; printf '96\\n'",
+    },
+    {
+      name: "left unterminated when stdout closes",
+      output: "printf 'server listening on http://127.0.0.1:4096'; exec >&-",
+    },
+  ])("reads a server URL $name", ({ output }) =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-opencode-startup-" });
+      const binaryPath = path.join(tempDir, "opencode");
+      yield* fs.writeFileString(binaryPath, `#!/bin/sh\n${output}\nsleep 600 & wait\n`);
+      yield* fs.chmod(binaryPath, 0o755);
+
+      const server = yield* OpenCodeRuntime.OpenCodeRuntime.pipe(
+        Effect.flatMap((runtime) =>
+          runtime.startOpenCodeServerProcess({
+            binaryPath,
+            directory: tempDir,
+            port: 4096,
+            verify: (url) => Effect.succeed(url),
+          }),
+        ),
+        Effect.provide(OpenCodeRuntime.layer.pipe(Layer.provide(OpenCodeServerLedger.layerTest))),
+      );
+
+      expect(server.version).toBe("http://127.0.0.1:4096");
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.live("stops the group when interrupted while the server is being recorded", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

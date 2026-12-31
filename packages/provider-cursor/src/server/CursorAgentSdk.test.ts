@@ -1,7 +1,10 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
+import type { InteractionUpdate } from "@cursor/sdk";
 import { ProviderSessionId, ThreadId } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import { vi } from "vite-plus/test";
 
@@ -11,6 +14,7 @@ import * as CursorSdk from "./CursorSdk.ts";
 
 const cursorSdkMock = vi.hoisted(() => {
   const closeExecutionOrder: Array<string> = [];
+  const loggedUpdates: Array<string> = [];
   const runOperations: Array<string> = [];
   let agentCloseFailure: unknown;
   let staleRunActive = false;
@@ -79,6 +83,7 @@ const cursorSdkMock = vi.hoisted(() => {
     closeExecutionOrder,
     create,
     listRuns,
+    loggedUpdates,
     resume,
     runOperations,
     runCancel,
@@ -114,12 +119,15 @@ const layerTest = CursorAgentSdk.layer.pipe(
         filePath: "cursor-agent-sdk-test.log",
         write: (event: unknown) =>
           Effect.sync(() => {
-            if (
-              typeof event === "object" &&
-              event !== null &&
-              Reflect.get(Reflect.get(event, "event"), "payload")?.type === "agent.close"
-            ) {
+            const payload =
+              typeof event === "object" && event !== null
+                ? Reflect.get(Reflect.get(event, "event"), "payload")
+                : undefined;
+            if (payload?.type === "agent.close") {
               cursorSdkMock.closeExecutionOrder.push("protocol:agent.close");
+            }
+            if (payload?.type === "interaction.update") {
+              cursorSdkMock.loggedUpdates.push(payload.update.text);
             }
           }),
         close: () => Effect.void,
@@ -223,6 +231,62 @@ describe("CursorAgentSdkRunner", () => {
           cwd: process.cwd(),
         },
       ]);
+    }).pipe(Effect.provide(layerTest)),
+  );
+
+  it.effect("keeps updates in order when one arrives while buffered updates drain", () =>
+    Effect.gen(function* () {
+      cursorSdkMock.loggedUpdates.length = 0;
+      const textDelta = (text: string): InteractionUpdate => ({ type: "text-delta", text });
+      const emitters: Array<(update: InteractionUpdate) => Promise<void>> = [];
+      cursorSdkMock.send.mockImplementationOnce(async (_message, options) => {
+        const emit = async (update: InteractionUpdate) => {
+          await options.onDelta?.({ update });
+        };
+        emitters.push(emit);
+        await emit(textDelta("A"));
+        await emit(textDelta("B"));
+        return {
+          id: "run-cursor-agent-sdk-test",
+          agentId: "agent-cursor-agent-sdk-test",
+          wait: cursorSdkMock.runWait,
+          cancel: cursorSdkMock.runCancel,
+        };
+      });
+
+      const runner = yield* CursorAgentSdk.CursorAgentSdkRunner;
+      const session = yield* runner.open({
+        operation: "create",
+        options: { model: { id: "default" }, mode: "agent", local: { cwd: process.cwd() } },
+        threadId: ThreadId.make("thread-cursor-agent-sdk-order-test"),
+        providerSessionId: ProviderSessionId.make("provider-session-cursor-agent-sdk-order-test"),
+      });
+      const firstStarted = yield* Deferred.make<void>();
+      const releaseFirst = yield* Deferred.make<void>();
+      const delivered: Array<string> = [];
+      const sending = yield* session
+        .send({
+          message: "continue",
+          onDelta: (update) =>
+            Effect.gen(function* () {
+              if (update.type !== "text-delta") return;
+              if (update.text === "A") {
+                yield* Deferred.succeed(firstStarted, undefined);
+                yield* Deferred.await(releaseFirst);
+              }
+              delivered.push(update.text);
+            }),
+        })
+        .pipe(Effect.forkScoped);
+      yield* Deferred.await(firstStarted);
+      const late = emitters[0]!(textDelta("C"));
+      yield* Deferred.succeed(releaseFirst, undefined);
+      const run = yield* Fiber.join(sending);
+      yield* Effect.promise(() => late);
+      yield* run.wait;
+
+      assert.deepStrictEqual(delivered, ["A", "B", "C"]);
+      assert.deepStrictEqual(cursorSdkMock.loggedUpdates, ["A", "B", "C"]);
     }).pipe(Effect.provide(layerTest)),
   );
 });

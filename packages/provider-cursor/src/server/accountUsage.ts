@@ -33,6 +33,9 @@ export function cursorRateModel(model: string): string {
   return base.startsWith("grok-") ? `xai/${base}` : base;
 }
 
+export const CURSOR_KEYCHAIN_TIMEOUT_MESSAGE =
+  "Allow Keychain access on the Mac running T3 Code, then refresh.";
+
 export interface CursorAccountUsageReadResult {
   readonly accountKey: string | null;
   readonly records: readonly UsageRecord[];
@@ -99,6 +102,7 @@ export const readCursorAccountUsage = Effect.fn("readCursorAccountUsage")(functi
     | CursorKeychain.CursorKeychainReadError
     | CursorAccountUsageInvalidError
   > = invalid("No Keychain reader"),
+  onKeychainTokenRejected: (token: string) => Effect.Effect<void> = () => Effect.void,
 ): Effect.fn.Return<
   CursorAccountUsageReadResult,
   never,
@@ -137,7 +141,7 @@ export const readCursorAccountUsage = Effect.fn("readCursorAccountUsage")(functi
         : typeof credentialSource === "string"
           ? "Cursor credentials could not be read."
           : CursorKeychain.isCursorKeychainTimeoutError(cause)
-            ? "Allow Keychain access on the Mac running T3 Code, then refresh."
+            ? CURSOR_KEYCHAIN_TIMEOUT_MESSAGE
             : "Cursor Keychain credentials could not be read.",
     };
   }
@@ -259,7 +263,10 @@ export const readCursorAccountUsage = Effect.fn("readCursorAccountUsage")(functi
       }
       const next = ahead.shift();
       const events = yield* next === undefined ? readPage(page) : Fiber.join(next);
-      if (!Array.isArray(events)) return events;
+      if (!Array.isArray(events)) {
+        if (typeof credentialSource !== "string") yield* onKeychainTokenRejected(accessToken);
+        return events;
+      }
       pages.push(events);
       if (events.length < pageSize) {
         completed = true;

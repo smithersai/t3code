@@ -49,6 +49,7 @@ const layerTest = TestProviderHost.layer({ runBackgroundWork: false }).pipe(
   ),
   Layer.provideMerge(
     Layer.succeed(CursorKeychain.CursorKeychain, {
+      invalidate: () => Effect.void,
       accessToken: Effect.die("The driver test must not read the Keychain"),
     }),
   ),

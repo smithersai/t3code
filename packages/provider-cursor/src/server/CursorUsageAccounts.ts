@@ -24,6 +24,7 @@ import {
   type CursorAccountCache,
   type CursorCredentialSource,
 } from "./accountCache.ts";
+import { CURSOR_KEYCHAIN_TIMEOUT_MESSAGE } from "./accountUsage.ts";
 import * as CursorAccountReader from "./CursorAccountReader.ts";
 
 const CURSOR_ACCOUNT_READ_ERROR = "Cursor account usage could not be read.";
@@ -198,7 +199,10 @@ const make = Effect.gen(function* () {
     const recentFailure = failures.get(credentialKey);
     let refreshing = false;
     if (
-      (recentFailure === undefined || nowMs - recentFailure.atMs >= CURSOR_ACCOUNT_TTL_MS) &&
+      (recentFailure === undefined ||
+        nowMs - recentFailure.atMs >= CURSOR_ACCOUNT_TTL_MS ||
+        // The message asks for a refresh after approval; a retry joins any read still pending.
+        (awaitRefresh && recentFailure.error === CURSOR_KEYCHAIN_TIMEOUT_MESSAGE)) &&
       !isCursorCacheFresh(caches.get(credentialKey), nowMs)
     ) {
       const refresh = yield* startRefresh(credential, credentialKey, retentionStartMs);

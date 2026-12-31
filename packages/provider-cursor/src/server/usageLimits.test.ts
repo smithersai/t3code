@@ -16,7 +16,10 @@ const withNodeServices = <A, E>(
   ),
 ) =>
   effect.pipe(
-    Effect.provideService(CursorKeychain.CursorKeychain, { accessToken }),
+    Effect.provideService(CursorKeychain.CursorKeychain, {
+      invalidate: () => Effect.void,
+      accessToken,
+    }),
     Effect.provide(NodeServices.layer),
   );
 
