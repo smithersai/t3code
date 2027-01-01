@@ -1,18 +1,94 @@
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
-import { MuseItem, MuseTokenUsageEvent, museApprovalChoices } from "./protocol.ts";
+import {
+  MuseItem,
+  MuseTokenUsageEvent,
+  museApprovalChoices,
+  museApprovalOptions,
+} from "./protocol.ts";
 
 describe("Muse approval choices", () => {
   it("keeps denied and abort separate when Muse offers both", () => {
-    const choices = museApprovalChoices({
+    const approval = {
       availableChoices: [
         { choiceId: "deny", label: "Deny", decision: "denied", scope: "once" },
         { choiceId: "abort", label: "Stop", decision: "abort", scope: "once" },
       ],
-    });
+    };
+    const choices = museApprovalChoices(approval);
     expect(choices.get("decline")?.choiceId).toBe("deny");
     expect(choices.get("cancel")?.choiceId).toBe("abort");
+    expect(museApprovalOptions(approval)).toEqual([
+      { decision: "decline", label: "Deny" },
+      { decision: "cancel", label: "Stop" },
+    ]);
+  });
+
+  it("selects the first offer of the preferred kind for every list of up to three offers", () => {
+    const abort = { decision: "abort", scope: "once" };
+    const preferences = {
+      accept: [{ decision: "approved", scope: "once" }],
+      acceptForSession: [
+        { decision: "approvedForSession", scope: "session" },
+        { decision: "approvedPolicyAmendment", scope: "session" },
+      ],
+      acceptAlways: [{ decision: "approvedPolicyAmendment", scope: "localPersistent" }],
+      decline: [
+        { decision: "denied", scope: "once" },
+        { decision: "deniedPolicyAmendment", scope: "session" },
+        { decision: "deniedPolicyAmendment", scope: "localPersistent" },
+        abort,
+      ],
+      cancel: [abort],
+    };
+    const offers = [
+      ...new Set(Object.values(preferences).flat()),
+      { decision: "approvedPolicyAmendment", scope: "once" },
+      { decision: "unknown", scope: "once" },
+    ];
+
+    function check(list: typeof offers) {
+      const availableChoices = list.map((offer, index) => ({
+        ...offer,
+        choiceId: `id-${index}`,
+        label: `Option ${index}`,
+      }));
+      const expected = new Map<string, (typeof availableChoices)[number]>();
+      for (const [decision, preference] of Object.entries(preferences)) {
+        const best = preference.find((offer) => list.includes(offer));
+        if (best) expected.set(decision, availableChoices[list.indexOf(best)]!);
+      }
+      expect(museApprovalChoices({ availableChoices }), JSON.stringify(list)).toEqual(expected);
+      if (list.length < 3) {
+        for (const offer of offers) check([...list, offer]);
+      }
+    }
+    check([]);
+  });
+
+  it("labels the selected session offer and shows a shell abort only once as decline", () => {
+    const approval = {
+      availableChoices: [
+        {
+          choiceId: "policy",
+          label: "Amend policy",
+          decision: "approvedPolicyAmendment",
+          scope: "session",
+        },
+        { choiceId: "stop", label: "Stop", decision: "abort", scope: "once" },
+        {
+          choiceId: "allow",
+          label: "Allow this session",
+          decision: "approvedForSession",
+          scope: "session",
+        },
+      ],
+    };
+    expect(museApprovalOptions(approval)).toEqual([
+      { decision: "acceptForSession", label: "Allow this session" },
+      { decision: "decline", label: "Stop" },
+    ]);
   });
 });
 
