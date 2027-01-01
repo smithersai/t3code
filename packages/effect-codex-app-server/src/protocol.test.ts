@@ -23,6 +23,14 @@ const encodeJsonl = (value: unknown) => encoder.encode(`${encodeUnknownJsonStrin
 
 const decodeJson = Schema.decodeEffect(Schema.fromJsonString(Schema.Unknown));
 
+function* traces<A>(frames: ReadonlyArray<A>, maxLength: number): Generator<Array<A>> {
+  yield [];
+  if (maxLength === 0) return;
+  for (const prefix of traces(frames, maxLength - 1)) {
+    for (const frame of frames) yield [...prefix, frame];
+  }
+}
+
 describe("effect-codex-app-server protocol", () => {
   it.effect(
     "encodes requests without a jsonrpc field and routes inbound requests and notifications",
@@ -731,6 +739,73 @@ describe("effect-codex-app-server protocol", () => {
     }),
   );
 
+  it.effect("settles each concurrent request on its first matching reply or EOF", () => {
+    const frames = [
+      { id: 1, result: 0 },
+      { id: "1", result: "" },
+      { id: 1, error: { code: -32603, message: "internal error" } },
+      { id: "1", error: { code: -32602, message: "invalid params" } },
+      { id: 2, result: null },
+      { id: "2", result: false },
+      { id: 2, error: { code: -32001, message: "busy" } },
+      { id: "2", error: { code: -32601, message: "method not found" } },
+      { id: 3, result: "unsolicited" },
+      { id: 1, method: "server/request" },
+    ] as const;
+    const cases = Array.from(traces(frames, 3));
+    assert.lengthOf(cases, 1_111);
+
+    return Effect.forEach(
+      cases,
+      (trace) =>
+        Effect.gen(function* () {
+          const { stdio, input, output } = yield* makeInMemoryStdio();
+          const terminated = yield* Deferred.make<CodexError.CodexAppServerError>();
+          const transport = yield* CodexProtocol.makeCodexAppServerPatchedProtocol({
+            stdio,
+            onTermination: (error) => Deferred.succeed(terminated, error).pipe(Effect.asVoid),
+          });
+          const pending = [];
+          for (const [index, method] of ["thread/read", "thread/list"].entries()) {
+            const id = index + 1;
+            const fiber = yield* transport.request(method).pipe(Effect.forkScoped);
+            assert.deepEqual(yield* decodeJson(yield* Queue.take(output)), { id, method });
+            pending.push({ id, method, fiber });
+          }
+          for (const frame of trace) yield* Queue.offer(input, encodeJsonl(frame));
+          yield* Queue.end(input);
+          const eof = yield* Deferred.await(terminated);
+          assert.instanceOf(eof, CodexError.CodexAppServerInputStreamEndedError);
+
+          for (const { id, method, fiber } of pending) {
+            const context = `${method} after ${encodeUnknownJsonString(trace)}`;
+            const reply = trace.find((frame) => !("method" in frame) && Number(frame.id) === id);
+            const outcome = yield* Fiber.join(fiber).pipe(
+              Effect.match({ onSuccess: (result) => ({ result }), onFailure: (error) => error }),
+            );
+            if (reply && "result" in reply) {
+              assert.deepEqual(outcome, { result: reply.result }, context);
+            } else if (reply && "error" in reply) {
+              assert.instanceOf(outcome, CodexError.CodexAppServerRequestError, context);
+              assert.deepInclude(
+                outcome,
+                {
+                  method,
+                  requestId: String(id),
+                  code: reply.error.code,
+                  errorMessage: reply.error.message,
+                },
+                context,
+              );
+            } else {
+              assert.strictEqual(outcome, eof, context);
+            }
+          }
+        }).pipe(Effect.scoped),
+      { discard: true },
+    );
+  });
+
   it.effect("correlates response errors with the originating request", () =>
     Effect.gen(function* () {
       const { stdio, input, output } = yield* makeInMemoryStdio();
@@ -760,6 +835,7 @@ describe("effect-codex-app-server protocol", () => {
       assert.deepInclude(error, {
         code: -32602,
         errorMessage: "Invalid params",
+        data: { field: "cwd" },
         method: "thread/start",
         requestId: "1",
         operation: "receive-response",
