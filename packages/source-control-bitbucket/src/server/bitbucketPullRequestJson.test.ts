@@ -1,7 +1,9 @@
 import * as Result from "effect/Result";
-import { describe, expect, it } from "vite-plus/test";
+import { assert, describe, expect, it } from "vite-plus/test";
 
 import {
+  type BitbucketRawComment,
+  buildReviewThreads,
   decodeCommentsJson,
   decodeCommitsJson,
   decodePullRequestJson,
@@ -207,6 +209,111 @@ describe("decodeCommentsJson", () => {
     );
 
     expect(decoded.comments[0]).toMatchObject({ kind: "review-comment", path: "src/app.ts" });
+  });
+});
+
+describe("buildReviewThreads", () => {
+  function permutations<T>(items: ReadonlyArray<T>): T[][] {
+    if (items.length === 0) return [[]];
+    return items.flatMap((item, index) =>
+      permutations(items.toSpliced(index, 1)).map((rest) => [item, ...rest]),
+    );
+  }
+
+  it("groups four comments by inline root for every parent choice and delivery order", () => {
+    let forests: BitbucketRawComment[][] = [[]];
+    for (const [index, id] of [41, 7, 19, 3].entries()) {
+      const path = index % 2 === 0 ? "app.ts" : "lib.ts";
+      forests = forests.flatMap((earlier) =>
+        [null, ...earlier.map((comment) => ({ id: comment.id }))].flatMap((parent) =>
+          [null, { path, to: 5 }].map((inline) => [
+            ...earlier,
+            { id, parent, inline, created_on: `2026-06-16T05:04:0${index}Z` },
+          ]),
+        ),
+      );
+    }
+
+    let checked = 0;
+    for (const forest of forests) {
+      // Grow each thread forward in creation order, independently of delivery order.
+      const expected = forest.flatMap((root) => {
+        if (root.parent || !root.inline?.path) return [];
+        const members = new Set([root.id]);
+        for (const comment of forest) {
+          if (comment.parent && members.has(comment.parent.id)) members.add(comment.id);
+        }
+        return [
+          { id: String(root.id), path: root.inline.path, comments: [...members].map(String) },
+        ];
+      });
+      for (const input of permutations(forest)) {
+        const actual = buildReviewThreads(input).map(({ id, path, comments }) => ({
+          id,
+          path,
+          comments: comments.map((comment) => comment.id),
+        }));
+        assert.sameDeepMembers(actual, expected, JSON.stringify(input));
+        checked += 1;
+      }
+    }
+    expect(checked).toBe(9_216);
+  });
+
+  it.each([
+    { from: 8, to: 3, side: "right", line: 3 },
+    { from: 8, to: 0, side: "right", line: null },
+    { from: -1, to: null, side: "left", line: null },
+    { from: null, to: null, side: "left", line: null },
+  ])("anchors a diff with from=$from and to=$to on the $side", ({ from, to, side, line }) => {
+    const threads = buildReviewThreads([
+      { id: 1, created_on: "2026-06-16T05:04:01Z", inline: { path: "a.ts", from, to } },
+    ]);
+
+    expect(threads).toMatchObject([{ side, line }]);
+  });
+
+  it("groups replies across pages after filtering their deleted ancestor", () => {
+    const comment = (id: number, raw: string) => ({
+      id,
+      content: { raw },
+      created_on: `2026-06-16T05:04:0${id}Z`,
+    });
+    const entries = (values: ReadonlyArray<BitbucketRawComment>) =>
+      expectSuccess(decodeCommentsJson(page(values))).entries;
+    const first = entries([
+      {
+        ...comment(3, "Fixed"),
+        parent: { id: 2 },
+        inline: { path: "other.ts", to: 9 },
+        resolution: {},
+      },
+      { ...comment(1, "Removed"), deleted: true, inline: { path: "deleted.ts", to: 5 } },
+    ]);
+    const second = entries([
+      {
+        ...comment(2, "Check the old line"),
+        parent: { id: 1 },
+        inline: { path: " src/app.ts ", from: 1, to: null, outdated: true },
+        resolution: null,
+      },
+      { ...comment(4, "No location"), parent: { id: 1 } },
+    ]);
+
+    expect(buildReviewThreads([...first, ...second])).toMatchObject([
+      {
+        id: "2",
+        path: "src/app.ts",
+        side: "left",
+        line: 1,
+        isOutdated: true,
+        isResolved: false,
+        comments: [
+          { id: "2", body: "Check the old line" },
+          { id: "3", body: "Fixed" },
+        ],
+      },
+    ]);
   });
 });
 

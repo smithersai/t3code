@@ -1,10 +1,12 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as RpcClientError from "effect/rpc/RpcClientError";
 
 import { callRpc } from "./_internal/shared.ts";
 import * as AcpError from "./errors.ts";
+import * as V2 from "./schema.ts";
 
 const decodeNestedNumberPayload = Schema.decodeUnknownEffect(
   Schema.Struct({ profile: Schema.Struct({ token: Schema.Number }) }),
@@ -152,4 +154,84 @@ describe("effect-acp errors", () => {
       expect(error.message).not.toContain(secret);
     }),
   );
+
+  it.effect(
+    "deduplicates masked paths before counting omitted issues and keeps the full depth",
+    () =>
+      Effect.gen(function* () {
+        const args = Schema.Record(Schema.String, Schema.Struct({ count: Schema.Number }));
+        const turn = Schema.Struct({ calls: Schema.Array(Schema.Struct({ args })) });
+        const session = Schema.Struct({ turns: Schema.Array(turn) });
+        const decode = Schema.decodeUnknownEffect(
+          Schema.Struct({ sessions: Schema.Array(session) }),
+        );
+        const longest = "a".repeat(64);
+        const call = {
+          args: {
+            [longest]: 42,
+            [`${longest}b`]: 42,
+            "invalid key": 42,
+            nested: {},
+            other: { count: false },
+          },
+        };
+        const cause = yield* decode(
+          { sessions: [{ turns: [{ calls: [call] }] }] },
+          { errors: "all" },
+        ).pipe(Effect.flip);
+        const error = AcpError.AcpProtocolParseError.fromSchemaError(
+          "decode-notification-payload",
+          "x/test",
+          cause,
+        );
+
+        const path = "sessions.0.turns.0.calls.0.args";
+        expect(error.issueSummary).toBe(
+          `${path}.${longest} wrong type, ${path}.* wrong type, ${path}.nested… missing (+1 more)`,
+        );
+        expect(error.maximumPathDepth).toBe(9);
+      }),
+  );
+
+  it("summarizes only the selected ACP variants across ordered message blocks", () => {
+    const decode = Schema.decodeUnknownResult(V2.UpdateSessionNotification);
+    const blocks = [
+      { content: { type: "text", text: "ok" }, issues: [] },
+      { content: { type: "future", payload: { value: 1 } }, issues: [] },
+      { content: { type: "text" }, issues: ["text missing"] },
+      { content: { type: "image", data: 42 }, issues: ["data wrong type", "mimeType missing"] },
+      {
+        content: { type: "resource_link", uri: false },
+        issues: ["name missing", "uri wrong type"],
+      },
+    ];
+    const sequences = blocks.flatMap((a) => blocks.flatMap((b) => blocks.map((c) => [a, b, c])));
+    for (const sequence of sequences) {
+      const content = sequence.map((block) => block.content);
+      const issues = sequence.flatMap((block, index) =>
+        block.issues.map((issue) => `update.content.${index}.${issue}`),
+      );
+      const notification = {
+        sessionId: "s",
+        update: { sessionUpdate: "agent_message", messageId: "m", content },
+      };
+      const decoded = decode(notification, { errors: "all" });
+      if (Result.isSuccess(decoded)) {
+        expect(issues, encodeUnknownJson(content)).toEqual([]);
+        expect(decoded.success).toEqual(notification);
+        continue;
+      }
+      expect(issues, encodeUnknownJson(content)).not.toHaveLength(0);
+      const error = AcpError.AcpProtocolParseError.fromSchemaError(
+        "decode-notification-payload",
+        "session/update",
+        decoded.failure,
+      );
+      const omitted = issues.length > 3 ? ` (+${issues.length - 3} more)` : "";
+      expect(error.issueSummary, encodeUnknownJson(content)).toBe(
+        issues.slice(0, 3).join(", ") + omitted,
+      );
+      expect(error.maximumPathDepth).toBe(4);
+    }
+  });
 });

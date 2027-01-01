@@ -88,6 +88,53 @@ describe("pdfPageText", () => {
 });
 
 describe("pdfFindMatchRuns", () => {
+  it("highlights exactly the contributing runs for every split of a normalized page", () => {
+    const page = "\u{10400}-\nB\t \nİz";
+    const characters = Array.from(page);
+    // Each normalized code point is unique. İ expands to two, both owned by character 7.
+    const normalized = Array.from("\u{10428}b i\u0307z");
+    const sourceIndex = [0, 3, 4, 7, 7, 8];
+
+    // Each character either starts a new run or extends the preceding one.
+    let partitions = [[[0]]];
+    for (let index = 1; index < characters.length; index++) {
+      partitions = partitions.flatMap((groups) => [
+        [...groups, [index]],
+        [...groups.slice(0, -1), [...groups.at(-1)!, index]],
+      ]);
+    }
+
+    for (let start = 0; start < normalized.length; start++) {
+      for (let end = start + 1; end <= normalized.length; end++) {
+        const query = normalized.slice(start, end).join("");
+        const matched = query.trim() ? sourceIndex.slice(start, end) : [];
+        expect(pdfFindIncludes(page, query), query).toBe(matched.length > 0);
+
+        for (const groups of partitions) {
+          const runs = groups.map((group) => group.map((index) => characters[index]).join(""));
+          const expected = groups.map((group) => group.some((index) => matched.includes(index)));
+          expect(pdfFindMatchRuns(runs, query), JSON.stringify({ runs, query })).toEqual(expected);
+        }
+      }
+    }
+  });
+
+  it("keeps line-end hyphens next to digits while joining a split word on the same page", () => {
+    const page = pdfPageText([
+      { str: "ISO-", hasEOL: true },
+      { str: "9001-", hasEOL: true },
+      { str: "certi-", hasEOL: true },
+      { str: "fied", hasEOL: false },
+    ]);
+    const runs = ["ISO-", "\n", "9001-", "\n", "certi", "-", "\n", "fied"];
+    const query = "iso- 9001- certified";
+    expect(pdfFindIncludes(page, query)).toBe(true);
+    const hits = pdfFindMatchRuns(runs, query);
+    expect(hits).toEqual([true, true, true, true, true, false, false, true]);
+    expect(pdfFindIncludes(page, "iso9001certified")).toBe(false);
+    expect(pdfFindMatchRuns(runs, "iso9001certified")).toEqual(runs.map(() => false));
+  });
+
   it("highlights every run a match spans when a word is split across spans", () => {
     expect(pdfFindMatchRuns(["Quarter", "ly outlook", " for Q3"], "quarterly OUTLOOK")).toEqual([
       true,
