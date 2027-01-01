@@ -2,6 +2,7 @@ import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
 import { describe, expect } from "vite-plus/test";
 
@@ -22,6 +23,8 @@ import {
   makeXAiAskUserQuestionResponse,
   makeXAiPromptCompletionRuntime,
   normalizeXAiAcpToolCallState,
+  registerXAiSubagentFinished,
+  type XAiSubagentFinishedNotice,
   xAiBackgroundTaskLifecycleMutation,
   xAiPromptCompleteFromSessionUpdate,
   xAiSubagentFinishedNotice,
@@ -1161,45 +1164,88 @@ describe("XAiAcpExtension", () => {
     });
   });
 
-  it.effect("settles a hung prompt from a root-session prompt_complete notification", () =>
-    Effect.gen(function* () {
-      const handlers = new Map<string, (notification: unknown) => Effect.Effect<void>>();
-      const hungPrompt = yield* Deferred.make<never>();
-      const baseRuntime = {
-        start: () =>
-          Effect.succeed({
-            sessionId: "root-session",
-            initializeResult: {},
-            sessionSetupResult: {},
-            modelConfigId: undefined,
-          }),
-        prompt: () => Deferred.await(hungPrompt),
-        cancel: Effect.void,
-        handleExtNotification: (
-          method: string,
-          _schema: unknown,
-          handler: (notification: unknown) => Effect.Effect<void>,
-        ) => {
-          handlers.set(method, handler);
-          return Effect.void;
-        },
-        handleExtRequest: () => Effect.void,
-      } as unknown as AcpSessionRuntime.AcpSessionRuntime["Service"];
+  const setupPendingPrompts = Effect.fn("test.Grok.setupPendingPrompts")(function* () {
+    const handlers = new Map<string, (notification: unknown) => Effect.Effect<void>>();
+    const started = yield* Queue.unbounded<string>();
+    const baseRuntime = {
+      start: () =>
+        Effect.succeed({
+          sessionId: "root-session",
+          initializeResult: {},
+          sessionSetupResult: {},
+          modelConfigId: undefined,
+        }),
+      prompt: ({ _meta }: { _meta: { promptId: string } }) =>
+        Queue.offer(started, _meta.promptId).pipe(Effect.andThen(Effect.never)),
+      cancel: Effect.void,
+      handleExtNotification: (
+        method: string,
+        _schema: unknown,
+        handler: (notification: unknown) => Effect.Effect<void>,
+      ) => {
+        handlers.set(method, handler);
+        return Effect.void;
+      },
+      handleExtRequest: () => Effect.void,
+    } as unknown as AcpSessionRuntime.AcpSessionRuntime["Service"];
 
-      const runtime = yield* makeXAiPromptCompletionRuntime(baseRuntime);
-      const promptFiber = yield* runtime
-        .prompt({ prompt: [{ type: "text", text: "hi" }] })
+    const runtime = yield* makeXAiPromptCompletionRuntime(baseRuntime);
+    const handlerFor = (method: string) => {
+      const handler = handlers.get(method);
+      if (!handler) throw new Error(`Missing notification handler for ${method}`);
+      return handler;
+    };
+    return { runtime, started, handlerFor };
+  });
+
+  it.effect("accepts a completion without an ID only when one prompt remains in the session", () =>
+    Effect.gen(function* () {
+      const { runtime, started, handlerFor } = yield* setupPendingPrompts();
+      const first = yield* runtime
+        .prompt({ prompt: [{ type: "text", text: "first" }] })
         .pipe(Effect.forkChild);
-      yield* Effect.yieldNow;
-      const promptCompleteHandler = handlers.get("x.ai/session/prompt_complete");
-      expect(promptCompleteHandler).toBeDefined();
-      yield* promptCompleteHandler!({
+      const firstId = yield* Queue.take(started);
+      const second = yield* runtime
+        .prompt({ prompt: [{ type: "text", text: "second" }] })
+        .pipe(Effect.forkChild);
+      const secondId = yield* Queue.take(started);
+      expect(secondId).not.toBe(firstId);
+
+      const complete = handlerFor("x.ai/session/prompt_complete");
+      const update = handlerFor("_x.ai/session/update");
+      yield* complete({ sessionId: "child-session", promptId: firstId, stopReason: "refusal" });
+      yield* complete({ sessionId: "root-session", stopReason: "refusal" });
+      yield* update({
+        sessionId: "root-session",
+        update: {
+          sessionUpdate: "turn_completed",
+          prompt_id: secondId,
+          stop_reason: "max_tokens",
+          agent_result: "second result",
+        },
+      });
+      yield* handlerFor("_x.ai/session/prompt_complete")({
+        sessionId: "root-session",
+        promptId: secondId,
+        stopReason: "refusal",
+      });
+      yield* complete({ sessionId: "root-session", promptId: "unrelated", stopReason: "refusal" });
+      yield* complete({
         sessionId: "root-session",
         stopReason: "end_turn",
+        agentResult: "first result",
       });
-      const response = yield* Fiber.join(promptFiber);
-      expect(response.stopReason).toBe("end_turn");
-      expect(handlers.has("_x.ai/session/prompt_complete")).toBe(true);
+
+      // Settle any unmatched prompt so a routing regression fails without hanging the test.
+      yield* runtime.cancel;
+      expect(yield* Fiber.join(first)).toMatchObject({
+        stopReason: "end_turn",
+        _meta: { sessionId: "root-session", agentResult: "first result" },
+      });
+      expect(yield* Fiber.join(second)).toMatchObject({
+        stopReason: "max_tokens",
+        _meta: { sessionId: "root-session", promptId: secondId, agentResult: "second result" },
+      });
     }),
   );
 
@@ -1282,50 +1328,55 @@ describe("XAiAcpExtension", () => {
     expect(finished({ status: "completed", child_session_id: undefined })).toBeNull();
   });
 
-  it.effect("settles a hung prompt from released _x.ai/session_notification turns", () =>
-    Effect.gen(function* () {
-      const handlers = new Map<string, (notification: unknown) => Effect.Effect<void>>();
-      const hungPrompt = yield* Deferred.make<never>();
-      const baseRuntime = {
-        start: () =>
-          Effect.succeed({
-            sessionId: "root-session",
-            initializeResult: {},
-            sessionSetupResult: {},
-            modelConfigId: undefined,
+  it.effect(
+    "delivers subagent and prompt completions on the same session notification channel",
+    () =>
+      Effect.gen(function* () {
+        const { runtime, started, handlerFor } = yield* setupPendingPrompts();
+        const notices: XAiSubagentFinishedNotice[] = [];
+        yield* registerXAiSubagentFinished(runtime, (notice) =>
+          Effect.sync(() => {
+            notices.push(notice);
           }),
-        prompt: () => Deferred.await(hungPrompt),
-        cancel: Effect.void,
-        handleExtNotification: (
-          method: string,
-          _schema: unknown,
-          handler: (notification: unknown) => Effect.Effect<void>,
-        ) => {
-          handlers.set(method, handler);
-          return Effect.void;
-        },
-        handleExtRequest: () => Effect.void,
-      } as unknown as AcpSessionRuntime.AcpSessionRuntime["Service"];
-
-      const runtime = yield* makeXAiPromptCompletionRuntime(baseRuntime);
-      const promptFiber = yield* runtime
-        .prompt({ prompt: [{ type: "text", text: "hi" }] })
-        .pipe(Effect.forkChild);
-      yield* Effect.yieldNow;
-      const sessionNotificationHandler = handlers.get("_x.ai/session_notification");
-      expect(sessionNotificationHandler).toBeDefined();
-      yield* sessionNotificationHandler!({
-        sessionId: "root-session",
-        update: {
-          sessionUpdate: "turn_completed",
-          prompt_id: "t3-xai-prompt-1",
-          stop_reason: "end_turn",
-        },
-      });
-      const response = yield* Fiber.join(promptFiber);
-      expect(response.stopReason).toBe("end_turn");
-      expect(handlers.has("_x.ai/session/update")).toBe(true);
-    }),
+        );
+        const promptFiber = yield* runtime
+          .prompt({ prompt: [{ type: "text", text: "hi" }] })
+          .pipe(Effect.forkChild);
+        const promptId = yield* Queue.take(started);
+        const notify = handlerFor("_x.ai/session_notification");
+        yield* notify({
+          sessionId: "root-session",
+          update: {
+            sessionUpdate: "subagent_finished",
+            child_session_id: "child-session",
+            prompt_id: promptId,
+            status: "completed",
+            output: "child result",
+          },
+        });
+        yield* notify({
+          sessionId: "root-session",
+          update: {
+            sessionUpdate: "turn_completed",
+            prompt_id: promptId,
+            stop_reason: "end_turn",
+            agent_result: "root result",
+          },
+        });
+        yield* runtime.cancel;
+        expect(yield* Fiber.join(promptFiber)).toMatchObject({
+          stopReason: "end_turn",
+          _meta: { promptId, agentResult: "root result" },
+        });
+        expect(notices).toEqual([
+          {
+            sessionId: "root-session",
+            childSessionId: "child-session",
+            status: "completed",
+            result: "child result",
+          },
+        ]);
+      }),
   );
 
   it.effect("injects promptId and requestId into prompt _meta", () =>
