@@ -30,6 +30,56 @@ describe("gitHubReferenceAutolinks", () => {
     ]);
   });
 
+  it.each([
+    ["", "team/repo"],
+    ["fork@", "fork/repo"],
+    ["org/other.repo@", "org/other.repo"],
+  ] as const)(
+    "requires 7–40 hex characters including a letter for commits prefixed with '%s'",
+    (prefix, repo) => {
+      for (let length = 6; length <= 41; length++) {
+        const digits = "0".repeat(length);
+        for (let position = 0; position <= length; position++) {
+          const hasLetter = position < length;
+          const sha = hasLetter
+            ? `${digits.slice(0, position)}F${digits.slice(position + 1)}`
+            : digits;
+          const token = prefix + sha;
+          const links = gitHubReferenceAutolinks(`🚀 (${token})`, repositoryUrl);
+          if (!hasLetter || length < 7 || length > 40) {
+            expect(links, token).toEqual([]);
+          } else {
+            expect(links, token).toEqual([
+              {
+                index: "🚀 (".length,
+                text: token,
+                label: prefix + sha.slice(0, 7),
+                url: `https://github.com/${repo}/commit/${sha}`,
+                kind: "commit",
+              },
+            ]);
+          }
+        }
+      }
+    },
+  );
+
+  it("keeps original text offsets after ignored tokens and shortened commit labels", () => {
+    const text = "📌 #9 #0 #01 abcdef12g abcdef123456 @team/web-ui #9";
+    expect(
+      gitHubReferenceAutolinks(text, repositoryUrl).map((link) => [
+        link.index,
+        link.text,
+        link.label,
+      ]),
+    ).toEqual([
+      [text.indexOf("#9"), "#9", "#9"],
+      [text.indexOf("abcdef123456"), "abcdef123456", "abcdef1"],
+      [text.indexOf("@team"), "@team/web-ui", "@team/web-ui"],
+      [text.lastIndexOf("#9"), "#9", "#9"],
+    ]);
+  });
+
   it("leaves URLs, escapes, emails, words and plain numbers alone", () => {
     expect(linked("https://example.com/#123 user@example.com \\#123 1234567 issue#x a#1b")).toEqual(
       [],
@@ -53,5 +103,14 @@ describe("gitHubReferenceAutolinks", () => {
     expect(
       gitHubReferenceAutolinks("See #5", "https://ghe.example.com/acme/web").map(({ url }) => url),
     ).toEqual(["https://ghe.example.com/acme/web/issues/5"]);
+  });
+
+  it("leaves even qualified references alone without an HTTP repository base", () => {
+    for (const base of ["team/repo", "https://github.com/team/", "ssh://github.com/team/repo"]) {
+      expect(
+        gitHubReferenceAutolinks("#5 org/project#2 org/project@123abc4 @user", base),
+        base,
+      ).toEqual([]);
+    }
   });
 });
